@@ -25,8 +25,8 @@
           <input id="password" type="password" required
             class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-blue-500" />
         </div>
-        <p id="login-error" class="text-xs text-red-400 hidden">Usuário ou senha inválidos.</p>
-        <button type="submit"
+        <p id="login-error" class="text-xs text-red-400 hidden"></p>
+        <button id="login-btn" type="submit"
           class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-semibold transition">
           Entrar
         </button>
@@ -36,7 +36,6 @@
 
   <!-- PAINEL LOGADO -->
   <div id="app-view" class="hidden min-h-screen flex flex-col">
-    <!-- TOPO -->
     <header class="bg-slate-900 border-b border-slate-800 px-4 md:px-6 py-3 flex items-center justify-between sticky top-0 z-20">
       <div class="flex items-center gap-3">
         <button id="menu-toggle" class="md:hidden px-2 py-1 rounded bg-slate-800 text-slate-200 text-sm">☰</button>
@@ -51,7 +50,6 @@
       </div>
     </header>
 
-    <!-- CORPO: MENU LATERAL + CONTEÚDO -->
     <div class="flex flex-1">
       <!-- MENU LATERAL -->
       <aside id="sidebar" class="hidden md:flex flex-col w-56 bg-slate-900 border-r border-slate-800 p-4 space-y-1 shrink-0">
@@ -166,6 +164,7 @@
     const loginView = document.getElementById('login-view');
     const appView = document.getElementById('app-view');
     const loginError = document.getElementById('login-error');
+    const loginBtn = document.getElementById('login-btn');
     const sidebar = document.getElementById('sidebar');
 
     let unsubAvisos = null;
@@ -175,7 +174,6 @@
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));
 
-    // Navegação do menu lateral
     function switchTab(tabName) {
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
       document.getElementById(`tab-${tabName}`).classList.remove('hidden');
@@ -200,7 +198,6 @@
       sidebar.classList.toggle('flex');
     });
 
-    // Autenticação e perfil
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
         if (unsubAvisos) { unsubAvisos(); unsubAvisos = null; }
@@ -242,4 +239,108 @@
     function escutarAvisos() {
       const container = document.getElementById('avisos-list');
       const q = query(collection(db, 'avisos'), orderBy('createdAt', 'desc'));
-      if (un
+      if (unsubAvisos) unsubAvisos();
+      unsubAvisos = onSnapshot(q, (snapshot) => {
+        if (snapshot.empty) {
+          container.innerHTML = '<p class="text-slate-500">Nenhum aviso publicado.</p>';
+          return;
+        }
+        container.innerHTML = snapshot.docs.map(d => {
+          const item = d.data();
+          return `
+            <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700">
+              <div class="flex items-center justify-between mb-1">
+                <strong class="text-white">${esc(item.titulo)}</strong>
+                <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-200 uppercase">${esc(item.categoria)}</span>
+              </div>
+              <p class="text-slate-300 whitespace-pre-line">${esc(item.mensagem)}</p>
+            </div>
+          `;
+        }).join('');
+      }, (err) => {
+        container.innerHTML = `<p class="text-red-400">Erro ao carregar avisos: ${esc(err.message)}</p>`;
+      });
+    }
+
+    function escutarEscalas() {
+      const container = document.getElementById('escalas-list');
+      const q = query(collection(db, 'escalas'), orderBy('createdAt', 'desc'));
+      if (unsubEscalas) unsubEscalas();
+      unsubEscalas = onSnapshot(q, (snapshot) => {
+        if (snapshot.empty) {
+          container.innerHTML = '<p class="text-slate-500">Nenhuma escala cadastrada.</p>';
+          return;
+        }
+        container.innerHTML = snapshot.docs.map(d => {
+          const item = d.data();
+          return `
+            <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700">
+              <div class="flex items-center justify-between mb-1">
+                <strong class="text-white">${esc(item.periodo)}</strong>
+                <span class="text-xs px-2 py-0.5 rounded bg-blue-900/60 text-blue-300 uppercase">${esc(item.setor)}</span>
+              </div>
+              <p class="text-slate-300 whitespace-pre-line">${esc(item.dados)}</p>
+            </div>
+          `;
+        }).join('');
+      }, (err) => {
+        container.innerHTML = `<p class="text-red-400">Erro ao carregar escalas: ${esc(err.message)}</p>`;
+      });
+    }
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      loginError.classList.add('hidden');
+      loginBtn.disabled = true;
+      loginBtn.textContent = 'Entrando...';
+
+      try {
+        await signInWithEmailAndPassword(
+          auth,
+          document.getElementById('email').value.trim(),
+          document.getElementById('password').value
+        );
+      } catch (err) {
+        loginError.textContent = `Falha no login (${err.code || 'erro desconhecido'}).`;
+        loginError.classList.remove('hidden');
+      } finally {
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'Entrar';
+      }
+    });
+
+    document.getElementById('aviso-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await addDoc(collection(db, 'avisos'), {
+          titulo: document.getElementById('aviso-titulo').value.trim(),
+          categoria: document.getElementById('aviso-categoria').value,
+          mensagem: document.getElementById('aviso-msg').value.trim(),
+          ativo: true,
+          createdAt: serverTimestamp()
+        });
+        e.target.reset();
+      } catch (err) {
+        alert('Erro ao publicar aviso: ' + err.message);
+      }
+    });
+
+    document.getElementById('escala-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await addDoc(collection(db, 'escalas'), {
+          setor: document.getElementById('escala-setor').value,
+          periodo: document.getElementById('escala-periodo').value.trim(),
+          dados: document.getElementById('escala-dados').value.trim(),
+          createdAt: serverTimestamp()
+        });
+        e.target.reset();
+      } catch (err) {
+        alert('Erro ao salvar escala: ' + err.message);
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
+  </script>
+</body>
+</html>
