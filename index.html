@@ -36,46 +36,113 @@
 
   <!-- PAINEL LOGADO -->
   <div id="app-view" class="hidden min-h-screen flex flex-col">
-    <header class="bg-slate-900 border-b border-slate-800 px-6 py-3 flex items-center justify-between">
-      <div>
+    <!-- TOPO -->
+    <header class="bg-slate-900 border-b border-slate-800 px-4 md:px-6 py-3 flex items-center justify-between sticky top-0 z-20">
+      <div class="flex items-center gap-3">
+        <button id="menu-toggle" class="md:hidden px-2 py-1 rounded bg-slate-800 text-slate-200 text-sm">☰</button>
         <span class="font-bold text-white">Portal Suporte Amazonet</span>
-        <span id="user-badge" class="ml-3 text-xs px-2 py-0.5 rounded bg-slate-800 text-blue-400 uppercase"></span>
+        <span id="user-badge" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-blue-400 uppercase"></span>
       </div>
       <div class="flex items-center gap-4">
-        <span id="user-name" class="text-sm text-slate-300"></span>
+        <span id="user-name" class="text-sm text-slate-300 hidden sm:inline"></span>
         <button id="logout-btn" class="text-xs px-3 py-1.5 rounded bg-slate-800 hover:bg-red-600 transition">
           Sair
         </button>
       </div>
     </header>
 
-    <main class="max-w-5xl w-full mx-auto p-6 space-y-6">
-      <!-- BLOCO EXCLUSIVO ADMIN / LIDERANÇA -->
-      <section id="admin-panel" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-5">
-        <h2 class="text-sm font-semibold text-blue-400 uppercase mb-3">Publicar Novo Aviso (Liderança)</h2>
-        <form id="aviso-form" class="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input id="aviso-titulo" type="text" required placeholder="Título do aviso"
-            class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm" />
-          <select id="aviso-categoria" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm">
-            <option value="geral">Geral</option>
-            <option value="instabilidade">Instabilidade</option>
-            <option value="massiva">Massiva</option>
-            <option value="manutencao">Manutenção</option>
-          </select>
-          <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold">
-            Publicar
-          </button>
-          <textarea id="aviso-msg" required rows="2" placeholder="Descrição operacional..."
-            class="md:col-span-4 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm"></textarea>
-        </form>
-      </section>
+    <!-- CORPO: MENU LATERAL + CONTEÚDO -->
+    <div class="flex flex-1">
+      <!-- MENU LATERAL -->
+      <aside id="sidebar" class="hidden md:flex flex-col w-56 bg-slate-900 border-r border-slate-800 p-4 space-y-1 shrink-0">
+        <p class="text-[11px] font-semibold text-slate-500 uppercase px-3 mb-2">Navegação</p>
+        <button data-tab="avisos" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white transition">
+          Avisos
+        </button>
+        <button data-tab="escalas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          Escalas
+        </button>
+        <button data-tab="pops" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          POPs / Manuais
+        </button>
+        <button data-tab="ferramentas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          Ferramentas
+        </button>
+      </aside>
 
-      <!-- QUADRO DE AVISOS EM TEMPO REAL -->
-      <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-        <h2 class="text-sm font-semibold text-slate-300 uppercase mb-4">Avisos Operacionais</h2>
-        <div id="avisos-list" class="space-y-3 text-sm text-slate-400">Carregando...</div>
-      </section>
-    </main>
+      <!-- ÁREA PRINCIPAL -->
+      <main class="flex-1 p-4 md:p-6 max-w-5xl w-full mx-auto space-y-6">
+
+        <!-- ABA: AVISOS -->
+        <div id="tab-avisos" class="tab-content space-y-6">
+          <section class="leader-only hidden bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <h2 class="text-sm font-semibold text-blue-400 uppercase mb-3">Publicar Novo Aviso (Liderança)</h2>
+            <form id="aviso-form" class="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <input id="aviso-titulo" type="text" required placeholder="Título do aviso"
+                class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm" />
+              <select id="aviso-categoria" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm">
+                <option value="geral">Geral</option>
+                <option value="instabilidade">Instabilidade</option>
+                <option value="massiva">Massiva</option>
+                <option value="manutencao">Manutenção</option>
+              </select>
+              <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold py-2">
+                Publicar
+              </button>
+              <textarea id="aviso-msg" required rows="2" placeholder="Descrição operacional..."
+                class="md:col-span-4 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm"></textarea>
+            </form>
+          </section>
+
+          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-4">Avisos Operacionais</h2>
+            <div id="avisos-list" class="space-y-3 text-sm text-slate-400">Carregando...</div>
+          </section>
+        </div>
+
+        <!-- ABA: ESCALAS -->
+        <div id="tab-escalas" class="tab-content hidden space-y-6">
+          <section class="leader-only hidden bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <h2 class="text-sm font-semibold text-blue-400 uppercase mb-3">Publicar / Atualizar Escala (Liderança)</h2>
+            <form id="escala-form" class="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <select id="escala-setor" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm">
+                <option value="helpdesk">Helpdesk</option>
+                <option value="teleoperadores">Teleoperadores</option>
+              </select>
+              <input id="escala-periodo" type="text" required placeholder="Período (ex.: Semana 07/12 a 12/12)"
+                class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm" />
+              <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold py-2">
+                Salvar Escala
+              </button>
+              <textarea id="escala-dados" required rows="3" placeholder="Turnos, folgas ou observações da escala..."
+                class="md:col-span-4 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm"></textarea>
+            </form>
+          </section>
+
+          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-4">Escalas Atuais</h2>
+            <div id="escalas-list" class="space-y-3 text-sm text-slate-400">Carregando...</div>
+          </section>
+        </div>
+
+        <!-- ABA: POPs / MANUAIS -->
+        <div id="tab-pops" class="tab-content hidden">
+          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-2">POPs e Procedimentos Operacionais</h2>
+            <p class="text-sm text-slate-400">Área pronta para receber os procedimentos operacionais padrão e scripts do suporte.</p>
+          </section>
+        </div>
+
+        <!-- ABA: FERRAMENTAS -->
+        <div id="tab-ferramentas" class="tab-content hidden">
+          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-2">Ferramentas Técnicas</h2>
+            <p class="text-sm text-slate-400">Área pronta para o simulador de roteadores, glossário técnico (dBm, RSSI, GPON) e links rápidos.</p>
+          </section>
+        </div>
+
+      </main>
+    </div>
   </div>
 
   <script type="module">
@@ -98,18 +165,46 @@
 
     const loginView = document.getElementById('login-view');
     const appView = document.getElementById('app-view');
-    const adminPanel = document.getElementById('admin-panel');
     const loginError = document.getElementById('login-error');
+    const sidebar = document.getElementById('sidebar');
 
-    let unsubscribeAvisos = null;
+    let unsubAvisos = null;
+    let unsubEscalas = null;
 
     const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));
 
+    // Navegação do menu lateral
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('bg-blue-600', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-slate-300', !active);
+        btn.classList.toggle('hover:bg-slate-800', !active);
+      });
+
+      if (window.innerWidth < 768) sidebar.classList.add('hidden');
+    }
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById('menu-toggle').addEventListener('click', () => {
+      sidebar.classList.toggle('hidden');
+      sidebar.classList.toggle('flex');
+    });
+
+    // Autenticação e perfil
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
-        if (unsubscribeAvisos) { unsubscribeAvisos(); unsubscribeAvisos = null; }
+        if (unsubAvisos) { unsubAvisos(); unsubAvisos = null; }
+        if (unsubEscalas) { unsubEscalas(); unsubEscalas = null; }
         loginView.classList.remove('hidden');
         appView.classList.add('hidden');
         return;
@@ -135,75 +230,16 @@
       document.getElementById('user-name').textContent = nome;
       document.getElementById('user-badge').textContent = role;
 
-      if (role === 'admin' || role === 'lideranca') {
-        adminPanel.classList.remove('hidden');
-      } else {
-        adminPanel.classList.add('hidden');
-      }
+      const isLeader = role === 'admin' || role === 'lideranca';
+      document.querySelectorAll('.leader-only').forEach(el => {
+        el.classList.toggle('hidden', !isLeader);
+      });
 
       escutarAvisos();
+      escutarEscalas();
     });
 
     function escutarAvisos() {
       const container = document.getElementById('avisos-list');
       const q = query(collection(db, 'avisos'), orderBy('createdAt', 'desc'));
-
-      if (unsubscribeAvisos) unsubscribeAvisos();
-      unsubscribeAvisos = onSnapshot(q, (snapshot) => {
-        if (snapshot.empty) {
-          container.innerHTML = '<p class="text-slate-500">Nenhum aviso publicado.</p>';
-          return;
-        }
-        container.innerHTML = snapshot.docs.map(d => {
-          const item = d.data();
-          return `
-            <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700">
-              <div class="flex items-center justify-between mb-1">
-                <strong class="text-white">${esc(item.titulo)}</strong>
-                <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-200 uppercase">${esc(item.categoria)}</span>
-              </div>
-              <p class="text-slate-300 whitespace-pre-line">${esc(item.mensagem)}</p>
-            </div>
-          `;
-        }).join('');
-      }, (err) => {
-        container.innerHTML = `<p class="text-red-400">Erro ao carregar avisos: ${esc(err.message)}</p>`;
-      });
-    }
-
-    document.getElementById('login-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      loginError.classList.add('hidden');
-      try {
-        await signInWithEmailAndPassword(
-          auth,
-          document.getElementById('email').value.trim(),
-          document.getElementById('password').value
-        );
-      } catch {
-        loginError.classList.remove('hidden');
-      }
-    });
-
-    document.getElementById('aviso-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      try {
-        await addDoc(collection(db, 'avisos'), {
-          titulo: document.getElementById('aviso-titulo').value.trim(),
-          categoria: document.getElementById('aviso-categoria').value,
-          mensagem: document.getElementById('aviso-msg').value.trim(),
-          ativo: true,
-          createdAt: serverTimestamp()
-        });
-        e.target.reset();
-      } catch (err) {
-        alert('Erro ao publicar aviso: ' + err.message);
-      }
-    });
-
-    document.getElementById('logout-btn').addEventListener('click', () => {
-      signOut(auth);
-    });
-  </script>
-</body>
-</html>
+      if (un
