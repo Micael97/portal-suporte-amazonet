@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Portal Suporte Técnico — Amazonet</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .sched-table { width: 100%; border-collapse: collapse; }
+    .sched-table th, .sched-table td { border: 1px solid #334155; text-align: center; padding: 6px 4px; font-size: 12px; }
+    .cell-f { background: rgba(239, 68, 68, 0.2); color: #fca5a5; font-weight: 800; }
+    .cell-he { background: rgba(245, 158, 11, 0.2); color: #fcd34d; font-weight: 800; }
+    .cell-fe { background: rgba(59, 130, 246, 0.2); color: #93c5fd; font-weight: 800; }
+    .cell-work { background: #0f172a; color: #64748b; }
+    .dimmed-row { opacity: 0.2; }
+    .selected-day { box-shadow: inset 0 0 0 2px #f59e0b; }
+  </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
 
@@ -44,9 +54,7 @@
       </div>
       <div class="flex items-center gap-4">
         <span id="user-name" class="text-sm text-slate-300 hidden sm:inline"></span>
-        <button id="logout-btn" class="text-xs px-3 py-1.5 rounded bg-slate-800 hover:bg-red-600 transition">
-          Sair
-        </button>
+        <button id="logout-btn" class="text-xs px-3 py-1.5 rounded bg-slate-800 hover:bg-red-600 transition">Sair</button>
       </div>
     </header>
 
@@ -54,22 +62,14 @@
       <!-- MENU LATERAL -->
       <aside id="sidebar" class="hidden md:flex flex-col w-56 bg-slate-900 border-r border-slate-800 p-4 space-y-1 shrink-0">
         <p class="text-[11px] font-semibold text-slate-500 uppercase px-3 mb-2">Navegação</p>
-        <button data-tab="avisos" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white transition">
-          Avisos
-        </button>
-        <button data-tab="escalas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
-          Escalas
-        </button>
-        <button data-tab="pops" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
-          POPs / Manuais
-        </button>
-        <button data-tab="ferramentas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
-          Ferramentas
-        </button>
+        <button data-tab="avisos" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white transition">Avisos</button>
+        <button data-tab="escalas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Escalas</button>
+        <button data-tab="pops" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">POPs / Manuais</button>
+        <button data-tab="ferramentas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Ferramentas</button>
       </aside>
 
       <!-- ÁREA PRINCIPAL -->
-      <main class="flex-1 p-4 md:p-6 max-w-5xl w-full mx-auto space-y-6">
+      <main class="flex-1 p-4 md:p-6 max-w-6xl w-full mx-auto space-y-6 overflow-x-hidden">
 
         <!-- ABA: AVISOS -->
         <div id="tab-avisos" class="tab-content space-y-6">
@@ -84,9 +84,7 @@
                 <option value="massiva">Massiva</option>
                 <option value="manutencao">Manutenção</option>
               </select>
-              <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold py-2">
-                Publicar
-              </button>
+              <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold py-2">Publicar</button>
               <textarea id="aviso-msg" required rows="2" placeholder="Descrição operacional..."
                 class="md:col-span-4 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm"></textarea>
             </form>
@@ -99,248 +97,44 @@
         </div>
 
         <!-- ABA: ESCALAS -->
-        <div id="tab-escalas" class="tab-content hidden space-y-6">
-          <section class="leader-only hidden bg-slate-900 border border-slate-800 rounded-xl p-5">
-            <h2 class="text-sm font-semibold text-blue-400 uppercase mb-3">Publicar / Atualizar Escala (Liderança)</h2>
-            <form id="escala-form" class="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <select id="escala-setor" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm">
-                <option value="helpdesk">Helpdesk</option>
-                <option value="teleoperadores">Teleoperadores</option>
+        <div id="tab-escalas" class="tab-content hidden space-y-4">
+          <!-- BARRA DE GESTÃO (EXCLUSIVA ADMIN / LIDERANÇA) -->
+          <section class="leader-only hidden bg-slate-900 border border-blue-900/60 rounded-xl p-4 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <h2 class="text-sm font-bold text-blue-400 uppercase">Editor de Escala (Liderança)</h2>
+                <p class="text-xs text-slate-400">Clique nas células da tabela para alternar: Trabalho → F → HE → FE</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="text-xs text-slate-400">Início (Seg):</label>
+                <input id="sched-start-date" type="date" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs" />
+                <button id="btn-gen-week" type="button" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-xs font-semibold">Gerar 7 dias</button>
+                <button id="btn-save-sched" type="button" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Salvar no Banco</button>
+              </div>
+            </div>
+
+            <form id="add-staff-form" class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+              <input id="staff-name" type="text" required placeholder="Nome do colaborador"
+                class="sm:col-span-2 px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs" />
+              <select id="staff-team" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs">
+                <option value="01">Equipe 01</option>
+                <option value="02">Equipe 02</option>
+                <option value="SAC">Teleoperador</option>
               </select>
-              <input id="escala-periodo" type="text" required placeholder="Período (ex.: Semana 07/12 a 12/12)"
-                class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm" />
-              <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold py-2">
-                Salvar Escala
-              </button>
-              <textarea id="escala-dados" required rows="3" placeholder="Turnos, folgas ou observações da escala..."
-                class="md:col-span-4 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm"></textarea>
+              <select id="staff-turno" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs">
+                <option value="M">M (07:00 às 16:24)</option>
+                <option value="Inter">Inter (09:00 às 18:24)</option>
+                <option value="N">N (12:36 às 22:00)</option>
+              </select>
+              <button type="submit" class="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-xs font-semibold">+ Adicionar</button>
             </form>
           </section>
 
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-4">Escalas Atuais</h2>
-            <div id="escalas-list" class="space-y-3 text-sm text-slate-400">Carregando...</div>
-          </section>
-        </div>
-
-        <!-- ABA: POPs / MANUAIS -->
-        <div id="tab-pops" class="tab-content hidden">
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-2">POPs e Procedimentos Operacionais</h2>
-            <p class="text-sm text-slate-400">Área pronta para receber os procedimentos operacionais padrão e scripts do suporte.</p>
-          </section>
-        </div>
-
-        <!-- ABA: FERRAMENTAS -->
-        <div id="tab-ferramentas" class="tab-content hidden">
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-2">Ferramentas Técnicas</h2>
-            <p class="text-sm text-slate-400">Área pronta para o simulador de roteadores, glossário técnico (dBm, RSSI, GPON) e links rápidos.</p>
-          </section>
-        </div>
-
-      </main>
-    </div>
-  </div>
-
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, doc, getDoc, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyC9yj3seIf9WPbBxfH15IYVcmbid8XIG74",
-      authDomain: "portal-suporte-et.firebaseapp.com",
-      projectId: "portal-suporte-et",
-      storageBucket: "portal-suporte-et.firebasestorage.app",
-      messagingSenderId: "21940981078",
-      appId: "1:21940981078:web:92f7119117c4c45d2c1af7"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-
-    const loginView = document.getElementById('login-view');
-    const appView = document.getElementById('app-view');
-    const loginError = document.getElementById('login-error');
-    const loginBtn = document.getElementById('login-btn');
-    const sidebar = document.getElementById('sidebar');
-
-    let unsubAvisos = null;
-    let unsubEscalas = null;
-
-    const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
-
-    function switchTab(tabName) {
-      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
-
-      document.querySelectorAll('.nav-btn').forEach(btn => {
-        const active = btn.dataset.tab === tabName;
-        btn.classList.toggle('bg-blue-600', active);
-        btn.classList.toggle('text-white', active);
-        btn.classList.toggle('text-slate-300', !active);
-        btn.classList.toggle('hover:bg-slate-800', !active);
-      });
-
-      if (window.innerWidth < 768) sidebar.classList.add('hidden');
-    }
-
-    document.querySelectorAll('.nav-btn').forEach(btn => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-    });
-
-    document.getElementById('menu-toggle').addEventListener('click', () => {
-      sidebar.classList.toggle('hidden');
-      sidebar.classList.toggle('flex');
-    });
-
-    onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        if (unsubAvisos) { unsubAvisos(); unsubAvisos = null; }
-        if (unsubEscalas) { unsubEscalas(); unsubEscalas = null; }
-        loginView.classList.remove('hidden');
-        appView.classList.add('hidden');
-        return;
-      }
-
-      loginView.classList.add('hidden');
-      appView.classList.remove('hidden');
-
-      let role = 'operador';
-      let nome = user.email;
-
-      try {
-        const userSnap = await getDoc(doc(db, 'users', user.uid));
-        if (userSnap.exists()) {
-          const data = userSnap.data();
-          role = data.role || 'operador';
-          nome = data.name || user.email;
-        }
-      } catch (err) {
-        console.error('Erro ao buscar perfil:', err);
-      }
-
-      document.getElementById('user-name').textContent = nome;
-      document.getElementById('user-badge').textContent = role;
-
-      const isLeader = role === 'admin' || role === 'lideranca';
-      document.querySelectorAll('.leader-only').forEach(el => {
-        el.classList.toggle('hidden', !isLeader);
-      });
-
-      escutarAvisos();
-      escutarEscalas();
-    });
-
-    function escutarAvisos() {
-      const container = document.getElementById('avisos-list');
-      const q = query(collection(db, 'avisos'), orderBy('createdAt', 'desc'));
-      if (unsubAvisos) unsubAvisos();
-      unsubAvisos = onSnapshot(q, (snapshot) => {
-        if (snapshot.empty) {
-          container.innerHTML = '<p class="text-slate-500">Nenhum aviso publicado.</p>';
-          return;
-        }
-        container.innerHTML = snapshot.docs.map(d => {
-          const item = d.data();
-          return `
-            <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700">
-              <div class="flex items-center justify-between mb-1">
-                <strong class="text-white">${esc(item.titulo)}</strong>
-                <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-200 uppercase">${esc(item.categoria)}</span>
-              </div>
-              <p class="text-slate-300 whitespace-pre-line">${esc(item.mensagem)}</p>
-            </div>
-          `;
-        }).join('');
-      }, (err) => {
-        container.innerHTML = `<p class="text-red-400">Erro ao carregar avisos: ${esc(err.message)}</p>`;
-      });
-    }
-
-    function escutarEscalas() {
-      const container = document.getElementById('escalas-list');
-      const q = query(collection(db, 'escalas'), orderBy('createdAt', 'desc'));
-      if (unsubEscalas) unsubEscalas();
-      unsubEscalas = onSnapshot(q, (snapshot) => {
-        if (snapshot.empty) {
-          container.innerHTML = '<p class="text-slate-500">Nenhuma escala cadastrada.</p>';
-          return;
-        }
-        container.innerHTML = snapshot.docs.map(d => {
-          const item = d.data();
-          return `
-            <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700">
-              <div class="flex items-center justify-between mb-1">
-                <strong class="text-white">${esc(item.periodo)}</strong>
-                <span class="text-xs px-2 py-0.5 rounded bg-blue-900/60 text-blue-300 uppercase">${esc(item.setor)}</span>
-              </div>
-              <p class="text-slate-300 whitespace-pre-line">${esc(item.dados)}</p>
-            </div>
-          `;
-        }).join('');
-      }, (err) => {
-        container.innerHTML = `<p class="text-red-400">Erro ao carregar escalas: ${esc(err.message)}</p>`;
-      });
-    }
-
-    document.getElementById('login-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      loginError.classList.add('hidden');
-      loginBtn.disabled = true;
-      loginBtn.textContent = 'Entrando...';
-
-      try {
-        await signInWithEmailAndPassword(
-          auth,
-          document.getElementById('email').value.trim(),
-          document.getElementById('password').value
-        );
-      } catch (err) {
-        loginError.textContent = `Falha no login (${err.code || 'erro desconhecido'}).`;
-        loginError.classList.remove('hidden');
-      } finally {
-        loginBtn.disabled = false;
-        loginBtn.textContent = 'Entrar';
-      }
-    });
-
-    document.getElementById('aviso-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      try {
-        await addDoc(collection(db, 'avisos'), {
-          titulo: document.getElementById('aviso-titulo').value.trim(),
-          categoria: document.getElementById('aviso-categoria').value,
-          mensagem: document.getElementById('aviso-msg').value.trim(),
-          ativo: true,
-          createdAt: serverTimestamp()
-        });
-        e.target.reset();
-      } catch (err) {
-        alert('Erro ao publicar aviso: ' + err.message);
-      }
-    });
-
-    document.getElementById('escala-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      try {
-        await addDoc(collection(db, 'escalas'), {
-          setor: document.getElementById('escala-setor').value,
-          periodo: document.getElementById('escala-periodo').value.trim(),
-          dados: document.getElementById('escala-dados').value.trim(),
-          createdAt: serverTimestamp()
-        });
-        e.target.reset();
-      } catch (err) {
-        alert('Erro ao salvar escala: ' + err.message);
-      }
-    });
-
-    document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
-  </script>
-</body>
-</html>
+          <!-- FILTROS E RESUMO -->
+          <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="sched-search" type="text" placeholder="Buscar colaborador..."
+                  class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs w-44" />
+                <button data-code="F" class="code-btn px-2.5 py-1 rounded border border-red-800/60 bg-red-950/40 text-red-300 text-xs font-bold">F (<span id="cnt-f">0</span>)</button>
+                <button data-code="HE" class="code-btn px-2.5 py-1 rounded border border-amber-800/60 bg-amber-950/40 text-amber-300 text-xs font-bold">HE (<span id="cnt-he">0</span>)</button
