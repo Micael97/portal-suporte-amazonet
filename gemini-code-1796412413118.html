@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Suporte Técnico — Amazonet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+
+  <!-- TELA DE LOGIN -->
+  <div id="login-view" class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">
+      <h1 class="text-xl font-bold text-white mb-1">Suporte Técnico Amazonet</h1>
+      <p class="text-sm text-slate-400 mb-6">Acesso restrito à operação</p>
+
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Usuário / E-mail</label>
+          <input id="email" type="email" required placeholder="nome@amazonet.local"
+            class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Senha</label>
+          <input id="password" type="password" required
+            class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <p id="login-error" class="text-xs text-red-400 hidden">Usuário ou senha inválidos.</p>
+        <button type="submit"
+          class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-semibold transition">
+          Entrar
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- PAINEL LOGADO -->
+  <div id="app-view" class="hidden min-h-screen flex flex-col">
+    <header class="bg-slate-900 border-b border-slate-800 px-6 py-3 flex items-center justify-between">
+      <div>
+        <span class="font-bold text-white">Portal Suporte Amazonet</span>
+        <span id="user-badge" class="ml-3 text-xs px-2 py-0.5 rounded bg-slate-800 text-blue-400 uppercase"></span>
+      </div>
+      <div class="flex items-center gap-4">
+        <span id="user-name" class="text-sm text-slate-300"></span>
+        <button id="logout-btn" class="text-xs px-3 py-1.5 rounded bg-slate-800 hover:bg-red-600 transition">
+          Sair
+        </button>
+      </div>
+    </header>
+
+    <main class="max-w-5xl w-full mx-auto p-6 space-y-6">
+      <!-- BLOCO EXCLUSIVO ADMIN / LIDERANÇA -->
+      <section id="admin-panel" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <h2 class="text-sm font-semibold text-blue-400 uppercase mb-3">Publicar Novo Aviso (Liderança)</h2>
+        <form id="aviso-form" class="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <input id="aviso-titulo" type="text" required placeholder="Título do aviso"
+            class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm" />
+          <select id="aviso-categoria" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm">
+            <option value="geral">Geral</option>
+            <option value="instabilidade">Instabilidade</option>
+            <option value="massiva">Massiva</option>
+            <option value="manutencao">Manutenção</option>
+          </select>
+          <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold">
+            Publicar
+          </button>
+          <textarea id="aviso-msg" required rows="2" placeholder="Descrição operacional..."
+            class="md:col-span-4 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm"></textarea>
+        </form>
+      </section>
+
+      <!-- QUADRO DE AVISOS EM TEMPO REAL -->
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <h2 class="text-sm font-semibold text-slate-300 uppercase mb-4">Avisos Operacionais</h2>
+        <div id="avisos-list" class="space-y-3 text-sm text-slate-400">Carregando...</div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, doc, getDoc, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyC9yj3seIf9WPbBxfH15IYVcmbid8XIG74",
+      authDomain: "portal-suporte-et.firebaseapp.com",
+      projectId: "portal-suporte-et",
+      storageBucket: "portal-suporte-et.firebasestorage.app",
+      messagingSenderId: "21940981078",
+      appId: "1:21940981078:web:92f7119117c4c45d2c1af7"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const loginView = document.getElementById('login-view');
+    const appView = document.getElementById('app-view');
+    const adminPanel = document.getElementById('admin-panel');
+    const loginError = document.getElementById('login-error');
+
+    let unsubscribeAvisos = null;
+
+    const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        if (unsubscribeAvisos) { unsubscribeAvisos(); unsubscribeAvisos = null; }
+        loginView.classList.remove('hidden');
+        appView.classList.add('hidden');
+        return;
+      }
+
+      loginView.classList.add('hidden');
+      appView.classList.remove('hidden');
+
+      let role = 'operador';
+      let nome = user.email;
+
+      try {
+        const userSnap = await getDoc(doc(db, 'users', user.uid));
+        if (userSnap.exists()) {
+          const data = userSnap.data();
+          role = data.role || 'operador';
+          nome = data.name || user.email;
+        }
+      } catch (err) {
+        console.error('Erro ao buscar perfil:', err);
+      }
+
+      document.getElementById('user-name').textContent = nome;
+      document.getElementById('user-badge').textContent = role;
+
+      if (role === 'admin' || role === 'lideranca') {
+        adminPanel.classList.remove('hidden');
+      } else {
+        adminPanel.classList.add('hidden');
+      }
+
+      escutarAvisos();
+    });
+
+    function escutarAvisos() {
+      const container = document.getElementById('avisos-list');
+      const q = query(collection(db, 'avisos'), orderBy('createdAt', 'desc'));
+
+      if (unsubscribeAvisos) unsubscribeAvisos();
+      unsubscribeAvisos = onSnapshot(q, (snapshot) => {
+        if (snapshot.empty) {
+          container.innerHTML = '<p class="text-slate-500">Nenhum aviso publicado.</p>';
+          return;
+        }
+        container.innerHTML = snapshot.docs.map(d => {
+          const item = d.data();
+          return `
+            <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700">
+              <div class="flex items-center justify-between mb-1">
+                <strong class="text-white">${esc(item.titulo)}</strong>
+                <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-200 uppercase">${esc(item.categoria)}</span>
+              </div>
+              <p class="text-slate-300 whitespace-pre-line">${esc(item.mensagem)}</p>
+            </div>
+          `;
+        }).join('');
+      }, (err) => {
+        container.innerHTML = `<p class="text-red-400">Erro ao carregar avisos: ${esc(err.message)}</p>`;
+      });
+    }
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      loginError.classList.add('hidden');
+      try {
+        await signInWithEmailAndPassword(
+          auth,
+          document.getElementById('email').value.trim(),
+          document.getElementById('password').value
+        );
+      } catch {
+        loginError.classList.remove('hidden');
+      }
+    });
+
+    document.getElementById('aviso-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await addDoc(collection(db, 'avisos'), {
+          titulo: document.getElementById('aviso-titulo').value.trim(),
+          categoria: document.getElementById('aviso-categoria').value,
+          mensagem: document.getElementById('aviso-msg').value.trim(),
+          ativo: true,
+          createdAt: serverTimestamp()
+        });
+        e.target.reset();
+      } catch (err) {
+        alert('Erro ao publicar aviso: ' + err.message);
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      signOut(auth);
+    });
+  </script>
+</body>
+</html>
