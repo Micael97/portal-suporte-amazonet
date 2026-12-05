@@ -44,39 +44,7 @@ const ROLES = {
 };
 
 // Carga inicial (usada apenas enquanto o Firestore estiver vazio)
-const DEFAULT_OPERATORS = [
-  {
-    name: 'ANTONIO FREITAS',
-    shiftGroup: 'manha',
-    hours: '07:00 às 13:00',
-    days: { seg: 'RECORRENTES', ter: 'OFFLINE', qua: 'TITULARIDADE', qui: 'RECORRENTES', sex: 'OFFLINE', sab: 'TITULARIDADE' }
-  },
-  {
-    name: 'EVELY CASTRO',
-    shiftGroup: 'manha',
-    hours: '08:00 às 14:00',
-    days: { seg: 'TITULARIDADE', ter: 'RECORRENTES', qua: 'OFFLINE', qui: 'TITULARIDADE', sex: 'RECORRENTES', sab: 'OFFLINE' }
-  },
-  {
-    name: 'MATHEUS JOVINO',
-    shiftGroup: 'manha',
-    hours: '08:00 às 14:00',
-    days: { seg: 'OFFLINE', ter: 'TITULARIDADE', qua: 'RECORRENTES', qui: 'OFFLINE', sex: 'TITULARIDADE', sab: 'RECORRENTES' }
-  },
-  {
-    name: 'VITÓRIA NOGUEIRA',
-    shiftGroup: 'tarde',
-    hours: '14:00 às 20:00',
-    days: { seg: 'RECORRENTES', ter: 'OFFLINE', qua: 'TITULARIDADE', qui: 'RECORRENTES', sex: 'OFFLINE', sab: 'TITULARIDADE' }
-  },
-  {
-    name: 'JEAN SILVA',
-    shiftGroup: 'tarde',
-    hours: '13:00 às 19:00',
-    days: { seg: 'OFFLINE', ter: 'TITULARIDADE', qua: 'RECORRENTES', qui: 'OFFLINE', sex: 'TITULARIDADE', sab: 'RECORRENTES' }
-  }
-];
-
+const DEFAULT_OPERATORS = [];  
 const ROLE_ORDER = ['OFFLINE', 'RECORRENTES', 'TITULARIDADE'];
 const DAYS = [
   { id: 'seg', label: 'SEGUNDA' },
