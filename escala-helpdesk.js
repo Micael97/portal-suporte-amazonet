@@ -187,7 +187,6 @@ function normalizeScheduleCode(raw) {
 }
 
 function mapRowsToSchedule(rows, staffList, daysCount) {
-  // Procura linha de cabeçalho que contenha números de dias (ex: 1, 2, 3...)
   let headerIdx = -1;
   let dayColMap = {};
 
@@ -266,7 +265,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   const state = {
     sector: 'helpdesk',
     monthKey: '2026-12',
-    periodFilter: 'all', // 'all' ou 'w1'..'w5'
+    periodFilter: 'all',
     search: '',
     codeFilter: null,
     shiftFilter: null,
@@ -276,7 +275,6 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   };
 
   container.innerHTML = `
-  <span><strong>Modo Edição ativo:</strong> clique em qualquer dia para alternar (Vazio → F → HE → FE → FER → Vazio).</span>
     <div class="space-y-3 w-full max-w-full overflow-x-hidden">
       <!-- TOPO: ABAS DE SETOR + CONTROLES -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
@@ -340,7 +338,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
       <div class="flex flex-col xl:flex-row gap-3 items-start w-full">
         <div class="w-full xl:flex-1 min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
           <div id="esc-edit-banner" class="hidden bg-amber-500/15 border-b border-amber-500/40 px-3 py-2 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
-            <span><strong>Modo Edição ativo:</strong> clique em qualquer dia para alternar (Vazio → F → HE → FE → FER).</span>
+            <span><strong>Modo Edição ativo:</strong> clique em qualquer dia para alternar (Vazio → F → HE → FE → FER → Vazio).</span>
             <div class="flex items-center gap-2">
               <button id="esc-restore-default" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-200">
                 Aplicar Base Dez/26
@@ -537,7 +535,6 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     const counts = { F: 0, HE: 0, FE: 0, FER: 0 };
     const isCompactMonth = visibleDays.length > 15;
 
-    // 1. TABELA DESKTOP (100% LARGURA, ZERO SCROLL HORIZONTAL)
     let colgroup = '<colgroup>';
     if (sectorCfg.hasTeam) colgroup += '<col style="width: 4.5%;" />';
     colgroup += `<col style="width: ${sectorCfg.hasTeam ? '6%' : '8%'};" />`;
@@ -597,7 +594,6 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
       });
       html += '</tr>';
 
-      // 2. CARD CELULAR (GRADE 7 COLUNAS, ZERO SCROLL HORIZONTAL)
       if (isVisible) {
         mobileCards.push(`
           <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5">
@@ -756,7 +752,6 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     }
   }
 
-  // Eventos principais
   container.querySelector('#esc-sector-tabs').addEventListener('click', (e) => {
     const btn = e.target.closest('.esc-sector-btn');
     if (btn && btn.dataset.sector !== state.sector) {
@@ -810,7 +805,6 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   tableEl.addEventListener('click', (e) => handleCellClick(e.target));
   mobileEl.addEventListener('click', (e) => handleCellClick(e.target));
 
-  // Modo Edição e Restaurar Base
   const editBtn = container.querySelector('#esc-toggle-edit');
   if (editBtn) {
     editBtn.addEventListener('click', () => {
@@ -837,7 +831,6 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     });
   }
 
-  // Upload de Arquivo (XLSX, XLS, CSV, JSON, TSV)
   const uploadBtn = container.querySelector('#esc-upload-btn');
   const uploadInput = container.querySelector('#esc-upload-input');
   if (uploadBtn && uploadInput) {
