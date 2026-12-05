@@ -14,6 +14,27 @@
     .cell-work { background: #0f172a; color: #64748b; }
     .dimmed-row { opacity: 0.2; }
     .selected-day { box-shadow: inset 0 0 0 2px #f59e0b; }
+
+    /* Mural de Aniversários (estilo claro e colorido) */
+    .mural-frame {
+      background: repeating-linear-gradient(
+        135deg,
+        #fda4af 0px, #fda4af 14px,
+        #fde68a 14px, #fde68a 28px,
+        #a7f3d0 28px, #a7f3d0 42px,
+        #93c5fd 42px, #93c5fd 56px,
+        #d8b4fe 56px, #d8b4fe 70px
+      );
+      padding: 14px;
+      border-radius: 20px;
+    }
+    .parabens-letter {
+      display: inline-block;
+      font-weight: 900;
+      -webkit-text-stroke: 2px #1e293b;
+      text-shadow: 2px 3px 0 #1e293b;
+      letter-spacing: 0.04em;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
@@ -99,7 +120,6 @@
 
         <!-- ABA: ESCALAS -->
         <div id="tab-escalas" class="tab-content hidden space-y-4">
-          <!-- BARRA DE GESTÃO (EXCLUSIVA ADMIN / LIDERANÇA) -->
           <section class="leader-only hidden bg-slate-900 border border-blue-900/60 rounded-xl p-4 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
               <div>
@@ -131,7 +151,6 @@
             </form>
           </section>
 
-          <!-- FILTROS E RESUMO -->
           <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2">
@@ -149,7 +168,6 @@
               </div>
             </div>
 
-            <!-- TABELA INTERATIVA -->
             <div class="overflow-x-auto">
               <table id="sched-table" class="sched-table"></table>
             </div>
@@ -173,25 +191,74 @@
           </section>
         </div>
 
-        <!-- ABA: ANIVERSÁRIO -->
-        <div id="tab-aniversario" class="tab-content hidden">
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-            <div class="flex items-center justify-between">
-              <h2 class="text-sm font-semibold text-slate-300 uppercase">Aniversariantes da Equipe</h2>
-              <span class="text-[11px] text-slate-500">Atualizado via Google Sheets</span>
-            </div>
+        <!-- ABA: ANIVERSÁRIO (MURAL 12 MESES CLARO E COLORIDO VIA GOOGLE SHEETS) -->
+        <div id="tab-aniversario" class="tab-content hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="aniv-status" class="text-xs text-slate-400">Sincronizado com Google Sheets (aba Aniversários)</span>
+            <button id="btn-reload-aniv" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200">
+              Atualizar Mural
+            </button>
+          </div>
 
-            <div id="aniv-wrapper" class="w-full max-w-[780px] mx-auto overflow-hidden rounded-lg bg-white shadow relative" style="height: 420px;">
-              <div id="aniv-stage" style="width: 780px; height: 420px; position: absolute; top: 0; left: 0; transform-origin: top left; overflow: hidden;">
-                <iframe
-                  src="https://docs.google.com/spreadsheets/d/1J6mpxn3e6SjoxKGfFOArk3uEyIp4TSLkMLRgckURQjA/htmlembed?gid=1596702193&single=true&widget=false&headers=false&chrome=false"
-                  style="border: none; width: 804px; height: 444px; display: block; pointer-events: none;"
-                  scrolling="no"
-                  title="Aniversariantes Amazonet">
-                </iframe>
+          <div class="mural-frame shadow-2xl">
+            <div class="bg-white text-slate-900 border-2 border-slate-900 rounded-2xl p-4 sm:p-6 space-y-5">
+              <!-- CABEÇALHO FESTIVO -->
+              <div class="text-center space-y-2">
+                <h2 class="text-4xl sm:text-6xl select-none leading-none">
+                  <span class="parabens-letter text-purple-300">P</span>
+                  <span class="parabens-letter text-amber-300">A</span>
+                  <span class="parabens-letter text-cyan-300">R</span>
+                  <span class="parabens-letter text-pink-300">A</span>
+                  <span class="parabens-letter text-rose-300">B</span>
+                  <span class="parabens-letter text-yellow-300">É</span>
+                  <span class="parabens-letter text-sky-300">N</span>
+                  <span class="parabens-letter text-fuchsia-300">S</span>
+                </h2>
+
+                <!-- ILUSTRAÇÃO SVG (BONEQUINHOS + BOLO) -->
+                <div class="flex items-end justify-center gap-6 sm:gap-12 pt-1">
+                  <!-- Bonequinho Esquerdo -->
+                  <svg viewBox="0 0 90 95" class="w-16 h-16 sm:w-20 sm:h-20" aria-hidden="true">
+                    <polygon points="45,5 30,28 60,28" fill="#f9a8d4" stroke="#1e293b" stroke-width="2.5"/>
+                    <circle cx="45" cy="5" r="3.5" fill="#fde047" stroke="#1e293b" stroke-width="2"/>
+                    <path d="M28,90 C28,48 30,30 45,30 C60,30 62,48 62,90" fill="#ffffff" stroke="#1e293b" stroke-width="3"/>
+                    <circle cx="38" cy="44" r="2.2" fill="#1e293b"/>
+                    <circle cx="52" cy="44" r="2.2" fill="#1e293b"/>
+                    <path d="M40,51 Q45,56 50,51" fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linecap="round"/>
+                    <path d="M30,66 L10,44" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M60,66 L80,44" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>
+                  </svg>
+
+                  <!-- Bolo de Aniversário -->
+                  <svg viewBox="0 0 100 95" class="w-20 h-20 sm:w-24 sm:h-24" aria-hidden="true">
+                    <path d="M50,7 C55,14 55,20 50,23 C45,20 45,14 50,7 Z" fill="#fde047" stroke="#1e293b" stroke-width="2"/>
+                    <rect x="47" y="23" width="6" height="14" rx="2" fill="#c084fc" stroke="#1e293b" stroke-width="2"/>
+                    <rect x="26" y="37" width="48" height="20" rx="5" fill="#fef08a" stroke="#1e293b" stroke-width="2.5"/>
+                    <path d="M26,42 Q34,49 42,42 T58,42 T74,42 L74,37 L26,37 Z" fill="#f472b6" stroke="#1e293b" stroke-width="2"/>
+                    <rect x="16" y="57" width="68" height="30" rx="7" fill="#38bdf8" stroke="#1e293b" stroke-width="2.5"/>
+                    <path d="M16,64 Q27,73 38,64 T60,64 T84,64 L84,57 L16,57 Z" fill="#fb7185" stroke="#1e293b" stroke-width="2"/>
+                  </svg>
+
+                  <!-- Bonequinho Direito -->
+                  <svg viewBox="0 0 90 95" class="w-16 h-16 sm:w-20 sm:h-20" aria-hidden="true">
+                    <polygon points="45,5 30,28 60,28" fill="#7dd3fc" stroke="#1e293b" stroke-width="2.5"/>
+                    <circle cx="45" cy="5" r="3.5" fill="#fde047" stroke="#1e293b" stroke-width="2"/>
+                    <path d="M28,90 C28,48 30,30 45,30 C60,30 62,48 62,90" fill="#ffffff" stroke="#1e293b" stroke-width="3"/>
+                    <circle cx="38" cy="44" r="2.2" fill="#1e293b"/>
+                    <circle cx="52" cy="44" r="2.2" fill="#1e293b"/>
+                    <path d="M40,51 Q45,56 50,51" fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linecap="round"/>
+                    <path d="M30,66 L10,44" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M60,66 L80,44" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>
+                  </svg>
+                </div>
+              </div>
+
+              <!-- GRADE DOS 12 MESES -->
+              <div id="aniv-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <p class="col-span-full text-center text-sm text-slate-500 py-6">Carregando aniversariantes...</p>
               </div>
             </div>
-          </section>
+          </div>
         </div>
       </main>
     </div>
@@ -236,10 +303,14 @@
     const CODE_CYCLE = ['', 'F', 'HE', 'FE'];
     const DOW_LABELS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
     const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const FULL_MONTHS = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
+
+    const ANIV_SHEET_URL = "https://docs.google.com/spreadsheets/d/1J6mpxn3e6SjoxKGfFOArk3uEyIp4TSLkMLRgckURQjA/gviz/tq?tqx=out:json&sheet=Anivers%C3%A1rios";
 
     let isLeader = false;
     let unsubAvisos = null;
     let unsubEscala = null;
+    let anivLoaded = false;
 
     const schedState = {
       days: [],
@@ -273,340 +344,109 @@
       return days;
     }
 
-    function ajustarIframeAniversario() {
-      const wrapper = document.getElementById('aniv-wrapper');
-      const stage = document.getElementById('aniv-stage');
-      if (!wrapper || !stage || wrapper.clientWidth === 0) return;
-
-      const scale = Math.min(wrapper.clientWidth / 780, 1);
-      stage.style.transform = `scale(${scale})`;
-      wrapper.style.height = `${Math.round(420 * scale)}px`;
-    }
-
-    window.addEventListener('resize', ajustarIframeAniversario);
-
-    // Navegação
-    function switchTab(tabName) {
-      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
-      document.querySelectorAll('.nav-btn').forEach(btn => {
-        const active = btn.dataset.tab === tabName;
-        btn.classList.toggle('bg-blue-600', active);
-        btn.classList.toggle('text-white', active);
-        btn.classList.toggle('text-slate-300', !active);
-        btn.classList.toggle('hover:bg-slate-800', !active);
-      });
-      if (window.innerWidth < 768) sidebar.classList.add('hidden');
-      if (tabName === 'aniversario') ajustarIframeAniversario();
-    }
-
-    document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-    document.getElementById('menu-toggle').addEventListener('click', () => {
-      sidebar.classList.toggle('hidden');
-      sidebar.classList.toggle('flex');
-    });
-
-    // Autenticação
-    onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        if (unsubAvisos) { unsubAvisos(); unsubAvisos = null; }
-        if (unsubEscala) { unsubEscala(); unsubEscala = null; }
-        loginView.classList.remove('hidden');
-        appView.classList.add('hidden');
-        return;
+    // MURAL DE ANIVERSARIANTES (Google Sheets -> Grade 12 meses)
+    function parseBirthDayMonth(cell) {
+      if (!cell) return null;
+      const text = String(cell.f || cell.v || '').trim();
+      const brMatch = text.match(/^(\d{1,2})\/(\d{1,2})/);
+      if (brMatch) {
+        return { day: parseInt(brMatch[1], 10), month: parseInt(brMatch[2], 10) };
       }
+      const gvizMatch = String(cell.v || '').match(/Date\(\d+,(\d+),(\d+)\)/);
+      if (gvizMatch) {
+        return { day: parseInt(gvizMatch[2], 10), month: parseInt(gvizMatch[1], 10) + 1 };
+      }
+      return null;
+    }
 
-      loginView.classList.add('hidden');
-      appView.classList.remove('hidden');
+    async function carregarAniversariantes(force = false) {
+      if (anivLoaded && !force) return;
+      const grid = document.getElementById('aniv-grid');
+      const status = document.getElementById('aniv-status');
+      grid.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-6">Carregando dados do Google Sheets...</p>';
 
-      let role = 'operador';
-      let nome =
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Portal Suporte Técnico — Amazonet</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    .sched-table { width: 100%; border-collapse: collapse; }
-    .sched-table th, .sched-table td { border: 1px solid #334155; text-align: center; padding: 6px 4px; font-size: 12px; }
-    .cell-f { background: rgba(239, 68, 68, 0.2); color: #fca5a5; font-weight: 800; }
-    .cell-he { background: rgba(245, 158, 11, 0.2); color: #fcd34d; font-weight: 800; }
-    .cell-fe { background: rgba(59, 130, 246, 0.2); color: #93c5fd; font-weight: 800; }
-    .cell-work { background: #0f172a; color: #64748b; }
-    .dimmed-row { opacity: 0.2; }
-    .selected-day { box-shadow: inset 0 0 0 2px #f59e0b; }
-  </style>
-</head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+      try {
+        const res = await fetch(ANIV_SHEET_URL);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const raw = await res.text();
+        const start = raw.indexOf('{');
+        const end = raw.lastIndexOf('}');
+        if (start === -1 || end === -1) throw new Error('Resposta inválida da planilha');
 
-  <!-- TELA DE LOGIN -->
-  <div id="login-view" class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">
-      <h1 class="text-xl font-bold text-white mb-1">Suporte Técnico Amazonet</h1>
-      <p class="text-sm text-slate-400 mb-6">Acesso restrito à operação</p>
+        const json = JSON.parse(raw.slice(start, end + 1));
+        const rows = json.table?.rows || [];
+        const byMonth = Array.from({ length: 12 }, () => []);
 
-      <form id="login-form" class="space-y-4">
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Usuário / E-mail</label>
-          <input id="email" type="email" required placeholder="nome@amazonet.local"
-            class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-blue-500" />
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Senha</label>
-          <input id="password" type="password" required
-            class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-blue-500" />
-        </div>
-        <p id="login-error" class="text-xs text-red-400 hidden"></p>
-        <button id="login-btn" type="submit"
-          class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-semibold transition">
-          Entrar
-        </button>
-      </form>
-    </div>
-  </div>
+        rows.forEach(r => {
+          const cells = r.c || [];
+          const nome = String(cells[0]?.v || '').trim();
+          const cargo = String(cells[1]?.v || '').trim();
+          const parsed = parseBirthDayMonth(cells[4]);
+          if (!nome || !parsed || parsed.month < 1 || parsed.month > 12) return;
+          byMonth[parsed.month - 1].push({ nome, cargo, day: parsed.day });
+        });
 
-  <!-- PAINEL LOGADO -->
-  <div id="app-view" class="hidden min-h-screen flex flex-col">
-    <header class="bg-slate-900 border-b border-slate-800 px-4 md:px-6 py-3 flex items-center justify-between sticky top-0 z-20">
-      <div class="flex items-center gap-3">
-        <button id="menu-toggle" class="md:hidden px-2 py-1 rounded bg-slate-800 text-slate-200 text-sm">☰</button>
-        <span class="font-bold text-white">Portal Suporte Amazonet</span>
-        <span id="user-badge" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-blue-400 uppercase"></span>
-      </div>
-      <div class="flex items-center gap-4">
-        <span id="user-name" class="text-sm text-slate-300 hidden sm:inline"></span>
-        <button id="logout-btn" class="text-xs px-3 py-1.5 rounded bg-slate-800 hover:bg-red-600 transition">Sair</button>
-      </div>
-    </header>
+        const currentMonthIdx = new Date().getMonth();
+        const balloonColors = [
+          ['#c084fc', '#fb7185', '#38bdf8'],
+          ['#4ade80', '#fb923c', '#facc15']
+        ];
 
-    <div class="flex flex-1">
-      <!-- MENU LATERAL -->
-      <aside id="sidebar" class="hidden md:flex flex-col w-56 bg-slate-900 border-r border-slate-800 p-4 space-y-1 shrink-0">
-        <p class="text-[11px] font-semibold text-slate-500 uppercase px-3 mb-2">Navegação</p>
-        <button data-tab="avisos" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white transition">Avisos</button>
-        <button data-tab="escalas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Escalas</button>
-        <button data-tab="pops" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">POPs / Manuais</button>
-        <button data-tab="ferramentas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Ferramentas</button>
-        <button data-tab="aniversario" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Aniversário</button>
-      </aside>
+        grid.innerHTML = FULL_MONTHS.map((mes, idx) => {
+          const list = byMonth[idx].sort((a, b) => a.day - b.day);
+          const isCurrent = idx === currentMonthIdx;
+          const [c1, c2, c3] = balloonColors[idx % 2];
+          const cardStyle = isCurrent
+            ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-300'
+            : 'bg-white border-slate-900';
 
-      <!-- ÁREA PRINCIPAL -->
-      <main class="flex-1 p-4 md:p-6 max-w-6xl w-full mx-auto space-y-6 overflow-x-hidden">
-
-        <!-- ABA: AVISOS -->
-        <div id="tab-avisos" class="tab-content space-y-6">
-          <section class="leader-only hidden bg-slate-900 border border-slate-800 rounded-xl p-5">
-            <h2 class="text-sm font-semibold text-blue-400 uppercase mb-3">Publicar Novo Aviso (Liderança)</h2>
-            <form id="aviso-form" class="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <input id="aviso-titulo" type="text" required placeholder="Título do aviso"
-                class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm" />
-              <select id="aviso-categoria" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm">
-                <option value="geral">Geral</option>
-                <option value="instabilidade">Instabilidade</option>
-                <option value="massiva">Massiva</option>
-                <option value="manutencao">Manutenção</option>
-              </select>
-              <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold py-2">Publicar</button>
-              <textarea id="aviso-msg" required rows="2" placeholder="Descrição operacional..."
-                class="md:col-span-4 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm"></textarea>
-            </form>
-          </section>
-
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-4">Avisos Operacionais</h2>
-            <div id="avisos-list" class="space-y-3 text-sm text-slate-400">Carregando...</div>
-          </section>
-        </div>
-
-        <!-- ABA: ESCALAS -->
-        <div id="tab-escalas" class="tab-content hidden space-y-4">
-          <!-- BARRA DE GESTÃO (EXCLUSIVA ADMIN / LIDERANÇA) -->
-          <section class="leader-only hidden bg-slate-900 border border-blue-900/60 rounded-xl p-4 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          return `
+            <div class="relative rounded-2xl border-2 ${cardStyle} p-3.5 min-h-[145px] flex flex-col justify-between shadow-sm">
               <div>
-                <h2 class="text-sm font-bold text-blue-400 uppercase">Editor de Escala (Liderança)</h2>
-                <p class="text-xs text-slate-400">Clique nas células da tabela para alternar: Trabalho → F → HE → FE</p>
+                <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5 mb-2">
+                  <h3 class="font-extrabold text-sm tracking-wide text-slate-900">${mes}</h3>
+                  ${isCurrent ? '<span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-400 text-slate-900">Mês atual</span>' : ''}
+                </div>
+                ${list.length
+                  ? `<ul class="space-y-1.5">
+                      ${list.map(p => `
+                        <li class="flex items-start gap-2 text-xs leading-snug" title="${esc(p.cargo)}">
+                          <span class="shrink-0 font-extrabold text-[11px] px-1.5 py-0.5 rounded bg-pink-100 text-pink-800 border border-pink-200">
+                            ${String(p.day).padStart(2, '0')}
+                          </span>
+                          <span class="font-semibold text-slate-800">${esc(p.nome)}</span>
+                        </li>`).join('')}
+                    </ul>`
+                  : '<p class="text-xs text-slate-400 italic pt-2">Sem aniversariantes</p>'
+                }
               </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <label class="text-xs text-slate-400">Início (Seg):</label>
-                <input id="sched-start-date" type="date" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs" />
-                <button id="btn-gen-week" type="button" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-xs font-semibold">Gerar 7 dias</button>
-                <button id="btn-save-sched" type="button" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Salvar no Banco</button>
-              </div>
+
+              <!-- Balões decorativos -->
+              <svg viewBox="0 0 60 36" class="w-10 h-6 self-end mt-2 opacity-90" aria-hidden="true">
+                <ellipse cx="16" cy="13" rx="9" ry="11" fill="${c1}" stroke="#1e293b" stroke-width="1.5"/>
+                <ellipse cx="30" cy="11" rx="9" ry="11" fill="${c2}" stroke="#1e293b" stroke-width="1.5"/>
+                <ellipse cx="44" cy="14" rx="9" ry="11" fill="${c3}" stroke="#1e293b" stroke-width="1.5"/>
+                <path d="M16,24 L30,34 M30,22 L30,34 M44,25 L30,34" stroke="#1e293b" stroke-width="1.3"/>
+              </svg>
             </div>
+          `;
+        }).join('');
 
-            <form id="add-staff-form" class="grid grid-cols-1 sm:grid-cols-5 gap-2">
-              <input id="staff-name" type="text" required placeholder="Nome do colaborador"
-                class="sm:col-span-2 px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs" />
-              <select id="staff-team" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs">
-                <option value="01">Equipe 01</option>
-                <option value="02">Equipe 02</option>
-                <option value="SAC">Teleoperador</option>
-              </select>
-              <select id="staff-turno" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs">
-                <option value="M">M (07:00 às 16:24)</option>
-                <option value="Inter">Inter (09:00 às 18:24)</option>
-                <option value="N">N (12:36 às 22:00)</option>
-              </select>
-              <button type="submit" class="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-xs font-semibold">+ Adicionar</button>
-            </form>
-          </section>
-
-          <!-- FILTROS E RESUMO -->
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div class="flex flex-wrap items-center gap-2">
-                <input id="sched-search" type="text" placeholder="Buscar colaborador..."
-                  class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs w-44" />
-                <button data-code="F" class="code-btn px-2.5 py-1 rounded border border-red-800/60 bg-red-950/40 text-red-300 text-xs font-bold">F (<span id="cnt-f">0</span>)</button>
-                <button data-code="HE" class="code-btn px-2.5 py-1 rounded border border-amber-800/60 bg-amber-950/40 text-amber-300 text-xs font-bold">HE (<span id="cnt-he">0</span>)</button>
-                <button data-code="FE" class="code-btn px-2.5 py-1 rounded border border-blue-800/60 bg-blue-950/40 text-blue-300 text-xs font-bold">FE (<span id="cnt-fe">0</span>)</button>
-              </div>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button data-shift="M" class="shift-btn px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-xs font-semibold">M</button>
-                <button data-shift="Inter" class="shift-btn px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-xs font-semibold">Inter</button>
-                <button data-shift="N" class="shift-btn px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-xs font-semibold">N</button>
-                <button id="btn-clear-filters" class="hidden px-2.5 py-1 rounded bg-slate-700 text-xs text-slate-200">Limpar</button>
-              </div>
-            </div>
-
-            <!-- TABELA INTERATIVA -->
-            <div class="overflow-x-auto">
-              <table id="sched-table" class="sched-table"></table>
-            </div>
-            <p class="text-[11px] text-slate-500">Clique na data (cabeçalho) para ver o resumo do plantão do dia ou no nome para ver o resumo individual.</p>
-          </section>
-        </div>
-
-        <!-- ABA: POPs -->
-        <div id="tab-pops" class="tab-content hidden">
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-2">POPs e Procedimentos Operacionais</h2>
-            <p class="text-sm text-slate-400">Área pronta para receber os procedimentos operacionais padrão e scripts do suporte.</p>
-          </section>
-        </div>
-
-        <!-- ABA: FERRAMENTAS -->
-        <div id="tab-ferramentas" class="tab-content hidden">
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-2">Ferramentas Técnicas</h2>
-            <p class="text-sm text-slate-400">Área pronta para o simulador de roteadores, glossário técnico (dBm, RSSI, GPON) e links rápidos.</p>
-          </section>
-        </div>
-
-        <!-- ABA: ANIVERSÁRIO -->
-        <div id="tab-aniversario" class="tab-content hidden">
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-            <div class="flex items-center justify-between">
-              <h2 class="text-sm font-semibold text-slate-300 uppercase">Aniversariantes da Equipe</h2>
-              <span class="text-[11px] text-slate-500">Atualizado via Google Sheets</span>
-            </div>
-
-            <div id="aniv-wrapper" class="w-full max-w-[780px] mx-auto overflow-hidden rounded-lg bg-white shadow relative" style="height: 420px;">
-              <div id="aniv-stage" style="width: 780px; height: 420px; position: absolute; top: 0; left: 0; transform-origin: top left; overflow: hidden;">
-                <iframe
-                  src="https://docs.google.com/spreadsheets/d/1J6mpxn3e6SjoxKGfFOArk3uEyIp4TSLkMLRgckURQjA/htmlembed?gid=1596702193&single=true&widget=false&headers=false&chrome=false"
-                  style="border: none; width: 804px; height: 444px; display: block; pointer-events: none;"
-                  scrolling="no"
-                  title="Aniversariantes Amazonet">
-                </iframe>
-              </div>
-            </div>
-          </section>
-        </div>
-      </main>
-    </div>
-  </div>
-
-  <!-- MODAL DE DETALHES DA ESCALA -->
-  <div id="detail-modal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-xl overflow-hidden shadow-2xl">
-      <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
-        <h3 id="modal-title" class="font-bold text-sm text-white">Resumo</h3>
-        <button id="close-modal" class="text-slate-400 hover:text-white font-bold">✕</button>
-      </div>
-      <div id="modal-body" class="p-4 text-xs text-slate-300 space-y-3 max-h-[75vh] overflow-y-auto"></div>
-    </div>
-  </div>
-
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyC9yj3seIf9WPbBxfH15IYVcmbid8XIG74",
-      authDomain: "portal-suporte-et.firebaseapp.com",
-      projectId: "portal-suporte-et",
-      storageBucket: "portal-suporte-et.firebasestorage.app",
-      messagingSenderId: "21940981078",
-      appId: "1:21940981078:web:92f7119117c4c45d2c1af7"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-
-    const loginView = document.getElementById('login-view');
-    const appView = document.getElementById('app-view');
-    const loginError = document.getElementById('login-error');
-    const loginBtn = document.getElementById('login-btn');
-    const sidebar = document.getElementById('sidebar');
-
-    const SHIFT_HOURS = { M: '07:00 às 16:24', Inter: '09:00 às 18:24', N: '12:36 às 22:00' };
-    const CODE_CYCLE = ['', 'F', 'HE', 'FE'];
-    const DOW_LABELS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-    const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-
-    let isLeader = false;
-    let unsubAvisos = null;
-    let unsubEscala = null;
-
-    const schedState = {
-      days: [],
-      staff: [],
-      search: '',
-      codeFilter: null,
-      shiftFilter: null,
-      selectedDayKey: null
-    };
-
-    const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
-
-    function buildWeekDays(startDateStr) {
-      const base = startDateStr ? new Date(startDateStr + 'T12:00:00') : new Date();
-      const days = [];
-      for (let i = 0; i < 7; i++) {
-        const dt = new Date(base);
-        dt.setDate(base.getDate() + i);
-        const dd = String(dt.getDate()).padStart(2, '0');
-        const mm = String(dt.getMonth() + 1).padStart(2, '0');
-        days.push({
-          key: `${dd}_${mm}`,
-          d: String(dt.getDate()),
-          dow: DOW_LABELS[dt.getDay()],
-          m: MONTHS[dt.getMonth()],
-          red: dt.getDay() === 0
-        });
+        anivLoaded = true;
+        const total = byMonth.reduce((acc, m) => acc + m.length, 0);
+        status.textContent = `Sincronizado com Google Sheets • ${total} colaboradores carregados`;
+      } catch (err) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-rose-50 border border-rose-300 text-rose-900 rounded-xl p-4 text-xs space-y-1">
+            <p class="font-bold">Não foi possível ler a aba "Aniversários" do Google Sheets.</p>
+            <p>Verifique se a planilha está compartilhada como <strong>Qualquer pessoa com o link (Leitor)</strong> e se o nome da aba continua exatamente <strong>Aniversários</strong>.</p>
+            <p class="text-rose-700 opacity-80">Detalhe técnico: ${esc(err.message)}</p>
+          </div>`;
+        status.textContent = 'Erro ao carregar dados da planilha';
       }
-      return days;
     }
 
-    function ajustarIframeAniversario() {
-      const wrapper = document.getElementById('aniv-wrapper');
-      const stage = document.getElementById('aniv-stage');
-      if (!wrapper || !stage || wrapper.clientWidth === 0) return;
-
-      const scale = Math.min(wrapper.clientWidth / 780, 1);
-      stage.style.transform = `scale(${scale})`;
-      wrapper.style.height = `${Math.round(420 * scale)}px`;
-    }
-
-    window.addEventListener('resize', ajustarIframeAniversario);
+    document.getElementById('btn-reload-aniv').addEventListener('click', () => carregarAniversariantes(true));
 
     // Navegação
     function switchTab(tabName) {
@@ -620,7 +460,7 @@
         btn.classList.toggle('hover:bg-slate-800', !active);
       });
       if (window.innerWidth < 768) sidebar.classList.add('hidden');
-      if (tabName === 'aniversario') ajustarIframeAniversario();
+      if (tabName === 'aniversario') carregarAniversariantes();
     }
 
     document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -685,7 +525,7 @@
       });
     }
 
-    // Escala em tempo real (Firestore: escalas/helpdesk_atual)
+    // Escala em tempo real
     function escutarEscala() {
       if (unsubEscala) unsubEscala();
       unsubEscala = onSnapshot(doc(db, 'escalas', 'helpdesk_atual'), (snap) => {
@@ -768,7 +608,6 @@
       tbl.innerHTML = html;
     }
 
-    // Cliques na tabela (edição para liderança, modais para todos)
     document.getElementById('sched-table').addEventListener('click', (e) => {
       const delBtn = e.target.closest('.del-staff-btn');
       if (delBtn && isLeader) {
@@ -847,7 +686,6 @@
       document.getElementById('detail-modal').classList.remove('hidden');
     }
 
-    // Controles de liderança da escala
     document.getElementById('btn-gen-week').addEventListener('click', () => {
       const val = document.getElementById('sched-start-date').value;
       if (!val) return alert('Selecione a data inicial da semana.');
@@ -881,7 +719,6 @@
       }
     });
 
-    // Filtros
     document.getElementById('sched-search').addEventListener('input', (e) => { schedState.search = e.target.value.trim(); renderSchedule(); });
     document.querySelectorAll('.code-btn').forEach(b => b.addEventListener('click', () => {
       schedState.codeFilter = schedState.codeFilter === b.dataset.code ? null : b.dataset.code;
@@ -897,7 +734,6 @@
       renderSchedule();
     });
 
-    // Modal, Login e Avisos
     document.getElementById('close-modal').addEventListener('click', () => document.getElementById('detail-modal').classList.add('hidden'));
     document.getElementById('detail-modal').addEventListener('click', (e) => { if (e.target.id === 'detail-modal') e.target.classList.add('hidden'); });
 
