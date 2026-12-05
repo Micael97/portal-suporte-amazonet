@@ -16,6 +16,12 @@ const TOOLS = [
     label: 'Terminal PuTTY & OLT',
     file: 'terminal.html',
     desc: 'Guia operacional de acesso à OLT, simulador de terminal PuTTY e os 13 comandos padrão passo a passo.'
+  },
+  {
+    id: 'latencia',
+    label: 'Ping & Latência (RTT/Jitter)',
+    file: 'latencia.html',
+    desc: 'Guia POP-REDE-05 sobre latência, PING, RTT, TTFB, Throughput, simuladores interativos e diagnóstico de lag.'
   }
 ];
 
