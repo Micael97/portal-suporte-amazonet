@@ -24,6 +24,12 @@ const TOOLS = [
     desc: 'Guia POP-REDE-05 sobre latência, PING, RTT, TTFB, Throughput, simuladores interativos e diagnóstico de lag.'
   },
   {
+    id: 'led_los',
+    label: 'LEDs & Luz Vermelha (LOS)',
+    file: 'led-los.html',
+    desc: 'Guia POP-REDE-07: diagnóstico de LEDs (ONU, Roteador e Mesh), diferença de LOS fixo vs. piscando, simulador e máscara Hubsoft.'
+  },
+  {
     id: 'wifi',
     label: 'Redes Wi-Fi (2.4 / 5 / 6 GHz)',
     file: 'wifi.html',
