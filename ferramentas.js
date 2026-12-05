@@ -34,6 +34,12 @@ const TOOLS = [
     label: 'RSSI, dBm & SNR (Wi-Fi)',
     file: 'rssi.html',
     desc: 'Guia POP-WIFI-03: intensidade (RSSI/dBm), qualidade (SNR), calculadora interativa, vistoria por cômodo e soluções.'
+  },
+  {
+    id: 'titularidade',
+    label: 'Troca de Titularidade',
+    file: 'troca-titularidade.html',
+    desc: 'Fluxograma POP-SAC-02: triagem, exceções, fluxo por canal (Chat/Tel/Loja), regras Hubsoft e gerador de máscara SAC.'
   }
 ];
 
