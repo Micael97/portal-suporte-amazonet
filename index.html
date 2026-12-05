@@ -153,7 +153,7 @@
 
     const cleanups = [];
     let anivIniciado = false;
-
+    let ferrIniciado = false;
     const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));
@@ -199,7 +199,11 @@
         loadModule('aniversarios.js', container, 'initAniversarios', null, container);
       }
     }
-
+      if (tabName === 'ferramentas' && !ferrIniciado) {
+        ferrIniciado = true;
+        const container = document.getElementById('tab-ferramentas');
+        loadModule('ferramentas.js', container, 'initFerramentas', null, container);
+      }
     document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
     document.getElementById('menu-toggle').addEventListener('click', () => {
       sidebar.classList.toggle('hidden');
@@ -229,6 +233,7 @@
 
       if (!user) {
         anivIniciado = false;
+        ferrIniciado = false;
         loginView.classList.remove('hidden');
         appView.classList.add('hidden');
         return;
