@@ -10,6 +10,12 @@ const TOOLS = [
     label: 'Teste de Velocidade (SpeedTest)',
     file: 'velocidade.html',
     desc: 'Guia POP-REDE-06, tabelas de referência e simulador de auditoria de SpeedTest (Download, Upload, Ping e Jitter).'
+  },
+  {
+    id: 'terminal',
+    label: 'Terminal PuTTY & OLT',
+    file: 'terminal.html',
+    desc: 'Guia operacional de acesso à OLT, simulador de terminal PuTTY e os 13 comandos padrão passo a passo.'
   }
 ];
 
