@@ -10,11 +10,10 @@ const MONTH_SHORT = { 10: 'Nov', 11: 'Dez' };
 const MONTH_FULL = { 10: 'Novembro', 11: 'Dezembro' };
 
 const SHIFT_HOURS = {
-  // Helpdesk & Liderança
   M: '07:00 às 16:24',
   Inter: '09:00 às 18:24',
   N: '12:36 às 22:00',
-  // Teleoperadores
+  'N→Inter': '12:36–22:00 (até 14/12) / 09:00–18:24 (15/12+)',
   M1: '07:00 às 13:00',
   M2: '08:00 às 14:00',
   Inter1: '12:00 às 18:00',
@@ -36,7 +35,7 @@ const SECTORS = {
       { id: 'hd5', team: '01', turno: 'N', name: 'Giovanna Seixas Galvao' },
       { id: 'hd6', team: '02', turno: 'M', name: 'Murilo Marinho Costa' },
       { id: 'hd7', team: '02', turno: 'Inter', name: 'Matheus de Medeiros Tavares' },
-      { id: 'hd8', team: '02', turno: 'N', name: 'Domingos Azevedo Farias' },
+      { id: 'hd8', team: '02→01', turno: 'N→Inter', name: 'Domingos Azevedo Farias' },
       { id: 'hd9', team: '02', turno: 'N', name: 'Juan Victor Sousa dos Santos' },
       { id: 'hd10', team: '02', turno: 'N', name: 'Jesue Rebelo Da Silva' }
     ]
@@ -65,19 +64,25 @@ const SECTORS = {
   }
 };
 
-// Dados iniciais confirmados (01/Dez a 06/Dez - Helpdesk)
+function makeRange(start, end, code) {
+  const obj = {};
+  for (let d = start; d <= end; d++) obj[String(d).padStart(2, '0')] = code;
+  return obj;
+}
+
+// Escala Helpdesk — Dezembro de 2026 (conferida pela imagem oficial)
 const DEFAULT_SCHEDULES = {
   '2026-12_helpdesk': {
-    hd1: { '06': 'F' },
-    hd2: { '01': 'F', '06': 'F' },
-    hd3: { '03': 'F', '06': 'F' },
-    hd4: { '02': 'F', '06': 'F' },
-    hd5: { '04': 'F', '06': 'F' },
-    hd6: { '01': 'F', '05': 'F' },
-    hd7: { '02': 'F', '03': 'F' },
-    hd8: { '04': 'F' },
-    hd9: { '01': 'F', '05': 'F' },
-    hd10: { '02': 'F', '03': 'F' }
+    hd1: { '06': 'F', '07': 'F', '13': 'F', '18': 'F', '20': 'F', '21': 'F', '25': 'F', '28': 'F' },
+    hd2: { '01': 'F', '06': 'F', '10': 'F', '13': 'F', ...makeRange(15, 31, 'FER') },
+    hd3: { '03': 'F', '06': 'F', '07': 'F', '11': 'F', '13': 'F', ...makeRange(15, 31, 'FER') },
+    hd4: { '02': 'F', '06': 'F', '12': 'F', '13': 'F', '15': 'F', '20': 'F', '22': 'F', '31': 'F' },
+    hd5: { '04': 'F', '06': 'F', '10': 'F', '13': 'F', '17': 'F', '20': 'F', '21': 'F', '23': 'F' },
+    hd6: { '01': 'F', '05': 'F', '11': 'F', '13': 'F', '14': 'F', '18': 'F', '22': 'F', '27': 'F', '29': 'F' },
+    hd7: { '02': 'F', '03': 'F', '08': 'F', '13': 'F', '15': 'F', '19': 'F', '23': 'F', '27': 'F', '30': 'F' },
+    hd8: { '04': 'F', '10': 'F', '13': 'F', '17': 'F', '20': 'F', '24': 'F', '29': 'F' },
+    hd9: { '01': 'F', '05': 'F', '11': 'F', '13': 'F', '15': 'F', '19': 'F', '22': 'F', '27': 'F', '28': 'F' },
+    hd10: { '02': 'F', '03': 'F', '10': 'F', '13': 'F', '16': 'F', '19': 'F', '23': 'F', '27': 'F', '31': 'F' }
   }
 };
 
@@ -86,6 +91,13 @@ const CODE_CYCLE = ['', 'F', 'HE', 'FE', 'FER'];
 const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[m]));
+
+const norm = (str) => String(str ?? '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/\s+/g, ' ')
+  .trim();
 
 function buildMonthDays(monthCfg) {
   const days = [];
@@ -97,10 +109,145 @@ function buildMonthDays(monthCfg) {
       d: String(d),
       dow: DOW_LETTERS[dowIdx],
       m: MONTH_SHORT[monthCfg.month],
-      red: dowIdx === 0
+      red: dowIdx === 0 || (monthCfg.month === 11 && d === 25)
     });
   }
   return days;
+}
+
+function getWeekRanges(days) {
+  const ranges = [];
+  let start = 0;
+  for (let i = 0; i < days.length; i++) {
+    if (days[i].dow === 'D' || i === days.length - 1) {
+      ranges.push({
+        id: `w${ranges.length + 1}`,
+        label: `Sem ${ranges.length + 1} (${days[start].key}–${days[i].key})`,
+        days: days.slice(start, i + 1)
+      });
+      start = i + 1;
+    }
+  }
+  return ranges;
+}
+
+function parseDelimitedText(text) {
+  const firstLine = (text.split(/\r?\n/).find(l => l.trim()) || '');
+  const sep = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';'
+    : (firstLine.match(/\t/g) || []).length > 2 ? '\t' : ',';
+
+  const rows = [];
+  let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i], next = text[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') { field += '"'; i++; }
+      else if (ch === '"') inQuotes = false;
+      else field += ch;
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === sep) {
+      row.push(field.trim()); field = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && next === '\n') i++;
+      row.push(field.trim());
+      if (row.some(c => c !== '')) rows.push(row);
+      row = []; field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field !== '' || row.length) {
+    row.push(field.trim());
+    if (row.some(c => c !== '')) rows.push(row);
+  }
+  return rows;
+}
+
+async function ensureXLSX() {
+  if (window.XLSX) return window.XLSX;
+  await new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.full.min.js';
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('Falha ao carregar leitor de Excel (SheetJS).'));
+    document.head.appendChild(s);
+  });
+  return window.XLSX;
+}
+
+function normalizeScheduleCode(raw) {
+  const v = norm(raw).toUpperCase();
+  if (!v) return '';
+  if (v === 'F' || v === 'FOLGA') return 'F';
+  if (v === 'HE' || v.includes('EXTRA')) return 'HE';
+  if (v === 'FE' || v.includes('FERIADO')) return 'FE';
+  if (v === 'FER' || v.includes('FERIA')) return 'FER';
+  return '';
+}
+
+function mapRowsToSchedule(rows, staffList, daysCount) {
+  // Procura linha de cabeçalho que contenha números de dias (ex: 1, 2, 3...)
+  let headerIdx = -1;
+  let dayColMap = {};
+
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const r = rows[i];
+    const tempMap = {};
+    let hits = 0;
+    r.forEach((cell, cIdx) => {
+      const m = String(cell ?? '').trim().match(/^0?([1-9]|[12]\d|3[01])$/);
+      if (m) {
+        const dayNum = parseInt(m[1], 10);
+        if (dayNum <= daysCount && !tempMap[dayNum]) {
+          tempMap[dayNum] = cIdx;
+          hits++;
+        }
+      }
+    });
+    if (hits >= 5) {
+      headerIdx = i;
+      dayColMap = tempMap;
+      break;
+    }
+  }
+
+  if (headerIdx === -1) {
+    throw new Error('Não encontrei uma linha de cabeçalho com os dias do mês (1 a 31).');
+  }
+
+  const newGrid = {};
+  let matchedStaff = 0;
+
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const r = rows[i];
+    const rowNormCells = r.map(norm);
+    const person = staffList.find(p => {
+      const pNorm = norm(p.name);
+      const parts = pNorm.split(' ').filter(Boolean);
+      const firstLast = parts.length >= 2 ? [parts[0], parts[parts.length - 1]] : parts;
+      return rowNormCells.some(c =>
+        c === pNorm ||
+        (c.length >= 6 && firstLast.every(pt => c.includes(pt)))
+      );
+    });
+    if (!person) continue;
+
+    matchedStaff++;
+    if (!newGrid[person.id]) newGrid[person.id] = {};
+    Object.entries(dayColMap).forEach(([dayNum, colIdx]) => {
+      const code = normalizeScheduleCode(r[colIdx]);
+      if (code) {
+        newGrid[person.id][String(dayNum).padStart(2, '0')] = code;
+      }
+    });
+  }
+
+  if (!matchedStaff) {
+    throw new Error('Nenhum colaborador deste setor foi identificado no arquivo enviado.');
+  }
+
+  return { grid: newGrid, matchedStaff };
 }
 
 let unsubSnapshot = null;
@@ -119,6 +266,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   const state = {
     sector: 'helpdesk',
     monthKey: '2026-12',
+    periodFilter: 'all', // 'all' ou 'w1'..'w5'
     search: '',
     codeFilter: null,
     shiftFilter: null,
@@ -128,13 +276,13 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   };
 
   container.innerHTML = `
-    <div class="space-y-3">
-      <!-- ABAS DE SETOR + CONTROLES -->
+    <div class="space-y-3 w-full max-w-full overflow-x-hidden">
+      <!-- TOPO: ABAS DE SETOR + CONTROLES -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div id="esc-sector-tabs" class="flex flex-wrap items-center gap-1.5">
             ${Object.entries(SECTORS).map(([key, cfg]) => `
-              <button data-sector="${key}" class="esc-sector-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition">
+              <button data-sector="${key}" class="esc-sector-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">
                 ${esc(cfg.label)}
               </button>
             `).join('')}
@@ -145,9 +293,11 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
               ${MONTHS_CONFIG.map(m => `<option value="${m.key}">${esc(m.label)}</option>`).join('')}
             </select>
 
+            <select id="esc-period-select" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-200 focus:outline-none focus:border-blue-500"></select>
+
             <div class="relative flex items-center">
               <input id="esc-search" type="text" placeholder="Buscar colaborador..."
-                class="w-40 sm:w-48 pl-2.5 pr-6 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+                class="w-36 sm:w-44 pl-2.5 pr-6 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500" />
               <button id="esc-clear-filters" type="button" title="Limpar filtros"
                 class="hidden absolute right-2 text-slate-400 hover:text-white text-xs font-bold">✕</button>
             </div>
@@ -157,6 +307,11 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
                 class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
                 Editar Escala
               </button>
+              <button id="esc-upload-btn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition">
+                Upload Arquivo
+              </button>
+              <input id="esc-upload-input" type="file" class="hidden" accept=".xlsx,.xls,.csv,.json,.txt,.tsv,.pdf,.png,.jpg,.jpeg" />
             ` : ''}
           </div>
         </div>
@@ -176,22 +331,34 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
             <span id="esc-day-stats" class="px-1.5 py-0.5 rounded bg-slate-800 text-[11px] text-slate-200"></span>
           </button>
         </div>
+
+        <div id="esc-upload-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
 
-      <!-- ÁREA PRINCIPAL: TABELA + BARRA LATERAL DIREITA (LEGENDA E TURNOS) -->
-      <div class="flex flex-col lg:flex-row gap-3 items-start">
-        <div class="w-full lg:flex-1 min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
-          <div id="esc-edit-banner" class="hidden bg-amber-500/15 border-b border-amber-500/40 px-3 py-1.5 text-[11px] text-amber-200 flex items-center justify-between">
-            <span><strong>Modo Edição ativo:</strong> clique em qualquer célula para alternar (Vazio → F → HE → FE → FER). Salvamento automático.</span>
-            <span id="esc-save-status" class="font-bold text-emerald-300"></span>
+      <!-- ÁREA PRINCIPAL: ESCALA (ZERO ROLAGEM HORIZONTAL) + BARRA LATERAL -->
+      <div class="flex flex-col xl:flex-row gap-3 items-start w-full">
+        <div class="w-full xl:flex-1 min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
+          <div id="esc-edit-banner" class="hidden bg-amber-500/15 border-b border-amber-500/40 px-3 py-2 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <span><strong>Modo Edição ativo:</strong> clique em qualquer dia para alternar (Vazio → F → HE → FE → FER).</span>
+            <div class="flex items-center gap-2">
+              <button id="esc-restore-default" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-200">
+                Aplicar Base Dez/26
+              </button>
+              <span id="esc-save-status" class="font-bold text-emerald-300"></span>
+            </div>
           </div>
-          <div class="overflow-x-auto">
-            <table id="esc-table" class="sched-table w-full min-w-[920px]"></table>
+
+          <!-- DESKTOP: TABELA 100% PROPORCIONAL SEM SCROLL HORIZONTAL -->
+          <div class="hidden md:block w-full overflow-hidden">
+            <table id="esc-table" class="w-full table-fixed border-collapse"></table>
           </div>
+
+          <!-- CELULAR: CARDS VERTICAIS RESPONSIVOS SEM SCROLL HORIZONTAL -->
+          <div id="esc-mobile-cards" class="md:hidden p-3 space-y-3"></div>
         </div>
 
-        <!-- BARRA LATERAL DIREITA: LEGENDA + TURNOS -->
-        <aside class="w-full lg:w-52 shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+        <!-- BARRA LATERAL: LEGENDA + TURNOS -->
+        <aside class="w-full xl:w-48 shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3">
           <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
             <div class="bg-slate-800/90 text-white text-center font-extrabold text-xs py-1.5 uppercase tracking-wider">Legenda</div>
             <div class="bg-blue-600/20 border-b border-slate-800 text-blue-300 text-center font-semibold text-[10px] py-1">Clique para filtrar</div>
@@ -228,7 +395,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
       </div>
     </div>
 
-    <!-- MODAL DE DETALHES (DIA OU COLABORADOR) -->
+    <!-- MODAL DE DETALHES -->
     <div id="esc-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
       <div class="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh]">
         <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
@@ -241,27 +408,50 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   `;
 
   const tableEl = container.querySelector('#esc-table');
+  const mobileEl = container.querySelector('#esc-mobile-cards');
+  const periodSelect = container.querySelector('#esc-period-select');
   const shiftsListEl = container.querySelector('#esc-shifts-list');
   const shiftsTitleEl = container.querySelector('#esc-shifts-title');
   const subtitleEl = container.querySelector('#esc-subtitle');
+  const feedbackEl = container.querySelector('#esc-upload-feedback');
   const modalEl = container.querySelector('#esc-modal');
   const modalTitleEl = container.querySelector('#esc-modal-title');
   const modalBodyEl = container.querySelector('#esc-modal-body');
 
-  function getDocKey() {
-    return `${state.monthKey}_${state.sector}`;
+  const getDocKey = () => `${state.monthKey}_${state.sector}`;
+  const getMonthCfg = () => MONTHS_CONFIG.find(m => m.key === state.monthKey) || MONTHS_CONFIG[0];
+  const getSectorCfg = () => SECTORS[state.sector] || SECTORS.helpdesk;
+
+  function showFeedback(type, msg) {
+    const styles = {
+      ok: 'bg-emerald-950/50 border-emerald-700 text-emerald-200',
+      warn: 'bg-amber-950/50 border-amber-700 text-amber-200',
+      err: 'bg-rose-950/50 border-rose-700 text-rose-200'
+    };
+    feedbackEl.className = `rounded-lg px-3 py-2 text-xs border ${styles[type] || styles.warn}`;
+    feedbackEl.textContent = msg;
+    feedbackEl.classList.remove('hidden');
   }
 
-  function getMonthCfg() {
-    return MONTHS_CONFIG.find(m => m.key === state.monthKey) || MONTHS_CONFIG[0];
+  function populatePeriodOptions() {
+    const days = buildMonthDays(getMonthCfg());
+    const weeks = getWeekRanges(days);
+    const options = [{ id: 'all', label: 'Mês inteiro (sem rolagem)' }, ...weeks];
+    if (!options.some(o => o.id === state.periodFilter)) state.periodFilter = 'all';
+    periodSelect.innerHTML = options.map(o => `<option value="${o.id}">${esc(o.label)}</option>`).join('');
+    periodSelect.value = state.periodFilter;
   }
 
-  function getSectorCfg() {
-    return SECTORS[state.sector] || SECTORS.helpdesk;
+  function getVisibleDays() {
+    const allDays = buildMonthDays(getMonthCfg());
+    if (state.periodFilter === 'all') return allDays;
+    const found = getWeekRanges(allDays).find(w => w.id === state.periodFilter);
+    return found ? found.days : allDays;
   }
 
   function subscribeCurrentSchedule() {
     stopEscalaHelpdesk();
+    populatePeriodOptions();
     const docKey = getDocKey();
     state.scheduleData = structuredClone(DEFAULT_SCHEDULES[docKey] || {});
     render();
@@ -301,31 +491,37 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
       }
     } catch (err) {
       if (statusEl) statusEl.textContent = 'Erro ao salvar';
-      console.error('Erro ao salvar escala:', err);
+      showFeedback('err', `Erro ao salvar no Firestore: ${err.message}`);
     }
+  }
+
+  function getCellBadgeClasses(code) {
+    if (code === 'F') return 'bg-rose-500/20 text-rose-300 font-extrabold';
+    if (code === 'HE') return 'bg-amber-500/20 text-amber-300 font-extrabold';
+    if (code === 'FE') return 'bg-blue-500/20 text-blue-300 font-extrabold';
+    if (code === 'FER') return 'bg-purple-500/25 text-purple-200 font-extrabold';
+    return 'bg-slate-950/40 text-slate-600';
   }
 
   function render() {
     const monthCfg = getMonthCfg();
     const sectorCfg = getSectorCfg();
-    const days = buildMonthDays(monthCfg);
+    const visibleDays = getVisibleDays();
 
-    if (!days.some(d => d.key === state.selectedDayKey)) {
-      state.selectedDayKey = days[0].key;
+    if (!visibleDays.some(d => d.key === state.selectedDayKey)) {
+      state.selectedDayKey = visibleDays[0].key;
     }
 
-    // Abas de setor
     container.querySelectorAll('.esc-sector-btn').forEach(btn => {
       const active = btn.dataset.sector === state.sector;
       btn.className = active
-        ? 'esc-sector-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
-        : 'esc-sector-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
+        ? 'esc-sector-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
+        : 'esc-sector-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
     });
 
     subtitleEl.textContent = `ESCALA ${sectorCfg.label.toUpperCase()} — ${MONTH_FULL[monthCfg.month].toUpperCase()} DE ${monthCfg.year} | BASE 5x2`;
     shiftsTitleEl.textContent = `Turnos ${sectorCfg.label}`;
 
-    // Lista de turnos na barra lateral
     shiftsListEl.innerHTML = sectorCfg.shifts.map(sh => {
       const act = state.shiftFilter === sh;
       return `
@@ -333,70 +529,110 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
           act ? 'border-blue-500 bg-blue-600/20 text-white font-bold' : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:bg-slate-800'
         }">
           <span class="font-extrabold text-blue-300">${esc(sh)}</span>
-          <span class="text-slate-400">${esc(SHIFT_HOURS[sh] || '')}</span>
+          <span class="text-slate-400 text-[10px]">${esc(SHIFT_HOURS[sh] || '')}</span>
         </button>`;
     }).join('');
 
-    // Tabela
-    let html = '<thead>';
-    html += '<tr class="bg-slate-800 text-slate-200">';
-    if (sectorCfg.hasTeam) html += '<th rowspan="2" class="w-10 text-[11px] font-bold">Eq.</th>';
-    html += '<th rowspan="2" class="w-16 text-[11px] font-bold">Turno</th>';
-    html += '<th rowspan="2" class="sticky left-0 z-10 bg-slate-800 text-left px-2 min-w-[170px] text-[11px] font-bold">Colaborador</th>';
-    days.forEach(d => {
+    const counts = { F: 0, HE: 0, FE: 0, FER: 0 };
+    const isCompactMonth = visibleDays.length > 15;
+
+    // 1. TABELA DESKTOP (100% LARGURA, ZERO SCROLL HORIZONTAL)
+    let colgroup = '<colgroup>';
+    if (sectorCfg.hasTeam) colgroup += '<col style="width: 4.5%;" />';
+    colgroup += `<col style="width: ${sectorCfg.hasTeam ? '6%' : '8%'};" />`;
+    colgroup += `<col style="width: ${isCompactMonth ? '15.5%' : '22%'};" />`;
+    const remainPct = 100 - (sectorCfg.hasTeam ? 4.5 + 6 : 8) - (isCompactMonth ? 15.5 : 22);
+    const dayPct = (remainPct / visibleDays.length).toFixed(3);
+    visibleDays.forEach(() => { colgroup += `<col style="width: ${dayPct}%;" />`; });
+    colgroup += '</colgroup>';
+
+    let html = colgroup + '<thead><tr class="bg-slate-800 text-slate-200 border-b border-slate-700">';
+    if (sectorCfg.hasTeam) html += '<th rowspan="2" class="border border-slate-700 py-1 text-[10px] font-bold">Eq.</th>';
+    html += '<th rowspan="2" class="border border-slate-700 py-1 text-[10px] font-bold">Turno</th>';
+    html += '<th rowspan="2" class="border border-slate-700 py-1 px-2 text-left text-[10px] font-bold">Colaborador</th>';
+    visibleDays.forEach(d => {
       const bg = d.red ? 'bg-rose-900/70 text-rose-200' : 'bg-slate-800 text-slate-200';
-      const sel = state.selectedDayKey === d.key ? 'selected-day' : '';
-      html += `<th data-daykey="${d.key}" class="esc-day-hdr ${bg} ${sel} cursor-pointer hover:brightness-125 text-[11px] font-bold min-w-[26px]" title="Ver plantão ${d.d}/${d.m}">${d.d}</th>`;
+      const sel = state.selectedDayKey === d.key ? 'ring-1 ring-inset ring-amber-400' : '';
+      html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-1 ${bg} ${sel} cursor-pointer hover:brightness-125 text-[10px] font-bold" title="Ver plantão ${d.d}/${d.m}">${d.d}</th>`;
     });
     html += '</tr><tr class="bg-slate-800/80 text-slate-400">';
-    days.forEach(d => {
+    visibleDays.forEach(d => {
       const bg = d.red ? 'bg-rose-900/50 text-rose-300' : 'bg-slate-800/80 text-slate-400';
-      html += `<th data-daykey="${d.key}" class="esc-day-hdr ${bg} cursor-pointer text-[10px]">${d.dow}</th>`;
+      html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-0.5 ${bg} cursor-pointer text-[9px]">${d.dow}</th>`;
     });
     html += '</tr></thead><tbody>';
 
-    const counts = { F: 0, HE: 0, FE: 0, FER: 0 };
+    const mobileCards = [];
 
     sectorCfg.staff.forEach((person) => {
       const pSched = state.scheduleData[person.id] || {};
-      days.forEach(d => {
+      visibleDays.forEach(d => {
         const c = pSched[d.key];
         if (counts[c] !== undefined) counts[c]++;
       });
 
       const matchSearch = !state.search ||
-        person.name.toLowerCase().includes(state.search.toLowerCase()) ||
-        person.turno.toLowerCase().includes(state.search.toLowerCase());
-      const matchShift = !state.shiftFilter || person.turno === state.shiftFilter;
-      const matchCode = !state.codeFilter || days.some(d => pSched[d.key] === state.codeFilter);
-      const dimmed = (matchSearch && matchShift && matchCode) ? '' : 'dimmed-row';
+        norm(person.name).includes(norm(state.search)) ||
+        norm(person.turno).includes(norm(state.search));
+      const matchShift = !state.shiftFilter || person.turno.includes(state.shiftFilter);
+      const matchCode = !state.codeFilter || visibleDays.some(d => pSched[d.key] === state.codeFilter);
+      const isVisible = matchSearch && matchShift && matchCode;
+      const dimmed = isVisible ? '' : 'dimmed-row';
 
       html += `<tr class="${dimmed} transition-opacity">`;
       if (sectorCfg.hasTeam) {
-        html += `<td class="bg-slate-900 font-bold text-slate-400 text-[11px]">${esc(person.team)}</td>`;
+        html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-slate-400 text-[10px] truncate px-0.5">${esc(person.team)}</td>`;
       }
-      html += `<td class="bg-slate-900 font-bold text-blue-300 text-[11px] whitespace-nowrap">${esc(person.turno)}</td>`;
-      html += `<td data-staffid="${person.id}" class="esc-staff-cell sticky left-0 z-10 bg-slate-900 hover:bg-slate-800 text-left px-2 font-semibold text-slate-100 text-xs whitespace-nowrap cursor-pointer" title="Ver resumo de ${esc(person.name)}">${esc(person.name)}</td>`;
+      html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-blue-300 text-[10px] truncate px-0.5" title="${esc(SHIFT_HOURS[person.turno] || '')}">${esc(person.turno)}</td>`;
+      html += `<td data-staffid="${person.id}" class="esc-staff-cell border border-slate-800 bg-slate-900 hover:bg-slate-800 text-left px-2 py-1.5 font-semibold text-slate-100 text-[11px] truncate cursor-pointer" title="${esc(person.name)}">${esc(person.name)}</td>`;
 
-      days.forEach(d => {
+      visibleDays.forEach(d => {
         const code = pSched[d.key] || '';
-        let cls = 'cell-work';
-        if (code === 'F') cls = 'cell-f';
-        else if (code === 'HE') cls = 'cell-he';
-        else if (code === 'FE') cls = 'cell-fe';
-        else if (code === 'FER') cls = 'bg-purple-500/20 text-purple-300 font-extrabold';
-
-        const sel = state.selectedDayKey === d.key ? 'selected-day' : '';
+        const cls = getCellBadgeClasses(code);
+        const sel = state.selectedDayKey === d.key ? 'ring-1 ring-inset ring-amber-400' : '';
         const hi = (state.codeFilter && code === state.codeFilter) ? 'ring-1 ring-blue-400' : '';
-        html += `<td data-daykey="${d.key}" data-staffid="${person.id}" class="esc-cell ${cls} ${sel} ${hi} text-[11px] cursor-pointer hover:brightness-125">${esc(code)}</td>`;
+        const disp = isCompactMonth && code === 'FER' ? 'FR' : code;
+        html += `<td data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(person.name)} • ${d.d}/${d.m}: ${code || 'Escalado'}" class="esc-cell border border-slate-800 text-center py-1 ${cls} ${sel} ${hi} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer hover:brightness-125 select-none">${esc(disp)}</td>`;
       });
       html += '</tr>';
+
+      // 2. CARD CELULAR (GRADE 7 COLUNAS, ZERO SCROLL HORIZONTAL)
+      if (isVisible) {
+        mobileCards.push(`
+          <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" data-staffid="${person.id}" class="esc-staff-cell text-left min-w-0">
+                <p class="text-xs font-bold text-white truncate">${esc(person.name)}</p>
+                <p class="text-[10px] text-slate-400">${person.team ? `Eq. ${esc(person.team)} • ` : ''}Turno <strong class="text-blue-300">${esc(person.turno)}</strong></p>
+              </button>
+              <span class="text-[10px] px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 shrink-0">
+                ${visibleDays.filter(d => ['F', 'FE', 'FER'].includes(pSched[d.key])).length} ausências
+              </span>
+            </div>
+            <div class="grid grid-cols-7 gap-1">
+              ${visibleDays.map(d => {
+                const code = pSched[d.key] || '';
+                const cls = code ? getCellBadgeClasses(code) : 'bg-slate-900 text-slate-400';
+                const sel = state.selectedDayKey === d.key ? 'ring-1 ring-amber-400' : '';
+                return `
+                  <button type="button" data-daykey="${d.key}" data-staffid="${person.id}"
+                    class="esc-cell rounded-md border ${d.red ? 'border-rose-900/70' : 'border-slate-800'} ${cls} ${sel} py-1 flex flex-col items-center justify-center leading-tight">
+                    <span class="text-[9px] opacity-75">${d.d}${d.dow}</span>
+                    <span class="text-[10px] font-extrabold">${esc(code || '·')}</span>
+                  </button>`;
+              }).join('')}
+            </div>
+          </div>
+        `);
+      }
     });
 
     html += '</tbody>';
     tableEl.innerHTML = html;
+    mobileEl.innerHTML = mobileCards.length
+      ? mobileCards.join('')
+      : '<p class="text-center text-xs text-slate-500 py-6">Nenhum colaborador encontrado para este filtro.</p>';
 
-    // Contadores legenda
     ['F', 'HE', 'FE', 'FER'].forEach(c => {
       const el = container.querySelector(`#esc-cnt-${c}`);
       if (el) el.textContent = counts[c];
@@ -408,8 +644,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
       btn.classList.toggle('bg-blue-600/20', act);
     });
 
-    // Resumo do dia selecionado
-    const dObj = days.find(d => d.key === state.selectedDayKey) || days[0];
+    const dObj = visibleDays.find(d => d.key === state.selectedDayKey) || visibleDays[0];
     let work = 0, off = 0;
     sectorCfg.staff.forEach(p => {
       const c = (state.scheduleData[p.id] || {})[dObj.key] || '';
@@ -444,7 +679,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
         ${working.map(w => `
           <div class="flex items-center justify-between bg-slate-950/70 px-2 py-1.5 rounded border border-slate-800">
             <span class="font-semibold text-slate-100 truncate">${esc(w.name)}</span>
-            <span class="text-[11px] text-slate-400 shrink-0 ml-2">${w.code === 'HE' ? '<strong class="text-amber-300 mr-1">HE</strong>' : ''}${esc(w.turno)} (${esc(w.hours)})</span>
+            <span class="text-[11px] text-slate-400 shrink-0 ml-2">${w.code === 'HE' ? '<strong class="text-amber-300 mr-1">HE</strong>' : ''}${esc(w.turno)}</span>
           </div>`).join('')}
       </div>
       <div class="rounded-lg border border-rose-800/60 bg-rose-950/20 p-3 space-y-1.5">
@@ -472,36 +707,75 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
       if (byCode[c]) byCode[c].push(`${d.d}/${d.m}`);
     });
 
-    modalTitleEl.textContent = `${person.name} — Turno ${person.turno} (${SHIFT_HOURS[person.turno] || ''})`;
+    modalTitleEl.textContent = `${person.name} — Turno ${person.turno}`;
     modalBodyEl.innerHTML = `
       <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5 text-slate-300">
         <p class="font-bold text-blue-300 uppercase">Resumo — ${MONTH_FULL[monthCfg.month]} ${monthCfg.year}</p>
         <p><strong>Setor:</strong> ${esc(sectorCfg.label)}${person.team ? ` (Equipe ${person.team})` : ''}</p>
-        <p><strong>Turno:</strong> ${esc(person.turno)} (${esc(SHIFT_HOURS[person.turno] || '')})</p>
+        <p><strong>Horário:</strong> ${esc(SHIFT_HOURS[person.turno] || person.turno)}</p>
         <p><strong>Dias trabalhados:</strong> ${days.length - byCode.F.length - byCode.FE.length - byCode.FER.length}</p>
       </div>
       <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5 text-slate-300">
         <p><strong class="text-rose-400">Folgas (F):</strong> ${byCode.F.join(', ') || 'Nenhuma'}</p>
         <p><strong class="text-amber-300">Horas Extras (HE):</strong> ${byCode.HE.join(', ') || 'Nenhuma'}</p>
         <p><strong class="text-blue-300">Feriados (FE):</strong> ${byCode.FE.join(', ') || 'Nenhum'}</p>
-        <p><strong class="text-purple-300">Férias (FER):</strong> ${byCode.FER.join(', ') || 'Nenhuma'}</p>
+        <p><strong class="text-purple-300">Férias (FER):</strong> ${byCode.FER.length ? `${byCode.FER.length} dias (${byCode.FER[0]} a ${byCode.FER[byCode.FER.length - 1]})` : 'Nenhuma'}</p>
       </div>`;
     modalEl.classList.remove('hidden');
   }
 
-  // Eventos
+  function handleCellClick(target) {
+    const dayHdr = target.closest('.esc-day-hdr');
+    if (dayHdr) {
+      state.selectedDayKey = dayHdr.dataset.daykey;
+      render();
+      openDayModal(state.selectedDayKey);
+      return;
+    }
+    const staffCell = target.closest('.esc-staff-cell');
+    if (staffCell) {
+      openStaffModal(staffCell.dataset.staffid);
+      return;
+    }
+    const cell = target.closest('.esc-cell');
+    if (cell) {
+      const { staffid, daykey } = cell.dataset;
+      if (state.editMode && isLeader) {
+        if (!state.scheduleData[staffid]) state.scheduleData[staffid] = {};
+        const cur = state.scheduleData[staffid][daykey] || '';
+        const next = CODE_CYCLE[(CODE_CYCLE.indexOf(cur) + 1) % CODE_CYCLE.length];
+        if (next) state.scheduleData[staffid][daykey] = next;
+        else delete state.scheduleData[staffid][daykey];
+        render();
+        saveSchedule();
+      } else {
+        state.selectedDayKey = daykey;
+        render();
+      }
+    }
+  }
+
+  // Eventos principais
   container.querySelector('#esc-sector-tabs').addEventListener('click', (e) => {
     const btn = e.target.closest('.esc-sector-btn');
     if (btn && btn.dataset.sector !== state.sector) {
       state.sector = btn.dataset.sector;
       state.shiftFilter = null;
+      feedbackEl.classList.add('hidden');
       subscribeCurrentSchedule();
     }
   });
 
   container.querySelector('#esc-month-select').addEventListener('change', (e) => {
     state.monthKey = e.target.value;
+    state.periodFilter = 'all';
+    feedbackEl.classList.add('hidden');
     subscribeCurrentSchedule();
+  });
+
+  periodSelect.addEventListener('change', (e) => {
+    state.periodFilter = e.target.value;
+    render();
   });
 
   container.querySelector('#esc-search').addEventListener('input', (e) => {
@@ -532,6 +806,10 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     }
   });
 
+  tableEl.addEventListener('click', (e) => handleCellClick(e.target));
+  mobileEl.addEventListener('click', (e) => handleCellClick(e.target));
+
+  // Modo Edição e Restaurar Base
   const editBtn = container.querySelector('#esc-toggle-edit');
   if (editBtn) {
     editBtn.addEventListener('click', () => {
@@ -543,36 +821,73 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     });
   }
 
-  tableEl.addEventListener('click', (e) => {
-    const dayHdr = e.target.closest('.esc-day-hdr');
-    if (dayHdr) {
-      state.selectedDayKey = dayHdr.dataset.daykey;
-      render();
-      openDayModal(state.selectedDayKey);
-      return;
-    }
-    const staffCell = e.target.closest('.esc-staff-cell');
-    if (staffCell) {
-      openStaffModal(staffCell.dataset.staffid);
-      return;
-    }
-    const cell = e.target.closest('.esc-cell');
-    if (cell) {
-      const { staffid, daykey } = cell.dataset;
-      if (state.editMode && isLeader) {
-        if (!state.scheduleData[staffid]) state.scheduleData[staffid] = {};
-        const cur = state.scheduleData[staffid][daykey] || '';
-        const next = CODE_CYCLE[(CODE_CYCLE.indexOf(cur) + 1) % CODE_CYCLE.length];
-        if (next) state.scheduleData[staffid][daykey] = next;
-        else delete state.scheduleData[staffid][daykey];
-        render();
-        saveSchedule();
-      } else {
-        state.selectedDayKey = daykey;
-        render();
+  const restoreBtn = container.querySelector('#esc-restore-default');
+  if (restoreBtn) {
+    restoreBtn.addEventListener('click', () => {
+      const def = DEFAULT_SCHEDULES[getDocKey()];
+      if (!def) {
+        showFeedback('warn', 'Não há base padrão pré-cadastrada para este mês/setor.');
+        return;
       }
-    }
-  });
+      state.scheduleData = structuredClone(def);
+      render();
+      saveSchedule();
+      showFeedback('ok', 'Base oficial de Dezembro/2026 aplicada e salva no Firestore.');
+    });
+  }
+
+  // Upload de Arquivo (XLSX, XLS, CSV, JSON, TSV)
+  const uploadBtn = container.querySelector('#esc-upload-btn');
+  const uploadInput = container.querySelector('#esc-upload-input');
+  if (uploadBtn && uploadInput) {
+    uploadBtn.addEventListener('click', () => uploadInput.click());
+    uploadInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      uploadInput.value = '';
+      if (!file) return;
+
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      if (['pdf', 'png', 'jpg', 'jpeg', 'webp', 'doc', 'docx'].includes(ext)) {
+        showFeedback('warn', `Arquivos .${ext.toUpperCase()} não preservam colunas de data com segurança no navegador. Exporte a escala da planilha como .xlsx ou .csv e envie novamente.`);
+        return;
+      }
+
+      try {
+        showFeedback('warn', `Processando "${file.name}"...`);
+        const monthCfg = getMonthCfg();
+        const sectorCfg = getSectorCfg();
+
+        if (ext === 'json') {
+          const parsed = JSON.parse(await file.text());
+          state.scheduleData = parsed.grid || parsed;
+          render();
+          await saveSchedule();
+          showFeedback('ok', `Arquivo JSON "${file.name}" importado e salvo com sucesso.`);
+          return;
+        }
+
+        let rows = [];
+        if (ext === 'xlsx' || ext === 'xls') {
+          const XLSX = await ensureXLSX();
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        } else {
+          rows = parseDelimitedText(await file.text());
+        }
+
+        const { grid, matchedStaff } = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg.daysCount);
+        state.scheduleData = grid;
+        render();
+        await saveSchedule();
+        showFeedback('ok', `Importação concluída (${file.name}): ${matchedStaff} colaboradores de ${sectorCfg.label} atualizados e salvos.`);
+      } catch (err) {
+        console.error('Erro no upload da escala:', err);
+        showFeedback('err', `Falha ao importar "${file.name}": ${err.message}`);
+      }
+    });
+  }
 
   container.querySelector('#esc-open-day-btn').addEventListener('click', () => openDayModal(state.selectedDayKey));
   container.querySelector('#esc-modal-close').addEventListener('click', () => modalEl.classList.add('hidden'));
