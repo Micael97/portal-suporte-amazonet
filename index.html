@@ -526,7 +526,7 @@
       escutarEscala();
 
       try {
-        const mod = await import('./atividades.js');
+        const mod = await import(`./atividades.js?v=${Date.now()}`);
         window._stopAtiv = mod.stopAtividades;
         mod.initAtividades({
           db,
