@@ -8,8 +8,8 @@ const PANELS = [
   {
     id: 'helpdesk',
     label: 'Gamificação Helpdesk',
-    url: '', // Cole aqui a URL pubhtml do Google Sheets quando estiver pronta
-    desc: 'Acompanhamento e ranking da equipe de Helpdesk.'
+    url: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR5Ao0V0RvT69fgbL_0GXG8p2hiDJLZVqOEdaeq0kPTAmK-eOXlciKu66Vwir8azGUILYyeXIhAm6TV/pubhtml?gid=1676522043&single=true&widget=false&headers=false&chrome=false',
+    desc: 'Acompanhamento e ranking da equipe de Helpdesk (atualização via Google Sheets).'
   }
 ];
 
