@@ -15,7 +15,7 @@
     .dimmed-row { opacity: 0.2; }
     .selected-day { box-shadow: inset 0 0 0 2px #f59e0b; }
 
-   .mural-frame {
+    .mural-frame {
       background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
       border: 1px solid #334155;
       padding: 16px;
@@ -162,6 +162,17 @@
           <span class="nav-label truncate">Gamificação</span>
         </button>
 
+        <button data-tab="relatorio" title="Relatório"
+          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="20" x2="18" y2="10"></line>
+            <line x1="12" y1="20" x2="12" y2="4"></line>
+            <line x1="6" y1="20" x2="6" y2="14"></line>
+            <line x1="2" y1="20" x2="22" y2="20"></line>
+          </svg>
+          <span class="nav-label truncate">Relatório</span>
+        </button>
+
         <button data-tab="aniversario" title="Aniversário"
           class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -208,6 +219,9 @@
         <!-- ABA: GAMIFICAÇÃO (gamificacao.js) -->
         <div id="tab-gamificacao" class="tab-content hidden"></div>
 
+        <!-- ABA: RELATÓRIO (relatorio.js) -->
+        <div id="tab-relatorio" class="tab-content hidden"></div>
+
         <!-- ABA: ANIVERSÁRIO (aniversarios.js) -->
         <div id="tab-aniversario" class="tab-content hidden"></div>
 
@@ -244,6 +258,7 @@
     let anivIniciado = false;
     let ferrIniciado = false;
     let gamifIniciado = false;
+    let relIniciado = false;
 
     const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -318,6 +333,12 @@
         const container = document.getElementById('tab-gamificacao');
         loadModule('gamificacao.js', container, 'initGamificacao', null, container);
       }
+
+      if (tabName === 'relatorio' && !relIniciado) {
+        relIniciado = true;
+        const container = document.getElementById('tab-relatorio');
+        loadModule('relatorio.js', container, 'initRelatorio', null, container);
+      }
     }
 
     document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -351,6 +372,7 @@
         anivIniciado = false;
         ferrIniciado = false;
         gamifIniciado = false;
+        relIniciado = false;
         loginView.classList.remove('hidden');
         appView.classList.add('hidden');
         return;
