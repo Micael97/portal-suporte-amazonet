@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Fluxograma Interativo — Troca de Titularidade | Amazonet</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: 100vh;
+      overflow: hidden !important;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #F4F6F9;
+      color: #0F2342;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    #app-root {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden !important;
+      display: flex;
+      flex-direction: column;
+      padding: clamp(5px, 0.8vh, 10px) clamp(8px, 1vw, 14px);
+      gap: clamp(5px, 0.75vh, 8px);
+    }
+    .bg-amz-navy { background-color: #132B4B; }
+    .bg-amz-navy-light { background-color: #1C3D6B; }
+    .bg-amz-red { background-color: #E30613; }
+    .text-amz-navy { color: #132B4B; }
+    .text-amz-red { color: #E30613; }
+    .border-amz-navy { border-color: #132B4B; }
+
+    .nav-tab-btn {
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .nav-tab-btn.active-tab {
+      background-color: #132B4B;
+      color: #FFFFFF;
+      font-weight: 700;
+      box-shadow: 0 1px 3px rgba(19, 43, 75, 0.25);
+    }
+    .flow-step-btn {
+      transition: all 0.16s ease;
+    }
+    .flow-step-btn:hover {
+      transform: translateY(-1px);
+    }
+    .flow-step-btn.active-node {
+      background-color: #132B4B !important;
+      color: #FFFFFF !important;
+      border-color: #132B4B !important;
+      box-shadow: 0 3px 10px rgba(19, 43, 75, 0.22);
+    }
+    .flow-step-btn.active-node .node-sub {
+      color: #BAE6FD !important;
+    }
+    .flow-step-btn.active-node .node-badge {
+      background-color: #E30613 !important;
+      color: #FFFFFF !important;
+    }
+    .flow-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #64748B;
+      font-weight: 800;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-root">
+    <!-- CABEÇALHO EM 2 LINHAS (SEM SOBREPOSIÇÃO E 100% RESPONSIVO) -->
+    <header class="w-full bg-white rounded-xl shadow-sm border border-slate-200 px-3 py-1.5 flex flex-col gap-1.5 shrink-0">
+      <!-- Linha 1: Identificação + Título + Atalhos Rápidos -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+          <div class="bg-amz-navy text-white px-2.5 py-1 rounded-lg text-center shrink-0 shadow-sm flex items-center gap-1.5">
+            <span class="text-[9.5px] font-extrabold uppercase tracking-wider text-sky-300">POP-SAC-02</span>
+            <span class="text-white/30">|</span>
+            <span class="text-[10px] font-bold text-white uppercase">Relacionamento ao Cliente</span>
+          </div>
+          <h1 class="font-extrabold text-amz-navy text-xs sm:text-sm md:text-base tracking-tight truncate">
+            Fluxograma Funcional — Guia de Troca de Titularidade (Recepção, Chat, Ligação &amp; Sistema)
+          </h1>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-quick-mask" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] cursor-pointer shadow-sm flex items-center gap-1" title="Gerar máscara pronta para colar no Hubsoft">
+            <span>📝 Gerar Máscara SAC</span>
+          </button>
+          <button id="btn-open-full-guide" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-[11px] cursor-pointer shadow-sm flex items-center gap-1" title="Abrir Guia Completo em nova aba">
+            <span>↗ Ver Guia Completo</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Linha 2: 6 Abas do Fluxograma Funcional -->
+      <nav class="w-full grid grid-cols-6 gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200" aria-label="Abas do Processo de Troca de Titularidade">
+        <button data-tab="1" class="nav-tab-btn active-tab py-1 px-1.5 rounded-md text-[10.5px] text-center cursor-pointer truncate">1. Fluxograma Geral (6 Etapas)</button>
+        <button data-tab="2" class="nav-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">2. Triagem &amp; Exceções</button>
+        <button data-tab="3" class="nav-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">3. Fluxo por Canal (Chat/Tel/Loja)</button>
+        <button data-tab="4" class="nav-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">4. Scripts &amp; Regras (Titulares)</button>
+        <button data-tab="5" class="nav-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">5. Sistema Hubsoft &amp; Contrato</button>
+        <button data-tab="6" class="nav-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">6. Gerador de Máscara SAC</button>
+      </nav>
+    </header>
+
+    <!-- ÁREA PRINCIPAL PROPORCIONAL (ZERO ROLAGEM VERTICAL/HORIZONTAL) -->
+    <main class="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
+
+      <!-- =========================================================
+           ABA 1: FLUXOGRAMA GERAL INTERATIVO (6 ETAPAS DE PONTA A PONTA)
+           ========================================================= -->
+      <section id="tab-1" class="tab-panel flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
+        <!-- Barra Superior do Fluxograma: 6 Nós Interativos Clicáveis -->
+        <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm shrink-0">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider bg-amz-navy text-white px-2 py-0.5 rounded">
+              Fluxograma Interativo Macro • Clique em cada etapa para inspecionar as regras e decisões
+            </span>
+            <span class="text-[10.5px] font-semibold text-slate-500">Transferência de responsabilidade cadastral, financeira e contratual</span>
+          </div>
+
+          <div class="flex items-stretch justify-between gap-1">
+            <button data-node="1" class="flow-step-btn active-node flex-1 bg-slate-50 border border-slate-300 rounded-xl p-2 text-left cursor-pointer">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="node-badge text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-800">Etapa 1</span>
+                <span class="text-xs">🛡️</span>
+              </div>
+              <div class="font-extrabold text-[11px] leading-tight">Confirmações</div>
+              <div class="node-sub text-[9.5px] text-slate-500 truncate mt-0.5">Titular + Regra 7 dias</div>
+            </button>
+
+            <div class="flow-arrow">➔</div>
+
+            <button data-node="2" class="flow-step-btn flex-1 bg-slate-50 border border-slate-300 rounded-xl p-2 text-left cursor-pointer">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="node-badge text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-800">Etapa 2</span>
+                <span class="text-xs">📋</span>
+              </div>
+              <div class="font-extrabold text-[11px] leading-tight">Coleta &amp; CPF</div>
+              <div class="node-sub text-[9.5px] text-slate-500 truncate mt-0.5">Dados + Busca Hubsoft</div>
+            </button>
+
+            <div class="flow-arrow">➔</div>
+
+            <button data-node="3" class="flow-step-btn flex-1 bg-slate-50 border border-slate-300 rounded-xl p-2 text-left cursor-pointer">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="node-badge text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-800">Etapa 3</span>
+                <span class="text-xs">🗂️</span>
+              </div>
+              <div class="font-extrabold text-[11px] leading-tight">Abertura SAC</div>
+              <div class="node-sub text-[9.5px] text-slate-500 truncate mt-0.5">Aguardando Análise</div>
+            </button>
+
+            <div class="flow-arrow">➔</div>
+
+            <button data-node="4" class="flow-step-btn flex-1 bg-slate-50 border border-slate-300 rounded-xl p-2 text-left cursor-pointer">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="node-badge text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-800">Etapa 4</span>
+                <span class="text-xs">📞</span>
+              </div>
+              <div class="font-extrabold text-[11px] leading-tight">Validação Ligação</div>
+              <div class="node-sub text-[9.5px] text-slate-500 truncate mt-0.5">Receita Federal + Ramal 20</div>
+            </button>
+
+            <div class="flow-arrow">➔</div>
+
+            <button data-node="5" class="flow-step-btn flex-1 bg-slate-50 border border-slate-300 rounded-xl p-2 text-left cursor-pointer">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="node-badge text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-800">Etapa 5</span>
+                <span class="text-xs">⚙️</span>
+              </div>
+              <div class="font-extrabold text-[11px] leading-tight">Migrar no Sistema</div>
+              <div class="node-sub text-[9.5px] text-slate-500 truncate mt-0.5">Novo ou Bradesco AMZ</div>
+            </button>
+
+            <div class="flow-arrow">➔</div>
+
+            <button data-node="6" class="flow-step-btn flex-1 bg-slate-50 border border-slate-300 rounded-xl p-2 text-left cursor-pointer">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="node-badge text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-800">Etapa 6</span>
+                <span class="text-xs">✍️</span>
+              </div>
+              <div class="font-extrabold text-[11px] leading-tight">Assinatura &amp; Fim</div>
+              <div class="node-sub text-[9.5px] text-slate-500 truncate mt-0.5">App + Fechar Concluído</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Painel Dinâmico da Etapa Selecionada no Fluxograma -->
+        <div id="node-detail-container" class="flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden"></div>
+      </section>
+
+      <!-- =========================================================
+           ABA 2: SIMULADOR DE TRIAGEM & CASOS ESPECIAIS (EXCEÇÕES)
+           ========================================================= -->
+      <section id="tab-2" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
+        <!-- Coluna Esquerda: Simulador de Triagem (Decisão Automática Sim/Não) -->
+        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-2">
+              <div>
+                <h2 class="text-xs font-extrabold text-amz-navy uppercase">🔍 Simulador de Triagem Obrigatória</h2>
+                <p class="text-[10px] text-slate-500">Marque as condições do atendimento para validar se pode prosseguir</p>
+              </div>
+              <button id="btn-reset-triagem" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer">Limpar</button>
+            </div>
+
+            <div class="space-y-1.5 text-[11px]">
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 flex items-center justify-between gap-2">
+                <span class="font-semibold text-slate-800">1. Quem está solicitando a troca?</span>
+                <select id="sel-tri-solicitante" class="px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-bold text-amz-navy cursor-pointer">
+                  <option value="titular">Próprio Titular Atual</option>
+                  <option value="falecido">Familiar (Titular Atual Falecido)</option>
+                  <option value="procurador">Terceiro COM Requerimento Válido</option>
+                  <option value="terceiro_sem">Novo Titular (Titular Atual Incomunicável/Sem Tempo)</option>
+                </select>
+              </div>
+
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 flex items-center justify-between gap-2">
+                <span class="font-semibold text-slate-800">2. Situação financeira do Titular Atual:</span>
+                <select id="sel-tri-fin-atual" class="px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-bold text-amz-navy cursor-pointer">
+                  <option value="em_dia">Em dia (vencimento &gt; 7 dias)</option>
+                  <option value="vence_7d">Fatura vence nos próximos 7 dias</option>
+                  <option value="vencida">Possui fatura vencida / pendência</option>
+                </select>
+              </div>
+
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 flex items-center justify-between gap-2">
+                <span class="font-semibold text-slate-800">3. Pesquisa do CPF do Novo Titular (Amazonet / Mania):</span>
+                <select id="sel-tri-cpf-novo" class="px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-bold text-amz-navy cursor-pointer">
+                  <option value="sem_registro">Sem registro anterior (Novo Cliente)</option>
+                  <option value="ativo_ok">Já é cliente ativo e sem pendências</option>
+                  <option value="inativo_debito">Possui contrato inativo COM débito</option>
+                </select>
+              </div>
+
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 flex items-center justify-between gap-2">
+                <span class="font-semibold text-slate-800">4. O endereço permanecerá o mesmo?</span>
+                <select id="sel-tri-endereco" class="px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-bold text-amz-navy cursor-pointer">
+                  <option value="mesmo">Sim (Mesmo endereço)</option>
+                  <option value="muda_viavel">Não (Comercial confirmou viabilidade)</option>
+                  <option value="muda_sem_viab">Não (Sem viabilidade técnica no novo local)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Resultado Dinâmico do Simulador de Triagem -->
+          <div id="triagem-result-box" class="rounded-xl p-2.5 border"></div>
+        </div>
+
+        <!-- Coluna Direita: Fluxogramas das 5 Exceções e Casos Especiais do PDF -->
+        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
+              <h2 class="text-xs font-extrabold text-amz-navy uppercase">⚡ Fluxogramas de Exceções e Regras Específicas</h2>
+              <span class="text-[10px] text-slate-500">Clique no caso para ver o fluxo</span>
+            </div>
+
+            <div class="grid grid-cols-5 gap-1 mb-2">
+              <button data-exc="obito" class="exc-btn bg-amz-navy text-white rounded-lg p-1.5 text-center text-[10px] font-bold cursor-pointer">1. Falecimento</button>
+              <button data-exc="incom" class="exc-btn bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg p-1.5 text-center text-[10px] font-bold cursor-pointer">2. Incomunicável</button>
+              <button data-exc="end" class="exc-btn bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg p-1.5 text-center text-[10px] font-bold cursor-pointer">3. Mud. Endereço</button>
+              <button data-exc="pj" class="exc-btn bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg p-1.5 text-center text-[10px] font-bold cursor-pointer">4. PF ➔ PJ (CNPJ)</button>
+              <button data-exc="comodo" class="exc-btn bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg p-1.5 text-center text-[10px] font-bold cursor-pointer">5. Mud. Cômodo</button>
+            </div>
+
+            <div id="exc-detail-box" class="space-y-2"></div>
+          </div>
+
+          <div class="bg-blue-50 border border-blue-200 rounded-lg p-2 text-[10.5px] text-blue-950 leading-snug">
+            <strong>📌 Sem telefone para ligação? (Pág. 5):</strong> Caso o titular atual ou o novo titular não possuam números válidos disponíveis para receber a ligação de validação, oriente-os a procurar a <strong>loja física Amazonet mais próxima</strong> para realizar a troca.
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           ABA 3: FLUXOGRAMA POR CANAL (CHAT vs. LIGAÇÃO vs. RECEPÇÃO SALA VIP)
+           ========================================================= -->
+      <section id="tab-3" class="tab-panel hidden flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
+        <!-- Fluxo 1: VIA CHAT (Págs. 4 a 8 e 10) -->
+        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-blue-700 text-white font-extrabold text-[10.5px]">CANAL 1 • VIA CHAT (PÁGS. 4–8)</span>
+              <span class="font-extrabold text-xs text-amz-navy uppercase">A troca NUNCA é concluída via Chat — apenas solicitada!</span>
+            </div>
+            <span class="text-[10.5px] font-bold text-amz-red">Exige 2 Ligações Ativas posteriores (Atual + Novo Titular)</span>
+          </div>
+          <div class="grid grid-cols-11 items-center gap-1 text-center my-auto">
+            <div class="col-span-2 bg-slate-50 border border-slate-300 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-slate-500 uppercase">1. Solicitação Chat</div>
+              <div class="font-bold text-[11px] text-amz-navy">Titular Atual Solicita</div>
+              <div class="text-[9.5px] text-slate-600">Sem fatura ≤ 7 dias</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-2 bg-slate-50 border border-slate-300 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-slate-500 uppercase">2. Coleta &amp; Hubsoft</div>
+              <div class="font-bold text-[11px] text-amz-navy">Dados de Ambos</div>
+              <div class="text-[9.5px] text-slate-600">Checa CPF Amazonet/Mania</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-2 bg-amber-50 border border-amber-300 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-amber-900 uppercase">3. Abre Atendimento</div>
+              <div class="font-bold text-[11px] text-amber-950">Troca de Titularidade</div>
+              <div class="text-[9.5px] text-amber-800 font-semibold">Status: Aguardando Análise</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-2 bg-blue-50 border border-blue-200 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-blue-900 uppercase">4. 1ª Ligação Ativa</div>
+              <div class="font-bold text-[11px] text-blue-950">Ligar p/ Atual Titular</div>
+              <div class="text-[9.5px] text-blue-800">Gravar ciência no protocolo</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-1 bg-emerald-50 border border-emerald-300 rounded-lg p-1.5">
+              <div class="text-[8.5px] font-extrabold text-emerald-900 uppercase">5. 2ª Ligação</div>
+              <div class="font-bold text-[10px] text-emerald-950 leading-tight">Novo Titular + Receita</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fluxo 2: VIA LIGAÇÃO RECEPTIVA / ATIVA (Págs. 9 e 10) -->
+        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-indigo-700 text-white font-extrabold text-[10.5px]">CANAL 2 • VIA LIGAÇÃO (PÁGS. 9–10)</span>
+              <span class="font-extrabold text-xs text-amz-navy uppercase">Ligação Receptiva do Titular Atual + Ligação Ativa para o Novo Titular</span>
+            </div>
+            <span class="text-[10.5px] font-bold text-indigo-800">Valida Atual na própria chamada e liga só p/ o Novo Titular</span>
+          </div>
+          <div class="grid grid-cols-11 items-center gap-1 text-center my-auto">
+            <div class="col-span-2 bg-slate-50 border border-slate-300 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-slate-500 uppercase">1. Ligação Receptiva</div>
+              <div class="font-bold text-[11px] text-amz-navy">Pede CPF do Titular</div>
+              <div class="text-[9.5px] text-slate-600">Checa financeiro (7 dias)</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-2 bg-indigo-50 border border-indigo-200 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-indigo-900 uppercase">2. Na Própria Linha</div>
+              <div class="font-bold text-[11px] text-indigo-950">Confirma Dados Ambos</div>
+              <div class="text-[9.5px] text-indigo-800">Passa termos ao Atual (Seç. 3)</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-2 bg-amber-50 border border-amber-300 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-amber-900 uppercase">3. Receita Federal</div>
+              <div class="font-bold text-[11px] text-amber-950">Valida CPF + Nasc.</div>
+              <div class="text-[9.5px] text-amber-800">Site da Receita antes de ligar</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-2 bg-emerald-50 border border-emerald-200 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-emerald-900 uppercase">4. Ligação Ativa</div>
+              <div class="font-bold text-[11px] text-emerald-950">Só p/ Novo Titular</div>
+              <div class="text-[9.5px] text-emerald-800">Repassa Plano/Fidel./Roteador</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-1 bg-slate-900 text-white rounded-lg p-1.5">
+              <div class="text-[8.5px] font-extrabold text-sky-300 uppercase">5. Sistema</div>
+              <div class="font-bold text-[10px] leading-tight">Migra + App</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fluxo 3: NA RECEPÇÃO / ESCRITÓRIO (Pág. 24 + PDF Recepção) -->
+        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-amz-red text-white font-extrabold text-[10.5px]">CANAL 3 • NA RECEPÇÃO / LOJA (PÁG. 24)</span>
+              <span class="font-extrabold text-xs text-amz-navy uppercase">Atendimento Presencial com Encaminhamento Obrigatório à Sala VIP (Ramal 20)</span>
+            </div>
+            <span class="text-[10.5px] font-bold text-slate-700">Validação via ligação permanece obrigatória mesmo presencialmente!</span>
+          </div>
+          <div class="grid grid-cols-11 items-center gap-1 text-center my-auto">
+            <div class="col-span-2 bg-slate-50 border border-slate-300 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-slate-500 uppercase">1. Recepção Presencial</div>
+              <div class="font-bold text-[11px] text-amz-navy">Checa Finan. (7 dias)</div>
+              <div class="text-[9.5px] text-slate-600">Coleta dados Atual e Novo</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-2 bg-amber-50 border border-amber-300 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-amber-900 uppercase">2. Abre SAC Hubsoft</div>
+              <div class="font-bold text-[11px] text-amber-950">Troca de Titularidade</div>
+              <div class="text-[9.5px] text-amber-800">Status: Aguardando Análise</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-2 bg-red-50 border border-red-200 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-amz-red uppercase">3. Sala VIP • Ramal 20</div>
+              <div class="font-bold text-[11px] text-slate-900">Liga p/ Suporte (20)</div>
+              <div class="text-[9.5px] text-amz-red font-semibold">Validação gravada em linha</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-2 bg-blue-50 border border-blue-200 rounded-lg p-1.5">
+              <div class="text-[9px] font-extrabold text-blue-900 uppercase">4. Agente do Suporte</div>
+              <div class="font-bold text-[11px] text-blue-950">Valida &amp; Migra Sistema</div>
+              <div class="text-[9.5px] text-blue-800">Registra protocolo no SAC</div>
+            </div>
+            <div class="flow-arrow">➔</div>
+            <div class="col-span-1 bg-emerald-50 border border-emerald-300 rounded-lg p-1.5">
+              <div class="text-[8.5px] font-extrabold text-emerald-900 uppercase">5. Contrato</div>
+              <div class="font-bold text-[10px] text-emerald-950 leading-tight">Assina + Fecha</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           ABA 4: SCRIPTS E INFORMAÇÕES OBRIGATÓRIAS (ATUAL vs. NOVO TITULAR)
+           ========================================================= -->
+      <section id="tab-4" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
+        <!-- Coluna Esquerda: Seção 3 — Informações ao Atual Titular + Dados Obrigatórios -->
+        <div class="col-span-12 md:col-span-5 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
+              <span class="px-2 py-0.5 rounded bg-amz-navy text-white font-extrabold text-[10px] uppercase">Seção 3 • Pág. 11</span>
+              <span class="text-[10px] font-bold text-slate-500">Registro Obrigatório em Protocolo</span>
+            </div>
+            <h2 class="text-xs font-extrabold text-amz-navy uppercase mb-1">
+              3. Informações a Repassar ao Atual Titular
+            </h2>
+            <p class="text-[10.5px] text-slate-700 leading-snug mb-2">
+              Durante a ligação com o titular atual, confirme novamente todos os dados cadastrais e deixe claro que, após a conclusão, <strong>todas as responsabilidades passarão exclusivamente ao novo titular</strong>:
+            </p>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 mb-2">
+              <div class="text-[10px] font-extrabold text-amz-navy uppercase mb-1">O que passa a ser exclusivo do Novo Titular:</div>
+              <div class="grid grid-cols-2 gap-1 text-[10px] text-slate-700 font-semibold">
+                <div>✓ 1. Troca de senha Wi-Fi</div>
+                <div>✓ 2. Alteração de vencimento</div>
+                <div>✓ 3. Mudança de cômodo</div>
+                <div>✓ 4. Mudança de endereço</div>
+                <div>✓ 5. Migração de plano</div>
+                <div>✓ 6. Cancelamento do serviço</div>
+              </div>
+            </div>
+
+            <div class="bg-amber-50 border border-amber-200 rounded-lg p-2 text-[10px] text-amber-950 leading-snug">
+              <strong>📝 Registro obrigatório após desligar (Pág. 11):</strong> Anote no atendimento do Hubsoft:
+              <strong>(1) Protocolo da ligação</strong>, <strong>(2) Todas as informações repassadas</strong>, <strong>(3) Data e Hora</strong> e <strong>(4) Nome do agente responsável</strong> pela tratativa.
+            </div>
+          </div>
+
+          <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700 flex items-center justify-between gap-2">
+            <div class="text-[10px] leading-tight">
+              <span class="text-sky-300 font-extrabold uppercase">Validação de CPF (Pág. 10):</span><br/>
+              Confirme CPF e Data de Nascimento do Novo Titular na Receita Federal antes de ligar!
+            </div>
+            <a href="https://servicos.receita.fazenda.gov.br/Servicos/CPF/ConsultaSituacao/ConsultaPublica.asp" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-[10px] shrink-0">
+              ↗ Receita Federal
+            </a>
+          </div>
+        </div>
+
+        <!-- Coluna Direita: Seção 4 — As 4 Informações Cruciais para o Novo Titular (Págs. 12 a 17) -->
+        <div class="col-span-12 md:col-span-7 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
+              <div>
+                <h2 class="text-xs font-extrabold text-amz-navy uppercase">4. Informações Cruciais para o Novo Titular (Págs. 12 a 17)</h2>
+                <p class="text-[10px] text-slate-500">4 tópicos obrigatórios que devem ser explicados e confirmados em linha com o novo titular</p>
+              </div>
+              <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-extrabold text-[10px]">Checklist Ligação</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <!-- 4.1 e 4.2 -->
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1">
+                <div class="text-[10.5px] font-extrabold text-amz-navy uppercase">4.1 &amp; 4.2 • Plano, Valor e Financeiro</div>
+                <p class="text-[10px] text-slate-700 leading-tight">
+                  • <strong>Plano e Valor:</strong> Verifique em <em>Serviços do Cliente</em> (ex: Thunder 400 Mbps — R$ 220,00) e confirme a <strong>data de vencimento</strong>.<br/>
+                  • <strong>Desconto de Pontualidade (Pág. 14):</strong> Pagando até o vencimento, aplica-se desconto automático (ex: de <strong>R$ 119,90 por R$ 99,90</strong>). Após o vencimento, volta ao valor original + juros diários.<br/>
+                  • <strong>Onde retirar fatura:</strong> App Amazonet, E-mail cadastrado e WhatsApp Oficial.
+                </p>
+              </div>
+
+              <!-- 4.3 Contrato de Fidelidade -->
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1">
+                <div class="text-[10.5px] font-extrabold text-indigo-950 uppercase">4.3 • Contrato de Fidelidade (Págs. 15–16)</div>
+                <p class="text-[10px] text-slate-700 leading-tight">
+                  • <strong class="text-emerald-700">Status "Em Vigência":</strong> Fidelidade de 12 meses continua ativa (garante desconto na mensalidade). Cancelamento antes de 12 meses gera <strong>multa proporcional</strong> ao período restante.<br/>
+                  • <strong class="text-rose-700">Status "Vencido":</strong> Fidelidade encerrada e <strong>não será renovada</strong> com a troca (sem multa se cancelar). Frise que a internet continua funcionando normalmente!
+                </p>
+              </div>
+
+              <!-- 4.4 Equipamento em Comodato -->
+              <div class="col-span-2 bg-amber-50/90 border border-amber-300 rounded-xl p-2">
+                <div class="flex items-center justify-between mb-0.5">
+                  <span class="text-[10.5px] font-extrabold text-amber-950 uppercase">4.4 • Equipamento em Comodato e Tabela de Danos (Pág. 17)</span>
+                  <span class="text-[9.5px] bg-amber-200 text-amber-950 font-bold px-1.5 py-0.2 rounded">Propriedade da Amazonet</span>
+                </div>
+                <p class="text-[10px] text-slate-800 leading-tight mb-1.5">
+                  O roteador é cedido em regime de comodato (deve ser devolvido se encerrar o contrato). O novo titular assume responsabilidade por mau uso, manuseio inadequado ou ação de terceiros:
+                </p>
+                <div class="grid grid-cols-2 gap-2 text-center">
+                  <div class="bg-white border border-amber-300 rounded-lg p-1.5">
+                    <div class="font-mono-code font-extrabold text-xs text-amber-900">Taxa de R$ 50,00</div>
+                    <div class="text-[9.5px] text-slate-700 font-semibold">Em casos de <strong>danos leves</strong> que resultem apenas em <strong>LED LOS ou dBm fora do padrão</strong>.</div>
+                  </div>
+                  <div class="bg-white border border-red-300 rounded-lg p-1.5">
+                    <div class="font-mono-code font-extrabold text-xs text-amz-red">Valor Total do Roteador</div>
+                    <div class="text-[9.5px] text-slate-700 font-semibold">Em casos de <strong>danos irreversíveis</strong> ao equipamento em comodato.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-slate-100 border border-slate-300 rounded-lg p-2 text-[10px] text-slate-700 flex items-center justify-between">
+            <span><strong>💡 Dica de Ouro:</strong> Só avance para a migração no Hubsoft após o novo titular confirmar ciência desses 4 itens na ligação gravada.</span>
+            <button data-goto="5" class="goto-tab-btn px-2 py-0.5 bg-amz-navy text-white rounded font-bold text-[10px] cursor-pointer shrink-0">Ver Passo a Passo Hubsoft ➔</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           ABA 5: PASSO A PASSO NO SISTEMA HUBSOFT, ASSINATURA NO APP & FECHAMENTO (PÁGS. 19–22 e 25)
+           ========================================================= -->
+      <section id="tab-5" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
+        <!-- Coluna Esquerda: Seção 6 — Realizando a Troca no Sistema Hubsoft -->
+        <div class="col-span-12 md:col-span-7 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-2">
+              <div>
+                <h2 class="text-xs font-extrabold text-amz-navy uppercase">6. Realizando a Troca no Sistema Hubsoft (Págs. 19 a 21)</h2>
+                <p class="text-[10px] text-slate-500">Caminho no serviço do titular atual: <strong>Outras Opções (⋮) ➔ Migrar para Outro Cliente</strong></p>
+              </div>
+              <div class="flex gap-1">
+                <button data-sys="novo" class="sys-btn px-2 py-1 rounded bg-amz-navy text-white text-[10px] font-bold cursor-pointer">Caso A: Novo Cliente</button>
+                <button data-sys="existente" class="sys-btn px-2 py-1 rounded bg-slate-100 text-slate-700 hover:bg-slate-200 text-[10px] font-bold cursor-pointer">Caso B: Já é Cliente</button>
+              </div>
+            </div>
+
+            <!-- Box Dinâmico Caso A vs Caso B -->
+            <div id="sys-detail-box" class="space-y-2"></div>
+          </div>
+
+          <!-- Resumo Visual da Tela de Migração -->
+          <div class="bg-slate-900 text-white rounded-xl p-2.5 border border-slate-700">
+            <div class="text-[10px] font-extrabold uppercase text-sky-300 mb-1"> Fluxograma de Execução no Hubsoft</div>
+            <div class="flex items-center justify-between gap-1 text-center text-[10px]">
+              <div class="flex-1 bg-slate-800 border border-slate-600 rounded p-1.5">
+                <div class="text-slate-400 text-[8.5px] uppercase">1. Menu Serviço</div>
+                <div class="font-bold text-white">Outras Opções (⋮)</div>
+              </div>
+              <div class="flow-arrow">➔</div>
+              <div class="flex-1 bg-slate-800 border border-slate-600 rounded p-1.5">
+                <div class="text-slate-400 text-[8.5px] uppercase">2. Ação</div>
+                <div class="font-bold text-amber-300">Migrar p/ Outro Cliente</div>
+              </div>
+              <div class="flow-arrow">➔</div>
+              <div class="flex-1 bg-slate-800 border border-slate-600 rounded p-1.5">
+                <div class="text-slate-400 text-[8.5px] uppercase">3. Busca CPF</div>
+                <div class="font-bold text-sky-300">Novo ou Existente</div>
+              </div>
+              <div class="flow-arrow">➔</div>
+              <div class="flex-1 bg-emerald-950 border border-emerald-500/60 rounded p-1.5">
+                <div class="text-emerald-300 text-[8.5px] uppercase">4. Cobrança</div>
+                <div class="font-bold text-emerald-300">Bradesco AMZ + Salvar</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Coluna Direita: 6.1 Assinatura via App + 9. Finalizando o Atendimento -->
+        <div class="col-span-12 md:col-span-5 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div class="space-y-2">
+            <!-- 6.1 Assinatura no App -->
+            <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-2.5">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[10.5px] font-extrabold text-indigo-950 uppercase">📱 6.1. Assinatura de Contrato via App (Pág. 22)</span>
+                <span class="text-[9.5px] bg-amz-red text-white font-extrabold px-1.5 py-0.2 rounded">Trava Obrigatória</span>
+              </div>
+              <p class="text-[10.5px] text-slate-700 leading-snug">
+                Após concluir a migração no sistema, oriente o novo titular a acessar o <strong>Aplicativo Amazonet</strong> para assinar digitalmente o contrato.<br/>
+                <strong class="text-amz-red">⚠️ Regra de Ouro: O atendimento de troca de titularidade SÓ DEVE SER FECHADO após a assinatura do contrato!</strong>
+              </p>
+            </div>
+
+            <!-- 9. Finalizando o Atendimento (Pág. 25) -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+              <div class="text-[10.5px] font-extrabold text-amz-navy uppercase mb-1.5">
+                ✅ 9. Finalizando o Atendimento no Hubsoft (Pág. 25)
+              </div>
+              <p class="text-[10px] text-slate-600 mb-1.5">
+                Com os 3 passos concluídos (<strong>1. Confirmação por ligação</strong> + <strong>2. Alteração no sistema</strong> + <strong>3. Contrato assinado no App</strong>), preencha o fechamento exatamente assim:
+              </p>
+              <div class="bg-white border border-slate-300 rounded-lg p-2 space-y-1 text-[10.5px] font-mono-code">
+                <div class="flex justify-between border-b border-slate-100 pb-1">
+                  <span class="text-slate-500 font-sans">Status do Fechamento*:</span>
+                  <strong class="text-emerald-700">Concluido</strong>
+                </div>
+                <div class="flex justify-between border-b border-slate-100 pb-1">
+                  <span class="text-slate-500 font-sans">Tipo de Atendimento*:</span>
+                  <strong class="text-amz-navy">TROCA DE TITULARIDADE</strong>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-500 font-sans">Motivo de Fechamento*:</span>
+                  <strong class="text-blue-800">Troca de titularidade concluída</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-emerald-50 border border-emerald-300 rounded-lg p-2 text-[10px] text-emerald-950 leading-snug">
+            <strong>Checklist Final de Auditoria:</strong> Verifique se o protocolo da ligação, data, hora, nome do agente e eventuais anexos (como atestado de óbito ou requerimento) constam na descrição antes de salvar em <strong>Concluído</strong>.
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           ABA 6: GERADOR INTERATIVO DE MÁSCARA SAC PARA O HUBSOFT (PÁG. 4 RECEPÇÃO / PÁG. 8 GUIA)
+           ========================================================= -->
+      <section id="tab-6" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
+        <!-- Coluna Esquerda: Formulário Rápido Atual Titular + Novo Titular -->
+        <div class="col-span-12 md:col-span-7 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-1 mb-1.5 shrink-0">
+            <div>
+              <h2 class="text-xs font-extrabold text-amz-navy uppercase">📝 Preenchimento Rápido — Dados Obrigatórios (Pág. 3 e 4)</h2>
+              <p class="text-[10px] text-slate-500">Digite os dados confirmados para gerar a máscara padrão do Hubsoft automaticamente</p>
+            </div>
+            <button id="btn-clear-mask" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer">Limpar Campos</button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 flex-1 min-h-0 overflow-hidden">
+            <!-- Dados do Atual Titular -->
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 flex flex-col justify-between">
+              <div class="text-[10px] font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1">1. Atual Titular</div>
+              <input id="m-atual-nome" type="text" placeholder="Nome completo do atual titular" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+              <div class="grid grid-cols-2 gap-1">
+                <input id="m-atual-cpf" type="text" placeholder="CPF" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+                <input id="m-atual-rg" type="text" placeholder="RG" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+              </div>
+              <div class="grid grid-cols-2 gap-1">
+                <input id="m-atual-dn" type="text" placeholder="Data Nasc. (DD/MM/AAAA)" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+                <input id="m-atual-tel1" type="text" placeholder="Telefone 1 (válido)" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+              </div>
+              <input id="m-atual-tel2" type="text" placeholder="Telefone 2 (válido p/ ligação)" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+            </div>
+
+            <!-- Dados do Novo Titular -->
+            <div class="bg-blue-50/50 border border-blue-200 rounded-lg p-2 flex flex-col justify-between">
+              <div class="text-[10px] font-extrabold text-blue-950 uppercase border-b border-blue-200 pb-1">2. Novo Titular</div>
+              <input id="m-novo-nome" type="text" placeholder="Nome completo do novo titular" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+              <div class="grid grid-cols-3 gap-1">
+                <input id="m-novo-cpf" type="text" placeholder="CPF/CNPJ" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+                <input id="m-novo-rg" type="text" placeholder="RG" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+                <input id="m-novo-oe" type="text" placeholder="Órgão (ex: PC)" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+              </div>
+              <div class="grid grid-cols-2 gap-1">
+                <input id="m-novo-dn" type="text" placeholder="Data Nasc. (DN)" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+                <input id="m-novo-email" type="text" placeholder="E-mail do novo titular" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+              </div>
+              <div class="grid grid-cols-2 gap-1">
+                <input id="m-novo-tel1" type="text" placeholder="Contato 1" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+                <input id="m-novo-tel2" type="text" placeholder="Contato 2" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Opção de Mudança de Endereço -->
+          <div class="mt-1.5 bg-slate-100 border border-slate-300 rounded-lg p-1.5 flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="font-bold text-amz-navy">O endereço permanecerá o mesmo?</span>
+              <select id="m-end-mesmo" class="px-2 py-0.5 rounded border border-slate-300 bg-white font-bold text-amz-navy text-[11px] cursor-pointer">
+                <option value="SIM">SIM (Não será necessário mudança de endereço)</option>
+                <option value="NAO">NÃO (Haverá mudança de endereço - Consultar Comercial)</option>
+              </select>
+            </div>
+            <input id="m-end-novo" type="text" placeholder="Se mudar, digite o novo endereço completo..." class="hidden flex-1 px-2 py-0.5 text-[11px] bg-white border border-slate-300 rounded" />
+          </div>
+        </div>
+
+        <!-- Coluna Direita: Visualização da Máscara Hubsoft + Copiar 1-Clique -->
+        <div class="col-span-12 md:col-span-5 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5 shrink-0">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase text-amz-navy">Classificação Obrigatória no Hubsoft:</span>
+              <div class="text-[11px] font-bold text-slate-700">
+                Tipo: <span class="text-amz-red">TROCA DE TITULARIDADE</span> • Status: <span class="bg-amber-100 text-amber-900 px-1.5 py-0.2 rounded">Aguardando Análise</span>
+              </div>
+            </div>
+            <button id="btn-copy-mask" class="px-3 py-1.5 rounded-lg bg-amz-navy hover:bg-blue-900 text-white font-extrabold text-xs cursor-pointer shadow-sm shrink-0">
+              📋 Copiar Máscara
+            </button>
+          </div>
+
+          <textarea id="mask-preview" readonly class="w-full flex-1 bg-slate-900 text-emerald-400 font-mono-code text-[11px] p-2.5 rounded-xl border border-slate-700 resize-none focus:outline-none leading-relaxed"></textarea>
+
+          <div class="mt-1.5 bg-amber-50 border border-amber-200 rounded-lg p-1.5 text-[10px] text-amber-950 leading-tight shrink-0">
+            <strong>💡 Lembrete:</strong> Em caso de <strong>Titular Falecido</strong>, anexe a foto do <strong>Atestado de Óbito</strong> na aba <em>Anexos</em> do atendimento antes de salvar!
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- RODAPÉ DE NAVEGAÇÃO ENTRE ABAS -->
+    <footer class="w-full bg-white rounded-xl border border-slate-200 px-3.5 py-1 flex items-center justify-between text-xs shrink-0" style="height: clamp(34px, 5.2vh, 42px);">
+      <div class="flex items-center gap-2 text-slate-500">
+        <span id="lbl-footer-tab" class="font-bold text-amz-navy">Aba 1 de 6</span>
+        <span class="hidden sm:inline">• Guia Oficial de Atendimentos — Troca de Titularidade (Recepção, Chat, Ligação e Hubsoft)</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-prev-tab" class="px-2.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer disabled:opacity-40">← Anterior</button>
+        <button id="btn-next-tab" class="px-2.5 py-0.5 rounded bg-amz-navy hover:bg-blue-900 text-white font-bold cursor-pointer">Próxima Aba →</button>
+      </div>
+    </footer>
+
+    <!-- TOAST FEEDBACK -->
+    <div id="toast" class="hidden fixed bottom-3 right-3 bg-emerald-700 text-white px-3.5 py-2 rounded-lg shadow-lg text-xs font-bold z-50">
+      ✓ Copiado com sucesso!
+    </div>
+  </div>
+
+  <script>
+    // DADOS DETALHADOS DAS 6 ETAPAS DO FLUXOGRAMA GERAL (ABA 1)
+    const FLOW_NODES = {
+      1: {
+        badge: 'ETAPA 1 DE 6 • CONFIRMAÇÕES OBRIGATÓRIAS (PÁGS. 2 E 4)',
+        title: '1. Quem pode solicitar e Verificação Financeira (Regra dos 7 Dias)',
+        leftTitle: 'Critérios Obrigatórios de Entrada',
+        leftItems: [
+          '<strong>1. Exclusividade do Titular Atual:</strong> Somente o titular atual do serviço poderá solicitar a troca de titularidade (nunca é concluída via chat, apenas solicitada).',
+          '<strong>2. Ausência de Pendências Financeiras:</strong> Verifique o financeiro do cliente no Hubsoft antes de prosseguir com a abertura do atendimento.',
+          '<strong>2.1. Regra da Fatura nos Próximos 7 Dias:</strong> Caso a fatura venha a vencer nos <strong>próximos 7 dias</strong>, o titular atual deverá realizar o pagamento da mensalidade para que seja possível prosseguir com a tratativa.'
+        ],
+        rightTitle: 'Árvore de Decisão Rápida na Triagem',
+        decisions: [
+          { cond: 'Titular atual solicitando + Financeiro em dia (> 7 dias)?', res: '✅ PROSSEGUIR para Etapa 2 (Coleta de Dados)', color: 'emerald' },
+          { cond: 'Fatura vencida OU vence em até 7 dias?', res: '⏳ AGUARDAR PAGAMENTO da mensalidade antes de abrir a O.S.', color: 'amber' },
+          { cond: 'Titular atual faleceu?', res: '📎 SOLICITAR FOTO DO ATESTADO DE ÓBITO e anexar no atendimento.', color: 'blue' },
+          { cond: 'Titular atual incomunicável / sem tempo?', res: '🛑 BLOQUEADO (salvo se o novo titular apresentar Requerimento Válido).', color: 'rose' }
+        ]
+      },
+      2: {
+        badge: 'ETAPA 2 DE 6 • COLETA DE DADOS & PESQUISA DE CPF (PÁGS. 3, 5 E 6)',
+        title: '2. Dados Obrigatórios (Atual e Novo Titular) + Consulta no Hubsoft',
+        leftTitle: 'Checklist de Dados para Abrir o Atendimento',
+        leftItems: [
+          '<strong>Dados do Atual Titular (5 itens):</strong> Nome completo, CPF, Registro Geral (RG), Data de nascimento e <strong>2 números válidos para ligação</strong>.',
+          '<strong>Dados do Novo Titular (8 itens):</strong> Nome completo, CPF, RG, Órgão Emissor (OE), Data de Nascimento (DN), Números de contato, Endereço de e-mail e <strong>O endereço permanecerá o mesmo? (Sim/Não)</strong>.',
+          '<strong>Pesquisa no Hubsoft (Amazonet e Mania):</strong> Pesquise o CPF do futuro titular antes de abrir a O.S. para verificar se ele já possui contrato ativo ou inativo.'
+        ],
+        rightTitle: 'Resultado da Pesquisa de CPF do Novo Titular',
+        decisions: [
+          { cond: 'CPF sem registro na Amazonet ou na Mania?', res: '✅ PROSSEGUIR normalmente com a abertura da O.S.', color: 'emerald' },
+          { cond: 'Já é cliente com serviço INATIVO e COM pendência financeira?', res: '💰 EXIGIR QUITAÇÃO dos débitos para assumir nova titularidade.', color: 'rose' },
+          { cond: 'Vai mudar de endereço?', res: '📍 CONFIRMAR ENDEREÇO COMPLETO e acionar Comercial p/ Viabilidade Técnica.', color: 'amber' },
+          { cond: 'Não possuem telefone válido para ligação?', res: '🏢 ORIENTAR A PROCURAR A LOJA MAIS PRÓXIMA presencialmente.', color: 'blue' }
+        ]
+      },
+      3: {
+        badge: 'ETAPA 3 DE 6 • ABERTURA DO SAC NO HUBSOFT (PÁGS. 4 E 8)',
+        title: '3. Abrindo o Atendimento de Troca de Titularidade no Sistema',
+        leftTitle: 'Como Registrar o Atendimento no Hubsoft',
+        leftItems: [
+          '<strong>1. Gere um Novo SAC:</strong> No Hubsoft, procure o atendimento gerado ou abra um novo SAC preenchendo todas as informações do <strong>atual titular</strong> e do <strong>novo titular</strong>.',
+          '<strong>2. Mudança de Endereço:</strong> Especifique claramente no topo da descrição se <strong>vai precisar de mudança de endereço ou não</strong>.',
+          '<strong>3. Classificação e Status:</strong> Classifique o Tipo de Atendimento como <strong>TROCA DE TITULARIDADE</strong> e deixe com o status <strong>Aguardando Análise</strong>.'
+        ],
+        rightTitle: 'Fluxo Após Abertura Conforme o Canal',
+        decisions: [
+          { cond: 'Atendimento aberto via CHAT?', res: '📞 Ligar 1º para o ATUAL TITULAR e depois para o NOVO TITULAR.', color: 'blue' },
+          { cond: 'Atendimento aberto via LIGAÇÃO RECEPTIVA?', res: '📞 Atual já validado em linha; ligar apenas para o NOVO TITULAR.', color: 'emerald' },
+          { cond: 'Atendimento aberto na RECEPÇÃO (Loja)?', res: '🛋️ Encaminhar cliente à SALA VIP e acionar Ramal do Suporte (20).', color: 'amber' },
+          { cond: 'Deseja preencher a máscara agora?', res: '📝 Clique na Aba 6 ("Gerador de Máscara SAC") para copiar pronta!', color: 'emerald' }
+        ]
+      },
+      4: {
+        badge: 'ETAPA 4 DE 6 • LIGAÇÃO ATIVA, RECEITA FEDERAL E INFORMAÇÕES (PÁGS. 10 A 17)',
+        title: '4. Validação na Receita Federal e Repasse de Regras aos Titulares',
+        leftTitle: 'Validação de CPF e Ligação com Atual Titular',
+        leftItems: [
+          '<strong>Validação na Receita Federal (Pág. 10):</strong> Antes de ligar para o novo titular, confira o CPF e a Data de Nascimento no site da <strong>Receita Federal</strong>. Se não localizar, confirme os dados com o cliente.',
+          '<strong>Ao Atual Titular (Pág. 11):</strong> Confirme os dados no protocolo e avise que <strong>todas as responsabilidades passarão ao novo titular</strong> (troca de senha, vencimento, mudança de cômodo/endereço, migração de plano e cancelamento).',
+          '<strong>Ao Novo Titular (Págs. 12–17):</strong> Informe <strong>(1) Plano e valor</strong>, <strong>(2) Vencimento e Desconto de Pontualidade</strong>, <strong>(3) Fidelidade (Em vigência vs Vencido)</strong> e <strong>(4) Comodato do Roteador (R$ 50 dano leve LOS/dBm ou valor total)</strong>.'
+        ],
+        rightTitle: 'Registros Obrigatórios no Atendimento',
+        decisions: [
+          { cond: 'Encerrou a ligação de confirmação?', res: '📋 Registrar PROTOCOLO da ligação + Data + Hora + Nome do Agente.', color: 'emerald' },
+          { cond: 'Fidelidade está "Em Vigência"?', res: '📅 Avisar que 12 meses continuam ativos (multa proporcional se cancelar).', color: 'amber' },
+          { cond: 'Fidelidade está "Vencida"?', res: '🔓 Avisar que NÃO renova fidelidade (sem multa) e internet segue normal.', color: 'blue' },
+          { cond: 'Cliente PF quer passar para CNPJ (PJ)?', res: '🏢 Informar migração p/ Plano Corporativo e encaminhar ao setor PJ.', color: 'rose' }
+        ]
+      },
+      5: {
+        badge: 'ETAPA 5 DE 6 • REALIZANDO A TROCA NO SISTEMA HUBSOFT (PÁGS. 19 A 21)',
+        title: '5. Executando "Migrar para Outro Cliente" no Hubsoft',
+        leftTitle: 'Passo a Passo Técnico no Sistema',
+        leftItems: [
+          '<strong>1. Acessar Menu de Migração:</strong> No serviço do cliente atual, clique no ícone <strong>"Outras Opções" (⋮)</strong> e selecione <strong>"Migrar para Outro Cliente"</strong>.',
+          '<strong>2. Caso A — Novo Titular NÃO é cliente (Pág. 20):</strong> Busque o CPF, clique no ícone <strong>"Novo Cliente e Migrar"</strong>, preencha todos os dados cadastrais do novo titular e clique em <strong>Salvar</strong>.',
+          '<strong>3. Caso B — Novo Titular JÁ possui cadastro (Pág. 21):</strong> Clique na seta de seleção do cliente encontrado, marque o que será migrado (Atendimentos/OS, Financeiro/NF, Equipamentos), altere a <strong>Forma de Cobrança para Bradesco AMZ</strong> e salve.'
+        ],
+        rightTitle: 'Diferença Chave: Novo Cliente vs. Já Cadastrado',
+        decisions: [
+          { cond: 'CPF retornou "Não foi encontrado nenhum resultado"?', res: '➕ Clicar em "Novo Cliente e Migrar" e preencher ficha cadastral.', color: 'blue' },
+          { cond: 'CPF retornou cadastro existente na lista?', res: '🏦 Selecionar cliente e mudar Forma de Cobrança p/ BRADESCO AMZ.', color: 'emerald' },
+          { cond: 'Migração concluída e salva no sistema?', res: '📱 Avançar imediatamente para a Assinatura do Contrato no App!', color: 'amber' }
+        ]
+      },
+      6: {
+        badge: 'ETAPA 6 DE 6 • ASSINATURA NO APP E FECHAMENTO (PÁGS. 22 E 25)',
+        title: '6. Assinatura Digital via Aplicativo Amazonet e Encerramento do SAC',
+        leftTitle: 'Regras de Assinatura e Fechamento',
+        leftItems: [
+          '<strong>1. Assinatura via Aplicativo (Pág. 22):</strong> Oriente o novo titular a acessar o <strong>App Amazonet</strong> para assinar o contrato digitalmente.',
+          '<strong>2. Condição de Fechamento:</strong> O atendimento de troca de titularidade <strong>só deve ser fechado após a assinatura do contrato</strong>!',
+          '<strong>3. Fechamento Padrão no Hubsoft (Pág. 25):</strong> Com ligação validada, titular alterado no sistema e contrato assinado, encerre o atendimento com Status <strong>Concluído</strong> e Motivo <strong>Troca de titularidade concluída</strong>.'
+        ],
+        rightTitle: 'Parâmetros Exatos da Tela "Fechar Atendimento"',
+        decisions: [
+          { cond: 'Cliente ainda não assinou o contrato no App?', res: '⏳ Manter atendimento aberto e orientar assinatura no App Amazonet.', color: 'amber' },
+          { cond: 'Status do Fechamento no Hubsoft:', res: '✅ Concluido', color: 'emerald' },
+          { cond: 'Tipo de Atendimento:', res: '🏷️ TROCA DE TITULARIDADE', color: 'blue' },
+          { cond: 'Motivo de Fechamento do Atendimento:', res: '🏁 Troca de titularidade concluída', color: 'emerald' }
+        ]
+      }
+    };
+
+    // DADOS DOS 5 CASOS ESPECIAIS / EXCEÇÕES (ABA 2)
+    const EXCEPTIONS_DATA = {
+      obito: {
+        title: '1. Titular Atual Falecido (Pág. 2 Recepção / Pág. 7 Guia)',
+        rule: 'Em casos em que o atual titular do serviço tenha falecido, deve-se solicitar uma foto do atestado de óbito para prosseguir com o atendimento / O.S.',
+        steps: [
+          '1. Solicitar foto legível do Atestado de Óbito',
+          '2. Anexar a foto na Ordem de Serviço / Atendimento no Hubsoft',
+          '3. Coletar dados do Novo Titular e validar CPF na Receita',
+          '4. Dar continuidade normal à troca e assinatura do contrato'
+        ],
+        alert: 'Basta anexar a foto do atestado de óbito no atendimento para liberar a continuidade sem a ligação com o titular anterior.'
+      },
+      incom: {
+        title: '2. Titular Atual Incomunicável / Sem Tempo (Pág. 7)',
+        rule: 'Quando o novo titular entra em contato informando que o titular atual não pode atender, não possui tempo ou está indisponível: NÃO é possível prosseguir, salvo com requerimento válido.',
+        steps: [
+          '1. Novo titular alega que o atual titular está indisponível',
+          '2. Questionar se possui Requerimento Válido / Procuração legal',
+          '3. SEM documento: explicar que só o titular atual pode solicitar',
+          '4. COM requerimento válido: anexar documento no SAC e prosseguir'
+        ],
+        alert: 'Sem requerimento válido que comprove representação legal do titular atual, o processo deve ser recusado/interrompido.'
+      },
+      end: {
+        title: '3. Troca com Mudança de Endereço (Pág. 18)',
+        rule: 'No ato da abertura da O.S., questione se o roteador permanecerá no mesmo endereço. Havendo mudança, confirme o endereço completo e acione o setor Comercial.',
+        steps: [
+          '1. Confirmar endereço completo (com atual ou novo titular)',
+          '2. Entrar em contato com o setor COMERCIAL',
+          '3. Comercial verifica Viabilidade Técnica no novo endereço',
+          '4. COM viabilidade: prossegue | SEM viabilidade: troca cancelada'
+        ],
+        alert: 'Caso não haja viabilidade técnica no novo endereço, NÃO será possível realizar a troca de titularidade para o novo usuário.'
+      },
+      pj: {
+        title: '4. Troca de Pessoa Física (CPF) para Pessoa Jurídica (CNPJ) (Pág. 23)',
+        rule: 'Quando um cliente CPF solicitar troca para um CNPJ, informe que será obrigatória a migração do plano residencial para o plano corporativo.',
+        steps: [
+          '1. Informar obrigatoriedade de migrar p/ Plano Corporativo',
+          '2. Cliente concorda? Confirmar dados do atual + dados da Empresa',
+          '3. Abrir a O.S. registrando todas as informações',
+          '4. Encaminhar ao setor de PESSOA JURÍDICA (PJ) p/ apresentar planos'
+        ],
+        alert: 'A abertura e encaminhamento ao setor PJ só devem ser feitos quando o cliente concordar em realizar a migração para plano corporativo.'
+      },
+      comodo: {
+        title: '5. Regra Adicional do Guia: Mudança de Cômodo (Pág. 2)',
+        rule: 'Mudar o roteador de um cômodo para outro na mesma casa. Tratativa solicitada apenas pelo titular, com regra de cobrança por região do Pará:',
+        steps: [
+          '1. Confirmar que o solicitante é o titular do contrato',
+          '2. Mojuí, Belterra e Marabá: Custo de R$ 50,00 + excedente',
+          '3. Outras Regiões do Pará: Gratuito (limitado a 2x ao ano)',
+          '4. Acima do limite anual: R$ 50,00 + R$ 1,00 por metro de cabo excedente'
+        ],
+        alert: 'Após confirmar a região e a regra de cobrança com o titular, abrir o atendimento e a ordem de serviço.'
+      }
+    };
+
+    const state = {
+      tab: 1,
+      node: 1,
+      exc: 'obito',
+      sysCase: 'novo'
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2800);
+    }
+
+    function renderTabs() {
+      for (let i = 1; i <= 6; i++) {
+        const p = document.getElementById('tab-' + i);
+        if (p) p.classList.toggle('hidden', i !== state.tab);
+      }
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        const t = parseInt(btn.dataset.tab, 10);
+        if (t === state.tab) {
+          btn.className = 'nav-tab-btn active-tab py-1 px-1.5 rounded-md text-[10.5px] text-center cursor-pointer truncate';
+        } else {
+          btn.className = 'nav-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate';
+        }
+      });
+      document.getElementById('lbl-footer-tab').textContent = `Aba ${state.tab} de 6`;
+      document.getElementById('btn-prev-tab').disabled = (state.tab === 1);
+      document.getElementById('btn-next-tab').textContent = state.tab === 6 ? 'Voltar ao Início ↺' : 'Próxima Aba →';
+    }
+
+    function renderFlowNode() {
+      document.querySelectorAll('.flow-step-btn').forEach(btn => {
+        const n = parseInt(btn.dataset.node, 10);
+        btn.classList.toggle('active-node', n === state.node);
+      });
+
+      const d = FLOW_NODES[state.node];
+      const colorMap = {
+        emerald: 'bg-emerald-50 border-emerald-200 text-emerald-950',
+        amber: 'bg-amber-50 border-amber-300 text-amber-950',
+        blue: 'bg-blue-50 border-blue-200 text-blue-950',
+        rose: 'bg-rose-50 border-rose-200 text-rose-950'
+      };
+
+      document.getElementById('node-detail-container').innerHTML = `
+        <!-- Coluna Esquerda: Regras Detalhadas da Etapa -->
+        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-2">
+              <span class="text-[10px] font-extrabold uppercase tracking-wider bg-amz-navy text-white px-2 py-0.5 rounded">${d.badge}</span>
+              <span class="text-[10px] font-bold text-slate-500">Etapa ${state.node} de 6</span>
+            </div>
+            <h2 class="text-xs md:text-sm font-extrabold text-amz-navy uppercase mb-2">${d.title}</h2>
+            <div class="text-[10.5px] font-extrabold text-slate-500 uppercase mb-1">${d.leftTitle}:</div>
+            <div class="space-y-1.5 text-[11px] text-slate-700 leading-snug">
+              ${d.leftItems.map(item => `<div class="bg-slate-50 border border-slate-200 rounded-lg p-2">${item}</div>`).join('')}
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+            <button onclick="changeNode(${state.node > 1 ? state.node - 1 : 6})" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer">← Etapa Anterior</button>
+            <button onclick="changeNode(${state.node < 6 ? state.node + 1 : 1})" class="px-2.5 py-1 rounded bg-amz-navy hover:bg-blue-900 text-white font-bold text-[11px] cursor-pointer">Avançar Etapa →</button>
+          </div>
+        </div>
+
+        <!-- Coluna Direita: Quadro de Decisões Operacionais -->
+        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-2">
+              <h3 class="text-xs font-extrabold text-amz-navy uppercase">🔀 ${d.rightTitle}</h3>
+              <span class="text-[10px] bg-slate-100 text-slate-700 font-bold px-2 py-0.5 rounded">Conduta Oficial</span>
+            </div>
+            <div class="space-y-2">
+              ${d.decisions.map(dec => `
+                <div class="border rounded-xl p-2 ${colorMap[dec.color]}">
+                  <div class="text-[10.5px] font-bold opacity-85">Se: ${dec.cond}</div>
+                  <div class="text-xs font-extrabold mt-0.5">${dec.res}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="bg-slate-900 text-white rounded-xl p-2 text-[10.5px] flex items-center justify-between">
+            <span>Precisa gerar a descrição pronta para colar no Hubsoft?</span>
+            <button onclick="switchTab(6)" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10.5px] cursor-pointer shrink-0">Abrir Gerador SAC ➔</button>
+          </div>
+        </div>
+      `;
+    }
+
+    window.changeNode = function(n) {
+      state.node = n;
+      renderFlowNode();
+    };
+
+    window.switchTab = function(t) {
+      state.tab = t;
+      renderTabs();
+    };
+
+    function renderTriagemSimulator() {
+      const sol = document.getElementById('sel-tri-solicitante').value;
+      const fin = document.getElementById('sel-tri-fin-atual').value;
+      const cpf = document.getElementById('sel-tri-cpf-novo').value;
+      const end = document.getElementById('sel-tri-endereco').value;
+      const box = document.getElementById('triagem-result-box');
+
+      const blockers = [];
+      const warnings = [];
+
+      if (sol === 'terceiro_sem') {
+        blockers.push('<strong>Solicitante Inválido (Pág. 7):</strong> Somente o titular atual pode solicitar. Quando o titular atual está incomunicável/sem tempo, não é possível prosseguir sem um <strong>requerimento válido</strong>.');
+      } else if (sol === 'falecido') {
+        warnings.push('<strong>Titular Falecido (Pág. 2/7):</strong> Solicite foto do <strong>Atestado de Óbito</strong> e anexe no atendimento/O.S. para prosseguir.');
+      } else if (sol === 'procurador') {
+        warnings.push('<strong>Representante Legal (Pág. 7):</strong> Exija e anexe o <strong>Requerimento Válido</strong> que comprove que pode responder pelo titular atual.');
+      }
+
+      if (fin === 'vence_7d') {
+        blockers.push('<strong>Fatura a vencer em ≤ 7 dias (Item 2.1):</strong> O titular atual deverá realizar o pagamento da mensalidade antes de abrir o atendimento.');
+      } else if (fin === 'vencida') {
+        blockers.push('<strong>Pendência Financeira no Titular Atual (Item 2):</strong> O titular atual precisa quitar os débitos em aberto antes da troca.');
+      }
+
+      if (cpf === 'inativo_debito') {
+        blockers.push('<strong>Débito no CPF do Novo Titular (Pág. 6):</strong> O novo titular possui serviço inativo com pendência financeira na Amazonet/Mania. É necessária a quitação para assumir nova titularidade.');
+      }
+
+      if (end === 'muda_sem_viab') {
+        blockers.push('<strong>Sem Viabilidade Técnica (Pág. 18):</strong> O setor Comercial informou que não há viabilidade no novo endereço. Troca de titularidade não pode ser realizada.');
+      } else if (end === 'muda_viavel') {
+        warnings.push('<strong>Com Mudança de Endereço (Pág. 18):</strong> Viabilidade confirmada pelo Comercial! Especifique o novo endereço completo na abertura do SAC.');
+      }
+
+      if (blockers.length > 0) {
+        box.className = 'rounded-xl p-2.5 border bg-rose-50 border-rose-300 text-rose-950';
+        box.innerHTML = `
+          <div class="font-extrabold text-xs text-amz-red uppercase mb-1">🛑 ATENDIMENTOIMPEDIDO DE PROSSEGUIR (${blockers.length} bloqueio${blockers.length > 1 ? 's' : ''}):</div>
+          <div class="space-y-1 text-[10.5px] leading-snug">${blockers.map(b => `<div>• ${b}</div>`).join('')}</div>
+        `;
+      } else if (warnings.length > 0) {
+        box.className = 'rounded-xl p-2.5 border bg-amber-50 border-amber-300 text-amber-950';
+        box.innerHTML = `
+          <div class="font-extrabold text-xs text-amber-900 uppercase mb-1">⚠️ LIBERADO COM EXIGÊNCIA DOCUMENTAL / OBSERVAÇÃO:</div>
+          <div class="space-y-1 text-[10.5px] leading-snug">${warnings.map(w => `<div>• ${w}</div>`).join('')}</div>
+        `;
+      } else {
+        box.className = 'rounded-xl p-2.5 border bg-emerald-50 border-emerald-300 text-emerald-950';
+        box.innerHTML = `
+          <div class="font-extrabold text-xs text-emerald-900 uppercase mb-0.5">✅ TRIAGEM 100% APROVADA — PODE ABRIR O ATENDIMENTO!</div>
+          <p class="text-[10.5px] leading-snug">Titular válido, financeiro em dia (sem vencimento nos próximos 7 dias) e CPF do novo titular liberado no Hubsoft. Gere o SAC como <strong>TROCA DE TITULARIDADE</strong> com status <strong>Aguardando Análise</strong>.</p>
+        `;
+      }
+    }
+
+    function renderExceptionFlow() {
+      document.querySelectorAll('.exc-btn').forEach(btn => {
+        if (btn.dataset.exc === state.exc) {
+          btn.className = 'exc-btn bg-amz-navy text-white rounded-lg p-1.5 text-center text-[10px] font-bold cursor-pointer';
+        } else {
+          btn.className = 'exc-btn bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg p-1.5 text-center text-[10px] font-bold cursor-pointer';
+        }
+      });
+
+      const ex = EXCEPTIONS_DATA[state.exc];
+      document.getElementById('exc-detail-box').innerHTML = `
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+          <div class="font-extrabold text-xs text-amz-navy uppercase mb-1">${ex.title}</div>
+          <p class="text-[10.5px] text-slate-700 leading-snug mb-2">${ex.rule}</p>
+          <div class="grid grid-cols-2 gap-1.5">
+            ${ex.steps.map(st => `
+              <div class="bg-white border border-slate-200 rounded-lg p-1.5 text-[10px] font-semibold text-slate-800">${st}</div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-lg p-2 text-[10px] text-amber-950">
+          <strong>⚠️ Regra Operacional:</strong> ${ex.alert}
+        </div>
+      `;
+    }
+
+    function renderSystemCase() {
+      document.querySelectorAll('.sys-btn').forEach(btn => {
+        if (btn.dataset.sys === state.sysCase) {
+          btn.className = 'sys-btn px-2 py-1 rounded bg-amz-navy text-white text-[10px] font-bold cursor-pointer';
+        } else {
+          btn.className = 'sys-btn px-2 py-1 rounded bg-slate-100 text-slate-700 hover:bg-slate-200 text-[10px] font-bold cursor-pointer';
+        }
+      });
+
+      const box = document.getElementById('sys-detail-box');
+      if (state.sysCase === 'novo') {
+        box.innerHTML = `
+          <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-xs text-blue-950 uppercase">Caso A: Novo Titular Ainda NÃO é Cliente (Pág. 20)</span>
+              <span class="text-[10px] bg-blue-200 text-blue-900 font-bold px-2 py-0.5 rounded">Cadastro Novo</span>
+            </div>
+            <p class="text-[11px] text-slate-700 leading-snug">
+              Quando a busca pelo CPF exibir <em>"Ops... Não foi encontrado nenhum resultado"</em>:
+            </p>
+            <div class="grid grid-cols-3 gap-1.5 text-[10px]">
+              <div class="bg-white border border-blue-200 rounded-lg p-2">
+                <strong class="text-amz-navy">1. Novo Cliente e Migrar:</strong><br/>Clique no ícone de adicionar usuário (canto superior direito da busca).
+              </div>
+              <div class="bg-white border border-blue-200 rounded-lg p-2">
+                <strong class="text-amz-navy">2. Ficha Cadastral:</strong><br/>Preencha Nome, CPF, RG, Órgão Emissor, Nascimento, Telefones 1 e 2 e E-mail.
+              </div>
+              <div class="bg-white border border-blue-200 rounded-lg p-2">
+                <strong class="text-amz-navy">3. Salvar e Concluir:</strong><br/>Clique em Salvar para concluir a transferência no sistema.
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-xs text-emerald-950 uppercase">Caso B: Novo Titular JÁ Possui Cadastro (Pág. 21)</span>
+              <span class="text-[10px] bg-emerald-200 text-emerald-900 font-bold px-2 py-0.5 rounded">Cliente Encontrado</span>
+            </div>
+            <p class="text-[11px] text-slate-700 leading-snug">
+              Quando o CPF pesquisado já listar o cliente em <em>"Clientes Encontrados"</em> (sem débitos pendentes):
+            </p>
+            <div class="grid grid-cols-3 gap-1.5 text-[10px]">
+              <div class="bg-white border border-emerald-200 rounded-lg p-2">
+                <strong class="text-amz-navy">1. Selecionar Registro:</strong><br/>Clique no ícone de seta/ação à direita do nome do cliente encontrado.
+              </div>
+              <div class="bg-white border border-emerald-200 rounded-lg p-2">
+                <strong class="text-amz-navy">2. O que será migrado:</strong><br/>Marque <em>Atendimentos e O.S.</em>, <em>Financeiro/Nota Fiscal</em> e <em>Equipamentos</em>.
+              </div>
+              <div class="bg-white border border-emerald-200 rounded-lg p-2">
+                <strong class="text-amz-red">3. Forma de Cobrança:</strong><br/>Altere obrigatoriamente a Forma de Cobrança para <strong>Bradesco AMZ</strong> e salve!
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function updateMaskPreview() {
+      const aNome = document.getElementById('m-atual-nome').value.trim() || 'CAUE WESLEY DA SILVA LOPES';
+      const aCpf  = document.getElementById('m-atual-cpf').value.trim()  || '042.216.692-84';
+      const aRg   = document.getElementById('m-atual-rg').value.trim()   || '8451209';
+      const aDn   = document.getElementById('m-atual-dn').value.trim()   || '14/10/2007';
+      const aTel1 = document.getElementById('m-atual-tel1').value.trim() || '(93) 99165-8611';
+      const aTel2 = document.getElementById('m-atual-tel2').value.trim() || '(93) 99122-4400';
+
+      const nNome  = document.getElementById('m-novo-nome').value.trim()  || 'KAYKY JOAQUIM DA SILVA LOPES';
+      const nCpf   = document.getElementById('m-novo-cpf').value.trim()   || '042.216.582-40';
+      const nRg    = document.getElementById('m-novo-rg').value.trim()    || '8788012';
+      const nOe    = document.getElementById('m-novo-oe').value.trim()    || 'PC';
+      const nDn    = document.getElementById('m-novo-dn').value.trim()    || '02/08/2004';
+      const nEmail = document.getElementById('m-novo-email').value.trim() || 'cliente@email.com';
+      const nTel1  = document.getElementById('m-novo-tel1').value.trim()  || '(93) 99181-8019';
+      const nTel2  = document.getElementById('m-novo-tel2').value.trim()  || '(93) 99165-1319';
+
+      const endMesmo = document.getElementById('m-end-mesmo').value;
+      const endNovoInput = document.getElementById('m-end-novo');
+      endNovoInput.classList.toggle('hidden', endMesmo === 'SIM');
+      const endNovo = endNovoInput.value.trim() || 'Informar endereço completo com viabilidade confirmada pelo Comercial';
+
+      const obsEnd = endMesmo === 'SIM'
+        ? 'OBS: NÃO SERÁ NECESSÁRIO MUDANÇA DE ENDEREÇO:'
+        : `OBS: NECESSÁRIO MUDANÇA DE ENDEREÇO (NOVO ENDEREÇO: ${endNovo}):`;
+
+      const text =
+`Cliente entrou em contato com a central de atendimento solicitando a troca de titularidade.
+${obsEnd}
+---ATUAL TITULAR---
+NOME: ${aNome.toUpperCase()}
+CPF: ${aCpf}
+RG: ${aRg}
+DATA DE NASCIMENTO: ${aDn}
+TEL 1: ${aTel1}
+TEL 2: ${aTel2}
+
+---NOVO TITULAR---
+NOME: ${nNome.toUpperCase()}
+CPF: ${nCpf}
+RG: ${nRg}
+ÓRGÃO: ${nOe.toUpperCase()}
+DATA DE NASCIMENTO: ${nDn}
+E-MAIL: ${nEmail}
+TEL 1: ${nTel1}
+TEL 2: ${nTel2}`;
+
+      document.getElementById('mask-preview').value = text;
+    }
+
+    function openFullGuideWindow() {
+      const popupHtml = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Guia Completo — Troca de Titularidade | Amazonet Relacionamento</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"><\/script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>body { font-family: 'Inter', sans-serif; background: #F8FAFC; color: #0F2342; }</style>
+</head>
+<body class="p-8 max-w-4xl mx-auto space-y-6">
+  <header class="bg-[#132B4B] text-white p-6 rounded-2xl shadow">
+    <div class="text-xs font-extrabold uppercase text-sky-300">Amazonet Telecom • Setor de Relacionamento ao Cliente • Versão 2.0</div>
+    <h1 class="text-2xl font-extrabold mt-1">Guia Completo e Fluxograma — Troca de Titularidade</h1>
+    <p class="text-xs text-slate-300 mt-1">Consolidação integral dos manuais de Recepção, Chat, Ligação e Sistema Hubsoft</p>
+  </header>
+
+  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
+    <h2 class="text-lg font-extrabold text-[#132B4B]">O que é a Troca de Titularidade e Confirmações Obrigatórias</h2>
+    <p class="text-sm text-slate-700 leading-relaxed">A troca de titularidade transfere a responsabilidade cadastral, financeira e contratual do titular atual para um novo titular. <strong>Critérios obrigatórios:</strong> (1) Somente o titular atual poderá solicitar; (2) Não deve haver pendências financeiras no cadastro atual — <strong>caso a fatura venha a vencer nos próximos 7 dias</strong>, o titular deverá realizar o pagamento da mensalidade antes de abrir o atendimento.</p>
+    <p class="text-sm text-slate-700 leading-relaxed"><strong>Exceções:</strong> Em caso de <strong>falecimento do titular atual</strong>, solicitar foto do <strong>atestado de óbito</strong> e anexar no atendimento. Em caso de <strong>titular incomunicável</strong>, não é possível prosseguir, salvo se o novo titular apresentar <strong>requerimento válido</strong>.</p>
+  </section>
+
+  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
+    <h2 class="text-lg font-extrabold text-[#132B4B]">1 e 2. Fluxo via Chat, Ligação (Receptiva/Ativa) e Recepção (Sala VIP)</h2>
+    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Via Chat:</strong> Nunca é concluída via chat (apenas solicitada). Confirme dados de ambos, pesquise o CPF do novo titular no Hubsoft (Amazonet e Mania — se tiver serviço inativo com débito, exigir quitação), abra o SAC como <strong>TROCA DE TITULARIDADE</strong> com status <strong>Aguardando Análise</strong>. Depois, faça ligação ativa primeiro para o <strong>atual titular</strong> e em seguida para o <strong>novo titular</strong>.</p>
+    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Via Ligação:</strong> Na ligação receptiva com o titular atual, valide dados e financeiro na própria chamada; antes de ligar para o novo titular, consulte o CPF e Data de Nascimento no <strong>site da Receita Federal</strong> e ligue apenas para o novo titular para finalizar.</p>
+    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Na Recepção (Presencial):</strong> Confirme os dados, abra o SAC e encaminhe o cliente à <strong>Sala VIP</strong>, acionando o <strong>ramal do Suporte (Ramal 20)</strong> para validação obrigatória em ligação gravada.</p>
+  </section>
+
+  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
+    <h2 class="text-lg font-extrabold text-[#132B4B]">3 e 4. Informações Obrigatórias ao Atual e ao Novo Titular</h2>
+    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Ao Atual Titular:</strong> Informar que troca de senha, vencimento, mudança de cômodo, mudança de endereço, migração de plano e cancelamento passarão a ser exclusivos do novo titular. Registrar protocolo, data, hora e nome do agente.</p>
+    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Ao Novo Titular:</strong> Informar (4.1) Plano contratado e valor; (4.2) Data de vencimento, Desconto de Pontualidade até o vencimento (ex: R$ 119,90 por R$ 99,90) e canais de fatura (App Amazonet, E-mail e WhatsApp); (4.3) Contrato de Fidelidade (<em>Em vigência</em> = 12 meses ativos com multa proporcional; <em>Vencido</em> = não renova fidelidade, sem multa); (4.4) Equipamento em comodato (danos leves com LOS ou dBm fora do padrão = <strong>R$ 50,00</strong>; danos irreversíveis = <strong>valor total do roteador</strong>).</p>
+  </section>
+
+  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
+    <h2 class="text-lg font-extrabold text-[#132B4B]">5, 6, 7 e 9. Mudança de Endereço, PF p/ PJ, Sistema Hubsoft, App e Fechamento</h2>
+    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Mudança de Endereço:</strong> Confirmar endereço completo e consultar <strong>Viabilidade Técnica com o Comercial</strong> (sem viabilidade não há troca). Para <strong>Mudança de Cômodo</strong>: Mojuí/Belterra/Marabá custa R$ 50,00 + excedente; outras regiões do Pará é gratuito até 2x/ano (após, R$ 50,00 + R$ 1,00/m excedente).</p>
+    <p class="text-sm text-slate-700 leading-relaxed">• <strong>PF para PJ (CNPJ):</strong> Exige migração para plano corporativo; encaminhar O.S. ao setor PJ.</p>
+    <p class="text-sm text-slate-700 leading-relaxed">• <strong>No Sistema Hubsoft:</strong> Ir em <em>Outras Opções ➔ Migrar para Outro Cliente</em>. Se não for cliente, clicar em <em>Novo Cliente e Migrar</em>. Se já for cliente, selecionar o cadastro e alterar a Forma de Cobrança para <strong>Bradesco AMZ</strong>. Orientar assinatura do contrato no <strong>App Amazonet</strong> e somente após assinado fechar o SAC como <strong>Concluído / TROCA DE TITULARIDADE / Troca de titularidade concluída</strong>.</p>
+  </section>
+</body>
+</html>`;
+      const blob = new Blob([popupHtml], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderTabs();
+      renderFlowNode();
+      renderTriagemSimulator();
+      renderExceptionFlow();
+      renderSystemCase();
+      updateMaskPreview();
+
+      // Navegação de Abas
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tab = parseInt(btn.dataset.tab, 10);
+          renderTabs();
+        });
+      });
+
+      document.getElementById('btn-prev-tab').addEventListener('click', () => {
+        if (state.tab > 1) {
+          state.tab--;
+          renderTabs();
+        }
+      });
+      document.getElementById('btn-next-tab').addEventListener('click', () => {
+        state.tab = state.tab < 6 ? state.tab + 1 : 1;
+        renderTabs();
+      });
+
+      // Nós do Fluxograma Geral (Aba 1)
+      document.querySelectorAll('.flow-step-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.node = parseInt(btn.dataset.node, 10);
+          renderFlowNode();
+        });
+      });
+
+      // Simulador de Triagem (Aba 2)
+      ['sel-tri-solicitante', 'sel-tri-fin-atual', 'sel-tri-cpf-novo', 'sel-tri-endereco'].forEach(id => {
+        document.getElementById(id).addEventListener('change', renderTriagemSimulator);
+      });
+      document.getElementById('btn-reset-triagem').addEventListener('click', () => {
+        document.getElementById('sel-tri-solicitante').value = 'titular';
+        document.getElementById('sel-tri-fin-atual').value = 'em_dia';
+        document.getElementById('sel-tri-cpf-novo').value = 'sem_registro';
+        document.getElementById('sel-tri-endereco').value = 'mesmo';
+        renderTriagemSimulator();
+      });
+
+      // Botões de Exceções (Aba 2)
+      document.querySelectorAll('.exc-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.exc = btn.dataset.exc;
+          renderExceptionFlow();
+        });
+      });
+
+      // Botões de Caso do Sistema (Aba 5)
+      document.querySelectorAll('.sys-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.sysCase = btn.dataset.sys;
+          renderSystemCase();
+        });
+      });
+
+      // Botões de atalho entre abas
+      document.querySelectorAll('.goto-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tab = parseInt(btn.dataset.goto, 10);
+          renderTabs();
+        });
+      });
+      document.getElementById('btn-quick-mask').addEventListener('click', () => {
+        state.tab = 6;
+        renderTabs();
+      });
+
+      // Inputs do Gerador de Máscara SAC (Aba 6)
+      [
+        'm-atual-nome', 'm-atual-cpf', 'm-atual-rg', 'm-atual-dn', 'm-atual-tel1', 'm-atual-tel2',
+        'm-novo-nome', 'm-novo-cpf', 'm-novo-rg', 'm-novo-oe', 'm-novo-dn', 'm-novo-email', 'm-novo-tel1', 'm-novo-tel2',
+        'm-end-mesmo', 'm-end-novo'
+      ].forEach(id => {
+        const el = document.getElementById(id);
+        el.addEventListener('input', updateMaskPreview);
+        el.addEventListener('change', updateMaskPreview);
+      });
+
+      document.getElementById('btn-clear-mask').addEventListener('click', () => {
+        [
+          'm-atual-nome', 'm-atual-cpf', 'm-atual-rg', 'm-atual-dn', 'm-atual-tel1', 'm-atual-tel2',
+          'm-novo-nome', 'm-novo-cpf', 'm-novo-rg', 'm-novo-oe', 'm-novo-dn', 'm-novo-email', 'm-novo-tel1', 'm-novo-tel2',
+          'm-end-novo'
+        ].forEach(id => { document.getElementById(id).value = ''; });
+        document.getElementById('m-end-mesmo').value = 'SIM';
+        updateMaskPreview();
+      });
+
+      document.getElementById('btn-copy-mask').addEventListener('click', () => {
+        const txt = document.getElementById('mask-preview').value;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(() => showToast('✓ Máscara SAC copiada para o Hubsoft!'));
+        } else {
+          const ta = document.getElementById('mask-preview');
+          ta.select();
+          document.execCommand('copy');
+          showToast('✓ Máscara SAC copiada para o Hubsoft!');
+        }
+      });
+
+      document.getElementById('btn-open-full-guide').addEventListener('click', openFullGuideWindow);
+    });
+  </script>
+</body>
+</html>
