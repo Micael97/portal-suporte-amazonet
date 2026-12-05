@@ -66,6 +66,7 @@
         <button data-tab="escalas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Escalas</button>
         <button data-tab="pops" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">POPs / Manuais</button>
         <button data-tab="ferramentas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Ferramentas</button>
+        <button data-tab="aniversario" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Aniversário</button>
       </aside>
 
       <!-- ÁREA PRINCIPAL -->
@@ -171,6 +172,27 @@
             <p class="text-sm text-slate-400">Área pronta para o simulador de roteadores, glossário técnico (dBm, RSSI, GPON) e links rápidos.</p>
           </section>
         </div>
+
+        <!-- ABA: ANIVERSÁRIO -->
+        <div id="tab-aniversario" class="tab-content hidden">
+          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-slate-300 uppercase">Aniversariantes da Equipe</h2>
+              <span class="text-[11px] text-slate-500">Atualizado via Google Sheets</span>
+            </div>
+
+            <div id="aniv-wrapper" class="w-full max-w-[780px] mx-auto overflow-hidden rounded-lg bg-white shadow relative" style="height: 420px;">
+              <div id="aniv-stage" style="width: 780px; height: 420px; position: absolute; top: 0; left: 0; transform-origin: top left; overflow: hidden;">
+                <iframe
+                  src="https://docs.google.com/spreadsheets/d/1J6mpxn3e6SjoxKGfFOArk3uEyIp4TSLkMLRgckURQjA/htmlembed?gid=1596702193&single=true&widget=false&headers=false&chrome=false"
+                  style="border: none; width: 804px; height: 444px; display: block; pointer-events: none;"
+                  scrolling="no"
+                  title="Aniversariantes Amazonet">
+                </iframe>
+              </div>
+            </div>
+          </section>
+        </div>
       </main>
     </div>
   </div>
@@ -251,6 +273,18 @@
       return days;
     }
 
+    function ajustarIframeAniversario() {
+      const wrapper = document.getElementById('aniv-wrapper');
+      const stage = document.getElementById('aniv-stage');
+      if (!wrapper || !stage || wrapper.clientWidth === 0) return;
+
+      const scale = Math.min(wrapper.clientWidth / 780, 1);
+      stage.style.transform = `scale(${scale})`;
+      wrapper.style.height = `${Math.round(420 * scale)}px`;
+    }
+
+    window.addEventListener('resize', ajustarIframeAniversario);
+
     // Navegação
     function switchTab(tabName) {
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
@@ -263,6 +297,7 @@
         btn.classList.toggle('hover:bg-slate-800', !active);
       });
       if (window.innerWidth < 768) sidebar.classList.add('hidden');
+      if (tabName === 'aniversario') ajustarIframeAniversario();
     }
 
     document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -285,293 +320,4 @@
       appView.classList.remove('hidden');
 
       let role = 'operador';
-      let nome = user.email;
-      try {
-        const snap = await getDoc(doc(db, 'users', user.uid));
-        if (snap.exists()) {
-          role = snap.data().role || 'operador';
-          nome = snap.data().name || user.email;
-        }
-      } catch (err) { console.error(err); }
-
-      isLeader = role === 'admin' || role === 'lideranca';
-      document.getElementById('user-name').textContent = nome;
-      document.getElementById('user-badge').textContent = role;
-      document.querySelectorAll('.leader-only').forEach(el => el.classList.toggle('hidden', !isLeader));
-
-      escutarAvisos();
-      escutarEscala();
-    });
-
-    // Avisos
-    function escutarAvisos() {
-      const container = document.getElementById('avisos-list');
-      const q = query(collection(db, 'avisos'), orderBy('createdAt', 'desc'));
-      if (unsubAvisos) unsubAvisos();
-      unsubAvisos = onSnapshot(q, (snapshot) => {
-        if (snapshot.empty) {
-          container.innerHTML = '<p class="text-slate-500">Nenhum aviso publicado.</p>';
-          return;
-        }
-        container.innerHTML = snapshot.docs.map(d => {
-          const item = d.data();
-          return `
-            <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700">
-              <div class="flex items-center justify-between mb-1">
-                <strong class="text-white">${esc(item.titulo)}</strong>
-                <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-200 uppercase">${esc(item.categoria)}</span>
-              </div>
-              <p class="text-slate-300 whitespace-pre-line">${esc(item.mensagem)}</p>
-            </div>`;
-        }).join('');
-      });
-    }
-
-    // Escala em tempo real (Firestore: escalas/helpdesk_atual)
-    function escutarEscala() {
-      if (unsubEscala) unsubEscala();
-      unsubEscala = onSnapshot(doc(db, 'escalas', 'helpdesk_atual'), (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          schedState.days = data.days?.length ? data.days : buildWeekDays();
-          schedState.staff = data.staff || [];
-        } else {
-          schedState.days = buildWeekDays();
-          schedState.staff = [];
-        }
-        if (!schedState.selectedDayKey && schedState.days.length) {
-          schedState.selectedDayKey = schedState.days[0].key;
-        }
-        renderSchedule();
-      });
-    }
-
-    function renderSchedule() {
-      const tbl = document.getElementById('sched-table');
-      if (!schedState.days.length) schedState.days = buildWeekDays();
-
-      let cntF = 0, cntHE = 0, cntFE = 0;
-      schedState.staff.forEach(p => {
-        schedState.days.forEach(d => {
-          const v = (p.sched || {})[d.key];
-          if (v === 'F') cntF++;
-          else if (v === 'HE') cntHE++;
-          else if (v === 'FE') cntFE++;
-        });
-      });
-      document.getElementById('cnt-f').textContent = cntF;
-      document.getElementById('cnt-he').textContent = cntHE;
-      document.getElementById('cnt-fe').textContent = cntFE;
-
-      document.querySelectorAll('.code-btn').forEach(b => b.classList.toggle('ring-2', schedState.codeFilter === b.dataset.code));
-      document.querySelectorAll('.shift-btn').forEach(b => b.classList.toggle('ring-2', schedState.shiftFilter === b.dataset.shift));
-      document.getElementById('btn-clear-filters').classList.toggle('hidden', !(schedState.search || schedState.codeFilter || schedState.shiftFilter));
-
-      let html = '<thead><tr class="bg-slate-800 text-slate-200">';
-      html += '<th class="w-14">Equipe</th><th class="w-16">Turno</th><th class="text-left px-3 min-w-[160px]">Colaborador</th>';
-      schedState.days.forEach(d => {
-        const bg = d.red ? 'bg-red-900/60 text-red-200' : 'bg-slate-800';
-        const sel = schedState.selectedDayKey === d.key ? 'selected-day' : '';
-        html += `<th data-day="${d.key}" class="day-th cursor-pointer hover:brightness-125 ${bg} ${sel}">${d.d}/${d.m}<br><span class="text-[10px] opacity-75">${d.dow}</span></th>`;
-      });
-      if (isLeader) html += '<th class="w-10">Ação</th>';
-      html += '</tr></thead><tbody>';
-
-      if (!schedState.staff.length) {
-        const cols = 3 + schedState.days.length + (isLeader ? 1 : 0);
-        html += `<tr><td colspan="${cols}" class="py-8 text-slate-500">Nenhum colaborador cadastrado na escala.</td></tr>`;
-      } else {
-        schedState.staff.forEach((p, idx) => {
-          const s = schedState.search.toLowerCase();
-          const matchSearch = !s || p.name.toLowerCase().includes(s) || p.team.toLowerCase().includes(s) || p.turno.toLowerCase().includes(s);
-          const matchShift = !schedState.shiftFilter || p.turno === schedState.shiftFilter;
-          const matchCode = !schedState.codeFilter || schedState.days.some(d => (p.sched || {})[d.key] === schedState.codeFilter);
-          const dim = (matchSearch && matchShift && matchCode) ? '' : 'dimmed-row';
-
-          html += `<tr class="${dim}">`;
-          html += `<td class="bg-slate-900 font-bold text-slate-300">${esc(p.team)}</td>`;
-          html += `<td class="bg-slate-900 font-semibold text-blue-300">${esc(p.turno)}</td>`;
-          html += `<td data-staff-idx="${idx}" class="staff-name-td bg-slate-900 text-left px-3 font-medium text-white cursor-pointer hover:text-blue-400">${esc(p.name)}</td>`;
-
-          schedState.days.forEach(d => {
-            const val = (p.sched || {})[d.key] || '';
-            const cls = val === 'F' ? 'cell-f' : val === 'HE' ? 'cell-he' : val === 'FE' ? 'cell-fe' : 'cell-work';
-            const sel = schedState.selectedDayKey === d.key ? 'selected-day' : '';
-            html += `<td data-idx="${idx}" data-day="${d.key}" class="sched-cell ${cls} ${sel} ${isLeader ? 'cursor-pointer hover:brightness-125' : ''}">${esc(val)}</td>`;
-          });
-
-          if (isLeader) {
-            html += `<td class="bg-slate-900"><button data-del="${idx}" class="del-staff-btn text-red-400 hover:text-red-300 font-bold px-1">✕</button></td>`;
-          }
-          html += '</tr>';
-        });
-      }
-      html += '</tbody>';
-      tbl.innerHTML = html;
-    }
-
-    // Cliques na tabela (edição para liderança, modais para todos)
-    document.getElementById('sched-table').addEventListener('click', (e) => {
-      const delBtn = e.target.closest('.del-staff-btn');
-      if (delBtn && isLeader) {
-        const idx = Number(delBtn.dataset.del);
-        if (confirm(`Remover ${schedState.staff[idx].name} da escala?`)) {
-          schedState.staff.splice(idx, 1);
-          renderSchedule();
-        }
-        return;
-      }
-
-      const cell = e.target.closest('.sched-cell');
-      if (cell) {
-        schedState.selectedDayKey = cell.dataset.day;
-        if (isLeader) {
-          const idx = Number(cell.dataset.idx);
-          const day = cell.dataset.day;
-          if (!schedState.staff[idx].sched) schedState.staff[idx].sched = {};
-          const cur = schedState.staff[idx].sched[day] || '';
-          const next = CODE_CYCLE[(CODE_CYCLE.indexOf(cur) + 1) % CODE_CYCLE.length];
-          if (next) schedState.staff[idx].sched[day] = next;
-          else delete schedState.staff[idx].sched[day];
-        }
-        renderSchedule();
-        return;
-      }
-
-      const dayTh = e.target.closest('.day-th');
-      if (dayTh) {
-        openDayModal(dayTh.dataset.day);
-        return;
-      }
-
-      const staffTd = e.target.closest('.staff-name-td');
-      if (staffTd) {
-        openStaffModal(Number(staffTd.dataset.staffIdx));
-      }
-    });
-
-    function openDayModal(dayKey) {
-      const d = schedState.days.find(x => x.key === dayKey);
-      if (!d) return;
-      const working = [], off = [];
-      schedState.staff.forEach(p => {
-        const c = (p.sched || {})[dayKey] || '';
-        if (c === 'F' || c === 'FE') off.push({ ...p, c });
-        else working.push({ ...p, c });
-      });
-      document.getElementById('modal-title').textContent = `Plantão ${d.d}/${d.m} (${d.dow})`;
-      document.getElementById('modal-body').innerHTML = `
-        <div><strong class="text-emerald-400">Escalados (${working.length}):</strong>
-          <ul class="mt-1 space-y-1">${working.map(w => `<li>• ${esc(w.name)} — <b>${esc(w.turno)}</b> (${SHIFT_HOURS[w.turno] || ''}) ${w.c === 'HE' ? '<span class="text-amber-400 font-bold">[HE]</span>' : ''}</li>`).join('') || '<li class="text-slate-500">Nenhum</li>'}</ul>
-        </div>
-        <div class="pt-2 border-t border-slate-800"><strong class="text-red-400">Folgas (${off.length}):</strong>
-          <ul class="mt-1 space-y-1">${off.map(o => `<li>• ${esc(o.name)} — <span class="font-bold">${esc(o.c)}</span></li>`).join('') || '<li class="text-slate-500">Nenhuma</li>'}</ul>
-        </div>`;
-      document.getElementById('detail-modal').classList.remove('hidden');
-    }
-
-    function openStaffModal(idx) {
-      const p = schedState.staff[idx];
-      if (!p) return;
-      const folgas = [], extras = [], feriados = [];
-      schedState.days.forEach(d => {
-        const v = (p.sched || {})[d.key];
-        if (v === 'F') folgas.push(`${d.d}/${d.m}`);
-        else if (v === 'HE') extras.push(`${d.d}/${d.m}`);
-        else if (v === 'FE') feriados.push(`${d.d}/${d.m}`);
-      });
-      document.getElementById('modal-title').textContent = `${p.name} — Turno ${p.turno}`;
-      document.getElementById('modal-body').innerHTML = `
-        <p><strong>Equipe:</strong> ${esc(p.team)} | <strong>Horário:</strong> ${SHIFT_HOURS[p.turno] || ''}</p>
-        <p><strong>Folgas (F):</strong> ${folgas.join(', ') || 'Nenhuma'}</p>
-        <p><strong>Horas Extras (HE):</strong> ${extras.join(', ') || 'Nenhuma'}</p>
-        <p><strong>Feriados (FE):</strong> ${feriados.join(', ') || 'Nenhum'}</p>`;
-      document.getElementById('detail-modal').classList.remove('hidden');
-    }
-
-    // Controles de liderança da escala
-    document.getElementById('btn-gen-week').addEventListener('click', () => {
-      const val = document.getElementById('sched-start-date').value;
-      if (!val) return alert('Selecione a data inicial da semana.');
-      schedState.days = buildWeekDays(val);
-      schedState.selectedDayKey = schedState.days[0].key;
-      renderSchedule();
-    });
-
-    document.getElementById('add-staff-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      schedState.staff.push({
-        name: document.getElementById('staff-name').value.trim(),
-        team: document.getElementById('staff-team').value,
-        turno: document.getElementById('staff-turno').value,
-        sched: {}
-      });
-      e.target.reset();
-      renderSchedule();
-    });
-
-    document.getElementById('btn-save-sched').addEventListener('click', async () => {
-      try {
-        await setDoc(doc(db, 'escalas', 'helpdesk_atual'), {
-          days: schedState.days,
-          staff: schedState.staff,
-          updatedAt: serverTimestamp()
-        });
-        alert('Escala salva no banco com sucesso!');
-      } catch (err) {
-        alert('Erro ao salvar escala: ' + err.message);
-      }
-    });
-
-    // Filtros
-    document.getElementById('sched-search').addEventListener('input', (e) => { schedState.search = e.target.value.trim(); renderSchedule(); });
-    document.querySelectorAll('.code-btn').forEach(b => b.addEventListener('click', () => {
-      schedState.codeFilter = schedState.codeFilter === b.dataset.code ? null : b.dataset.code;
-      renderSchedule();
-    }));
-    document.querySelectorAll('.shift-btn').forEach(b => b.addEventListener('click', () => {
-      schedState.shiftFilter = schedState.shiftFilter === b.dataset.shift ? null : b.dataset.shift;
-      renderSchedule();
-    }));
-    document.getElementById('btn-clear-filters').addEventListener('click', () => {
-      schedState.search = ''; schedState.codeFilter = null; schedState.shiftFilter = null;
-      document.getElementById('sched-search').value = '';
-      renderSchedule();
-    });
-
-    // Modal, Login e Avisos
-    document.getElementById('close-modal').addEventListener('click', () => document.getElementById('detail-modal').classList.add('hidden'));
-    document.getElementById('detail-modal').addEventListener('click', (e) => { if (e.target.id === 'detail-modal') e.target.classList.add('hidden'); });
-
-    document.getElementById('login-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      loginError.classList.add('hidden');
-      loginBtn.disabled = true; loginBtn.textContent = 'Entrando...';
-      try {
-        await signInWithEmailAndPassword(auth, document.getElementById('email').value.trim(), document.getElementById('password').value);
-      } catch (err) {
-        loginError.textContent = `Falha no login (${err.code || 'erro'}).`;
-        loginError.classList.remove('hidden');
-      } finally {
-        loginBtn.disabled = false; loginBtn.textContent = 'Entrar';
-      }
-    });
-
-    document.getElementById('aviso-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      try {
-        await addDoc(collection(db, 'avisos'), {
-          titulo: document.getElementById('aviso-titulo').value.trim(),
-          categoria: document.getElementById('aviso-categoria').value,
-          mensagem: document.getElementById('aviso-msg').value.trim(),
-          ativo: true,
-          createdAt: serverTimestamp()
-        });
-        e.target.reset();
-      } catch (err) { alert('Erro ao publicar aviso: ' + err.message); }
-    });
-
-    document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
-  </script>
-</body>
-</html>
+      let nome =
