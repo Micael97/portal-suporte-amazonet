@@ -276,6 +276,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   };
 
   container.innerHTML = `
+  <span><strong>Modo Edição ativo:</strong> clique em qualquer dia para alternar (Vazio → F → HE → FE → FER → Vazio).</span>
     <div class="space-y-3 w-full max-w-full overflow-x-hidden">
       <!-- TOPO: ABAS DE SETOR + CONTROLES -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
