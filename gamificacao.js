@@ -1,7 +1,10 @@
 const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
 const BASE_PUB = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR5Ao0V0RvT69fgbL_0GXG8p2hiDJLZVqOEdaeq0kPTAmK-eOXlciKu66Vwir8azGUILYyeXIhAm6TV';
 
-// Opcional: fallback manual caso a aba FOTOS AGENTES não esteja acessível publicamente
+const CACHE_PREFIX = 'amz_gamif_v2_';
+const PHOTOS_CACHE_KEY = 'amz_gamif_photos_v2';
+
+// Opcional: fallback manual
 const FOTOS_EQUIPE = {};
 
 const PANELS = [
@@ -9,15 +12,13 @@ const PANELS = [
     id: 'teleoperadores',
     label: 'Gamificação Teleoperadores',
     gid: '1153310090',
-    sheetName: 'GAMEFICAÇÃO TELEOPERADOR',
-    desc: 'Arena, KPIs, ranking e indicadores IPC da equipe de Teleoperadores.'
+    sheetName: 'GAMEFICAÇÃO TELEOPERADOR'
   },
   {
     id: 'helpdesk',
     label: 'Gamificação Helpdesk',
     gid: '1676522043',
-    sheetName: 'GAMEFICAÇÃO HELPDESK',
-    desc: 'Arena, KPIs, ranking e indicadores IPC da equipe de Helpdesk.'
+    sheetName: 'GAMEFICAÇÃO HELPDESK'
   }
 ];
 
@@ -40,6 +41,23 @@ const norm = (str) => String(str ?? '')
   .toLowerCase()
   .replace(/\s+/g, ' ')
   .trim();
+
+function readCache(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignora se o storage estiver cheio ou bloqueado
+  }
+}
 
 function parseCSV(text) {
   const rows = [];
@@ -92,17 +110,20 @@ function normalizeImageUrl(rawUrl) {
   return url;
 }
 
-let cachedPhotos = null;
+let memoryPhotos = readCache(PHOTOS_CACHE_KEY);
+const memoryPanels = {};
 
-async function loadPhotosMap() {
-  if (cachedPhotos) return cachedPhotos;
+async function loadPhotosMap(force = false) {
+  if (memoryPhotos && !force) return memoryPhotos;
+
   const map = {};
   Object.entries(FOTOS_EQUIPE).forEach(([k, v]) => {
     map[norm(k)] = normalizeImageUrl(v);
   });
 
   try {
-    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent('FOTOS AGENTES')}&_=${Date.now()}`;
+    const bust = force ? `&_=${Date.now()}` : '';
+    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent('FOTOS AGENTES')}${bust}`;
     const res = await fetch(url);
     if (res.ok) {
       const text = await res.text();
@@ -126,18 +147,19 @@ async function loadPhotosMap() {
     console.warn('Não foi possível ler FOTOS AGENTES automaticamente:', err);
   }
 
-  cachedPhotos = map;
+  memoryPhotos = map;
+  writeCache(PHOTOS_CACHE_KEY, map);
   return map;
 }
 
 function resolvePhoto(fotoCsv, nome, photosMap) {
   const direct = normalizeImageUrl(fotoCsv);
   if (direct) return direct;
+  if (!photosMap) return '';
 
   const key = norm(nome);
   if (photosMap[key]) return photosMap[key];
 
-  // Tenta correspondência por primeiro + último nome (ex: "evely castro" -> "evely da silva castro")
   const parts = key.split(' ').filter(Boolean);
   if (parts.length >= 2) {
     const first = parts[0];
@@ -173,7 +195,7 @@ function renderAvatar(foto, nome, photosMap, sizeClass = 'w-10 h-10 text-xs') {
   if (url) {
     return `
       <div class="${sizeClass} rounded-full overflow-hidden bg-slate-800 border border-slate-700 shrink-0 flex items-center justify-center font-bold text-blue-300">
-        <img src="${esc(url)}" alt="${esc(nome)}" referrerpolicy="no-referrer" class="w-full h-full object-cover"
+        <img src="${esc(url)}" alt="${esc(nome)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="w-full h-full object-cover"
           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
         <span style="display:none" class="w-full h-full items-center justify-center">${initials}</span>
       </div>`;
@@ -194,7 +216,6 @@ const isMetricHeader = (h) =>
   h.includes('hubsoft') || h.includes('tabula');
 
 function extractArenaData(rows) {
-  // 1. Localiza a linha do cabeçalho da tabela de ranking
   let headerIdx = rows.findIndex(r => {
     const joined = r.map(norm);
     const metricHits = joined.filter(isMetricHeader).length;
@@ -208,7 +229,6 @@ function extractArenaData(rows) {
     });
   }
 
-  // 2. Extrai metadados da Arena (linhas acima da tabela)
   const topRows = headerIdx > 0 ? rows.slice(0, headerIdx) : rows.slice(0, 6);
   let arenaTitle = '';
   let trilhaText = '';
@@ -236,11 +256,7 @@ function extractArenaData(rows) {
       const values = (topRows[i + 1] || []).filter(Boolean);
       const subs = (topRows[i + 2] || []).filter(Boolean);
       labels.forEach((lbl, idx) => {
-        kpis.push({
-          label: lbl,
-          value: values[idx] || '—',
-          sub: subs[idx] || ''
-        });
+        kpis.push({ label: lbl, value: values[idx] || '—', sub: subs[idx] || '' });
       });
       i += 2;
     }
@@ -250,7 +266,6 @@ function extractArenaData(rows) {
     return { arenaTitle, trilhaText, periodoInfo, kpis, items: [], ipcCols: [], hasPontos: false, debugRows: rows.slice(0, 15) };
   }
 
-  // 3. Mapeia colunas da tabela
   const headers = rows[headerIdx] || [];
   const normHeaders = headers.map(norm);
 
@@ -264,7 +279,6 @@ function extractArenaData(rows) {
     (h.includes('ipc final') || h.includes('porcent') || h === '%' || h === 'ipc')
   );
 
-  // Fallback se a coluna de nome não tiver título padrão
   if (idxNome === -1) {
     const sampleRow = rows[headerIdx + 1] || [];
     idxNome = sampleRow.findIndex((val, idx) =>
@@ -487,6 +501,22 @@ function renderMobileCards(items, hasPontos, photosMap) {
     </div>`;
 }
 
+async function fetchPanelData(panel, force = false) {
+  const bust = force ? `&_=${Date.now()}` : '';
+  const csvUrl = `${BASE_PUB}/pub?gid=${panel.gid}&single=true&output=csv${bust}`;
+  const res = await fetch(csvUrl);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const text = await res.text();
+  if (/^\s*<!doctype|^\s*<html/i.test(text)) {
+    throw new Error('HTML_RETURNED');
+  }
+  const rows = parseCSV(text);
+  const data = extractArenaData(rows);
+  memoryPanels[panel.id] = data;
+  writeCache(CACHE_PREFIX + panel.id, data);
+  return data;
+}
+
 export function initGamificacao(container) {
   if (!container) return;
 
@@ -497,6 +527,7 @@ export function initGamificacao(container) {
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
         <div id="gamif-tabs" class="flex flex-wrap items-center gap-2"></div>
         <div class="flex items-center gap-2">
+          <span id="gamif-sync-badge" class="hidden text-[11px] text-slate-400"></span>
           <button id="gamif-refresh" type="button"
             class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
             Atualizar
@@ -516,8 +547,39 @@ export function initGamificacao(container) {
   const bodyEl = container.querySelector('#gamif-body');
   const extLinkEl = container.querySelector('#gamif-open-external');
   const refreshBtn = container.querySelector('#gamif-refresh');
+  const syncBadge = container.querySelector('#gamif-sync-badge');
 
-  async function loadPanel(id) {
+  function renderPanelBody(data, photosMap) {
+    if (!data.items.length) {
+      const preview = (data.debugRows || [])
+        .map((r, i) => `Linha ${i + 1}: ${r.filter(Boolean).join(' | ')}`)
+        .join('\n');
+      bodyEl.innerHTML = `
+        ${renderArenaHeader(data)}
+        <div class="rounded-xl border border-amber-800/60 bg-amber-950/30 p-5 text-xs text-amber-200 space-y-2">
+          <p class="font-bold">Tabela de ranking não reconhecida nesta aba.</p>
+          <pre class="bg-slate-950/80 border border-slate-800 rounded-lg p-3 text-[11px] text-slate-300 overflow-x-auto whitespace-pre-wrap">${esc(preview || '(resposta vazia)')}</pre>
+        </div>`;
+      return;
+    }
+
+    bodyEl.innerHTML = `
+      ${renderArenaHeader(data)}
+      ${renderPodium(data.items, data.hasPontos, photosMap)}
+      ${renderDesktopTable(data.items, data.ipcCols, data.hasPontos, photosMap)}
+      ${renderMobileCards(data.items, data.hasPontos, photosMap)}
+    `;
+  }
+
+  function prefetchOthers(currentId) {
+    PANELS.filter(p => p.id !== currentId).forEach(p => {
+      if (!memoryPanels[p.id]) {
+        fetchPanelData(p, false).catch(() => {});
+      }
+    });
+  }
+
+  async function loadPanel(id, force = false) {
     const panel = PANELS.find(p => p.id === id) || PANELS[0];
     activeId = panel.id;
 
@@ -532,64 +594,59 @@ export function initGamificacao(container) {
     `).join('');
 
     extLinkEl.href = `${BASE_PUB}/pubhtml?gid=${panel.gid}&single=true`;
-    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando ${esc(panel.label)} e fotos da equipe...</div>`;
 
+    // 1. Renderização instantânea se houver cache em memória ou localStorage
+    const cached = !force ? (memoryPanels[panel.id] || readCache(CACHE_PREFIX + panel.id)) : null;
+    if (cached) {
+      memoryPanels[panel.id] = cached;
+      renderPanelBody(cached, memoryPhotos || {});
+      syncBadge.textContent = 'Sincronizando...';
+      syncBadge.classList.remove('hidden');
+    } else {
+      bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando ${esc(panel.label)}...</div>`;
+    }
+
+    // 2. Busca atualizada em segundo plano (sem travar quem já tem cache)
     try {
-      const csvUrl = `${BASE_PUB}/pub?gid=${panel.gid}&single=true&output=csv&_=${Date.now()}`;
-      const [res, photosMap] = await Promise.all([fetch(csvUrl), loadPhotosMap()]);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-
-      if (/^\s*<!doctype|^\s*<html/i.test(text)) {
+      const [freshData, photosMap] = await Promise.all([
+        fetchPanelData(panel, force),
+        loadPhotosMap(force)
+      ]);
+      if (activeId === panel.id) {
+        renderPanelBody(freshData, photosMap);
+        syncBadge.textContent = 'Atualizado';
+        syncBadge.classList.remove('hidden');
+        setTimeout(() => syncBadge.classList.add('hidden'), 1800);
+      }
+      prefetchOthers(panel.id);
+    } catch (err) {
+      syncBadge.classList.add('hidden');
+      if (cached) return; // Mantém o cache na tela se a atualização em segundo plano falhar
+      if (err.message === 'HTML_RETURNED') {
         bodyEl.innerHTML = `
           <div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200 space-y-1">
             <p class="font-bold">O Google Sheets retornou HTML em vez de CSV.</p>
             <p class="text-rose-300/80">Confirme em <strong>Arquivo → Compartilhar → Publicar na Web</strong> se a planilha está publicada.</p>
           </div>`;
-        return;
-      }
-
-      const rows = parseCSV(text);
-      const data = extractArenaData(rows);
-
-      if (!data.items.length) {
-        const preview = (data.debugRows || [])
-          .map((r, i) => `Linha ${i + 1}: ${r.filter(Boolean).join(' | ')}`)
-          .join('\n');
+      } else {
         bodyEl.innerHTML = `
-          ${renderArenaHeader(data)}
-          <div class="rounded-xl border border-amber-800/60 bg-amber-950/30 p-5 text-xs text-amber-200 space-y-2">
-            <p class="font-bold">Tabela de ranking não reconhecida nesta aba.</p>
-            <pre class="bg-slate-950/80 border border-slate-800 rounded-lg p-3 text-[11px] text-slate-300 overflow-x-auto whitespace-pre-wrap">${esc(preview || '(resposta vazia)')}</pre>
+          <div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200 space-y-1">
+            <p class="font-bold">Não foi possível carregar os dados da planilha (${esc(err.message)}).</p>
+            <p class="text-rose-300/80">Use o botão <strong>Planilha Original ↗</strong> acima ou tente novamente.</p>
           </div>`;
-        return;
       }
-
-      bodyEl.innerHTML = `
-        ${renderArenaHeader(data)}
-        ${renderPodium(data.items, data.hasPontos, photosMap)}
-        ${renderDesktopTable(data.items, data.ipcCols, data.hasPontos, photosMap)}
-        ${renderMobileCards(data.items, data.hasPontos, photosMap)}
-      `;
-    } catch (err) {
-      console.error('Erro ao carregar gamificação:', err);
-      bodyEl.innerHTML = `
-        <div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200 space-y-1">
-          <p class="font-bold">Não foi possível carregar os dados da planilha (${esc(err.message)}).</p>
-          <p class="text-rose-300/80">Use o botão <strong>Planilha Original ↗</strong> acima ou verifique a publicação na Web.</p>
-        </div>`;
     }
   }
 
   tabsEl.addEventListener('click', (e) => {
     const btn = e.target.closest('.gamif-tab-btn');
-    if (btn && btn.dataset.panel !== activeId) loadPanel(btn.dataset.panel);
+    if (btn && btn.dataset.panel !== activeId) loadPanel(btn.dataset.panel, false);
   });
 
   refreshBtn.addEventListener('click', () => {
-    cachedPhotos = null;
-    loadPanel(activeId);
+    memoryPhotos = null;
+    loadPanel(activeId, true);
   });
 
-  loadPanel(activeId);
+  loadPanel(activeId, false);
 }
