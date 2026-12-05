@@ -1,21 +1,251 @@
+const BASE_PUB = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR5Ao0V0RvT69fgbL_0GXG8p2hiDJLZVqOEdaeq0kPTAmK-eOXlciKu66Vwir8azGUILYyeXIhAm6TV';
+
 const PANELS = [
   {
     id: 'teleoperadores',
     label: 'Gamificação Teleoperadores',
-    url: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR5Ao0V0RvT69fgbL_0GXG8p2hiDJLZVqOEdaeq0kPTAmK-eOXlciKu66Vwir8azGUILYyeXIhAm6TV/pubhtml?gid=1153310090&single=true&widget=false&headers=false&chrome=false',
-    desc: 'Acompanhamento e ranking da equipe de Teleoperadores (atualização via Google Sheets).'
+    gid: '1153310090',
+    desc: 'Ranking, pontuação e indicadores IPC da equipe de Teleoperadores.'
   },
   {
     id: 'helpdesk',
     label: 'Gamificação Helpdesk',
-    url: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR5Ao0V0RvT69fgbL_0GXG8p2hiDJLZVqOEdaeq0kPTAmK-eOXlciKu66Vwir8azGUILYyeXIhAm6TV/pubhtml?gid=1676522043&single=true&widget=false&headers=false&chrome=false',
-    desc: 'Acompanhamento e ranking da equipe de Helpdesk (atualização via Google Sheets).'
+    gid: '1676522043',
+    desc: 'Ranking, pontuação e indicadores IPC da equipe de Helpdesk.'
   }
 ];
 
-const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
+const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[m]));
+
+const norm = (str) => String(str ?? '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .trim();
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && next === '\n') i++;
+      row.push(field.trim());
+      if (row.some(c => c !== '')) rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field.trim());
+    if (row.some(c => c !== '')) rows.push(row);
+  }
+  return rows;
+}
+
+function getInitials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function parsePercent(val) {
+  const clean = String(val || '').replace('%', '').replace(',', '.').trim();
+  const num = parseFloat(clean);
+  if (Number.isNaN(num)) return null;
+  return Math.max(0, Math.min(100, num));
+}
+
+function renderAvatar(foto, nome, sizeClass = 'w-10 h-10 text-xs') {
+  const initials = esc(getInitials(nome));
+  const isUrl = /^https?:\/\//i.test(String(foto || '').trim());
+  if (isUrl) {
+    return `
+      <div class="${sizeClass} rounded-full overflow-hidden bg-slate-800 border border-slate-700 shrink-0 flex items-center justify-center font-bold text-blue-300">
+        <img src="${esc(foto)}" alt="${esc(nome)}" class="w-full h-full object-cover"
+          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+        <span style="display:none" class="w-full h-full items-center justify-center">${initials}</span>
+      </div>`;
+  }
+  return `
+    <div class="${sizeClass} rounded-full bg-gradient-to-br from-blue-600/30 to-slate-800 border border-blue-500/30 shrink-0 flex items-center justify-center font-bold text-blue-300">
+      ${initials}
+    </div>`;
+}
+
+function extractRanking(rows) {
+  let headerIdx = rows.findIndex(r => {
+    const joined = r.map(norm);
+    return joined.some(c => c.includes('nome')) &&
+           joined.some(c => c.includes('pontua') || c.includes('posi') || c.includes('porcent'));
+  });
+  if (headerIdx === -1) headerIdx = 0;
+
+  const headers = rows[headerIdx] || [];
+  const normHeaders = headers.map(norm);
+
+  const idxPos = normHeaders.findIndex(h => h.includes('posi') || h === '#' || h === 'rank');
+  const idxFoto = normHeaders.findIndex(h => h.includes('foto') || h.includes('avatar') || h.includes('img'));
+  const idxNome = normHeaders.findIndex(h => h.includes('nome') || h.includes('agente') || h.includes('colaborador'));
+  const idxPontos = normHeaders.findIndex(h => h.includes('pontua') || h.includes('ponto') || h === 'pts');
+  const idxPct = normHeaders.findIndex(h => h.includes('porcent') || h.includes('meta') || h === '%' || h === 'ipc');
+
+  const coreSet = new Set([idxPos, idxFoto, idxNome, idxPontos, idxPct].filter(i => i >= 0));
+  const ipcCols = headers
+    .map((label, idx) => ({ label: label.trim(), idx }))
+    .filter(c => c.label !== '' && !coreSet.has(c.idx));
+
+  const items = [];
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const r = rows[i];
+    const nome = idxNome >= 0 ? (r[idxNome] || '').trim() : '';
+    if (!nome || norm(nome) === 'total' || norm(nome) === 'media') continue;
+
+    items.push({
+      pos: idxPos >= 0 && r[idxPos] ? r[idxPos].trim() : String(items.length + 1),
+      foto: idxFoto >= 0 ? (r[idxFoto] || '').trim() : '',
+      nome,
+      pontos: idxPontos >= 0 ? (r[idxPontos] || '—').trim() : '—',
+      pct: idxPct >= 0 ? (r[idxPct] || '').trim() : '',
+      ipc: ipcCols.map(c => ({ label: c.label, value: (r[c.idx] || '—').trim() || '—' }))
+    });
+  }
+
+  return { items, ipcCols };
+}
+
+function renderPodium(items) {
+  const top3 = items.slice(0, 3);
+  if (!top3.length) return '';
+
+  const styles = [
+    { badge: '1º Lugar', ring: 'border-amber-400/60 bg-amber-500/10', text: 'text-amber-300', order: 'md:order-2 md:-mt-2' },
+    { badge: '2º Lugar', ring: 'border-slate-400/50 bg-slate-500/10', text: 'text-slate-200', order: 'md:order-1' },
+    { badge: '3º Lugar', ring: 'border-orange-500/50 bg-orange-500/10', text: 'text-orange-300', order: 'md:order-3' }
+  ];
+
+  return `
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      ${top3.map((item, i) => {
+        const st = styles[i];
+        const pctNum = parsePercent(item.pct);
+        return `
+          <div class="rounded-xl border ${st.ring} p-4 flex flex-col justify-between gap-3 ${st.order}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider ${st.text}">${st.badge}</span>
+              ${item.pct ? `<span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-900/80 ${st.text}">${esc(item.pct)}</span>` : ''}
+            </div>
+            <div class="flex items-center gap-3">
+              ${renderAvatar(item.foto, item.nome, 'w-12 h-12 text-sm')}
+              <div class="min-w-0">
+                <p class="font-bold text-white text-sm truncate">${esc(item.nome)}</p>
+                <p class="text-xs text-slate-400">Pontuação: <strong class="text-white">${esc(item.pontos)}</strong></p>
+              </div>
+            </div>
+            ${pctNum !== null ? `
+              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-blue-500 rounded-full" style="width:${pctNum}%"></div>
+              </div>` : ''}
+          </div>`;
+      }).join('')}
+    </div>`;
+}
+
+function renderDesktopTable(items, ipcCols) {
+  return `
+    <div class="hidden md:block rounded-xl border border-slate-800 bg-slate-900/70 overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="border-b border-slate-800 bg-slate-900 text-[11px] uppercase tracking-wider text-slate-400">
+            <th class="py-3 px-3 text-center w-14">Pos.</th>
+            <th class="py-3 px-3">Agente</th>
+            <th class="py-3 px-3 text-right">Pontuação</th>
+            <th class="py-3 px-3 text-right">%</th>
+            ${ipcCols.map(c => `<th class="py-3 px-3 text-center whitespace-nowrap">${esc(c.label)}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-800/70 text-xs">
+          ${items.map((item, idx) => {
+            const pctNum = parsePercent(item.pct);
+            const pctColor = pctNum === null ? 'text-slate-300' : pctNum >= 80 ? 'text-emerald-400' : pctNum >= 60 ? 'text-amber-300' : 'text-rose-400';
+            return `
+              <tr class="hover:bg-slate-800/40 transition">
+                <td class="py-2.5 px-3 text-center font-bold ${idx < 3 ? 'text-amber-300' : 'text-slate-400'}">${esc(item.pos)}</td>
+                <td class="py-2.5 px-3">
+                  <div class="flex items-center gap-2.5">
+                    ${renderAvatar(item.foto, item.nome, 'w-8 h-8 text-[11px]')}
+                    <span class="font-semibold text-slate-100 whitespace-nowrap">${esc(item.nome)}</span>
+                  </div>
+                </td>
+                <td class="py-2.5 px-3 text-right font-bold text-white whitespace-nowrap">${esc(item.pontos)}</td>
+                <td class="py-2.5 px-3 text-right font-bold ${pctColor} whitespace-nowrap">${esc(item.pct || '—')}</td>
+                ${item.ipc.map(m => `<td class="py-2.5 px-3 text-center text-slate-300 whitespace-nowrap">${esc(m.value)}</td>`).join('')}
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+function renderMobileCards(items) {
+  return `
+    <div class="md:hidden space-y-3">
+      ${items.map((item, idx) => {
+        const pctNum = parsePercent(item.pct);
+        const pctColor = pctNum === null ? 'text-slate-300' : pctNum >= 80 ? 'text-emerald-400' : pctNum >= 60 ? 'text-amber-300' : 'text-rose-400';
+        return `
+          <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-xs font-extrabold w-6 text-center ${idx < 3 ? 'text-amber-300' : 'text-slate-400'}">#${esc(item.pos)}</span>
+                ${renderAvatar(item.foto, item.nome, 'w-9 h-9 text-xs')}
+                <div class="min-w-0">
+                  <p class="text-sm font-bold text-white truncate">${esc(item.nome)}</p>
+                  <p class="text-[11px] text-slate-400">Pts: <strong class="text-slate-200">${esc(item.pontos)}</strong></p>
+                </div>
+              </div>
+              ${item.pct ? `<span class="text-sm font-extrabold ${pctColor} shrink-0">${esc(item.pct)}</span>` : ''}
+            </div>
+            ${pctNum !== null ? `
+              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-blue-500 rounded-full" style="width:${pctNum}%"></div>
+              </div>` : ''}
+            ${item.ipc.length ? `
+              <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800">
+                ${item.ipc.map(m => `
+                  <div class="bg-slate-950/70 rounded-lg px-2.5 py-1.5">
+                    <p class="text-[10px] text-slate-500 uppercase truncate">${esc(m.label)}</p>
+                    <p class="text-xs font-semibold text-slate-200">${esc(m.value)}</p>
+                  </div>`).join('')}
+              </div>` : ''}
+          </div>`;
+      }).join('')}
+    </div>`;
+}
 
 export function initGamificacao(container) {
   if (!container) return;
@@ -23,18 +253,23 @@ export function initGamificacao(container) {
   let activeId = PANELS[0].id;
 
   container.innerHTML = `
-    <div class="space-y-3">
+    <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
         <div id="gamif-tabs" class="flex flex-wrap items-center gap-2"></div>
-        <a id="gamif-open-external" href="#" target="_blank" rel="noopener noreferrer"
-          class="hidden px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200">
-          Abrir em Tela Cheia ↗
-        </a>
+        <div class="flex items-center gap-2">
+          <button id="gamif-refresh" type="button"
+            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+            Atualizar
+          </button>
+          <a id="gamif-open-external" href="#" target="_blank" rel="noopener noreferrer"
+            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+            Planilha Original ↗
+          </a>
+        </div>
       </div>
 
       <p id="gamif-desc" class="text-xs text-slate-400"></p>
-
-      <div id="gamif-body" class="w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shadow-xl"></div>
+      <div id="gamif-body" class="space-y-4"></div>
     </div>
   `;
 
@@ -42,8 +277,9 @@ export function initGamificacao(container) {
   const descEl = container.querySelector('#gamif-desc');
   const bodyEl = container.querySelector('#gamif-body');
   const extLinkEl = container.querySelector('#gamif-open-external');
+  const refreshBtn = container.querySelector('#gamif-refresh');
 
-  function selectPanel(id) {
+  async function loadPanel(id) {
     const panel = PANELS.find(p => p.id === id) || PANELS[0];
     activeId = panel.id;
 
@@ -58,38 +294,43 @@ export function initGamificacao(container) {
     `).join('');
 
     descEl.textContent = panel.desc;
+    extLinkEl.href = `${BASE_PUB}/pubhtml?gid=${panel.gid}&single=true`;
+    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando dados de ${esc(panel.label)}...</div>`;
 
-    if (!panel.url) {
-      extLinkEl.classList.add('hidden');
+    try {
+      const csvUrl = `${BASE_PUB}/pub?gid=${panel.gid}&single=true&output=csv&_=${Date.now()}`;
+      const res = await fetch(csvUrl);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      const rows = parseCSV(text);
+      const { items, ipcCols } = extractRanking(rows);
+
+      if (!items.length) {
+        bodyEl.innerHTML = `<div class="rounded-xl border border-amber-800/60 bg-amber-950/30 p-6 text-xs text-amber-200">Nenhum dado encontrado nesta aba. Verifique se o cabeçalho contém as colunas <code>POSIÇÃO</code>, <code>NOME</code> e <code>PONTUAÇÃO</code>.</div>`;
+        return;
+      }
+
       bodyEl.innerHTML = `
-        <div class="p-8 text-center space-y-2">
-          <p class="text-sm font-semibold text-slate-300">${esc(panel.label)} em configuração</p>
-          <p class="text-xs text-slate-500">Adicione o link <code>pubhtml</code> da planilha no arquivo <code>gamificacao.js</code> para ativar este painel.</p>
-        </div>
+        ${renderPodium(items)}
+        ${renderDesktopTable(items, ipcCols)}
+        ${renderMobileCards(items)}
       `;
-      return;
+    } catch (err) {
+      console.error('Erro ao carregar gamificação:', err);
+      bodyEl.innerHTML = `
+        <div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200 space-y-1">
+          <p class="font-bold">Não foi possível carregar os dados da planilha (${esc(err.message)}).</p>
+          <p class="text-rose-300/80">Confirme se a planilha está publicada na Web como CSV ou use o botão <strong>Planilha Original ↗</strong> acima.</p>
+        </div>`;
     }
-
-    const sep = panel.url.includes('?') ? '&' : '?';
-    extLinkEl.href = panel.url;
-    extLinkEl.classList.remove('hidden');
-
-    bodyEl.innerHTML = `
-      <iframe
-        title="${esc(panel.label)}"
-        src="${esc(panel.url)}${sep}v=${Date.now()}"
-        class="w-full h-[860px] min-h-[860px] bg-white border-0"
-        loading="lazy">
-      </iframe>
-    `;
   }
 
   tabsEl.addEventListener('click', (e) => {
     const btn = e.target.closest('.gamif-tab-btn');
-    if (btn && btn.dataset.panel !== activeId) {
-      selectPanel(btn.dataset.panel);
-    }
+    if (btn && btn.dataset.panel !== activeId) loadPanel(btn.dataset.panel);
   });
 
-  selectPanel(activeId);
+  refreshBtn.addEventListener('click', () => loadPanel(activeId));
+
+  loadPanel(activeId);
 }
