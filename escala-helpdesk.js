@@ -70,7 +70,6 @@ function makeRange(start, end, code) {
   return obj;
 }
 
-// Escala Helpdesk — Dezembro de 2026 (conferida pela imagem oficial)
 const DEFAULT_SCHEDULES = {
   '2026-12_helpdesk': {
     hd1: { '06': 'F', '07': 'F', '13': 'F', '18': 'F', '20': 'F', '21': 'F', '25': 'F', '28': 'F' },
@@ -86,7 +85,15 @@ const DEFAULT_SCHEDULES = {
   }
 };
 
-const CODE_CYCLE = ['', 'F', 'HE', 'FE', 'FER'];
+function getNextCode(currentCode) {
+  const c = String(currentCode || '').trim().toUpperCase();
+  if (!c) return 'F';
+  if (c === 'F') return 'HE';
+  if (c === 'HE') return 'FE';
+  if (c === 'FE') return 'FER';
+  if (c === 'FER' || c === 'FR') return '';
+  return '';
+}
 
 const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -182,7 +189,7 @@ function normalizeScheduleCode(raw) {
   if (v === 'F' || v === 'FOLGA') return 'F';
   if (v === 'HE' || v.includes('EXTRA')) return 'HE';
   if (v === 'FE' || v.includes('FERIADO')) return 'FE';
-  if (v === 'FER' || v.includes('FERIA')) return 'FER';
+  if (v === 'FER' || v === 'FR' || v.includes('FERIA')) return 'FER';
   return '';
 }
 
@@ -271,12 +278,14 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     shiftFilter: null,
     selectedDayKey: String(Math.min(new Date().getDate(), 31)).padStart(2, '0'),
     editMode: false,
-    scheduleData: {}
+    scheduleData: {},
+    savingInProgress: false,
+    pendingSave: false,
+    dirtyUntil: 0
   };
 
   container.innerHTML = `
     <div class="space-y-3 w-full max-w-full overflow-x-hidden">
-      <!-- TOPO: ABAS DE SETOR + CONTROLES -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div id="esc-sector-tabs" class="flex flex-wrap items-center gap-1.5">
@@ -315,7 +324,6 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
           </div>
         </div>
 
-        <!-- FAIXA DE TÍTULO + RESUMO DO DIA -->
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-xs sm:text-sm font-extrabold text-white tracking-wide uppercase">
@@ -334,7 +342,6 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
         <div id="esc-upload-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
 
-      <!-- ÁREA PRINCIPAL: ESCALA (ZERO ROLAGEM HORIZONTAL) + BARRA LATERAL -->
       <div class="flex flex-col xl:flex-row gap-3 items-start w-full">
         <div class="w-full xl:flex-1 min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
           <div id="esc-edit-banner" class="hidden bg-amber-500/15 border-b border-amber-500/40 px-3 py-2 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
@@ -347,16 +354,13 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
             </div>
           </div>
 
-          <!-- DESKTOP: TABELA 100% PROPORCIONAL SEM SCROLL HORIZONTAL -->
           <div class="hidden md:block w-full overflow-hidden">
             <table id="esc-table" class="w-full table-fixed border-collapse"></table>
           </div>
 
-          <!-- CELULAR: CARDS VERTICAIS RESPONSIVOS SEM SCROLL HORIZONTAL -->
           <div id="esc-mobile-cards" class="md:hidden p-3 space-y-3"></div>
         </div>
 
-        <!-- BARRA LATERAL: LEGENDA + TURNOS -->
         <aside class="w-full xl:w-48 shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3">
           <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
             <div class="bg-slate-800/90 text-white text-center font-extrabold text-xs py-1.5 uppercase tracking-wider">Legenda</div>
@@ -394,7 +398,6 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
       </div>
     </div>
 
-    <!-- MODAL DE DETALHES -->
     <div id="esc-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
       <div class="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh]">
         <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
@@ -452,6 +455,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     stopEscalaHelpdesk();
     populatePeriodOptions();
     const docKey = getDocKey();
+    state.dirtyUntil = 0;
     state.scheduleData = structuredClone(DEFAULT_SCHEDULES[docKey] || {});
     render();
 
@@ -459,6 +463,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     try {
       const ref = doc(db, 'escalas_mensais', docKey);
       unsubSnapshot = onSnapshot(ref, (snap) => {
+        if (Date.now() < state.dirtyUntil || state.savingInProgress) return;
         if (snap.exists() && snap.data().grid) {
           state.scheduleData = snap.data().grid;
         } else {
@@ -475,22 +480,37 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
 
   async function saveSchedule() {
     if (!db || !isLeader) return;
+    state.dirtyUntil = Date.now() + 2000;
+    if (state.savingInProgress) {
+      state.pendingSave = true;
+      return;
+    }
+
+    state.savingInProgress = true;
     const statusEl = container.querySelector('#esc-save-status');
     if (statusEl) statusEl.textContent = 'Salvando...';
+
     try {
-      await setDoc(doc(db, 'escalas_mensais', getDocKey()), {
-        monthKey: state.monthKey,
-        sector: state.sector,
-        grid: state.scheduleData,
-        updatedAt: new Date().toISOString()
-      }, { merge: true });
+      do {
+        state.pendingSave = false;
+        await setDoc(doc(db, 'escalas_mensais', getDocKey()), {
+          monthKey: state.monthKey,
+          sector: state.sector,
+          grid: state.scheduleData,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      } while (state.pendingSave);
+
+      state.dirtyUntil = Date.now() + 1200;
       if (statusEl) {
         statusEl.textContent = 'Salvo ✓';
-        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 1800);
+        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 1500);
       }
     } catch (err) {
       if (statusEl) statusEl.textContent = 'Erro ao salvar';
       showFeedback('err', `Erro ao salvar no Firestore: ${err.message}`);
+    } finally {
+      state.savingInProgress = false;
     }
   }
 
@@ -740,7 +760,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
       if (state.editMode && isLeader) {
         if (!state.scheduleData[staffid]) state.scheduleData[staffid] = {};
         const cur = state.scheduleData[staffid][daykey] || '';
-        const next = CODE_CYCLE[(CODE_CYCLE.indexOf(cur) + 1) % CODE_CYCLE.length];
+        const next = getNextCode(cur);
         if (next) state.scheduleData[staffid][daykey] = next;
         else delete state.scheduleData[staffid][daykey];
         render();
