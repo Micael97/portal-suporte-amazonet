@@ -112,13 +112,8 @@
         <!-- ABA: POPs (pops.js) -->
         <div id="tab-pops" class="tab-content hidden"></div>
 
-        <!-- ABA: FERRAMENTAS -->
-        <div id="tab-ferramentas" class="tab-content hidden">
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-2">Ferramentas Técnicas</h2>
-            <p class="text-sm text-slate-400">Área pronta para receber o módulo <code>ferramentas.js</code>.</p>
-          </section>
-        </div>
+        <!-- ABA: FERRAMENTAS (ferramentas.js) -->
+        <div id="tab-ferramentas" class="tab-content hidden"></div>
 
         <!-- ABA: ANIVERSÁRIO (aniversarios.js) -->
         <div id="tab-aniversario" class="tab-content hidden"></div>
@@ -154,6 +149,7 @@
     const cleanups = [];
     let anivIniciado = false;
     let ferrIniciado = false;
+
     const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));
@@ -198,12 +194,14 @@
         const container = document.getElementById('tab-aniversario');
         loadModule('aniversarios.js', container, 'initAniversarios', null, container);
       }
-    }
+
       if (tabName === 'ferramentas' && !ferrIniciado) {
         ferrIniciado = true;
         const container = document.getElementById('tab-ferramentas');
         loadModule('ferramentas.js', container, 'initFerramentas', null, container);
       }
+    }
+
     document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
     document.getElementById('menu-toggle').addEventListener('click', () => {
       sidebar.classList.toggle('hidden');
