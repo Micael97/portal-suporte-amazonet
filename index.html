@@ -86,6 +86,7 @@
         <button data-tab="escalas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Escalas</button>
         <button data-tab="pops" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">POPs / Manuais</button>
         <button data-tab="ferramentas" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Ferramentas</button>
+        <button data-tab="gamificacao" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Gamificação</button>
         <button data-tab="aniversario" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Aniversário</button>
       </aside>
 
@@ -114,6 +115,9 @@
 
         <!-- ABA: FERRAMENTAS (ferramentas.js) -->
         <div id="tab-ferramentas" class="tab-content hidden"></div>
+
+        <!-- ABA: GAMIFICAÇÃO (gamificacao.js) -->
+        <div id="tab-gamificacao" class="tab-content hidden"></div>
 
         <!-- ABA: ANIVERSÁRIO (aniversarios.js) -->
         <div id="tab-aniversario" class="tab-content hidden"></div>
@@ -149,6 +153,7 @@
     const cleanups = [];
     let anivIniciado = false;
     let ferrIniciado = false;
+    let gamifIniciado = false;
 
     const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -200,6 +205,12 @@
         const container = document.getElementById('tab-ferramentas');
         loadModule('ferramentas.js', container, 'initFerramentas', null, container);
       }
+
+      if (tabName === 'gamificacao' && !gamifIniciado) {
+        gamifIniciado = true;
+        const container = document.getElementById('tab-gamificacao');
+        loadModule('gamificacao.js', container, 'initGamificacao', null, container);
+      }
     }
 
     document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -232,6 +243,7 @@
       if (!user) {
         anivIniciado = false;
         ferrIniciado = false;
+        gamifIniciado = false;
         loginView.classList.remove('hidden');
         appView.classList.add('hidden');
         return;
