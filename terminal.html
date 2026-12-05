@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Terminal PuTTY &amp; OLT — Guia Interativo</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: 100vh;
+      overflow: hidden !important;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #F4F6F9;
+      color: #0F2342;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    #app-root {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden !important;
+      display: flex;
+      flex-direction: column;
+      padding: clamp(6px, 1vh, 12px) clamp(8px, 1vw, 16px);
+      gap: clamp(6px, 0.9vh, 10px);
+    }
+    .bg-amz-navy { background-color: #132B4B; }
+    .bg-amz-navy-light { background-color: #1C3D6B; }
+    .bg-amz-red { background-color: #E30613; }
+    .text-amz-navy { color: #132B4B; }
+    .text-amz-red { color: #E30613; }
+
+    /* PuTTY Terminal Window Styling */
+    .putty-window {
+      background-color: #0B0F17;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    }
+    .putty-titlebar {
+      background: linear-gradient(180deg, #E2E8F0 0%, #CBD5E1 100%);
+      color: #0F172A;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #94A3B8;
+    }
+    .putty-cursor {
+      display: inline-block;
+      width: 7px;
+      height: 13px;
+      background-color: #22C55E;
+      vertical-align: middle;
+      animation: blink 1s steps(2, start) infinite;
+    }
+    @keyframes blink {
+      to { visibility: hidden; }
+    }
+    .cmd-card {
+      transition: all 0.14s ease;
+    }
+    .cmd-card:hover {
+      transform: translateY(-1px);
+      border-color: #1C3D6B;
+    }
+    .cmd-card.active-cmd {
+      background-color: #EFF6FF;
+      border-color: #1D4ED8;
+      box-shadow: inset 0 0 0 1px #1D4ED8;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-root">
+    <!-- TOP BAR (Clean: Removed Red Badge, Removed OLT Params Bar, Removed Copy HTML Button) -->
+    <header class="w-full bg-white rounded-xl shadow-sm border border-slate-200 px-3.5 py-1.5 flex items-center justify-between gap-3 shrink-0" style="height: clamp(44px, 7.2vh, 56px);">
+      <!-- Left: Icon + Title -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-amz-navy flex items-center justify-center text-white shrink-0 shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="font-extrabold text-amz-navy text-sm md:text-base lg:text-lg tracking-tight truncate">TERMINAL PUTTY &amp; OLT</h1>
+          <p class="text-[11px] text-slate-500 truncate hidden sm:block">Guia operacional de acesso, terminal de teste interativo e procedimentos passo a passo</p>
+        </div>
+      </div>
+
+      <!-- Right: Navigation Tabs (Includes Step-by-Step Process Tab) -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+          <button id="tab-btn-split" data-tab="split" class="nav-tab-btn px-2.5 py-1 rounded-md text-xs font-bold bg-amz-navy text-white transition cursor-pointer">Painel Completo</button>
+          <button id="tab-btn-guide" data-tab="guide" class="nav-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-200 transition cursor-pointer">Login &amp; OLT (Terminal Teste)</button>
+          <button id="tab-btn-cmds" data-tab="cmds" class="nav-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-200 transition cursor-pointer">13 Comandos</button>
+          <button id="tab-btn-process" data-tab="process" class="nav-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-200 transition cursor-pointer">Passo a Passo</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE (100% Proportional, Zero Scroll) -->
+    <main class="flex-1 min-h-0 min-w-0 grid grid-cols-12 gap-2.5 overflow-hidden" id="main-grid">
+      
+      <!-- LEFT COLUMN (OR FULL TERMINAL VIEW IN "Login & OLT"): QUANDO USAR + LOGIN + TERMINAL DE TESTE FUNCIONAL + FAQ -->
+      <section id="col-guide" class="col-span-12 md:col-span-5 min-h-0 min-w-0 flex flex-col gap-2 overflow-hidden">
+        
+        <!-- 1. Callout: Quando usar o terminal? -->
+        <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex items-start gap-2.5 shrink-0">
+          <div class="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-extrabold text-sm shrink-0">❓</div>
+          <div class="min-w-0 flex-1">
+            <h2 class="text-xs font-extrabold text-amz-navy uppercase tracking-wide">Quando usar o terminal?</h2>
+            <p class="text-[11px] text-slate-600 leading-snug mt-0.5">
+              Usamos o terminal em situações onde o cliente não tem como nos enviar imagens do seu equipamento. O terminal também é usado como <strong>respaldo (print)</strong> em casos de abertura de <strong>O.S.</strong>
+            </p>
+          </div>
+        </div>
+
+        <!-- 2. Credenciais + Terminal Interativo de Acesso para Teste -->
+        <div class="grid grid-cols-12 gap-2 flex-1 min-h-0 overflow-hidden">
+          
+          <!-- Credenciais de Login com Copiar e Colar direto no Terminal -->
+          <div id="login-card-col" class="col-span-5 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-extrabold text-amz-navy uppercase">Login PuTTY</h3>
+                <span id="term-auth-badge" class="text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded">Aguardando Login</span>
+              </div>
+
+              <!-- Box de Login e Senha -->
+              <div class="bg-slate-900 text-slate-100 rounded-lg p-2 font-mono-code text-xs space-y-2 border border-slate-700">
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center justify-between">
+                    <span><span class="text-slate-400">login:</span> <strong class="text-emerald-400">stt</strong></span>
+                    <div class="flex gap-1">
+                      <button id="btn-copy-user" class="px-1.5 py-0.5 bg-white/10 hover:bg-white/20 rounded text-[9.5px] text-white font-sans font-semibold cursor-pointer" title="Copiar usuário">Copiar</button>
+                      <button id="btn-paste-user" class="px-1.5 py-0.5 bg-emerald-600 hover:bg-emerald-500 rounded text-[9.5px] text-white font-sans font-semibold cursor-pointer" title="Colar usuário no terminal de teste">Colar</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex flex-col gap-1 border-t border-slate-800 pt-1.5">
+                  <div class="flex items-center justify-between">
+                    <span><span class="text-slate-400">senha:</span> <strong class="text-amber-300">@@amz2302</strong></span>
+                    <div class="flex gap-1">
+                      <button id="btn-copy-pass" class="px-1.5 py-0.5 bg-white/10 hover:bg-white/20 rounded text-[9.5px] text-white font-sans font-semibold cursor-pointer" title="Copiar senha">Copiar</button>
+                      <button id="btn-paste-pass" class="px-1.5 py-0.5 bg-amber-600 hover:bg-amber-500 rounded text-[9.5px] text-white font-sans font-semibold cursor-pointer" title="Colar senha no terminal de teste">Colar</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Aviso sobre senha oculta -->
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-2 flex items-start gap-1.5 mt-1">
+              <span class="text-xs leading-none">💡</span>
+              <p class="text-[10.5px] text-blue-900 leading-tight">
+                <em>Só é necessário fazer o login no PUTTY terminal. <strong>A senha fica oculta sempre</strong> ao digitar ou colar. Teste ao lado!</em>
+              </p>
+            </div>
+          </div>
+
+          <!-- Terminal Interativo PuTTY (Funciona como Terminal de Acesso real p/ Teste) -->
+          <div id="terminal-card-col" class="col-span-7 putty-window flex flex-col min-h-0 overflow-hidden">
+            <div class="putty-titlebar shrink-0">
+              <span class="truncate">💻 Terminal PuTTY — Simulador de Acesso &amp; Teste</span>
+              <div class="flex items-center gap-1">
+                <button id="btn-term-quicklogin" class="px-1.5 py-0.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded text-[9.5px] font-semibold cursor-pointer" title="Entrar automaticamente com stt / @@amz2302">Auto-Login</button>
+                <button id="btn-term-reset" class="px-1.5 py-0.5 bg-slate-700 hover:bg-slate-600 text-white rounded text-[9.5px] font-semibold cursor-pointer" title="Reiniciar sessão do terminal">Reiniciar</button>
+              </div>
+            </div>
+
+            <!-- Histórico do Terminal -->
+            <div id="term-history" class="p-2.5 font-mono-code text-[11px] text-emerald-400 flex-1 overflow-hidden flex flex-col justify-end leading-relaxed space-y-0.5"></div>
+
+            <!-- Barra de Entrada Interativa do Terminal (Digitar, Colar, Enviar) -->
+            <div class="bg-slate-900 border-t border-slate-700 p-1.5 flex items-center gap-1.5 shrink-0">
+              <span id="term-prompt-label" class="font-mono-code text-[10.5px] text-sky-400 font-bold shrink-0">login as:</span>
+              <input id="inp-term-cmd" type="text" autocomplete="off" placeholder="Digite 'stt' ou clique em Colar..." class="flex-1 min-w-0 bg-slate-950 text-emerald-300 font-mono-code text-xs px-2 py-1 rounded border border-slate-700 focus:outline-none focus:border-emerald-500" />
+              <button id="btn-term-paste" class="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-100 rounded text-[10px] font-semibold cursor-pointer shrink-0" title="Colar comando copiado no terminal">Colar</button>
+              <button id="btn-term-send" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10px] font-bold cursor-pointer shrink-0">Enter ↵</button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- 3. Perguntas Frequentes (DyingGasp vs LED LOS Ativa) -->
+        <div class="bg-amber-50/90 rounded-xl border border-amber-200 p-2.5 shadow-sm flex items-start gap-2 shrink-0">
+          <div class="text-base leading-none mt-0.5">💡</div>
+          <div class="min-w-0 flex-1 text-[11px] leading-snug">
+            <div class="font-extrabold text-amber-950 uppercase tracking-wide text-xs mb-0.5">
+              Perguntas Frequentes: Status “DYINGGASP” com “LED LOS ATIVA”?
+            </div>
+            <p class="text-amber-900">
+              <strong>1º É possível o equipamento estar com status de “DYINGGASP” e no equipamento estar com “LED LOS ATIVA”?</strong><br/>
+              <strong>R: Sim,</strong> pois a última leitura que a OLT recebeu é de que o equipamento foi desligado. <strong>OBS:</strong> Nesses casos sempre confirmar com o cliente e solicitar foto ou vídeo via nossos meios de comunicação.
+            </p>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- RIGHT COLUMN: OS 13 COMANDOS PUTTY INTERATIVOS + COMANDO NO TERMINAL COM COPIAR E COLAR -->
+      <section id="col-cmds" class="col-span-12 md:col-span-7 min-h-0 min-w-0 flex flex-col gap-2 overflow-hidden">
+        
+        <!-- Top Half: Grid dos 13 Comandos -->
+        <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col flex-[6] min-h-0 overflow-hidden">
+          <div class="flex items-center justify-between gap-2 mb-1.5 shrink-0">
+            <div class="flex items-center gap-2">
+              <span class="bg-amz-navy text-white text-xs font-extrabold px-2 py-0.5 rounded">Putty Comandos (13)</span>
+              <span class="text-[11px] text-slate-500 hidden sm:inline">Clique no card para selecionar ou em <strong>"Ver Processo ➔"</strong> para abrir todo o passo a passo</span>
+            </div>
+            <div class="relative w-44 sm:w-52">
+              <input id="inp-cmd-search" type="text" placeholder="Filtrar comando..." class="w-full pl-2.5 pr-6 py-1 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600" />
+              <button id="btn-clear-cmd" class="hidden absolute right-1.5 top-1 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer">✕</button>
+            </div>
+          </div>
+
+          <!-- Grid 13 Comandos -->
+          <div id="cmd-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 flex-1 min-h-0 overflow-hidden"></div>
+        </div>
+
+        <!-- Bottom Half: Comando no Terminal (com botão Copiar e Colar) + Retorno do Terminal -->
+        <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col flex-[5] min-h-0 overflow-hidden">
+          <div class="flex items-center justify-between gap-2 mb-1.5 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="det-icon" class="text-base">⚡</span>
+              <div class="min-w-0">
+                <h3 id="det-title" class="font-extrabold text-xs md:text-sm text-amz-navy truncate">4. IDENTIFICAÇÃO DE POTÊNCIA</h3>
+                <p id="det-desc" class="text-[11px] text-slate-600 truncate">Verifica o nível de sinal óptico (RX/TX em dBm) da ONU do cliente.</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btn-open-process" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1 cursor-pointer shadow-sm" title="Abrir aba com todo o processo passo a passo">
+                <span>Ver Processo Completo ➔</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-12 gap-2 flex-1 min-h-0 overflow-hidden">
+            <!-- Left: Comando no Terminal (ajustado à porta) com Botão de Copiar e Colar -->
+            <div class="col-span-5 flex flex-col justify-between bg-slate-50 rounded-lg p-2 border border-slate-200 min-h-0 overflow-hidden">
+              <div class="flex flex-col flex-1 min-h-0">
+                <div class="flex items-center justify-between gap-1 mb-1 shrink-0">
+                  <span class="text-[10px] font-extrabold text-slate-600 uppercase truncate">Comando no Terminal:</span>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button id="btn-box-copy" class="px-2 py-0.5 rounded bg-amz-navy hover:bg-blue-900 text-white font-bold text-[10px] cursor-pointer shadow-sm" title="Copiar comando">
+                      📋 Copiar
+                    </button>
+                    <button id="btn-box-paste" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] cursor-pointer shadow-sm" title="Colar e executar no terminal de teste ao lado">
+                      📥 Colar no Terminal
+                    </button>
+                  </div>
+                </div>
+                <textarea id="det-cmd-box" class="w-full flex-1 bg-slate-900 text-emerald-400 font-mono-code text-[11px] p-2 rounded border border-slate-700 resize-none focus:outline-none focus:border-blue-500 leading-snug"></textarea>
+              </div>
+              <div class="bg-white border border-slate-200 rounded p-1.5 mt-1.5 shrink-0">
+                <div class="text-[10px] font-extrabold text-amz-navy uppercase">Conduta / O.S. Suporte PA:</div>
+                <p id="det-conduct" class="text-[10.5px] text-slate-700 leading-tight mt-0.5"></p>
+              </div>
+            </div>
+
+            <!-- Right: Exemplo de Retorno no Terminal (Print p/ O.S.) -->
+            <div class="col-span-7 putty-window flex flex-col min-h-0 overflow-hidden">
+              <div class="putty-titlebar shrink-0">
+                <span class="truncate">Exemplo de Retorno no Terminal (Print p/ O.S.)</span>
+                <span class="text-[10px] text-slate-600 font-mono-code">OLT Santarém</span>
+              </div>
+              <pre id="det-output-box" class="p-2 font-mono-code text-[10.5px] text-slate-200 flex-1 overflow-hidden leading-tight whitespace-pre-wrap"></pre>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- STEP-BY-STEP FULL PROCESS TAB VIEW (Opens when clicking "Ver ➔" or "Ver Processo Completo") -->
+      <section id="col-process" class="hidden col-span-12 min-h-0 min-w-0 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col gap-2.5 overflow-hidden">
+        <!-- Top Header of Process View -->
+        <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-2 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button id="btn-back-from-process" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center gap-1 cursor-pointer shrink-0">
+              <span>← Voltar ao Painel</span>
+            </button>
+            <span id="proc-icon" class="text-xl shrink-0">⚡</span>
+            <div class="min-w-0">
+              <h2 id="proc-title" class="font-extrabold text-sm md:text-base text-amz-navy truncate">PROCESSO COMPLETO</h2>
+              <p id="proc-subtitle" class="text-xs text-slate-500 truncate"></p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <!-- Quick Selector to switch between any of the 13 processes -->
+            <select id="sel-process-cmd" aria-label="Escolher Procedimento" class="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 text-xs font-bold text-amz-navy focus:outline-none cursor-pointer"></select>
+            <button id="btn-test-in-terminal" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer shadow-sm">
+              ▶ Testar no Terminal
+            </button>
+            <button id="btn-open-new-tab" class="px-3 py-1 rounded-lg bg-amz-navy hover:bg-blue-900 text-white font-bold text-xs cursor-pointer shadow-sm" title="Abrir este passo a passo em uma nova guia do navegador">
+              ↗ Abrir em Nova Guia
+            </button>
+          </div>
+        </div>
+
+        <!-- 4-Step Complete Process Grid (Zero Scroll, Proportional) -->
+        <div class="grid grid-cols-12 gap-3 flex-1 min-h-0 overflow-hidden">
+          
+          <!-- Left 5 Cols: Passos 1, 2 e 4 -->
+          <div class="col-span-12 md:col-span-5 flex flex-col justify-between gap-2 min-h-0 overflow-hidden">
+            <!-- Passo 1 -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex-1 flex flex-col justify-center">
+              <div class="flex items-center gap-1.5 mb-1">
+                <span class="bg-amz-navy text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">Passo 1 • Acesso &amp; Contexto</span>
+              </div>
+              <p id="proc-step1" class="text-xs text-slate-700 leading-relaxed"></p>
+            </div>
+
+            <!-- Passo 2 -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex-1 flex flex-col justify-between">
+              <div class="flex items-center justify-between mb-1">
+                <span class="bg-blue-700 text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">Passo 2 • Comando Exato no PuTTY</span>
+                <div class="flex gap-1">
+                  <button id="btn-proc-copy" class="px-2 py-0.5 bg-amz-navy text-white rounded text-[10px] font-bold cursor-pointer">📋 Copiar</button>
+                  <button id="btn-proc-paste" class="px-2 py-0.5 bg-emerald-600 text-white rounded text-[10px] font-bold cursor-pointer">📥 Colar no Terminal</button>
+                </div>
+              </div>
+              <pre id="proc-cmd" class="bg-slate-900 text-emerald-400 font-mono-code text-xs p-2 rounded-lg border border-slate-700 whitespace-pre-wrap break-all"></pre>
+            </div>
+
+            <!-- Passo 4 -->
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex-1 flex flex-col justify-center">
+              <div class="flex items-center gap-1.5 mb-1">
+                <span class="bg-amz-red text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">Passo 4 • Conduta &amp; Registro no Hubsoft</span>
+              </div>
+              <p id="proc-step4" class="text-xs text-amber-950 font-medium leading-relaxed"></p>
+            </div>
+          </div>
+
+          <!-- Right 7 Cols: Passo 3 (Demonstração Completa do Processo no Terminal + Explicação do Print) -->
+          <div class="col-span-12 md:col-span-7 flex flex-col gap-2 min-h-0 overflow-hidden">
+            <div class="putty-window flex-1 flex flex-col min-h-0 overflow-hidden">
+              <div class="putty-titlebar shrink-0">
+                <span>Passo 3 • Demonstração Completa da Sessão no PuTTY (Do Login ao Resultado)</span>
+                <span class="text-[10px] text-emerald-800 font-bold">● Modelo de Print O.S.</span>
+              </div>
+              <pre id="proc-full-terminal" class="p-3 font-mono-code text-xs text-slate-200 flex-1 overflow-hidden leading-relaxed whitespace-pre-wrap"></pre>
+            </div>
+
+            <!-- Como Interpretar o Resultado -->
+            <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5 shrink-0">
+              <div class="text-[11px] font-extrabold text-blue-950 uppercase mb-0.5">🔍 Como interpretar este retorno na tela:</div>
+              <p id="proc-analysis" class="text-xs text-blue-900 leading-snug"></p>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+    <!-- TOAST FEEDBACK -->
+    <div id="toast" class="hidden fixed bottom-3 right-3 bg-emerald-700 text-white px-3.5 py-2 rounded-lg shadow-lg text-xs font-bold z-50">
+      ✓ Copiado!
+    </div>
+  </div>
+
+  <script>
+    // 13 PROCEDIMENTOS COMPLETOS DA TABELA PUTTY
+    const PUTTY_COMMANDS = [
+      {
+        id: 1,
+        shortTitle: '1. Identificação da OLT',
+        fullTitle: '1. IDENTIFICAÇÃO DA OLT',
+        icon: '🖧',
+        category: 'Estrutura OLT',
+        desc: 'Identifica o chassi, placas ativas (slots) e o status das portas da OLT.',
+        cmd: `show card\nshow gpon olt-pon 1/1/2`,
+        output:
+`Rack Shelf Slot CfgType RealType Port  HardVer SoftVer         Status
+----------------------------------------------------------------------
+1    1     1    GTGH    GTGHK    16    V1.0.0  V2.1.0          INSERVICE
+1    1     2    GTGH    GTGHK    16    V1.0.0  V2.1.0          INSERVICE
+OLT-AMAZONET-STM# Porta PON 1/1/2 -> Status: UP (Operacional)`,
+        step1: 'Acesse o PuTTY com o login "stt" e a senha "@@amz2302" (a senha não aparece enquanto digita). Use este comando para confirmar quais placas (Slots) estão ativas (INSERVICE) na OLT.',
+        analysis: 'Observe a coluna "Status": o valor "INSERVICE" confirma que a placa está online e operando normalmente. Caso apareça "OFFLINE" ou "FAULT", há falha física na placa da OLT.',
+        conduct: 'Confirme sempre em qual OLT e placa (Slot) o cliente está conectado antes de consultar a porta PON.'
+      },
+      {
+        id: 2,
+        shortTitle: '2. Mostrar a ONU',
+        fullTitle: '2. MOSTRAR A ONU',
+        icon: '📠',
+        category: 'Localização',
+        desc: 'Lista as ONUs provisionadas na porta PON ou localiza a ONU pelo Serial (SN).',
+        cmd: `show gpon onu state gpon-olt_1/1/2\nshow gpon onu by sn ZTEGC84A91B2`,
+        output:
+`OnuIndex         Admin State  OMCC State  Phase State  Channel
+--------------------------------------------------------------
+gpon-onu_1/1/2:15  enable       enable      working      1(GPON)
+ONU Number: 1/1/2:15 localizada e ativa na PON.`,
+        step1: 'Com o terminal logado na OLT, utilize este procedimento para localizar o ID da ONU do cliente dentro da porta PON ou pesquisar diretamente pelo número de série (SN) do equipamento.',
+        analysis: 'Na coluna "Phase State", verifique o estado atual da ONU: "working" indica equipamento autenticado e navegando; "DyingGasp" indica desligado da tomada; "LOS" indica perda de sinal óptico.',
+        conduct: 'Verifique a coluna Phase State (working = online, OffLine = sem comunicação, DyingGasp = sem energia).'
+      },
+      {
+        id: 3,
+        shortTitle: '3. Mostrar a Informação',
+        fullTitle: '3. MOSTRAR A INFORMAÇÃO (DETAIL-INFO)',
+        icon: '📄',
+        category: 'Diagnóstico Geral',
+        desc: 'Exibe informações detalhadas da ONU: Serial, distância da fibra, uptime e histórico de quedas.',
+        cmd: `show gpon onu detail-info gpon-onu_1/1/2:15`,
+        output:
+`ONU interface:         gpon-onu_1/1/2:15
+  Name:                CLIENTE_AMAZONET
+  State:               ready
+  Phase state:         working
+  ONU Distance:        1420m
+  Online Duration:     4d 11h 23m
+  Last Offline Reason: DyingGasp`,
+        step1: 'Use quando precisar de um diagnóstico completo da ONU do cliente (tempo conectado, metragem da fibra e os últimos logs de desconexão e reconexão).',
+        analysis: 'Verifique "Phase state" (estado atual), "ONU Distance" (distância em metros até a casa do cliente) e a tabela de "Authpass Time / Offline Time" que mostra o motivo de cada queda.',
+        conduct: 'Use este print no protocolo/O.S. para comprovar o status atual, distância óptica e histórico de desconexões.'
+      },
+      {
+        id: 4,
+        shortTitle: '4. Identificação de Potência',
+        fullTitle: '4. IDENTIFICAÇÃO DE POTÊNCIA (DBM)',
+        icon: '⚡',
+        category: 'Sinal Óptico',
+        desc: 'Consulta a potência óptica (RX/TX em dBm) que chega na ONU e retorna para a OLT.',
+        cmd: `show pon power attenuation gpon-onu_1/1/2:15`,
+        output:
+`           OLT                  ONU              Attenuation
+----------------------------------------------------------------
+ up      Rx :-21.42(dbm)      Tx : 2.34(dbm)     23.76(dB)
+ down    Tx : 3.15(dbm)       Rx :-19.85(dbm)    23.00(dB)`,
+        step1: 'Execute sempre que o cliente relatar lentidão, oscilação ou quedas constantes para medir o nível de sinal óptico (dBm) na fibra.',
+        analysis: 'Olhe a linha "down -> ONU Rx" (sinal que chega no cliente) e "up -> OLT Rx" (sinal que volta para a OLT). Sinal saudável fica entre -16 dBm e -25 dBm. Valores como -27 dBm ou -30 dBm indicam fibra dobrada ou conector sujo.',
+        conduct: 'Sinal padrão: até -25 dBm (em Uruará abertura de O.S. a partir de -26 dBm). Atenuação alta exige O.S. de Visita Técnica.'
+      },
+      {
+        id: 5,
+        shortTitle: '5. Potência do Ramal',
+        fullTitle: '5. POTÊNCIA DO RAMAL (PON INTEIRA)',
+        icon: '📊',
+        category: 'Sinal Óptico',
+        desc: 'Lista o sinal RX de todas as ONUs da mesma porta PON para identificar atenuação coletiva no ramal.',
+        cmd: `show pon power onu-rx gpon-olt_1/1/2`,
+        output:
+`Onu                 Rx power
+----------------------------
+gpon-onu_1/1/2:1    -19.40(dbm)
+gpon-onu_1/1/2:14   -19.85(dbm)
+gpon-onu_1/1/2:15   -28.40(dbm)  <-- Atenuado
+gpon-onu_1/1/2:16   -20.12(dbm)`,
+        step1: 'Quando identificar sinal fora do padrão em um cliente, consulte a potência do ramal inteiro para saber se o problema é isolado na casa dele ou geral na caixa/ramal.',
+        analysis: 'Se apenas a ONU do cliente estiver com sinal ruim (ex: -28.40 dBm) e as demais estiverem normais (-19 dBm), o defeito é no drop do cliente. Se várias ONUs estiverem atenuadas juntas, há falha na rede externa.',
+        conduct: 'Compare a ONU do cliente com os vizinhos da mesma PON. Se todas estiverem atenuadas, verifique ocorrência de atenuação na cidade antes de agendar visita.'
+      },
+      {
+        id: 6,
+        shortTitle: '6. LED LOS Ativa',
+        fullTitle: '6. IDENTIFICAÇÃO DE LED LOS ATIVA',
+        icon: '🚨',
+        category: 'Falha Física',
+        desc: 'Identifica perda total de sinal óptico (LOS / LOFi) por rompimento de fibra ou conector desconectado.',
+        cmd: `show gpon onu detail-info gpon-onu_1/1/2:15`,
+        output:
+`ONU interface:         gpon-onu_1/1/2:15
+  Phase state:         LOS (Loss of Signal)
+  Last Offline Reason: LOFi / Optical Loss
+  Rx power:            N/A (No Signal)`,
+        step1: 'Utilize quando o cliente estiver sem conexão e sem conseguir enviar foto do aparelho, ou para gerar o print de respaldo da O.S. de LED LOS.',
+        analysis: 'O status "Phase state: LOS" ou "Last Offline Reason: LOFi" confirma que a luz laser da fibra não está chegando na ONU (rompimento físico do cabo drop ou cordão óptico solto).',
+        conduct: 'Tabulação: SEM INTERNET -> LED LOS / VISITA TÉCNICA. Anexar print do terminal na abertura da O.S.'
+      },
+      {
+        id: 7,
+        shortTitle: '7. Identificação de Sinistro',
+        fullTitle: '7. IDENTIFICAÇÃO DE SINISTRO (QUEDA MASSIVA)',
+        icon: '⚠️',
+        category: 'Evento na Rede',
+        desc: 'Verifica se várias ONUs da porta PON caíram no mesmo horário por rompimento de cabo/poste.',
+        cmd: `show gpon onu state gpon-olt_1/1/2`,
+        output:
+`OnuIndex         Admin State  OMCC State  Phase State  Channel
+--------------------------------------------------------------
+gpon-onu_1/1/2:1   enable       disable     LOS          1(GPON)
+gpon-onu_1/1/2:2   enable       disable     LOS          1(GPON)
+gpon-onu_1/1/2:15  enable       disable     LOS          1(GPON)
+Summary: 28 ONUs em LOS simultâneo na PON 1/1/2.`,
+        step1: 'Consulte o estado geral da porta PON sempre que notar chamados simultâneos do mesmo bairro ou suspeita de rompimento de fibra tronco/acidente em poste.',
+        analysis: 'Se dezenas de clientes da mesma porta PON aparecerem em "LOS" ou "OffLine" no mesmo minuto, trata-se de um Sinistro / Evento na Rede.',
+        conduct: 'Tabulação: EVENTO NA REDE -> MANUTENÇÃO NA REDE (Sem abertura de O.S. individual de visita técnica).'
+      },
+      {
+        id: 8,
+        shortTitle: '8. Status DyingGasp',
+        fullTitle: '8. IDENTIFICAÇÃO QUANDO ESTÁ COM DYINGGASP',
+        icon: '🔌',
+        category: 'Energia / Desligado',
+        desc: 'Indica que a ONU enviou último suspiro por desligamento elétrico ou queda de energia na residência.',
+        cmd: `show gpon onu detail-info gpon-onu_1/1/2:15`,
+        output:
+`ONU interface:         gpon-onu_1/1/2:15
+  Phase state:         DyingGasp
+  Last Authpass Time:  2026-10-24 08:14:10
+  Last Offline Time:   2026-10-24 13:10:44 (Power Off)`,
+        step1: 'Execute para verificar se a ONU do cliente perdeu comunicação por falta de energia elétrica ou desligamento na tomada.',
+        analysis: 'O estado "DyingGasp" significa que a ONU avisou à OLT que ficou sem alimentação elétrica antes de apagar. Lembre-se: se a fibra rompeu enquanto estava desligada, ao religar o cliente pode ver LED LOS aceso mesmo com a última leitura em DyingGasp.',
+        conduct: 'Confirme com o cliente se o aparelho está ligado na energia e peça foto ou vídeo do equipamento pelos canais de atendimento.'
+      },
+      {
+        id: 9,
+        shortTitle: '9. Remover ONU da Porta',
+        fullTitle: '9. REMOVER A ONU PORTA VIA TERMINAL',
+        icon: '🗑️',
+        category: 'Provisionamento',
+        desc: 'Remove a configuração da ONU na porta PON para reprovisionamento ou troca de equipamento.',
+        cmd: `configure terminal\ninterface gpon-olt_1/1/2\nno onu 15\nexit`,
+        output:
+`OLT-AMAZONET-STM# configure terminal
+OLT-AMAZONET-STM(config)# interface gpon-olt_1/1/2
+OLT-AMAZONET-STM(config-if)# no onu 15
+Deleting ONU 15... Done.
+OLT-AMAZONET-STM(config-if)# exit`,
+        step1: 'Utilizado durante troca de equipamento ou quando é necessário excluir o registro antigo da ONU na porta PON para autorizá-la novamente.',
+        analysis: 'Ao entrar em "configure terminal" e na interface "gpon-olt_1/1/2", o comando "no onu 15" apaga a ONU de índice 15 daquela PON imediatamente.',
+        conduct: 'Atenção redobrada: confira o número exato da Placa, Porta PON e ID da ONU antes de rodar "no onu" para não derrubar outro cliente.'
+      },
+      {
+        id: 10,
+        shortTitle: '10. ONU Desautorizada',
+        fullTitle: '10. VERIFICAR ONU DESAUTORIZADA (DESPROVISIONADA)',
+        icon: '🔍',
+        category: 'Provisionamento',
+        desc: 'Lista todas as ONUs conectadas na fibra que ainda não estão autorizadas/provisionadas na OLT.',
+        cmd: `show gpon onu uncfg\nshow gpon onu uncfg gpon-olt_1/1/2`,
+        output:
+`OnuIndex                 Sn                State
+---------------------------------------------------
+gpon-onu_1/1/2:1         ZTEGC84A91B2      unknown`,
+        step1: 'Use quando instalar uma ONU nova, após remover uma ONU da porta ou quando um equipamento desprovisionar e precisar ser localizado na OLT.',
+        analysis: 'O comando exibe a porta exata ("gpon-onu_1/1/2") e o Serial Number ("Sn: ZTEGC84A91B2") de qualquer equipamento físico conectado na fibra aguardando autorização.',
+        conduct: 'Copie o Serial (SN) e a porta exibidos no terminal para concluir o provisionamento no sistema/Hubsoft.'
+      },
+      {
+        id: 11,
+        shortTitle: '11. Habilitar Acesso Remoto',
+        fullTitle: '11. HABILITAR O ACESSO REMOTO VIA PUTTY',
+        icon: '🌐',
+        category: 'Gerência WEB',
+        desc: 'Libera o acesso HTTP/WEB remoto à interface da ONU através do gerenciamento OMCI da OLT.',
+        cmd: `configure terminal\npon-onu-mng gpon-onu_1/1/2:15\nsecurity-mgmt 1 state enable mode forward protocol web\nexit`,
+        output:
+`OLT-AMAZONET-STM(config)# pon-onu-mng gpon-onu_1/1/2:15
+OLT-AMAZONET-STM(gpon-onu-mng)# security-mgmt 1 state enable mode forward protocol web
+Remote WEB management enabled on gpon-onu_1/1/2:15.`,
+        step1: 'Use quando o acesso remoto via navegador ao IP do cliente estiver recusando conexão e você precisar liberar a gerência WEB pela OLT.',
+        analysis: 'O comando entra no modo de gerência OMCI da ONU ("pon-onu-mng") e ativa a regra de encaminhamento do protocolo WEB.',
+        conduct: 'Após habilitar pelo PuTTY, acesse o IP da ONU no navegador para ajustar Wi-Fi, canal, senha ou configurações WAN.'
+      },
+      {
+        id: 12,
+        shortTitle: '12. Resetar Equipamento',
+        fullTitle: '12. RESETAR O EQUIPAMENTO VIA PUTTY (FACTORY)',
+        icon: '♻️',
+        category: 'Manutenção Remota',
+        desc: 'Restaura as configurações de fábrica da ONU remotamente via gerência OMCI.',
+        cmd: `configure terminal\npon-onu-mng gpon-onu_1/1/2:15\nrestore factory\nexit`,
+        output:
+`OLT-AMAZONET-STM(config)# pon-onu-mng gpon-onu_1/1/2:15
+OLT-AMAZONET-STM(gpon-onu-mng)# restore factory
+Restore factory command sent to gpon-onu_1/1/2:15.`,
+        step1: 'Utilize apenas quando a ONU estiver com falha lógica severa ou erro de gerência que não resolveu com simples reinicialização.',
+        analysis: 'Envia a instrução OMCI "restore factory" diretamente para a ONU, redefinindo suas configurações internas.',
+        conduct: 'Certifique-se de que os parâmetros de conexão (PPPoE/VLAN) serão recarregados ou reconfigurados após o reset.'
+      },
+      {
+        id: 13,
+        shortTitle: '13. Reiniciar Equipamento',
+        fullTitle: '13. REINICIAR O EQUIPAMENTO VIA PUTTY (REBOOT)',
+        icon: '🔄',
+        category: 'Manutenção Remota',
+        desc: 'Envia comando de reboot remoto para reiniciar a ONU do cliente sem apagar configurações.',
+        cmd: `configure terminal\npon-onu-mng gpon-onu_1/1/2:15\nreboot\nyes\nexit`,
+        output:
+`OLT-AMAZONET-STM(config)# pon-onu-mng gpon-onu_1/1/2:15
+OLT-AMAZONET-STM(gpon-onu-mng)# reboot
+Confirm to reboot ONU? [yes/no]: yes
+Rebooting gpon-onu_1/1/2:15... OK.`,
+        step1: 'Use para reiniciar remotamente o equipamento do cliente (por exemplo, após desbloqueio financeiro, lentidão ou sessão travada).',
+        analysis: 'A ONU reinicia eletronicamente em cerca de 60 a 90 segundos mantendo todas as configurações de Wi-Fi e autenticação.',
+        conduct: 'Aguarde cerca de 1 minuto após o comando e rode "show gpon onu state" para confirmar que voltou para "working".'
+      }
+    ];
+
+    const state = {
+      activeTab: 'split', // 'split' | 'guide' | 'cmds' | 'process'
+      selectedCmdId: 4,
+      search: '',
+      lastCopied: '',
+      // Interactive Test Terminal state
+      termStage: 'login', // 'login' | 'password' | 'ready'
+      termLines: [
+        'PuTTY Release 0.80 — Conexão SSH OLT Santarém (Amazonet)',
+        'Digite o usuário "stt" (ou clique em Colar) e pressione Enter.'
+      ]
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2800);
+    }
+
+    function copyText(text, label) {
+      state.lastCopied = text;
+      const done = () => showToast(`✓ ${label} copiado!`);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      cb();
+    }
+
+    // INTERACTIVE TEST TERMINAL LOGIC
+    function renderTerminal() {
+      const histEl = document.getElementById('term-history');
+      const promptEl = document.getElementById('term-prompt-label');
+      const inpEl = document.getElementById('inp-term-cmd');
+      const badgeEl = document.getElementById('term-auth-badge');
+
+      // Show last 8 lines so it never overflows vertically
+      const visibleLines = state.termLines.slice(-8);
+      histEl.innerHTML = visibleLines.map(line => {
+        if (line.startsWith('✓') || line.includes('INSERVICE') || line.includes('working')) {
+          return `<div class="text-emerald-400 font-semibold truncate">${escapeHtml(line)}</div>`;
+        }
+        if (line.startsWith('Erro') || line.includes('LOS') || line.includes('Atenuado')) {
+          return `<div class="text-rose-400 font-semibold truncate">${escapeHtml(line)}</div>`;
+        }
+        if (line.startsWith('OLT-AMAZONET')) {
+          return `<div class="text-sky-300 font-bold truncate">${escapeHtml(line)}</div>`;
+        }
+        return `<div class="text-slate-300 truncate">${escapeHtml(line)}</div>`;
+      }).join('');
+
+      if (state.termStage === 'login') {
+        promptEl.textContent = 'login as:';
+        inpEl.type = 'text';
+        inpEl.placeholder = 'Digite stt e tecle Enter...';
+        badgeEl.textContent = '1º Passo: Digite o Login';
+        badgeEl.className = 'text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded';
+      } else if (state.termStage === 'password') {
+        promptEl.textContent = 'Password:';
+        inpEl.type = 'password'; // Oculta como no PuTTY real!
+        inpEl.placeholder = 'Senha oculta (digite @@amz2302 e Enter)...';
+        badgeEl.textContent = '2º Passo: Senha Oculta';
+        badgeEl.className = 'text-[10px] bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded';
+      } else {
+        promptEl.textContent = 'OLT-STM#';
+        inpEl.type = 'text';
+        inpEl.placeholder = 'Cole ou digite um comando OLT e tecle Enter...';
+        badgeEl.textContent = '● Conectado na OLT';
+        badgeEl.className = 'text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function handleTerminalInput(rawVal) {
+      const val = rawVal.trim();
+      const inpEl = document.getElementById('inp-term-cmd');
+      inpEl.value = '';
+
+      if (state.termStage === 'login') {
+        if (!val) return;
+        state.termLines.push(`login as: ${val}`);
+        if (val.toLowerCase() === 'stt') {
+          state.termLines.push(`stt@10.20.0.1's password: [digite a senha oculta]`);
+          state.termStage = 'password';
+        } else {
+          state.termLines.push(`Erro: Usuário "${val}" inválido. Use: stt`);
+        }
+        renderTerminal();
+        inpEl.focus();
+        return;
+      }
+
+      if (state.termStage === 'password') {
+        if (val === '@@amz2302') {
+          state.termLines.push(`Password: ******** (Autenticado com sucesso)`);
+          state.termLines.push(`✓ Bem-vindo à OLT-AMAZONET-STM! Digite ou cole um comando.`);
+          state.termStage = 'ready';
+        } else {
+          state.termLines.push(`Erro: Access denied. A senha correta é @@amz2302`);
+        }
+        renderTerminal();
+        inpEl.focus();
+        return;
+      }
+
+      // Stage === 'ready' (Executing OLT commands)
+      if (!val) return;
+      const firstLine = val.split('\n')[0];
+      state.termLines.push(`OLT-AMAZONET-STM# ${firstLine}`);
+
+      const lower = val.toLowerCase();
+      if (lower === 'clear' || lower === 'cls') {
+        state.termLines = ['✓ Tela limpa. OLT-AMAZONET-STM pronta.'];
+      } else if (lower === 'exit' || lower === 'logout') {
+        state.termStage = 'login';
+        state.termLines = ['Sessão encerrada. Digite "stt" para reconectar.'];
+      } else {
+        // Match against our 13 commands or show simulated response
+        const matched = PUTTY_COMMANDS.find(c =>
+          lower.includes(c.cmd.split('\n')[0].toLowerCase().slice(0, 18))
+        );
+        if (matched) {
+          const outLines = matched.output.split('\n').slice(0, 4);
+          outLines.forEach(l => state.termLines.push(l));
+        } else if (lower.includes('show')) {
+          state.termLines.push(`gpon-onu_1/1/2:15  enable  working  Rx: -19.85(dbm)`);
+        } else {
+          state.termLines.push(`✓ Comando executado com sucesso na OLT.`);
+        }
+      }
+      renderTerminal();
+      inpEl.focus();
+    }
+
+    function pasteIntoTerminal(textToPaste, autoRun) {
+      const inpEl = document.getElementById('inp-term-cmd');
+      if (state.termStage !== 'ready' && textToPaste !== 'stt' && textToPaste !== '@@amz2302') {
+        // Auto-authenticate so the operator can test the command right away
+        state.termStage = 'ready';
+        state.termLines.push('✓ Login automático (stt / @@amz2302) ativado para teste.');
+      }
+      const cleanCmd = textToPaste.replace(/\n/g, ' ; ');
+      inpEl.value = cleanCmd;
+      renderTerminal();
+      if (autoRun) {
+        handleTerminalInput(textToPaste);
+      } else {
+        inpEl.focus();
+      }
+    }
+
+    function openProcessTab(cmdId) {
+      state.selectedCmdId = cmdId;
+      state.activeTab = 'process';
+      renderView();
+    }
+
+    function openProcessInNewBrowserTab(cmdObj) {
+      const fullSession =
+`login as: stt
+stt@OLT-AMAZONET's password: [senha oculta @@amz2302]
+
+Welcome to ZXAN OLT-AMAZONET-STM (Santarém/PA)
+------------------------------------------------------------
+${cmdObj.cmd.split('\n').map(l => 'OLT-AMAZONET-STM# ' + l).join('\n')}
+
+${cmdObj.output}
+------------------------------------------------------------`;
+
+      const popupHtml = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>${cmdObj.fullTitle} — Passo a Passo PuTTY</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"><\/script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>body { font-family: 'Inter', sans-serif; background: #F4F6F9; color: #0F2342; } pre { font-family: 'JetBrains Mono', monospace; }</style>
+</head>
+<body class="p-6 max-w-4xl mx-auto space-y-4">
+  <div class="bg-[#132B4B] text-white p-4 rounded-xl shadow flex items-center justify-between">
+    <div>
+      <span class="text-xs uppercase bg-white/20 px-2 py-0.5 rounded font-bold">${cmdObj.category}</span>
+      <h1 class="text-xl font-extrabold mt-1">${cmdObj.icon} ${cmdObj.fullTitle}</h1>
+      <p class="text-xs text-slate-200 mt-0.5">${cmdObj.desc}</p>
+    </div>
+  </div>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
+      <h2 class="text-xs font-extrabold uppercase text-[#132B4B]">1. Quando aplicar &amp; Login</h2>
+      <p class="text-sm text-slate-700">${cmdObj.step1}</p>
+      <div class="bg-slate-900 text-emerald-400 p-2.5 rounded-lg text-xs font-mono">login: stt | senha: @@amz2302 (oculta)</div>
+    </div>
+    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
+      <h2 class="text-xs font-extrabold uppercase text-blue-800">2. Comando para o Terminal</h2>
+      <pre class="bg-slate-900 text-emerald-400 p-3 rounded-lg text-xs whitespace-pre-wrap">${escapeHtml(cmdObj.cmd)}</pre>
+    </div>
+  </div>
+  <div class="bg-[#0B0F17] text-slate-100 p-4 rounded-xl border border-slate-700 shadow space-y-2">
+    <div class="text-xs font-bold text-emerald-400 uppercase">3. Demonstração Completa do Processo no Terminal (Modelo Print O.S.)</div>
+    <pre class="text-xs leading-relaxed whitespace-pre-wrap text-slate-200">${escapeHtml(fullSession)}</pre>
+  </div>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="bg-blue-50 p-4 rounded-xl border border-blue-200">
+      <h3 class="text-xs font-extrabold uppercase text-blue-950">Como interpretar na tela</h3>
+      <p class="text-sm text-blue-900 mt-1">${cmdObj.analysis}</p>
+    </div>
+    <div class="bg-amber-50 p-4 rounded-xl border border-amber-200">
+      <h3 class="text-xs font-extrabold uppercase text-amber-950">4. Conduta &amp; Registro O.S.</h3>
+      <p class="text-sm text-amber-900 mt-1">${cmdObj.conduct}</p>
+    </div>
+  </div>
+</body>
+</html>`;
+
+      const blob = new Blob([popupHtml], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, '_blank');
+      if (!win) {
+        showToast('Mostrando processo completo na aba Passo a Passo.');
+      }
+    }
+
+    function renderView() {
+      const colGuide = document.getElementById('col-guide');
+      const colCmds = document.getElementById('col-cmds');
+      const colProcess = document.getElementById('col-process');
+      const loginCardCol = document.getElementById('login-card-col');
+      const termCardCol = document.getElementById('terminal-card-col');
+
+      if (state.activeTab === 'split') {
+        colGuide.className = 'col-span-12 md:col-span-5 min-h-0 min-w-0 flex flex-col gap-2 overflow-hidden';
+        colCmds.className = 'col-span-12 md:col-span-7 min-h-0 min-w-0 flex flex-col gap-2 overflow-hidden';
+        colProcess.className = 'hidden';
+        loginCardCol.className = 'col-span-5 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden';
+        termCardCol.className = 'col-span-7 putty-window flex flex-col min-h-0 overflow-hidden';
+      } else if (state.activeTab === 'guide') {
+        colGuide.className = 'col-span-12 min-h-0 min-w-0 flex flex-col gap-2.5 overflow-hidden';
+        colCmds.className = 'hidden';
+        colProcess.className = 'hidden';
+        loginCardCol.className = 'col-span-12 md:col-span-4 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden';
+        termCardCol.className = 'col-span-12 md:col-span-8 putty-window flex flex-col min-h-0 overflow-hidden';
+      } else if (state.activeTab === 'cmds') {
+        colGuide.className = 'hidden';
+        colCmds.className = 'col-span-12 min-h-0 min-w-0 flex flex-col gap-2.5 overflow-hidden';
+        colProcess.className = 'hidden';
+      } else {
+        // 'process' tab
+        colGuide.className = 'hidden';
+        colCmds.className = 'hidden';
+        colProcess.className = 'col-span-12 min-h-0 min-w-0 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col gap-2.5 overflow-hidden';
+      }
+
+      // Active tab buttons
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        if (btn.dataset.tab === state.activeTab) {
+          btn.className = 'nav-tab-btn px-2.5 py-1 rounded-md text-xs font-bold bg-amz-navy text-white transition cursor-pointer';
+        } else {
+          btn.className = 'nav-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-200 transition cursor-pointer';
+        }
+      });
+
+      // Filter and render 13 Command Cards
+      const filtered = PUTTY_COMMANDS.filter(c => {
+        if (!state.search) return true;
+        const q = state.search.toLowerCase();
+        return c.shortTitle.toLowerCase().includes(q) ||
+               c.fullTitle.toLowerCase().includes(q) ||
+               c.desc.toLowerCase().includes(q) ||
+               c.category.toLowerCase().includes(q);
+      });
+
+      const grid = document.getElementById('cmd-grid');
+      grid.innerHTML = filtered.map(c => {
+        const isSel = c.id === state.selectedCmdId;
+        return `
+          <div data-cardid="${c.id}" class="cmd-card ${isSel ? 'active-cmd' : 'bg-slate-50 border-slate-200'} border rounded-lg p-1.5 text-left flex flex-col justify-between cursor-pointer overflow-hidden">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-sm shrink-0">${c.icon}</span>
+              <span class="font-bold text-[11px] text-amz-navy truncate">${c.shortTitle}</span>
+            </div>
+            <div class="flex items-center justify-between mt-1 pt-0.5 border-t border-slate-200/70">
+              <span class="text-[9.5px] text-slate-500 truncate">${c.category}</span>
+              <button data-verid="${c.id}" class="px-1.5 py-0.2 rounded bg-blue-100 hover:bg-blue-600 hover:text-white text-blue-800 text-[9.5px] font-extrabold transition cursor-pointer" title="Abrir todo o processo passo a passo">
+                Ver ➔
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('btn-clear-cmd').classList.toggle('hidden', !state.search);
+
+      // Update Selected Command Details
+      const activeCmd = PUTTY_COMMANDS.find(c => c.id === state.selectedCmdId) || PUTTY_COMMANDS[0];
+      document.getElementById('det-icon').textContent = activeCmd.icon;
+      document.getElementById('det-title').textContent = activeCmd.fullTitle;
+      document.getElementById('det-desc').textContent = activeCmd.desc;
+      document.getElementById('det-cmd-box').value = activeCmd.cmd;
+      document.getElementById('det-output-box').textContent = activeCmd.output;
+      document.getElementById('det-conduct').textContent = activeCmd.conduct;
+
+      // Update Step-by-Step Process View
+      document.getElementById('proc-icon').textContent = activeCmd.icon;
+      document.getElementById('proc-title').textContent = activeCmd.fullTitle;
+      document.getElementById('proc-subtitle').textContent = activeCmd.desc;
+      document.getElementById('proc-step1').textContent = activeCmd.step1;
+      document.getElementById('proc-cmd').textContent = activeCmd.cmd;
+      document.getElementById('proc-step4').textContent = activeCmd.conduct;
+      document.getElementById('proc-analysis').textContent = activeCmd.analysis;
+
+      const fullSessionText =
+`login as: stt
+stt@OLT-AMAZONET's password: [senha oculta @@amz2302]
+
+Welcome to ZXAN OLT-AMAZONET-STM (Santarém/PA)
+------------------------------------------------------------
+${activeCmd.cmd.split('\n').map(l => 'OLT-AMAZONET-STM# ' + l).join('\n')}
+
+${activeCmd.output}`;
+      document.getElementById('proc-full-terminal').textContent = fullSessionText;
+
+      const selProc = document.getElementById('sel-process-cmd');
+      if (selProc.options.length === 0) {
+        selProc.innerHTML = PUTTY_COMMANDS.map(c => `<option value="${c.id}">${c.shortTitle}</option>`).join('');
+      }
+      selProc.value = String(activeCmd.id);
+
+      renderTerminal();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderView();
+
+      // Navigation Tabs
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          renderView();
+          if (state.activeTab === 'guide') {
+            document.getElementById('inp-term-cmd').focus();
+          }
+        });
+      });
+
+      // Command Search
+      const inpSearch = document.getElementById('inp-cmd-search');
+      inpSearch.addEventListener('input', (e) => {
+        state.search = e.target.value.trim();
+        renderView();
+      });
+      document.getElementById('btn-clear-cmd').addEventListener('click', () => {
+        state.search = '';
+        inpSearch.value = '';
+        renderView();
+      });
+
+      // Grid Click: "Ver ➔" opens full process tab; clicking card selects it
+      document.getElementById('cmd-grid').addEventListener('click', (e) => {
+        const verBtn = e.target.closest('[data-verid]');
+        if (verBtn) {
+          e.stopPropagation();
+          const cid = parseInt(verBtn.dataset.verid, 10);
+          openProcessTab(cid);
+          return;
+        }
+        const card = e.target.closest('[data-cardid]');
+        if (card) {
+          state.selectedCmdId = parseInt(card.dataset.cardid, 10);
+          renderView();
+        }
+      });
+
+      // "Ver Processo Completo ➔" button
+      document.getElementById('btn-open-process').addEventListener('click', () => {
+        openProcessTab(state.selectedCmdId);
+      });
+
+      // Process View controls
+      document.getElementById('btn-back-from-process').addEventListener('click', () => {
+        state.activeTab = 'split';
+        renderView();
+      });
+      document.getElementById('sel-process-cmd').addEventListener('change', (e) => {
+        state.selectedCmdId = parseInt(e.target.value, 10);
+        renderView();
+      });
+      document.getElementById('btn-test-in-terminal').addEventListener('click', () => {
+        const activeCmd = PUTTY_COMMANDS.find(c => c.id === state.selectedCmdId) || PUTTY_COMMANDS[0];
+        state.activeTab = 'guide';
+        renderView();
+        pasteIntoTerminal(activeCmd.cmd, true);
+        showToast('✓ Comando executado no Terminal de Teste!');
+      });
+      document.getElementById('btn-open-new-tab').addEventListener('click', () => {
+        const activeCmd = PUTTY_COMMANDS.find(c => c.id === state.selectedCmdId) || PUTTY_COMMANDS[0];
+        openProcessInNewBrowserTab(activeCmd);
+      });
+      document.getElementById('btn-proc-copy').addEventListener('click', () => {
+        const activeCmd = PUTTY_COMMANDS.find(c => c.id === state.selectedCmdId) || PUTTY_COMMANDS[0];
+        copyText(activeCmd.cmd, `Comando "${activeCmd.shortTitle}"`);
+      });
+      document.getElementById('btn-proc-paste').addEventListener('click', () => {
+        const activeCmd = PUTTY_COMMANDS.find(c => c.id === state.selectedCmdId) || PUTTY_COMMANDS[0];
+        state.activeTab = 'guide';
+        renderView();
+        pasteIntoTerminal(activeCmd.cmd, true);
+        showToast('✓ Comando colado e testado no Terminal!');
+      });
+
+      // Login Copy & Paste buttons
+      document.getElementById('btn-copy-user').addEventListener('click', () => {
+        copyText('stt', 'Login "stt"');
+      });
+      document.getElementById('btn-paste-user').addEventListener('click', () => {
+        state.termStage = 'login';
+        handleTerminalInput('stt');
+        showToast('✓ Login "stt" colado no terminal!');
+      });
+      document.getElementById('btn-copy-pass').addEventListener('click', () => {
+        copyText('@@amz2302', 'Senha "@@amz2302"');
+      });
+      document.getElementById('btn-paste-pass').addEventListener('click', () => {
+        if (state.termStage === 'login') {
+          handleTerminalInput('stt');
+        }
+        handleTerminalInput('@@amz2302');
+        showToast('✓ Senha validada no terminal!');
+      });
+
+      // "Comando no Terminal" Copy & Paste buttons
+      document.getElementById('btn-box-copy').addEventListener('click', () => {
+        const cmdVal = document.getElementById('det-cmd-box').value;
+        copyText(cmdVal, 'Comando do terminal');
+      });
+      document.getElementById('btn-box-paste').addEventListener('click', () => {
+        const cmdVal = document.getElementById('det-cmd-box').value;
+        pasteIntoTerminal(cmdVal, true);
+        showToast('✓ Comando colado e executado no Terminal de Teste!');
+      });
+
+      // Interactive Terminal Controls
+      const inpTerm = document.getElementById('inp-term-cmd');
+      inpTerm.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleTerminalInput(inpTerm.value);
+        }
+      });
+      document.getElementById('btn-term-send').addEventListener('click', () => {
+        handleTerminalInput(inpTerm.value);
+      });
+      document.getElementById('btn-term-paste').addEventListener('click', async () => {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          try {
+            const clip = await navigator.clipboard.readText();
+            if (clip) {
+              pasteIntoTerminal(clip, false);
+              showToast('✓ Texto colado na linha de comando!');
+              return;
+            }
+          } catch (err) {}
+        }
+        const fallbackText = state.lastCopied || document.getElementById('det-cmd-box').value || 'stt';
+        pasteIntoTerminal(fallbackText, false);
+        showToast('✓ Comando colado na linha do terminal!');
+      });
+      document.getElementById('btn-term-quicklogin').addEventListener('click', () => {
+        state.termStage = 'ready';
+        state.termLines.push('login as: stt');
+        state.termLines.push('Password: ******** [@@amz2302]');
+        state.termLines.push('✓ Acesso liberado! OLT-AMAZONET-STM pronta para comandos.');
+        renderTerminal();
+        inpTerm.focus();
+      });
+      document.getElementById('btn-term-reset').addEventListener('click', () => {
+        state.termStage = 'login';
+        state.termLines = [
+          'Sessão reiniciada.',
+          'Digite o usuário "stt" (ou clique em Colar) e pressione Enter.'
+        ];
+        renderTerminal();
+        inpTerm.focus();
+      });
+    });
+  </script>
+</body>
+</html>
