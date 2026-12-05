@@ -109,13 +109,8 @@
           <div id="subtab-atividades" class="hidden"></div>
         </div>
 
-        <!-- ABA: POPs -->
-        <div id="tab-pops" class="tab-content hidden">
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-2">POPs e Procedimentos Operacionais</h2>
-            <p class="text-sm text-slate-400">Área pronta para receber o módulo <code>pops.js</code>.</p>
-          </section>
-        </div>
+        <!-- ABA: POPs (pops.js) -->
+        <div id="tab-pops" class="tab-content hidden"></div>
 
         <!-- ABA: FERRAMENTAS -->
         <div id="tab-ferramentas" class="tab-content hidden">
@@ -266,6 +261,10 @@
 
       loadModule('atividades.js', document.getElementById('subtab-atividades'), 'initAtividades', 'stopAtividades', {
         db, container: document.getElementById('subtab-atividades'), isLeader
+      });
+
+      loadModule('pops.js', document.getElementById('tab-pops'), 'initPops', 'stopPops', {
+        db, container: document.getElementById('tab-pops'), isLeader
       });
     });
 
