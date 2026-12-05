@@ -347,8 +347,11 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
           <div id="esc-edit-banner" class="hidden bg-amber-500/15 border-b border-amber-500/40 px-3 py-2 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
             <span><strong>Modo Edição ativo:</strong> clique em qualquer dia para alternar (Vazio → F → HE → FE → FER → Vazio).</span>
             <div class="flex items-center gap-2">
-              <button id="esc-restore-default" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-200">
-                Aplicar Base Dez/26
+              <button id="esc-save-now" type="button" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[10px] font-bold text-white transition">
+                Salvar Alterações
+              </button>
+              <button id="esc-restore-default" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-300 transition" title="Apaga edições manuais e restaura a tabela padrão fixa de Dezembro/2026">
+                Restaurar Padrão Dez/26
               </button>
               <span id="esc-save-status" class="font-bold text-emerald-300"></span>
             </div>
@@ -478,9 +481,9 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     }
   }
 
-  async function saveSchedule() {
+  async function saveSchedule(showToast = false) {
     if (!db || !isLeader) return;
-    state.dirtyUntil = Date.now() + 2000;
+    state.dirtyUntil = Date.now() + 2500;
     if (state.savingInProgress) {
       state.pendingSave = true;
       return;
@@ -493,19 +496,21 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     try {
       do {
         state.pendingSave = false;
+        // Sem { merge: true } para garantir que células limpas (Vazio) sejam apagadas no Firestore
         await setDoc(doc(db, 'escalas_mensais', getDocKey()), {
           monthKey: state.monthKey,
           sector: state.sector,
           grid: state.scheduleData,
           updatedAt: new Date().toISOString()
-        }, { merge: true });
+        });
       } while (state.pendingSave);
 
-      state.dirtyUntil = Date.now() + 1200;
+      state.dirtyUntil = Date.now() + 1500;
       if (statusEl) {
         statusEl.textContent = 'Salvo ✓';
-        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 1500);
+        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 1800);
       }
+      if (showToast) showFeedback('ok', 'Alterações salvas com sucesso no Firestore.');
     } catch (err) {
       if (statusEl) statusEl.textContent = 'Erro ao salvar';
       showFeedback('err', `Erro ao salvar no Firestore: ${err.message}`);
@@ -836,6 +841,11 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     });
   }
 
+  const saveNowBtn = container.querySelector('#esc-save-now');
+  if (saveNowBtn) {
+    saveNowBtn.addEventListener('click', () => saveSchedule(true));
+  }
+
   const restoreBtn = container.querySelector('#esc-restore-default');
   if (restoreBtn) {
     restoreBtn.addEventListener('click', () => {
@@ -844,10 +854,12 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
         showFeedback('warn', 'Não há base padrão pré-cadastrada para este mês/setor.');
         return;
       }
+      if (!window.confirm('Isso vai apagar suas alterações manuais e restaurar a escala padrão fixa de Dezembro/2026. Deseja continuar?')) {
+        return;
+      }
       state.scheduleData = structuredClone(def);
       render();
-      saveSchedule();
-      showFeedback('ok', 'Base oficial de Dezembro/2026 aplicada e salva no Firestore.');
+      saveSchedule(true);
     });
   }
 
