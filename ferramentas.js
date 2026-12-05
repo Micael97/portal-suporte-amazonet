@@ -4,8 +4,13 @@ const TOOLS = [
     label: 'Simulador 23 Roteadores',
     file: 'roteadores.html',
     desc: 'Réplica interativa de ONUs e roteadores (Huawei, ZTE, Intelbras, Sumec, KEO e Bridge).'
+  },
+  {
+    id: 'velocidade',
+    label: 'Teste de Velocidade (SpeedTest)',
+    file: 'velocidade.html',
+    desc: 'Guia POP-REDE-06, tabelas de referência e simulador de auditoria de SpeedTest (Download, Upload, Ping e Jitter).'
   }
-  // Novas ferramentas entram aqui como novos objetos no mesmo padrão
 ];
 
 const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
