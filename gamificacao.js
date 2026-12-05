@@ -1,5 +1,13 @@
 const BASE_PUB = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR5Ao0V0RvT69fgbL_0GXG8p2hiDJLZVqOEdaeq0kPTAmK-eOXlciKu66Vwir8azGUILYyeXIhAm6TV';
 
+// Cole aqui os links diretos das fotos (nome em minúsculas, sem acento).
+// Exemplo: 'evely castro': 'https://i.imgur.com/seu-link.jpg',
+const FOTOS_EQUIPE = {
+  // 'evely castro': 'https://...',
+  // 'antonio freitas': 'https://...',
+  // 'matheus jovino': 'https://...',
+};
+
 const PANELS = [
   {
     id: 'teleoperadores',
@@ -80,13 +88,22 @@ function parsePercent(val) {
   return Math.max(0, Math.min(100, num));
 }
 
+function resolvePhoto(fotoCsv, nome) {
+  if (/^https?:\/\//i.test(String(fotoCsv || '').trim())) {
+    return String(fotoCsv).trim();
+  }
+  const key = norm(nome);
+  if (FOTOS_EQUIPE[key]) return FOTOS_EQUIPE[key];
+  return '';
+}
+
 function renderAvatar(foto, nome, sizeClass = 'w-10 h-10 text-xs') {
   const initials = esc(getInitials(nome));
-  const isUrl = /^https?:\/\//i.test(String(foto || '').trim());
-  if (isUrl) {
+  const url = resolvePhoto(foto, nome);
+  if (url) {
     return `
       <div class="${sizeClass} rounded-full overflow-hidden bg-slate-800 border border-slate-700 shrink-0 flex items-center justify-center font-bold text-blue-300">
-        <img src="${esc(foto)}" alt="${esc(nome)}" class="w-full h-full object-cover"
+        <img src="${esc(url)}" alt="${esc(nome)}" class="w-full h-full object-cover"
           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
         <span style="display:none" class="w-full h-full items-center justify-center">${initials}</span>
       </div>`;
@@ -98,18 +115,19 @@ function renderAvatar(foto, nome, sizeClass = 'w-10 h-10 text-xs') {
 }
 
 const isNameHeader = (h) =>
-  h.includes('nome') || h.includes('agente') || h.includes('colaborador') || h.includes('operador') || h.includes('atendente');
+  h.includes('nome') || h.includes('agente') || h.includes('analista') ||
+  h.includes('colaborador') || h.includes('operador') || h.includes('atendente');
 
 function extractRanking(rows) {
   let headerIdx = rows.findIndex(r => {
     const joined = r.map(norm);
     return joined.some(isNameHeader) &&
-           joined.some(c => c.includes('pontua') || c.includes('ponto') || c.includes('posi') || c.includes('porcent') || c.includes('lig.') || c.includes('tma') || c.includes('nota'));
+           joined.some(c => c.includes('ipc') || c.includes('pontua') || c.includes('ponto') || c.includes('posi') || c.includes('lig.') || c.includes('tma') || c.includes('nota') || c.includes('chat'));
   });
   if (headerIdx === -1) {
     headerIdx = rows.findIndex(r => r.map(norm).some(isNameHeader));
   }
-  if (headerIdx === -1) return { items: [], ipcCols: [], debugRows: rows.slice(0, 6) };
+  if (headerIdx === -1) return { items: [], ipcCols: [], hasPontos: false, debugRows: rows.slice(0, 15) };
 
   const headers = rows[headerIdx] || [];
   const normHeaders = headers.map(norm);
@@ -118,33 +136,37 @@ function extractRanking(rows) {
   const idxFoto = normHeaders.findIndex(h => h.includes('foto') || h.includes('avatar') || h.includes('img'));
   const idxNome = normHeaders.findIndex(isNameHeader);
   const idxPontos = normHeaders.findIndex(h => h.includes('pontua') || h.includes('ponto') || h === 'pts');
-  const idxPct = normHeaders.findIndex(h => h.includes('porcent') || h.includes('meta') || h === '%' || h === 'ipc');
+  const idxPct = normHeaders.findIndex(h =>
+    !h.includes('progresso') &&
+    (h.includes('ipc final') || h.includes('porcent') || h === '%' || h === 'ipc')
+  );
 
   const coreSet = new Set([idxPos, idxFoto, idxNome, idxPontos, idxPct].filter(i => i >= 0));
   const ipcCols = headers
-    .map((label, idx) => ({ label: label.trim(), idx }))
-    .filter(c => c.label !== '' && !coreSet.has(c.idx));
+    .map((label, idx) => ({ label: label.trim(), idx, normLabel: norm(label) }))
+    .filter(c => c.label !== '' && !coreSet.has(c.idx) && !c.normLabel.includes('progresso'));
 
   const items = [];
   for (let i = headerIdx + 1; i < rows.length; i++) {
     const r = rows[i];
     const nome = idxNome >= 0 ? (r[idxNome] || '').trim() : '';
-    if (!nome || norm(nome) === 'total' || norm(nome) === 'media') continue;
+    const nomeNorm = norm(nome);
+    if (!nome || nomeNorm === 'total' || nomeNorm === 'media' || nomeNorm.startsWith('trilha')) continue;
 
     items.push({
       pos: idxPos >= 0 && r[idxPos] ? r[idxPos].trim() : String(items.length + 1),
       foto: idxFoto >= 0 ? (r[idxFoto] || '').trim() : '',
       nome,
-      pontos: idxPontos >= 0 ? (r[idxPontos] || '—').trim() : '—',
+      pontos: idxPontos >= 0 ? (r[idxPontos] || '').trim() : '',
       pct: idxPct >= 0 ? (r[idxPct] || '').trim() : '',
       ipc: ipcCols.map(c => ({ label: c.label, value: (r[c.idx] || '—').trim() || '—' }))
     });
   }
 
-  return { items, ipcCols, debugRows: rows.slice(0, 6) };
+  return { items, ipcCols, hasPontos: idxPontos >= 0, debugRows: rows.slice(0, 15) };
 }
 
-function renderPodium(items) {
+function renderPodium(items, hasPontos) {
   const top3 = items.slice(0, 3);
   if (!top3.length) return '';
 
@@ -159,6 +181,9 @@ function renderPodium(items) {
       ${top3.map((item, i) => {
         const st = styles[i];
         const pctNum = parsePercent(item.pct);
+        const subText = hasPontos && item.pontos
+          ? `Pontuação: <strong class="text-white">${esc(item.pontos)}</strong>`
+          : `IPC Final: <strong class="text-white">${esc(item.pct || '—')}</strong>`;
         return `
           <div class="rounded-xl border ${st.ring} p-4 flex flex-col justify-between gap-3 ${st.order}">
             <div class="flex items-center justify-between gap-2">
@@ -169,7 +194,7 @@ function renderPodium(items) {
               ${renderAvatar(item.foto, item.nome, 'w-12 h-12 text-sm')}
               <div class="min-w-0">
                 <p class="font-bold text-white text-sm truncate">${esc(item.nome)}</p>
-                <p class="text-xs text-slate-400">Pontuação: <strong class="text-white">${esc(item.pontos)}</strong></p>
+                <p class="text-xs text-slate-400">${subText}</p>
               </div>
             </div>
             ${pctNum !== null ? `
@@ -181,33 +206,33 @@ function renderPodium(items) {
     </div>`;
 }
 
-function renderDesktopTable(items, ipcCols) {
+function renderDesktopTable(items, ipcCols, hasPontos) {
   return `
     <div class="hidden md:block rounded-xl border border-slate-800 bg-slate-900/70 overflow-x-auto">
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="border-b border-slate-800 bg-slate-900 text-[11px] uppercase tracking-wider text-slate-400">
-            <th class="py-3 px-3 text-center w-14">Pos.</th>
-            <th class="py-3 px-3">Agente</th>
-            <th class="py-3 px-3 text-right">Pontuação</th>
-            <th class="py-3 px-3 text-right">%</th>
+            <th class="py-3 px-3 text-center w-16">Pos.</th>
+            <th class="py-3 px-3">Colaborador</th>
+            ${hasPontos ? `<th class="py-3 px-3 text-right">Pontuação</th>` : ''}
+            <th class="py-3 px-3 text-right whitespace-nowrap">IPC Final</th>
             ${ipcCols.map(c => `<th class="py-3 px-3 text-center whitespace-nowrap">${esc(c.label)}</th>`).join('')}
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-800/70 text-xs">
           ${items.map((item, idx) => {
             const pctNum = parsePercent(item.pct);
-            const pctColor = pctNum === null ? 'text-slate-300' : pctNum >= 80 ? 'text-emerald-400' : pctNum >= 60 ? 'text-amber-300' : 'text-rose-400';
+            const pctColor = pctNum === null ? 'text-slate-300' : pctNum >= 70 ? 'text-emerald-400' : pctNum >= 50 ? 'text-amber-300' : 'text-rose-400';
             return `
               <tr class="hover:bg-slate-800/40 transition">
-                <td class="py-2.5 px-3 text-center font-bold ${idx < 3 ? 'text-amber-300' : 'text-slate-400'}">${esc(item.pos)}</td>
+                <td class="py-2.5 px-3 text-center font-bold whitespace-nowrap ${idx < 3 ? 'text-amber-300' : 'text-slate-400'}">${esc(item.pos)}</td>
                 <td class="py-2.5 px-3">
                   <div class="flex items-center gap-2.5">
                     ${renderAvatar(item.foto, item.nome, 'w-8 h-8 text-[11px]')}
                     <span class="font-semibold text-slate-100 whitespace-nowrap">${esc(item.nome)}</span>
                   </div>
                 </td>
-                <td class="py-2.5 px-3 text-right font-bold text-white whitespace-nowrap">${esc(item.pontos)}</td>
+                ${hasPontos ? `<td class="py-2.5 px-3 text-right font-bold text-white whitespace-nowrap">${esc(item.pontos || '—')}</td>` : ''}
                 <td class="py-2.5 px-3 text-right font-bold ${pctColor} whitespace-nowrap">${esc(item.pct || '—')}</td>
                 ${item.ipc.map(m => `<td class="py-2.5 px-3 text-center text-slate-300 whitespace-nowrap">${esc(m.value)}</td>`).join('')}
               </tr>`;
@@ -217,21 +242,21 @@ function renderDesktopTable(items, ipcCols) {
     </div>`;
 }
 
-function renderMobileCards(items) {
+function renderMobileCards(items, hasPontos) {
   return `
     <div class="md:hidden space-y-3">
       ${items.map((item, idx) => {
         const pctNum = parsePercent(item.pct);
-        const pctColor = pctNum === null ? 'text-slate-300' : pctNum >= 80 ? 'text-emerald-400' : pctNum >= 60 ? 'text-amber-300' : 'text-rose-400';
+        const pctColor = pctNum === null ? 'text-slate-300' : pctNum >= 70 ? 'text-emerald-400' : pctNum >= 50 ? 'text-amber-300' : 'text-rose-400';
         return `
           <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
-                <span class="text-xs font-extrabold w-6 text-center ${idx < 3 ? 'text-amber-300' : 'text-slate-400'}">#${esc(item.pos)}</span>
+                <span class="text-xs font-extrabold shrink-0 ${idx < 3 ? 'text-amber-300' : 'text-slate-400'}">${esc(item.pos)}</span>
                 ${renderAvatar(item.foto, item.nome, 'w-9 h-9 text-xs')}
                 <div class="min-w-0">
                   <p class="text-sm font-bold text-white truncate">${esc(item.nome)}</p>
-                  <p class="text-[11px] text-slate-400">Pts: <strong class="text-slate-200">${esc(item.pontos)}</strong></p>
+                  ${hasPontos && item.pontos ? `<p class="text-[11px] text-slate-400">Pts: <strong class="text-slate-200">${esc(item.pontos)}</strong></p>` : ''}
                 </div>
               </div>
               ${item.pct ? `<span class="text-sm font-extrabold ${pctColor} shrink-0">${esc(item.pct)}</span>` : ''}
@@ -313,13 +338,13 @@ export function initGamificacao(container) {
         bodyEl.innerHTML = `
           <div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200 space-y-1">
             <p class="font-bold">O Google Sheets retornou HTML em vez de CSV.</p>
-            <p class="text-rose-300/80">No Google Sheets, abra <strong>Arquivo → Compartilhar → Publicar na Web</strong> e confirme se a planilha inteira (ou essas duas abas) está publicada.</p>
+            <p class="text-rose-300/80">No Google Sheets, abra <strong>Arquivo → Compartilhar → Publicar na Web</strong> e confirme se a planilha está publicada.</p>
           </div>`;
         return;
       }
 
       const rows = parseCSV(text);
-      const { items, ipcCols, debugRows } = extractRanking(rows);
+      const { items, ipcCols, hasPontos, debugRows } = extractRanking(rows);
 
       if (!items.length) {
         const preview = (debugRows || [])
@@ -328,16 +353,15 @@ export function initGamificacao(container) {
         bodyEl.innerHTML = `
           <div class="rounded-xl border border-amber-800/60 bg-amber-950/30 p-5 text-xs text-amber-200 space-y-2">
             <p class="font-bold">Cabeçalho não reconhecido automaticamente nesta aba.</p>
-            <p class="text-amber-300/80">Primeiras linhas recebidas da planilha (envie este trecho para ajustarmos o mapeamento exato):</p>
             <pre class="bg-slate-950/80 border border-slate-800 rounded-lg p-3 text-[11px] text-slate-300 overflow-x-auto whitespace-pre-wrap">${esc(preview || '(resposta vazia)')}</pre>
           </div>`;
         return;
       }
 
       bodyEl.innerHTML = `
-        ${renderPodium(items)}
-        ${renderDesktopTable(items, ipcCols)}
-        ${renderMobileCards(items)}
+        ${renderPodium(items, hasPontos)}
+        ${renderDesktopTable(items, ipcCols, hasPontos)}
+        ${renderMobileCards(items, hasPontos)}
       `;
     } catch (err) {
       console.error('Erro ao carregar gamificação:', err);
