@@ -106,4 +106,185 @@
             </button>
           </div>
           <div id="subtab-helpdesk"></div>
-          <div id="subtab-atividades" class="hidden
+          <div id="subtab-atividades" class="hidden"></div>
+        </div>
+
+        <!-- ABA: POPs -->
+        <div id="tab-pops" class="tab-content hidden">
+          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-2">POPs e Procedimentos Operacionais</h2>
+            <p class="text-sm text-slate-400">Área pronta para receber o módulo <code>pops.js</code>.</p>
+          </section>
+        </div>
+
+        <!-- ABA: FERRAMENTAS -->
+        <div id="tab-ferramentas" class="tab-content hidden">
+          <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <h2 class="text-sm font-semibold text-slate-300 uppercase mb-2">Ferramentas Técnicas</h2>
+            <p class="text-sm text-slate-400">Área pronta para receber o módulo <code>ferramentas.js</code>.</p>
+          </section>
+        </div>
+
+        <!-- ABA: ANIVERSÁRIO (aniversarios.js) -->
+        <div id="tab-aniversario" class="tab-content hidden"></div>
+
+      </main>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyC9yj3seIf9WPbBxfH15IYVcmbid8XIG74",
+      authDomain: "portal-suporte-et.firebaseapp.com",
+      projectId: "portal-suporte-et",
+      storageBucket: "portal-suporte-et.firebasestorage.app",
+      messagingSenderId: "21940981078",
+      appId: "1:21940981078:web:92f7119117c4c45d2c1af7"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const loginView = document.getElementById('login-view');
+    const appView = document.getElementById('app-view');
+    const loginError = document.getElementById('login-error');
+    const loginBtn = document.getElementById('login-btn');
+    const sidebar = document.getElementById('sidebar');
+
+    const cleanups = [];
+    let anivIniciado = false;
+
+    const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+
+    function renderModuleError(container, fileName, err) {
+      if (!container) return;
+      container.innerHTML = `
+        <div class="bg-rose-950/50 border border-rose-800 rounded-xl p-4 text-xs text-rose-300">
+          <strong>Erro ao carregar ${esc(fileName)}:</strong> ${esc(err.message)}<br>
+          Verifique se o arquivo <code>${esc(fileName)}</code> está na raiz do repositório com o nome exato em minúsculas.
+        </div>`;
+    }
+
+    async function loadModule(fileName, container, initFnName, stopFnName, params) {
+      try {
+        const mod = await import(`./${fileName}?v=${Date.now()}`);
+        if (stopFnName && typeof mod[stopFnName] === 'function') {
+          cleanups.push(mod[stopFnName]);
+        }
+        mod[initFnName](params);
+      } catch (err) {
+        console.error(`Falha em ${fileName}:`, err);
+        renderModuleError(container, fileName, err);
+      }
+    }
+
+    // Navegação principal
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('bg-blue-600', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-slate-300', !active);
+        btn.classList.toggle('hover:bg-slate-800', !active);
+      });
+      if (window.innerWidth < 768) sidebar.classList.add('hidden');
+
+      if (tabName === 'aniversario' && !anivIniciado) {
+        anivIniciado = true;
+        const container = document.getElementById('tab-aniversario');
+        loadModule('aniversarios.js', container, 'initAniversarios', null, container);
+      }
+    }
+
+    document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    document.getElementById('menu-toggle').addEventListener('click', () => {
+      sidebar.classList.toggle('hidden');
+      sidebar.classList.toggle('flex');
+    });
+
+    // Sub-abas de Escalas
+    document.querySelectorAll('.subtab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.subtab;
+        document.getElementById('subtab-helpdesk').classList.toggle('hidden', target !== 'helpdesk');
+        document.getElementById('subtab-atividades').classList.toggle('hidden', target !== 'atividades');
+        document.querySelectorAll('.subtab-btn').forEach(b => {
+          const act = b.dataset.subtab === target;
+          b.className = act
+            ? 'subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white'
+            : 'subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800';
+        });
+      });
+    });
+
+    // Autenticação e inicialização dos módulos
+    onAuthStateChanged(auth, async (user) => {
+      while (cleanups.length) {
+        try { cleanups.pop()(); } catch (_) {}
+      }
+
+      if (!user) {
+        anivIniciado = false;
+        loginView.classList.remove('hidden');
+        appView.classList.add('hidden');
+        return;
+      }
+
+      loginView.classList.add('hidden');
+      appView.classList.remove('hidden');
+
+      let role = 'operador';
+      let nome = user.email;
+      try {
+        const snap = await getDoc(doc(db, 'users', user.uid));
+        if (snap.exists()) {
+          role = snap.data().role || 'operador';
+          nome = snap.data().name || user.email;
+        }
+      } catch (err) { console.error(err); }
+
+      const isLeader = role === 'admin' || role === 'lideranca';
+      document.getElementById('user-name').textContent = nome;
+      document.getElementById('user-badge').textContent = role;
+
+      loadModule('avisos.js', document.getElementById('tab-avisos'), 'initAvisos', 'stopAvisos', {
+        db, container: document.getElementById('tab-avisos'), isLeader
+      });
+
+      loadModule('escala-helpdesk.js', document.getElementById('subtab-helpdesk'), 'initEscalaHelpdesk', 'stopEscalaHelpdesk', {
+        db, container: document.getElementById('subtab-helpdesk'), isLeader
+      });
+
+      loadModule('atividades.js', document.getElementById('subtab-atividades'), 'initAtividades', 'stopAtividades', {
+        db, container: document.getElementById('subtab-atividades'), isLeader
+      });
+    });
+
+    // Login e Logout
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      loginError.classList.add('hidden');
+      loginBtn.disabled = true; loginBtn.textContent = 'Entrando...';
+      try {
+        await signInWithEmailAndPassword(auth, document.getElementById('email').value.trim(), document.getElementById('password').value);
+      } catch (err) {
+        loginError.textContent = `Falha no login (${err.code || 'erro'}).`;
+        loginError.classList.remove('hidden');
+      } finally {
+        loginBtn.disabled = false; loginBtn.textContent = 'Entrar';
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
+  </script>
+</body>
+</html>
