@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Guia Interativo — Diferenças de Redes Sem Fio (2.4 GHz, 5 GHz, 6 GHz, 6G e 7G) | Amazonet</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: 100vh;
+      overflow: hidden !important;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #F4F6F9;
+      color: #0F2342;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    #app-shell {
+      width: 100vw;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: 100vh;
+      overflow: hidden !important;
+      display: flex;
+      flex-direction: column;
+      padding: clamp(4px, 0.7vh, 9px) clamp(6px, 0.85vw, 14px);
+      gap: clamp(4px, 0.7vh, 8px);
+    }
+    .bg-amz-navy { background-color: #132B4B; }
+    .bg-amz-navy-light { background-color: #1C3D6B; }
+    .bg-amz-red { background-color: #E30613; }
+    .text-amz-navy { color: #132B4B; }
+    .text-amz-red { color: #E30613; }
+    .border-amz-navy { border-color: #132B4B; }
+
+    .nav-tab-btn {
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .nav-tab-btn.active-tab {
+      background-color: #132B4B;
+      color: #FFFFFF;
+      font-weight: 800;
+      box-shadow: 0 1px 3px rgba(19, 43, 75, 0.25);
+    }
+    .flow-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #64748B;
+      font-weight: 800;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+    .f-header-title { font-size: clamp(10px, 1.08vw, 15.5px); white-space: nowrap; }
+    .f-card-title { font-size: clamp(9.5px, min(0.92vw, 1.75vh), 13px); line-height: 1.15; }
+    .f-body { font-size: clamp(8px, min(0.75vw, 1.48vh), 11px); line-height: 1.22; }
+    .f-faq-q { font-size: clamp(9.5px, min(0.82vw, 1.55vh), 12px); line-height: 1.25; }
+    .f-faq-a { font-size: clamp(9px, min(0.78vw, 1.48vh), 11.5px); line-height: 1.32; }
+  </style>
+</head>
+<body>
+  <div id="app-shell">
+    <!-- CABEÇALHO EM 2 LINHAS (LOGO AMAZONET + TÍTULO + ATALHOS RÁPIDOS DE VÍDEO + 6 ABAS) -->
+    <header class="w-full bg-white rounded-xl shadow-sm border border-slate-200 px-3 py-1.5 flex flex-col gap-1.5 shrink-0">
+      <!-- Linha 1: Logo + Título + Links Diretos para os 2 Vídeos -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <div class="h-8 flex items-center justify-center bg-white px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
+            <img src="data:image/png;base64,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" alt="Amazonet" class="h-full w-auto object-contain max-h-[28px]" />
+          </div>
+          <div class="bg-amz-navy text-white px-2.5 py-1 rounded-lg shrink-0 flex items-center gap-1.5">
+            <span class="text-[9.5px] font-extrabold uppercase tracking-wider text-amber-300">POP-WIFI-04</span>
+          </div>
+          <h1 class="f-header-title font-extrabold text-amz-navy tracking-tight truncate">
+            DIFERENÇAS DE REDES SEM FIO: WI-FI 2,4 GHz vs. 5 GHz vs. 6 GHz • EVOLUÇÃO WI-FI 1–7 • REDES 6G &amp; 7G
+          </h1>
+        </div>
+
+        <!-- Botões Rápidos p/ Assistir aos Vídeos e Abrir Guia Completo -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-top-watch" class="px-2.5 py-1 rounded-lg bg-amz-red hover:bg-red-700 text-white font-extrabold text-[10.5px] cursor-pointer shadow-sm flex items-center gap-1" title="Assistir aos vídeos explicativos sobre 2.4 GHz, 5 GHz e 6 GHz">
+            <span>▶ Assistir Vídeos (2)</span>
+          </button>
+          <a href="https://www.youtube.com/watch?v=MzRGS9UT2DY" target="_blank" rel="noopener noreferrer" class="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[10px] border border-slate-300" title="Abrir Vídeo 1 no YouTube: 2.4 GHz vs 5 GHz">
+            <span>↗ Vídeo 2.4 vs 5GHz</span>
+          </a>
+          <a href="https://www.youtube.com/watch?v=TmnuAHUkj5A&t=2s" target="_blank" rel="noopener noreferrer" class="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[10px] border border-slate-300" title="Abrir Vídeo 2 no YouTube: 5 GHz vs 6 GHz">
+            <span>↗ Vídeo 5 vs 6GHz</span>
+          </a>
+          <button id="btn-open-full-doc" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-[10.5px] cursor-pointer shadow-sm flex items-center gap-1" title="Abrir todo o conteúdo em uma nova aba">
+            <span>↗ Guia Completo</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Linha 2: 6 Abas de Navegação -->
+      <nav class="w-full grid grid-cols-6 gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200" aria-label="Abas do Guia de Redes Sem Fio">
+        <button data-tab="1" class="nav-tab-btn active-tab py-1 px-1.5 rounded-md text-[10px] text-center cursor-pointer truncate">1. 2,4 GHz vs 5 GHz vs 6 GHz</button>
+        <button data-tab="2" class="nav-tab-btn py-1 px-1.5 rounded-md text-[10px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">2. ▶ Vídeos Explicativos (2)</button>
+        <button data-tab="3" class="nav-tab-btn py-1 px-1.5 rounded-md text-[10px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">3. Evolução Wi-Fi 1 ao Wi-Fi 7</button>
+        <button data-tab="4" class="nav-tab-btn py-1 px-1.5 rounded-md text-[10px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">4. Como Identificar &amp; Band Steering</button>
+        <button data-tab="5" class="nav-tab-btn py-1 px-1.5 rounded-md text-[10px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">5. Futuro Móvel: 6G e 7G (BB)</button>
+        <button data-tab="6" class="nav-tab-btn py-1 px-1.5 rounded-md text-[10px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">6. Simulador &amp; FAQ Rápido</button>
+      </nav>
+    </header>
+
+    <!-- ÁREA CENTRAL PROPORCIONAL (ZERO ROLAGEM VERTICAL OU HORIZONTAL) -->
+    <main class="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
+
+      <!-- =========================================================
+           ABA 1: DIFERENÇA ENTRE AS FREQUÊNCIAS SEM FIO 2,4 GHz, 5 GHz E 6 GHz (INTEL + NETGEAR + UNIFIQUE + IRED)
+           ========================================================= -->
+      <section id="tab-1" class="tab-panel flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
+        <!-- 3 Cards Comparativos das Bandas Wi-Fi -->
+        <div class="grid grid-cols-12 gap-2 flex-[7] min-h-0 overflow-hidden">
+          
+          <!-- BANDA 1: 2,4 GHz -->
+          <div class="col-span-12 md:col-span-4 bg-white rounded-xl border-2 border-blue-400 shadow-sm flex flex-col justify-between overflow-hidden">
+            <div class="bg-blue-600 text-white px-3 py-1 flex items-center justify-between shrink-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs">📡</span>
+                <span class="f-card-title font-extrabold uppercase">Banda 2,4 GHz — A Básica (Longo Alcance)</span>
+              </div>
+              <span class="text-[9px] font-extrabold bg-white/25 px-1.5 py-0.2 rounded">Estrada Rural</span>
+            </div>
+            <div class="p-2 flex-1 min-h-0 flex flex-col justify-between bg-blue-50/30 f-body text-slate-800">
+              <ul class="space-y-1 font-medium">
+                <li>• <strong>Física da Onda:</strong> Ondas mais longas e espaçadas (menos repetições/seg) que viajam mais longe e <strong>atravessam melhor paredes, portas e móveis</strong>.</li>
+                <li>• <strong>Espectro e Canais (Intel/Netgear):</strong> Largura de <strong>70 MHz</strong> com apenas <strong>11 canais</strong> (limitada tipicamente a <strong>3 canais de 20 MHz</strong> sem sobreposição).</li>
+                <li>• <strong>Velocidade Típica:</strong> Mais baixa — até <strong>100 a 150 Mbps</strong>.</li>
+                <li>• <strong>Interferência Alta:</strong> Muito congestionada em prédios e casas pois divide frequência com <strong>micro-ondas, telefones sem fio, babás eletrônicas, Bluetooth e portões</strong>.</li>
+                <li>• <strong>Uso Ideal:</strong> Quartos afastados, áreas externas, navegação comum e dispositivos <strong>IoT / Casa Inteligente</strong> (lâmpadas, câmeras IP, sensores e termostatos).</li>
+              </ul>
+              <div class="mt-1 pt-1 border-t border-blue-200/80 flex items-center justify-between text-[9.5px] font-extrabold text-blue-950">
+                <span>🏆 Ponto Forte: Maior Cobertura e Penetração</span>
+                <span class="bg-blue-100 px-1.5 py-0.2 rounded">Até 100–150 Mbps</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- BANDA 2: 5 GHz -->
+          <div class="col-span-12 md:col-span-4 bg-white rounded-xl border-2 border-emerald-500 shadow-sm flex flex-col justify-between overflow-hidden">
+            <div class="bg-emerald-600 text-white px-3 py-1 flex items-center justify-between shrink-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs">🚀</span>
+                <span class="f-card-title font-extrabold uppercase">Banda 5 GHz — Intermediária (Equilíbrio)</span>
+              </div>
+              <span class="text-[9px] font-extrabold bg-white/25 px-1.5 py-0.2 rounded">Via Expressa</span>
+            </div>
+            <div class="p-2 flex-1 min-h-0 flex flex-col justify-between bg-emerald-50/30 f-body text-slate-800">
+              <ul class="space-y-1 font-medium">
+                <li>• <strong>Física da Onda:</strong> Ondas mais curtas e intensas que transmitem muito mais dados por segundo, mas <strong>perdem força mais rápido ao atravessar paredes e lajes</strong>.</li>
+                <li>• <strong>Espectro e Canais (Intel/Netgear):</strong> Largura de <strong>~500 MHz</strong> com <strong>23 canais disponíveis</strong> (suporta até <strong>6 canais largos de 80 MHz</strong>; 4 sujeitos a radar/clima DFS).</li>
+                <li>• <strong>Velocidade Típica:</strong> Alta velocidade — pode atingir e ultrapassar <strong>1 Gbps</strong>.</li>
+                <li>• <strong>Interferência Baixa:</strong> Menos congestionada que a 2,4 GHz e livre de interferência de micro-ondas, embora já seja bastante disputada em condomínios.</li>
+                <li>• <strong>Uso Ideal:</strong> Próximo ao roteador para <strong>streaming 4K, jogos online sem lag, videochamadas, home office</strong> e downloads/uploads pesados.</li>
+              </ul>
+              <div class="mt-1 pt-1 border-t border-emerald-200/80 flex items-center justify-between text-[9.5px] font-extrabold text-emerald-950">
+                <span>🏆 Ponto Forte: Equilíbrio Velocidade × Alcance</span>
+                <span class="bg-emerald-100 px-1.5 py-0.2 rounded">Até 1 Gbps+</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- BANDA 3: 6 GHz -->
+          <div class="col-span-12 md:col-span-4 bg-white rounded-xl border-2 border-indigo-500 shadow-sm flex flex-col justify-between overflow-hidden">
+            <div class="bg-indigo-700 text-white px-3 py-1 flex items-center justify-between shrink-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs">⚡</span>
+                <span class="f-card-title font-extrabold uppercase">Banda 6 GHz — Wi-Fi do Futuro (Wi-Fi 6E / 7)</span>
+              </div>
+              <span class="text-[9px] font-extrabold bg-amber-400 text-slate-950 px-1.5 py-0.2 rounded">Supervia Exclusiva</span>
+            </div>
+            <div class="p-2 flex-1 min-h-0 flex flex-col justify-between bg-indigo-50/30 f-body text-slate-800">
+              <ul class="space-y-1 font-medium">
+                <li>• <strong>Física da Onda:</strong> Frequência altíssima com o <strong>menor alcance físico</strong> (ideal para o mesmo cômodo), porém projetada para altíssima densidade e latência mínima.</li>
+                <li>• <strong>Espectro e Canais (Intel/Netgear):</strong> Largura de <strong>1.200 MHz</strong> (mais que o dobro de 2,4 e 5 GHz juntos!), suportando até <strong>7 canais de 160 MHz</strong> (e <strong>320 MHz no Wi-Fi 7</strong>).</li>
+                <li>• <strong>Velocidade Típica:</strong> Ultrarrápida — <strong>até 2 Gbps (6E) a 40 Gbps teóricos (Wi-Fi 7)</strong> para até 200 dispositivos simultâneos.</li>
+                <li>• <strong>Interferência Mínima (Exclusividade):</strong> Acesso exclusivo para aparelhos <strong>Wi-Fi 6E e Wi-Fi 7</strong>, livre da disputa com dispositivos Wi-Fi legados.</li>
+                <li>• <strong>Uso Ideal:</strong> Realidade Virtual (VR), Cloud Gaming multiplayer, streaming 8K, metaverso e ambientes com dezenas de aparelhos conectados.</li>
+              </ul>
+              <div class="mt-1 pt-1 border-t border-indigo-200/80 flex items-center justify-between text-[9.5px] font-extrabold text-indigo-950">
+                <span>🏆 Ponto Forte: Zero Congestionamento + Ultra Velocidade</span>
+                <span class="bg-indigo-100 px-1.5 py-0.2 rounded">2 Gbps a 40 Gbps</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Tabela Resumo Comparativa + Atalho para os Vídeos -->
+        <div class="bg-white rounded-xl border border-slate-200 p-2 shadow-sm flex-[4] min-h-0 grid grid-cols-12 gap-2 items-center overflow-hidden">
+          <div class="col-span-12 lg:col-span-8 overflow-hidden rounded-lg border border-slate-300 h-full flex flex-col justify-center">
+            <table class="w-full text-left border-collapse text-[10px]">
+              <thead>
+                <tr class="bg-amz-navy text-white uppercase text-[9.5px]">
+                  <th class="py-1 px-2 border-r border-slate-600">Característica</th>
+                  <th class="py-1 px-2 border-r border-slate-600 bg-blue-900">Rede 2,4 GHz</th>
+                  <th class="py-1 px-2 border-r border-slate-600 bg-emerald-900">Rede 5 GHz</th>
+                  <th class="py-1 px-2 bg-indigo-900">Rede 6 GHz (Wi-Fi 6E / 7)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 font-medium">
+                <tr class="bg-white">
+                  <td class="py-1 px-2 font-bold text-amz-navy border-r border-slate-200">Alcance e Obstáculos</td>
+                  <td class="py-1 px-2 text-blue-900 border-r border-slate-200"><strong>Maior alcance</strong> • Passa melhor por paredes</td>
+                  <td class="py-1 px-2 text-emerald-900 border-r border-slate-200"><strong>Alcance médio</strong> • Perde força em paredes/lajes</td>
+                  <td class="py-1 px-2 text-indigo-900"><strong>Menor alcance</strong> • Ideal no mesmo ambiente</td>
+                </tr>
+                <tr class="bg-slate-50">
+                  <td class="py-1 px-2 font-bold text-amz-navy border-r border-slate-200">Largura Espectro / Canais</td>
+                  <td class="py-1 px-2 text-slate-700 border-r border-slate-200">70 MHz • 11 canais (3 de 20 MHz)</td>
+                  <td class="py-1 px-2 text-slate-700 border-r border-slate-200">~500 MHz • 23 canais (até 6 de 80 MHz)</td>
+                  <td class="py-1 px-2 text-slate-700">1.200 MHz • Até 7 canais de 160 MHz / 320 MHz</td>
+                </tr>
+                <tr class="bg-white">
+                  <td class="py-1 px-2 font-bold text-amz-navy border-r border-slate-200">Velocidade &amp; Interferência</td>
+                  <td class="py-1 px-2 text-slate-700 border-r border-slate-200">Até 100–150 Mbps • <strong>Alta interferência</strong></td>
+                  <td class="py-1 px-2 text-slate-700 border-r border-slate-200">Até 1 Gbps+ • <strong>Baixa interferência</strong></td>
+                  <td class="py-1 px-2 text-slate-700">Até 2–40 Gbps • <strong>Interferência mínima</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Box Lateral de Chamada para os 2 Vídeos -->
+          <div class="col-span-12 lg:col-span-4 bg-slate-900 text-white rounded-xl p-2.5 h-full flex flex-col justify-between border border-slate-700">
+            <div>
+              <div class="text-[9.5px] font-extrabold uppercase text-amber-300">🎥 Vídeos de Treinamento Incluídos</div>
+              <p class="text-[10.5px] text-slate-200 leading-snug mt-0.5">
+                Assista aos 2 vídeos oficiais (<strong>KaBuM! 2.4 vs 5 GHz</strong> e <strong>NETGEAR 5 GHz vs 6 GHz</strong>) diretamente no painel ou abra no YouTube:
+              </p>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 mt-1">
+              <button onclick="openVideoTab(1)" class="px-2 py-1.5 rounded-lg bg-amz-red hover:bg-red-700 text-white font-extrabold text-[10px] cursor-pointer flex items-center justify-center gap-1">
+                <span>▶ Vídeo 1 (2.4 vs 5G)</span>
+              </button>
+              <button onclick="openVideoTab(2)" class="px-2 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-[10px] cursor-pointer flex items-center justify-center gap-1">
+                <span>▶ Vídeo 2 (5 vs 6GHz)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           ABA 2: CENTRAL DE VÍDEOS EXPLICATIVOS (PLAYER EMBUTIDO + LINKS DIRETOS YOUTUBE)
+           ========================================================= -->
+      <section id="tab-2" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
+        <!-- Coluna Esquerda (7 Colunas): Player de Vídeo Integrado + Barra de Links Diretos -->
+        <div class="col-span-12 md:col-span-7 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-2 py-0.5 rounded bg-amz-red text-white font-extrabold text-[10px] uppercase">Player Integrado</span>
+              <h2 id="vid-active-title" class="text-xs font-extrabold text-amz-navy truncate">
+                Vídeo 1: WIFI 2.4GHz e 5GHz? QUAL é MELHOR? Qual a Diferença? (KaBuM!)
+              </h2>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button id="btn-sel-vid1" class="px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-amz-navy text-white cursor-pointer">Vídeo 1 (2.4 vs 5 GHz)</button>
+              <button id="btn-sel-vid2" class="px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">Vídeo 2 (5 vs 6 GHz)</button>
+            </div>
+          </div>
+
+          <!-- Iframe do YouTube Responsivo -->
+          <div class="flex-1 min-h-0 my-1.5 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 relative">
+            <iframe
+              id="yt-iframe"
+              class="w-full h-full border-0"
+              src="https://www.youtube.com/embed/MzRGS9UT2DY?rel=0"
+              title="Vídeo Explicativo sobre Redes Sem Fio"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowfullscreen>
+            </iframe>
+          </div>
+
+          <!-- Barra Inferior com Link Direto Clicável e Botão Copiar Link -->
+          <div class="bg-slate-100 border border-slate-200 rounded-lg p-2 flex items-center justify-between gap-2 shrink-0">
+            <div class="min-w-0 flex-1">
+              <div class="text-[9.5px] font-extrabold text-slate-500 uppercase">Link Direto para Assistir no YouTube:</div>
+              <a id="vid-direct-link" href="https://www.youtube.com/watch?v=MzRGS9UT2DY" target="_blank" rel="noopener noreferrer" class="font-mono-code text-[11px] font-bold text-blue-700 hover:underline truncate block">
+                https://www.youtube.com/watch?v=MzRGS9UT2DY
+              </a>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btn-copy-vid-link" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-[10.5px] cursor-pointer">
+                📋 Copiar Link
+              </button>
+              <a id="btn-open-yt-external" href="https://www.youtube.com/watch?v=MzRGS9UT2DY" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-amz-red hover:bg-red-700 text-white font-extrabold text-[10.5px] flex items-center gap-1 shadow-sm">
+                <span>▶ Abrir no YouTube ↗</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Coluna Direita (5 Colunas): Cards dos 2 Vídeos com Links + Resumo do que é explicado em cada um -->
+        <div class="col-span-12 md:col-span-5 flex flex-col gap-2 min-h-0 overflow-hidden">
+          
+          <!-- Card Vídeo 1 -->
+          <div class="flex-1 bg-white rounded-xl border-2 border-blue-400 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="px-2 py-0.5 rounded bg-blue-700 text-white font-extrabold text-[9.5px] uppercase">Vídeo 1 • KaBuM! (3m57s)</span>
+                <button onclick="openVideoTab(1)" class="text-[10px] font-extrabold text-blue-700 hover:underline cursor-pointer">▶ Carregar no Player</button>
+              </div>
+              <h3 class="text-xs font-extrabold text-amz-navy">WIFI 2.4Ghz e 5Ghz? QUAL é MELHOR? Qual a Diferença?</h3>
+              <p class="text-[10px] text-slate-600 mt-0.5 mb-1.5">
+                Link oficial: <a href="https://www.youtube.com/watch?v=MzRGS9UT2DY" target="_blank" rel="noopener noreferrer" class="text-blue-700 font-mono-code font-bold underline">https://www.youtube.com/watch?v=MzRGS9UT2DY</a>
+              </p>
+              <div class="bg-blue-50/70 border border-blue-200 rounded-lg p-2 f-body text-slate-800 space-y-0.5">
+                <div>• <strong>Clock vs. Onda de Rádio:</strong> No Wi-Fi, 2.4 GHz e 5 GHz referem-se ao formato da onda de rádio (não a velocidade de clock de processador).</div>
+                <div>• <strong>Onda 2.4 GHz (Maior e espaçada):</strong> Alcança distâncias maiores e atravessa melhor paredes, mas sofre interferência de fones, caixas de som e telefones sem fio.</div>
+                <div>• <strong>Onda 5 GHz (Curta e intensa):</strong> Entrega muito mais velocidade perto do roteador (ideal para filmes, downloads e jogos), com menor alcance físico.</div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-1.5 border-t border-slate-200">
+              <button onclick="copyUrl('https://www.youtube.com/watch?v=MzRGS9UT2DY')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] cursor-pointer">📋 Copiar URL</button>
+              <a href="https://www.youtube.com/watch?v=MzRGS9UT2DY" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-[10px]">▶ Assistir Vídeo 1 no YouTube ↗</a>
+            </div>
+          </div>
+
+          <!-- Card Vídeo 2 -->
+          <div class="flex-1 bg-white rounded-xl border-2 border-indigo-400 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="px-2 py-0.5 rounded bg-indigo-700 text-white font-extrabold text-[9.5px] uppercase">Vídeo 2 • NETGEAR (5m22s)</span>
+                <button onclick="openVideoTab(2)" class="text-[10px] font-extrabold text-indigo-700 hover:underline cursor-pointer">▶ Carregar no Player</button>
+              </div>
+              <h3 class="text-xs font-extrabold text-amz-navy">5 GHz vs 6 GHz WiFi: Speed, Range &amp; Which to Use (2026)</h3>
+              <p class="text-[10px] text-slate-600 mt-0.5 mb-1.5">
+                Link oficial: <a href="https://www.youtube.com/watch?v=TmnuAHUkj5A&t=2s" target="_blank" rel="noopener noreferrer" class="text-indigo-700 font-mono-code font-bold underline">https://www.youtube.com/watch?v=TmnuAHUkj5A&amp;t=2s</a>
+              </p>
+              <div class="bg-indigo-50/70 border border-indigo-200 rounded-lg p-2 f-body text-slate-800 space-y-0.5">
+                <div>• <strong>Canais de até 320 MHz (6 GHz):</strong> Desbloqueia velocidade extrema e estabilidade para streaming 8K, videochamadas e Cloud Gaming.</div>
+                <div>• <strong>Espectro Limpo s/ Congestionamento:</strong> Em prédios onde a rede 5 GHz já sofre com redes vizinhas, a 6 GHz é exclusiva para aparelhos Wi-Fi 6E e Wi-Fi 7.</div>
+                <div>• <strong>Transição Automática:</strong> Roteadores 6 GHz migram automaticamente o aparelho para 5 GHz quando o usuário se afasta do cômodo.</div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-1.5 border-t border-slate-200">
+              <button onclick="copyUrl('https://www.youtube.com/watch?v=TmnuAHUkj5A&t=2s')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] cursor-pointer">📋 Copiar URL</button>
+              <a href="https://www.youtube.com/watch?v=TmnuAHUkj5A&t=2s" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded bg-indigo-700 hover:bg-indigo-800 text-white font-extrabold text-[10px]">▶ Assistir Vídeo 2 no YouTube ↗</a>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- =========================================================
+           ABA 3: LINHA DO TEMPO DA EVOLUÇÃO DO WI-FI (WI-FI 1 AO WI-FI 7 + MLO — NETGEAR & INTEL)
+           ========================================================= -->
+      <section id="tab-3" class="tab-panel hidden flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
+        <!-- Linha do Tempo Interativa das 7 Gerações -->
+        <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm shrink-0">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider bg-amz-navy text-white px-2 py-0.5 rounded">
+              Evolução dos Padrões IEEE 802.11 (1997 a 2023+) • Clique em uma geração para inspecionar
+            </span>
+            <span class="text-[10px] font-bold text-slate-500">Fonte: NETGEAR &amp; Intel</span>
+          </div>
+
+          <div class="grid grid-cols-7 gap-1.5" id="wifi-gen-buttons"></div>
+        </div>
+
+        <!-- Detalhe da Geração Selecionada + Compatibilidade Legada e MLO -->
+        <div class="flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
+          <!-- Detalhe da Geração Clicada -->
+          <div id="wifi-gen-detail" class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden"></div>
+
+          <!-- Compatibilidade Legada (Intel) + Recurso MLO do Wi-Fi 7 (Netgear) -->
+          <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+            <div>
+              <h3 class="text-xs font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1.5 mb-2">
+                🔗 Compatibilidade Legada (Intel) &amp; Tecnologia MLO no Wi-Fi 7
+              </h3>
+
+              <div class="space-y-2 f-body text-slate-700">
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
+                  <div class="font-extrabold text-amz-navy text-[11px]">1. Atenção às Variações do Wi-Fi 4, 5 e 6 (Intel Pág. 4):</div>
+                  <p class="mt-0.5">
+                    • <strong>Wi-Fi 4 (802.11n):</strong> Veio em duas versões — <code>802.11bgn</code> (só acessa 2,4 GHz) e <code>802.11agn</code> (dual-band 2,4 e 5 GHz).<br/>
+                    • <strong>Wi-Fi 5 (802.11ac):</strong> Opera nativamente em <strong>5 GHz</strong> (usando o modo 802.11bgn separado para conectar em 2,4 GHz).<br/>
+                    • <strong>Wi-Fi 6 vs. Wi-Fi 6E (802.11ax):</strong> O Wi-Fi 6 padrão foi criado antes da banda de 6 GHz; <strong>somente o Wi-Fi 6E e o Wi-Fi 7</strong> acessam todos os três espectros (<strong>2,4 GHz, 5 GHz e 6 GHz</strong>).
+                  </p>
+                </div>
+
+                <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-2">
+                  <div class="font-extrabold text-indigo-950 text-[11px]">2. O que é o Recurso "MLO" do Wi-Fi 7? (Netgear Pág. 5):</div>
+                  <p class="mt-0.5">
+                    A tecnologia <strong>MLO (Multi-Link Operation)</strong> do Wi-Fi 7 (IEEE 802.11be) concede a capacidade de <strong>combinar múltiplas bandas de frequência (2,4 GHz, 5 GHz e 6 GHz) em uma única conexão simultânea</strong>, entregando até <strong>40 Gbps</strong> teóricos e latência ultrabaixa sem precisar diminuir a velocidade para acomodar dispositivos antigos (retrocompatível).
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-slate-900 text-white rounded-xl p-2.5 text-[10.5px] flex items-center justify-between">
+              <span><strong>Resumo:</strong> Dispositivos antigos continuam conectando normalmente nas bandas 2,4 GHz e 5 GHz de roteadores Tri-Band/Quad-Band novos!</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           ABA 4: COMO IDENTIFICAR A REDE NO CLIENTE, BAND STEERING & BOAS PRÁTICAS (IRED + UNIFIQUE)
+           ========================================================= -->
+      <section id="tab-4" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
+        <!-- Coluna Esquerda: Como saber se estou conectado na 2.4 GHz ou 5 GHz (Android, Windows CMD, iPhone, Apps) -->
+        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-2">
+              <div>
+                <h2 class="text-xs font-extrabold text-amz-navy uppercase">🔍 Como Saber se o Cliente Está na Rede 2.4 GHz ou 5 GHz?</h2>
+                <p class="text-[10px] text-slate-500">Procedimento passo a passo por sistema operacional (Fonte: Guia Ired &amp; Unifique)</p>
+              </div>
+              <span class="text-[9.5px] bg-blue-100 text-blue-900 font-bold px-2 py-0.5 rounded">Diagnóstico Rápido</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 mb-2 f-body">
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
+                <div class="font-extrabold text-amz-navy text-[11px]">🏷️ 1. Pelo Nome da Rede (SSID)</div>
+                <p class="text-slate-700 mt-0.5">
+                  Roteadores dual-band geralmente criam duas redes: uma com final <strong>"2G" / "2.4GHz"</strong> e outra <strong>"5G" / "5GHz"</strong>. Se tiverem o mesmo nome, veja nas configurações abaixo.
+                </p>
+              </div>
+
+              <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2">
+                <div class="font-extrabold text-emerald-950 text-[11px]">🤖 2. No Celular Android</div>
+                <p class="text-slate-700 mt-0.5">
+                  Vá em <strong>Configurações ➔ Wi-Fi</strong>, toque na rede conectada e procure por <strong>Informações avançadas</strong>: aparecerá <code>Frequência: 2.4 GHz</code> ou <code>5 GHz</code>.
+                </p>
+              </div>
+
+              <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-2">
+                <div class="font-extrabold text-blue-950 text-[11px]">🍎 3. No iPhone (iOS)</div>
+                <p class="text-slate-700 mt-0.5">
+                  O iOS não exibe a frequência nativamente no menu Wi-Fi, mas basta instalar o app gratuito <strong>AirPort Utility</strong> para escanear e ver a frequência exata.
+                </p>
+              </div>
+
+              <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-2">
+                <div class="font-extrabold text-indigo-950 text-[11px]">📊 4. Apps Visuais (PC / Celular)</div>
+                <p class="text-slate-700 mt-0.5">
+                  Use <strong>WiFi Analyzer</strong> (Android) ou <strong>NetSpot</strong> (PC e Mac) para ver frequência, nível de sinal em dBm, canais usados e interferência vizinha.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Comando Windows CMD com Botão Copiar -->
+          <div class="bg-slate-900 text-white rounded-xl p-2.5 border border-slate-700">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[10px] font-extrabold text-amber-300 uppercase">💻 5. No Computador Windows (Prompt de Comando / CMD):</span>
+              <button id="btn-copy-netsh" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] cursor-pointer">
+                📋 Copiar Comando CMD
+              </button>
+            </div>
+            <p class="text-[10px] text-slate-300 mb-1">
+              Clique em Iniciar, digite <code>cmd</code> e execute o comando abaixo. Procure a linha <strong>"Radio type"</strong> (ou Banda/Canal):
+            </p>
+            <div class="bg-slate-950 text-emerald-400 font-mono-code text-xs px-2.5 py-1.5 rounded border border-slate-800 flex items-center justify-between">
+              <span>netsh wlan show interfaces</span>
+              <span class="text-[9.5px] text-slate-400">Mostra Radio type (802.11n/ac/ax)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Coluna Direita: O que é Band Steering + 5 Práticas para Melhorar o Sinal Wi-Fi -->
+        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-2">
+              <h2 class="text-xs font-extrabold text-amz-navy uppercase">🔄 O que é Band Steering &amp; Como Melhorar o Sinal Wi-Fi</h2>
+              <span class="text-[9.5px] bg-emerald-100 text-emerald-900 font-bold px-2 py-0.5 rounded">Tecnologia Inteligente</span>
+            </div>
+
+            <!-- Explicação Band Steering -->
+            <div class="bg-amber-50 border border-amber-300 rounded-xl p-2.5 mb-2 f-body">
+              <div class="font-extrabold text-amber-950 text-xs uppercase mb-0.5">⚡ Como funciona o Band Steering? (Unifique Pág. 4)</div>
+              <p class="text-slate-800 leading-snug mb-1.5">
+                Roteadores com <strong>Band Steering</strong> unificam as redes e identificam automaticamente qual frequência oferece a melhor experiência para cada aparelho naquele instante, sem precisar trocar manualmente:
+              </p>
+              <div class="grid grid-cols-2 gap-2 text-center">
+                <div class="bg-white border border-amber-300 rounded-lg p-1.5">
+                  <div class="font-extrabold text-emerald-800 text-[10.5px]">Próximo ao Roteador</div>
+                  <div class="text-[9.5px] text-slate-600">Conecta automaticamente na <strong>5 GHz</strong> para máxima velocidade.</div>
+                </div>
+                <div class="bg-white border border-amber-300 rounded-lg p-1.5">
+                  <div class="font-extrabold text-blue-800 text-[10.5px]">Ao se Afastar pela Casa</div>
+                  <div class="text-[9.5px] text-slate-600">Migra sozinho para a <strong>2,4 GHz</strong> garantindo estabilidade.</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 5 Boas Práticas -->
+            <div class="text-[10px] font-extrabold text-amz-navy uppercase mb-1">🛠️ 5 Práticas Recomendadas para Melhorar o Sinal do Cliente:</div>
+            <div class="space-y-1 f-body">
+              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1"><strong>1. Local Central:</strong> Posicione o roteador em um ponto central da residência e em local elevado.</div>
+              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1"><strong>2. Livre de Barreiras:</strong> Nunca deixe o equipamento dentro de armários, painéis fechados ou atrás de móveis/espelhos.</div>
+              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1"><strong>3. Longe de Interferências:</strong> Mantenha afastado de fornos micro-ondas, telefones sem fio e outros transmissores RF.</div>
+              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1"><strong>4. Diversifique as Bandas:</strong> Conecte IoT/câmeras na <strong>2,4 GHz</strong> para deixar a <strong>5 GHz e 6 GHz</strong> livres para jogos, TV e trabalho.</div>
+              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1"><strong>5. Sistema Wi-Fi Mesh:</strong> Em casas grandes ou sobrados, utilize nós satélites Mesh para cobertura total sem perda de velocidade.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           ABA 5: TENDÊNCIA 6G E 7G — REDES MÓVEIS DO FUTURO (RADAR TECNOLÓGICO BANCO DO BRASIL)
+           ========================================================= -->
+      <section id="tab-5" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
+        <!-- Coluna Esquerda: O que são 6G e 7G + Diferença entre Wi-Fi (GHz) e Rede Móvel (G) -->
+        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-extrabold text-[10px] uppercase">Radar BB 2024</span>
+                <h2 class="text-xs font-extrabold text-amz-navy uppercase">O que são as Redes Móveis 6G e 7G?</h2>
+              </div>
+              <span class="text-[10px] font-bold text-slate-500">Horizonte 2030–2040</span>
+            </div>
+
+            <!-- Alerta de Distinção Importante para o Operador -->
+            <div class="bg-blue-50 border border-blue-200 rounded-xl p-2 mb-2 f-body text-blue-950">
+              <strong>💡 Atenção no Atendimento (Não Confundir!):</strong><br/>
+              • <strong>Wi-Fi 5 GHz e 6 GHz:</strong> São <em>faixas de frequência em Gigahertz</em> do roteador sem fio local (fibra óptica).<br/>
+              • <strong>Redes 5G, 6G e 7G:</strong> São <em>Gerações ("G") da tecnologia de comunicação móvel celular</em> (sucessoras do 4G/5G).
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 mb-2 f-body">
+              <div class="bg-slate-900 text-white rounded-xl p-2.5 border border-slate-700">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="font-extrabold text-xs text-amber-300">🚀 Rede Móvel 6G</span>
+                  <span class="text-[9px] bg-white/15 px-1.5 py-0.2 rounded">Após 2030</span>
+                </div>
+                <p class="text-slate-200 leading-snug">
+                  Em fase de P&amp;D (liderada por China, EUA e Coreia do Sul, com implantação prevista a partir de <strong>2030</strong> segundo a Abrasat). Promete velocidades de até <strong>1 Terabit por segundo (1 Tbps)</strong>, latência ultrabaixa <strong>&lt; 1 milissegundo</strong>, integração profunda com <strong>IA</strong> e conexão unificada entre aparelhos terrestres, <strong>drones, satélites e órbita espacial</strong>.
+                </p>
+              </div>
+
+              <div class="bg-indigo-950 text-white rounded-xl p-2.5 border border-indigo-700">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="font-extrabold text-xs text-sky-300">🌌 Rede Móvel 7G</span>
+                  <span class="text-[9px] bg-white/15 px-1.5 py-0.2 rounded">Década 2040</span>
+                </div>
+                <p class="text-slate-200 leading-snug">
+                  Atualmente em <strong>estágio conceitual</strong> (prevista para a década seguinte ao 6G). Visa expandir o 6G integrando tecnologias emergentes como a <strong>Computação Quântica</strong>, unindo os mundos físico e digital com conectividade praticamente instantânea e <strong>interações holográficas em tempo real</strong>.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-slate-100 border border-slate-300 rounded-lg p-2 text-[10px] text-slate-700 leading-snug">
+            <strong>Impacto Setorial (Banco do Brasil):</strong> Cidades inteligentes, cirurgias remotas sem tempo de espera, veículos autônomos, Indústria 4.0 e Internet das Coisas (IoT) massiva.
+          </div>
+        </div>
+
+        <!-- Coluna Direita: Benefícios vs Desafios das Redes 6G e 7G -->
+        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div>
+            <h2 class="text-xs font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1.5 mb-2">
+              ⚖️ Benefícios e Desafios das Redes 6G e 7G (Págs. 4 e 5)
+            </h2>
+
+            <!-- 4 Benefícios -->
+            <div class="text-[10px] font-extrabold text-emerald-800 uppercase mb-1">✅ 4 Principais Benefícios:</div>
+            <div class="grid grid-cols-2 gap-1.5 mb-2 f-body">
+              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                <strong class="text-emerald-950">1. Velocidade e Eficiência:</strong> Centenas de vezes superior ao 5G (até 1 Tbps); download de filmes e transmissões 8K sem interrupções.
+              </div>
+              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                <strong class="text-emerald-950">2. Latência Ultrabaixa (&lt; 1 ms):</strong> Viabiliza cirurgias remotas, veículos autônomos e máquinas industriais em tempo real.
+              </div>
+              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                <strong class="text-emerald-950">3. Conectividade Global:</strong> Integração de dispositivos terrestres, aéreos (drones) e espaciais (satélites) cobrindo áreas remotas.
+              </div>
+              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                <strong class="text-emerald-950">4. IA e Computação Quântica:</strong> Automação avançada, soluções inteligentes e análise de dados em larga escala.
+              </div>
+            </div>
+
+            <!-- 3 Desafios -->
+            <div class="text-[10px] font-extrabold text-amz-red uppercase mb-1">⚠️ 3 Grandes Desafios de Implementação:</div>
+            <div class="grid grid-cols-3 gap-1.5 f-body">
+              <div class="bg-rose-50 border border-rose-200 rounded-lg p-2">
+                <strong class="text-rose-950">1. Infraestrutura Avançada:</strong> Exige investimentos maciços e inovações físicas para suportar frequências de terahertz.
+              </div>
+              <div class="bg-rose-50 border border-rose-200 rounded-lg p-2">
+                <strong class="text-rose-950">2. Consumo de Energia:</strong> O alto consumo energético requer soluções que equilibrem desempenho e sustentabilidade.
+              </div>
+              <div class="bg-rose-50 border border-rose-200 rounded-lg p-2">
+                <strong class="text-rose-950">3. Segurança e Privacidade:</strong> A integração global de milhões de dispositivos exige novas defesas para dados sensíveis.
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-amz-navy text-white rounded-xl p-2 text-[10.5px] flex items-center justify-between">
+            <span><strong>Comparativo Rápido:</strong> 5G = Rápido e eficiente • 6G e 7G = Velocidade fora de série (&le; 1 Tbps) e conectividade total!</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           ABA 6: SIMULADOR INTERATIVO DE RECOMENDAÇÃO & FAQ EM ACORDEÃO (PERGUNTA COMPLETA + RESPOSTA LOGO ABAIXO DO CARD SELECIONADO)
+           ========================================================= -->
+      <section id="tab-6" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
+        <!-- Coluna Esquerda: Simulador Interativo "Qual Rede Sem Fio Recomendar?" -->
+        <div class="col-span-12 md:col-span-5 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5">
+              <div>
+                <h2 class="text-xs font-extrabold text-amz-navy uppercase">🎯 Simulador: Qual Rede Recomendar ao Cliente?</h2>
+                <p class="text-[10px] text-slate-500">Clique no cenário do cliente para ver a recomendação logo abaixo</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-scen="jogos" class="scen-btn bg-amz-navy text-white rounded-xl p-2 text-left cursor-pointer transition">
+                <div class="text-xs font-extrabold">🎮 Jogos / Streaming 4K</div>
+                <div class="text-[9.5px] opacity-85">Mesmo cômodo do roteador</div>
+              </button>
+              <button data-scen="longe" class="scen-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-left cursor-pointer transition">
+                <div class="text-xs font-extrabold">🧱 Quarto Afastado / Quintal</div>
+                <div class="text-[9.5px] text-slate-500">Várias paredes no caminho</div>
+              </button>
+              <button data-scen="iot" class="scen-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-left cursor-pointer transition">
+                <div class="text-xs font-extrabold">💡 Casa Inteligente (IoT)</div>
+                <div class="text-[9.5px] text-slate-500">Lâmpadas, câmeras, sensores</div>
+              </button>
+              <button data-scen="vr" class="scen-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-left cursor-pointer transition">
+                <div class="text-xs font-extrabold">🥽 Prédio Lotado / 8K / VR</div>
+                <div class="text-[9.5px] text-slate-500">Aparelhos novos Wi-Fi 6E / 7</div>
+              </button>
+            </div>
+
+            <!-- Resposta do Simulador posicionada logo abaixo dos botões -->
+            <div id="scen-result-box" class="rounded-xl p-2.5 border"></div>
+          </div>
+
+          <div class="bg-slate-900 text-white rounded-xl p-2 text-[10px] leading-snug shrink-0">
+            <strong class="text-amber-300 uppercase">Regra de Ouro (Unifique / Intel):</strong> Não existe uma frequência melhor para tudo — existe a frequência certa para cada distância e tipo de uso!
+          </div>
+        </div>
+
+        <!-- Coluna Direita: FAQ em Acordeão (Todas as perguntas completas sem corte + Resposta logo abaixo do card selecionado) -->
+        <div class="col-span-12 md:col-span-7 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col min-h-0 overflow-hidden">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-1 mb-1.5 shrink-0">
+            <h2 class="text-xs font-extrabold text-amz-navy uppercase">
+              ❓ Perguntas Frequentes (FAQ Netgear, Intel, Unifique &amp; Ired)
+            </h2>
+            <span class="text-[9.5px] font-bold text-slate-500">Clique na pergunta p/ abrir a resposta logo abaixo</span>
+          </div>
+
+          <!-- Lista em coluna única: pergunta 100% completa + resposta imediatamente abaixo do card selecionado -->
+          <div id="faq-buttons" class="flex-1 min-h-0 flex flex-col justify-start gap-1 overflow-hidden"></div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- RODAPÉ DE NAVEGAÇÃO + LINKS DIRETOS DOS VÍDEOS -->
+    <footer class="w-full bg-white rounded-xl border border-slate-200 px-3 py-1 flex items-center justify-between text-xs shrink-0" style="height: clamp(34px, 5.2vh, 42px);">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="lbl-footer-tab" class="font-bold text-amz-navy shrink-0">Aba 1 de 6</span>
+        <span class="text-slate-300">|</span>
+        <a href="https://www.youtube.com/watch?v=MzRGS9UT2DY" target="_blank" rel="noopener noreferrer" class="text-[10.5px] font-bold text-amz-red hover:underline truncate">
+          ▶ Vídeo 1: 2.4 GHz vs 5 GHz (KaBuM!)
+        </a>
+        <span class="text-slate-300">•</span>
+        <a href="https://www.youtube.com/watch?v=TmnuAHUkj5A&t=2s" target="_blank" rel="noopener noreferrer" class="text-[10.5px] font-bold text-blue-700 hover:underline truncate">
+          ▶ Vídeo 2: 5 GHz vs 6 GHz (NETGEAR)
+        </a>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-prev-tab" class="px-2.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer disabled:opacity-40">← Anterior</button>
+        <button id="btn-next-tab" class="px-2.5 py-0.5 rounded bg-amz-navy hover:bg-blue-900 text-white font-bold cursor-pointer">Próxima Aba →</button>
+      </div>
+    </footer>
+
+    <!-- TOAST DE CONFIRMAÇÃO -->
+    <div id="toast" class="hidden fixed bottom-3 right-3 bg-emerald-700 text-white px-3.5 py-2 rounded-lg shadow-lg text-xs font-bold z-50">
+      ✓ Copiado com sucesso!
+    </div>
+  </div>
+
+  <script>
+    const VIDEOS = {
+      1: {
+        title: 'Vídeo 1: WIFI 2.4GHz e 5GHz? QUAL é MELHOR? Qual a Diferença? (KaBuM!)',
+        embedUrl: 'https://www.youtube.com/embed/MzRGS9UT2DY?rel=0',
+        watchUrl: 'https://www.youtube.com/watch?v=MzRGS9UT2DY'
+      },
+      2: {
+        title: 'Vídeo 2: 5 GHz vs 6 GHz WiFi: Speed, Range & Which to Use (NETGEAR)',
+        embedUrl: 'https://www.youtube.com/embed/TmnuAHUkj5A?start=2&rel=0',
+        watchUrl: 'https://www.youtube.com/watch?v=TmnuAHUkj5A&t=2s'
+      }
+    };
+
+    const WIFI_GENERATIONS = [
+      {
+        gen: 'Wi-Fi 1',
+        std: 'IEEE 802.11',
+        year: '1997',
+        bands: '2,4 GHz',
+        speed: '1 a 2 Mbps',
+        status: 'Obsoleto',
+        desc: 'O padrão original do Wi-Fi (lançado em 1997 e esclarecido em 1999). Especificava taxas de bits líquidas de 1 ou 2 Mbps utilizando transmissão por micro-ondas na faixa de 2,4 GHz. Hoje está totalmente obsoleto.'
+      },
+      {
+        gen: 'Wi-Fi 2',
+        std: 'IEEE 802.11b',
+        year: '1999',
+        bands: '2,4 GHz',
+        speed: 'Até 11 Mbps',
+        status: 'Legado',
+        desc: 'Operava exclusivamente na banda de 2,4 GHz. Popularizou o Wi-Fi doméstico, porém sofria forte interferência de outros aparelhos na mesma faixa, como fornos micro-ondas, telefones sem fio e dispositivos Bluetooth.'
+      },
+      {
+        gen: 'Wi-Fi 3',
+        std: 'IEEE 802.11g',
+        year: '2003',
+        bands: '2,4 GHz',
+        speed: 'Até 54 Mbps',
+        status: 'Legado',
+        desc: 'Manteve a operação na banda de 2,4 GHz (como o 802.11b), mas incorporou técnicas de modulação aprimoradas (OFDM) para elevar a taxa máxima de dados para 54 Mbps.'
+      },
+      {
+        gen: 'Wi-Fi 4',
+        std: 'IEEE 802.11n',
+        year: '2009',
+        bands: '2,4 GHz e 5 GHz',
+        speed: 'Até 600 Mbps',
+        status: 'Em uso (Básico)',
+        desc: 'Grande salto tecnológico que introduziu múltiplas antenas MIMO (Multiple-Input Multiple-Output). Veio em duas versões: 802.11bgn (apenas 2,4 GHz) e 802.11agn (banda dupla 2,4 GHz e 5 GHz), alcançando até 600 Mbps.'
+      },
+      {
+        gen: 'Wi-Fi 5',
+        std: 'IEEE 802.11ac',
+        year: '2013',
+        bands: '5 GHz (+ 2,4 legado)',
+        speed: 'Até 1+ Gbps',
+        status: 'Muito Comum',
+        desc: 'Avanço transformador na banda de 5 GHz: trouxe canais mais largos (80 ou 160 MHz em vez de 40 MHz), até 8 fluxos espaciais, modulação 256-QAM e MU-MIMO (MIMO multiusuário).'
+      },
+      {
+        gen: 'Wi-Fi 6 / 6E',
+        std: 'IEEE 802.11ax',
+        year: '2020',
+        bands: '2,4 / 5 / 6 GHz (6E)',
+        speed: 'Até 2 a 9,6 Gbps',
+        status: 'Padrão Atual',
+        desc: 'O Wi-Fi 6 otimizou a eficiência em alta densidade. A versão Wi-Fi 6E inaugurou a banda de 6 GHz (1.200 MHz de espectro e até 7 canais de 160 MHz) operando nas três bandas (2,4 GHz, 5 GHz e 6 GHz).'
+      },
+      {
+        gen: 'Wi-Fi 7',
+        std: 'IEEE 802.11be',
+        year: '2023',
+        bands: '2,4 + 5 + 6 GHz (MLO)',
+        speed: 'Até 40 Gbps',
+        status: 'Última Geração',
+        desc: 'O padrão mais recente: oferece canais de até 320 MHz, taxas teóricas de até 40 Gbps e o recurso MLO (Multi-Link Operation), que combina as bandas de 2,4 GHz, 5 GHz e 6 GHz simultaneamente na mesma conexão.'
+      }
+    ];
+
+    const SCENARIOS = {
+      jogos: {
+        badge: 'RECOMENDAÇÃO: REDE 5 GHz',
+        color: 'bg-emerald-50 border-emerald-300 text-emerald-950',
+        title: 'Conectar na Rede 5 GHz (Alta Velocidade e Baixa Latência)',
+        desc: 'Como o cliente está próximo ao roteador e precisa de alto desempenho em tempo real (jogos online, streaming 4K, videochamadas ou download de arquivos grandes), a rede 5 GHz entrega até 1 Gbps com baixa interferência.'
+      },
+      longe: {
+        badge: 'RECOMENDAÇÃO: REDE 2,4 GHz (OU REDE MESH)',
+        color: 'bg-blue-50 border-blue-300 text-blue-950',
+        title: 'Conectar na Rede 2,4 GHz (Maior Alcance e Penetração)',
+        desc: 'A frequência 2,4 GHz possui ondas mais longas que atravessam paredes, portas e móveis com muito mais facilidade. Se o cliente precisar de máxima velocidade também nos quartos distantes, recomende um sistema Wi-Fi Mesh.'
+      },
+      iot: {
+        badge: 'RECOMENDAÇÃO: REDE 2,4 GHz (DIVERSIFICAÇÃO)',
+        color: 'bg-amber-50 border-amber-300 text-amber-950',
+        title: 'Conectar Dispositivos Inteligentes (IoT) na Rede 2,4 GHz',
+        desc: 'Lâmpadas inteligentes, câmeras IP, babás eletrônicas, termostatos e portões de garagem consomem poucos dados e ficam espalhados pela casa. Conectá-los na 2,4 GHz libera os canais de 5 GHz e 6 GHz para computadores e TVs.'
+      },
+      vr: {
+        badge: 'RECOMENDAÇÃO: REDE 6 GHz (WI-FI 6E / WI-FI 7)',
+        color: 'bg-indigo-50 border-indigo-300 text-indigo-950',
+        title: 'Usar a Banda 6 GHz para Ultra Velocidade e Zero Congestionamento',
+        desc: 'Em apartamentos com muitas redes vizinhas ou para usos extremos (Cloud Gaming, Realidade Virtual, Streaming 8K), a banda 6 GHz oferece 1.200 MHz de espectro limpo exclusivo para aparelhos Wi-Fi 6E e Wi-Fi 7.'
+      }
+    };
+
+    const FAQ_LIST = [
+      {
+        q: '1. Qual é melhor: Wi-Fi 2.4 GHz ou 5 GHz?',
+        a: '<strong>Nenhuma delas é melhor em todas as situações:</strong> cada frequência foi projetada para um uso. A <strong>2.4 GHz</strong> é melhor para alcance (quartos distantes, paredes no caminho e aparelhos IoT), enquanto a <strong>5 GHz</strong> é melhor para velocidade e estabilidade perto do roteador (jogos, streaming e home office).'
+      },
+      {
+        q: '2. Por que o Wi-Fi de 5 GHz ou 6 GHz tem alcance menor que o de 2,4 GHz?',
+        a: 'Devido às propriedades físicas das ondas de rádio: frequências mais altas (5 GHz e 6 GHz) possuem ondas mais curtas que transmitem muito mais dados por segundo, mas têm maior dificuldade para penetrar objetos sólidos como paredes, portas e lajes.'
+      },
+      {
+        q: '3. Por que a frequência de 2,4 GHz sofre mais interferência do que a de 5 GHz?',
+        a: 'Porque a banda de 2,4 GHz possui apenas <strong>70 MHz de largura (11 canais, sendo só 3 sem sobreposição)</strong> e é compartilhada há décadas por dispositivos legados, redes de vizinhos, fornos micro-ondas, telefones sem fio, Bluetooth e babás eletrônicas.'
+      },
+      {
+        q: '4. O que é o Wi-Fi de 6 GHz e o que preciso para usá-lo?',
+        a: 'É a faixa de espectro recém-aberta com <strong>1.200 MHz de largura</strong> (canais de 160 MHz e 320 MHz) que entrega velocidades multigigabit com interferência mínima. Para usá-la, tanto o roteador quanto o dispositivo (celular/notebook) precisam ser compatíveis com <strong>Wi-Fi 6E ou Wi-Fi 7</strong>.'
+      },
+      {
+        q: '5. Meu roteador pode usar as frequências de 2,4 GHz, 5 GHz e 6 GHz simultaneamente?',
+        a: '<strong>Sim!</strong> Roteadores Dual-Band operam com 2,4 GHz e 5 GHz ao mesmo tempo, e roteadores Tri-Band / Quad-Band (Wi-Fi 6E e Wi-Fi 7) operam com as três bandas simultaneamente. Com o recurso <strong>Band Steering</strong> ou <strong>MLO</strong>, a troca entre bandas é automática.'
+      },
+      {
+        q: '6. Qual a diferença entre Wi-Fi 5G/6 GHz e as redes móveis 5G, 6G e 7G?',
+        a: 'No Wi-Fi, <strong>5 GHz e 6 GHz</strong> indicam a frequência de rádio do roteador residencial. Já <strong>5G, 6G (previsto para 2030 com até 1 Tbps) e 7G</strong> referem-se às gerações de redes móveis celulares de longa distância que conectam smartphones, veículos autônomos e satélites.'
+      }
+    ];
+
+    const state = {
+      tab: 1,
+      activeVideo: 1,
+      selectedGenIdx: 6, // Wi-Fi 7 default highlight
+      scenario: 'jogos',
+      faqIdx: 0
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+
+    window.copyUrl = function(url) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => showToast('✓ Link copiado: ' + url));
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('✓ Link copiado: ' + url);
+      }
+    };
+
+    function renderTabs() {
+      for (let i = 1; i <= 6; i++) {
+        const p = document.getElementById('tab-' + i);
+        if (p) p.classList.toggle('hidden', i !== state.tab);
+      }
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        const t = parseInt(btn.dataset.tab, 10);
+        if (t === state.tab) {
+          btn.className = 'nav-tab-btn active-tab py-1 px-1.5 rounded-md text-[10px] text-center cursor-pointer truncate';
+        } else {
+          btn.className = 'nav-tab-btn py-1 px-1.5 rounded-md text-[10px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate';
+        }
+      });
+      document.getElementById('lbl-footer-tab').textContent = `Aba ${state.tab} de 6`;
+      document.getElementById('btn-prev-tab').disabled = (state.tab === 1);
+      document.getElementById('btn-next-tab').textContent = state.tab === 6 ? 'Voltar ao Início ↺' : 'Próxima Aba →';
+    }
+
+    function renderVideoPlayer() {
+      const v = VIDEOS[state.activeVideo];
+      document.getElementById('vid-active-title').textContent = v.title;
+      const iframe = document.getElementById('yt-iframe');
+      if (iframe.src !== v.embedUrl) {
+        iframe.src = v.embedUrl;
+      }
+      const linkEl = document.getElementById('vid-direct-link');
+      linkEl.href = v.watchUrl;
+      linkEl.textContent = v.watchUrl;
+      document.getElementById('btn-open-yt-external').href = v.watchUrl;
+
+      document.getElementById('btn-sel-vid1').className = state.activeVideo === 1
+        ? 'px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-amz-navy text-white cursor-pointer'
+        : 'px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer';
+      document.getElementById('btn-sel-vid2').className = state.activeVideo === 2
+        ? 'px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-amz-navy text-white cursor-pointer'
+        : 'px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer';
+    }
+
+    window.openVideoTab = function(vidNum) {
+      state.activeVideo = vidNum;
+      state.tab = 2;
+      renderTabs();
+      renderVideoPlayer();
+    };
+
+    function renderWifiTimeline() {
+      const wrap = document.getElementById('wifi-gen-buttons');
+      wrap.innerHTML = WIFI_GENERATIONS.map((g, idx) => {
+        const isAct = idx === state.selectedGenIdx;
+        return `
+          <button data-genidx="${idx}" class="gen-btn rounded-xl p-1.5 border text-left transition cursor-pointer ${isAct ? 'bg-amz-navy text-white border-amz-navy shadow-sm' : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'}">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-[11px]">${g.gen}</span>
+              <span class="text-[9px] px-1 rounded ${isAct ? 'bg-amber-400 text-slate-950 font-extrabold' : 'bg-slate-200 text-slate-700 font-bold'}">${g.year}</span>
+            </div>
+            <div class="text-[9.5px] font-mono-code mt-0.5 ${isAct ? 'text-sky-300' : 'text-slate-500'}">${g.std}</div>
+            <div class="text-[9px] font-bold truncate mt-0.5 ${isAct ? 'text-emerald-300' : 'text-slate-600'}">${g.speed}</div>
+          </button>
+        `;
+      }).join('');
+
+      const g = WIFI_GENERATIONS[state.selectedGenIdx];
+      document.getElementById('wifi-gen-detail').innerHTML = `
+        <div>
+          <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-2">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase bg-amz-navy text-white px-2 py-0.5 rounded">${g.gen} • Lançamento: ${g.year}</span>
+              <h3 class="text-sm font-extrabold text-amz-navy mt-1">${g.gen} — Padrão ${g.std} (${g.year})</h3>
+            </div>
+            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-extrabold text-[10.5px]">${g.status}</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 mb-2.5 text-center">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
+              <div class="text-[9.5px] font-bold text-slate-500 uppercase">Bandas de Frequência</div>
+              <div class="text-xs font-extrabold text-amz-navy mt-0.5">${g.bands}</div>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
+              <div class="text-[9.5px] font-bold text-slate-500 uppercase">Capacidade / Taxa de Dados</div>
+              <div class="text-xs font-extrabold text-emerald-700 mt-0.5">${g.speed}</div>
+            </div>
+          </div>
+
+          <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 text-xs text-slate-800 leading-relaxed">
+            ${g.desc}
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-[10.5px]">
+          <button onclick="selectGen(${state.selectedGenIdx > 0 ? state.selectedGenIdx - 1 : WIFI_GENERATIONS.length - 1})" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">← Geração Anterior</button>
+          <span class="font-bold text-slate-500">Geração ${state.selectedGenIdx + 1} de ${WIFI_GENERATIONS.length}</span>
+          <button onclick="selectGen(${state.selectedGenIdx < WIFI_GENERATIONS.length - 1 ? state.selectedGenIdx + 1 : 0})" class="px-2.5 py-1 rounded bg-amz-navy text-white font-bold cursor-pointer">Próxima Geração →</button>
+        </div>
+      `;
+    }
+
+    window.selectGen = function(idx) {
+      state.selectedGenIdx = idx;
+      renderWifiTimeline();
+    };
+
+    function renderScenarioSimulator() {
+      document.querySelectorAll('.scen-btn').forEach(btn => {
+        const isAct = btn.dataset.scen === state.scenario;
+        if (isAct) {
+          btn.className = 'scen-btn bg-amz-navy text-white rounded-xl p-2 text-left cursor-pointer transition';
+        } else {
+          btn.className = 'scen-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-left cursor-pointer transition';
+        }
+      });
+
+      const s = SCENARIOS[state.scenario];
+      const box = document.getElementById('scen-result-box');
+      box.className = `rounded-xl p-2.5 border ${s.color}`;
+      box.innerHTML = `
+        <div class="text-[9.5px] font-extrabold uppercase tracking-wider mb-0.5">${s.badge}</div>
+        <div class="text-xs font-extrabold mb-1">${s.title}</div>
+        <p class="text-[10.5px] leading-snug">${s.desc}</p>
+      `;
+    }
+
+    function renderFaq() {
+      const wrap = document.getElementById('faq-buttons');
+      wrap.innerHTML = FAQ_LIST.map((item, idx) => {
+        const isAct = idx === state.faqIdx;
+        return `
+          <div class="flex flex-col">
+            <button data-faqidx="${idx}" class="w-full text-left px-3 py-1.5 rounded-lg border f-faq-q font-bold transition cursor-pointer flex items-center justify-between gap-2 ${isAct ? 'bg-amz-navy text-white border-amz-navy shadow-sm rounded-b-none' : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'}">
+              <span class="whitespace-normal break-words flex-1">${item.q}</span>
+              <span class="shrink-0 text-xs font-extrabold">${isAct ? '▼' : '➔'}</span>
+            </button>
+            ${isAct ? `
+              <div id="faq-answer-panel" class="bg-blue-50/90 border-x border-b border-blue-300 border-l-4 border-l-amz-red rounded-b-lg px-3 py-2 text-slate-800 shadow-sm">
+                <div class="text-[9px] font-extrabold uppercase text-amz-red mb-0.5">Resposta • Dúvida ${idx + 1} de ${FAQ_LIST.length}</div>
+                <p class="f-faq-a text-slate-800">${item.a}</p>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openFullGuideInNewTab() {
+      const popupHtml = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>POP-WIFI-04 — Guia Completo de Redes Sem Fio (2.4 GHz, 5 GHz, 6 GHz, 6G e 7G) | Amazonet</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"><\/script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>body { font-family: 'Inter', sans-serif; background: #F8FAFC; color: #0F2342; }</style>
+</head>
+<body class="p-8 max-w-4xl mx-auto space-y-6">
+  <header class="bg-[#132B4B] text-white p-6 rounded-2xl shadow">
+    <div class="text-xs font-extrabold uppercase text-amber-300">Amazonet Telecom • Procedimento Operacional Padrão • POP-WIFI-04</div>
+    <h1 class="text-2xl font-extrabold mt-1">Diferenças de Redes Sem Fio: Wi-Fi 2,4 GHz, 5 GHz e 6 GHz + Evolução Wi-Fi 1–7 e Redes 6G/7G</h1>
+    <div class="mt-3 flex flex-wrap gap-2">
+      <a href="https://www.youtube.com/watch?v=MzRGS9UT2DY" target="_blank" class="px-3 py-1.5 rounded-lg bg-[#E30613] text-white font-bold text-xs">▶ Assistir Vídeo 1 (2.4 GHz vs 5 GHz - KaBuM!) ↗</a>
+      <a href="https://www.youtube.com/watch?v=TmnuAHUkj5A&t=2s" target="_blank" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-xs">▶ Assistir Vídeo 2 (5 GHz vs 6 GHz - NETGEAR) ↗</a>
+    </div>
+  </header>
+
+  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
+    <h2 class="text-lg font-extrabold text-[#132B4B]">1. Comparativo: 2,4 GHz vs. 5 GHz vs. 6 GHz (Intel, Netgear, Unifique e Ired)</h2>
+    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Banda 2,4 GHz (A Básica / Estrada Rural):</strong> Ondas mais longas que oferecem o maior alcance e atravessam melhor paredes e móveis. Possui 70 MHz de espectro e 11 canais (tipicamente 3 canais de 20 MHz sem sobreposição), com velocidades até 100–150 Mbps. Sofre mais interferência de micro-ondas, telefones sem fio, babás eletrônicas e Bluetooth. Ideal para cômodos distantes e dispositivos IoT (lâmpadas, câmeras e sensores).</p>
+    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Banda 5 GHz (Intermediária / Autoestrada):</strong> Equilíbrio ideal entre velocidade e cobertura. Possui ~500 MHz de espectro e 23 canais (até 6 canais de 80 MHz), alcançando até 1 Gbps+. Tem menor capacidade de atravessar paredes grossas que a 2,4 GHz, mas sofre bem menos interferência. Ideal para streaming 4K, jogos online, videochamadas e home office perto do roteador.</p>
+    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Banda 6 GHz (Wi-Fi do Futuro — Exclusiva Wi-Fi 6E e Wi-Fi 7):</strong> Possui 1.200 MHz de espectro (mais que o dobro de 2,4 e 5 GHz somados), suportando até 7 supercanais de 160 MHz (e 320 MHz no Wi-Fi 7), velocidades de 2 Gbps até 40 Gbps teóricos e suporte para até 200 dispositivos em alta densidade, com interferência mínima.</p>
+  </section>
+
+  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
+    <h2 class="text-lg font-extrabold text-[#132B4B]">2. Linha do Tempo do Wi-Fi (IEEE 802.11) e Tecnologia MLO</h2>
+    <p class="text-sm text-slate-700">• <strong>Wi-Fi 1 (802.11 - 1997):</strong> 1–2 Mbps (obsoleto) | <strong>Wi-Fi 2 (802.11b - 1999):</strong> 2,4 GHz | <strong>Wi-Fi 3 (802.11g - 2003):</strong> 2,4 GHz até 54 Mbps | <strong>Wi-Fi 4 (802.11n - 2009):</strong> Antenas MIMO, 2,4 e 5 GHz, até 600 Mbps | <strong>Wi-Fi 5 (802.11ac - 2013):</strong> 5 GHz, canais 80/160 MHz, 256-QAM e MU-MIMO | <strong>Wi-Fi 6/6E (802.11ax - 2020):</strong> Introduziu 6 GHz no 6E | <strong>Wi-Fi 7 (802.11be - 2023):</strong> Até 40 Gbps e recurso <strong>MLO (Multi-Link Operation)</strong> que combina 2,4 GHz, 5 GHz e 6 GHz em uma única conexão.</p>
+  </section>
+
+  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
+    <h2 class="text-lg font-extrabold text-[#132B4B]">3. Como Identificar a Frequência no Dispositivo e Band Steering</h2>
+    <p class="text-sm text-slate-700">• <strong>Android:</strong> Configurações ➔ Wi-Fi ➔ Rede conectada ➔ Informações avançadas.<br/>• <strong>Windows (CMD):</strong> Executar <code>netsh wlan show interfaces</code> e olhar o campo <em>Radio type</em>.<br/>• <strong>iPhone:</strong> App gratuito <em>AirPort Utility</em>. <strong>Apps de análise:</strong> <em>WiFi Analyzer</em> e <em>NetSpot</em>.<br/>• <strong>Band Steering:</strong> Conecta automaticamente o aparelho em 5 GHz quando próximo ao roteador e alterna para 2,4 GHz quando o cliente se afasta.</p>
+  </section>
+
+  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
+    <h2 class="text-lg font-extrabold text-[#132B4B]">4. Redes Móveis 6G e 7G (Radar de Tendências Tecnológicas do Banco do Brasil)</h2>
+    <p class="text-sm text-slate-700">Sucedendo o 5G móvel, o <strong>6G</strong> (previsto para implementação comercial a partir de <strong>2030</strong>) promete velocidades de até <strong>1 Tbps</strong>, latência menor que <strong>1 ms</strong>, integração nativa com IA e cobertura global (terrestre, drones e satélites). O <strong>7G</strong> (conceitual para a década seguinte) integrará <strong>Computação Quântica</strong> e comunicações holográficas em tempo real.</p>
+  </section>
+</body>
+</html>`;
+      const blob = new Blob([popupHtml], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderTabs();
+      renderVideoPlayer();
+      renderWifiTimeline();
+      renderScenarioSimulator();
+      renderFaq();
+
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tab = parseInt(btn.dataset.tab, 10);
+          renderTabs();
+        });
+      });
+
+      document.getElementById('btn-prev-tab').addEventListener('click', () => {
+        if (state.tab > 1) {
+          state.tab--;
+          renderTabs();
+        }
+      });
+      document.getElementById('btn-next-tab').addEventListener('click', () => {
+        state.tab = state.tab < 6 ? state.tab + 1 : 1;
+        renderTabs();
+      });
+
+      document.getElementById('btn-top-watch').addEventListener('click', () => {
+        state.tab = 2;
+        renderTabs();
+      });
+
+      document.getElementById('btn-sel-vid1').addEventListener('click', () => {
+        state.activeVideo = 1;
+        renderVideoPlayer();
+      });
+      document.getElementById('btn-sel-vid2').addEventListener('click', () => {
+        state.activeVideo = 2;
+        renderVideoPlayer();
+      });
+
+      document.getElementById('btn-copy-vid-link').addEventListener('click', () => {
+        const v = VIDEOS[state.activeVideo];
+        window.copyUrl(v.watchUrl);
+      });
+
+      document.getElementById('wifi-gen-buttons').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-genidx]');
+        if (btn) {
+          state.selectedGenIdx = parseInt(btn.dataset.genidx, 10);
+          renderWifiTimeline();
+        }
+      });
+
+      document.getElementById('btn-copy-netsh').addEventListener('click', () => {
+        window.copyUrl('netsh wlan show interfaces');
+      });
+
+      document.querySelectorAll('.scen-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.scenario = btn.dataset.scen;
+          renderScenarioSimulator();
+        });
+      });
+
+      document.getElementById('faq-buttons').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-faqidx]');
+        if (btn) {
+          state.faqIdx = parseInt(btn.dataset.faqidx, 10);
+          renderFaq();
+        }
+      });
+
+      document.getElementById('btn-open-full-doc').addEventListener('click', openFullGuideInNewTab);
+    });
+  </script>
+</body>
+</html>
