@@ -289,7 +289,6 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-    import { initAtividades, stopAtividades } from './atividades.js';
 
     const firebaseConfig = {
       apiKey: "AIzaSyC9yj3seIf9WPbBxfH15IYVcmbid8XIG74",
@@ -494,12 +493,12 @@
       });
     });
 
-    // Autenticação
+    // Autenticação (com carregamento isolado de atividades.js)
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
         if (unsubAvisos) { unsubAvisos(); unsubAvisos = null; }
         if (unsubEscala) { unsubEscala(); unsubEscala = null; }
-        stopAtividades();
+        if (window._stopAtiv) { window._stopAtiv(); window._stopAtiv = null; }
         loginView.classList.remove('hidden');
         appView.classList.add('hidden');
         return;
@@ -525,11 +524,23 @@
 
       escutarAvisos();
       escutarEscala();
-      initAtividades({
-        db,
-        container: document.getElementById('subtab-atividades'),
-        isLeader
-      });
+
+      try {
+        const mod = await import('./atividades.js');
+        window._stopAtiv = mod.stopAtividades;
+        mod.initAtividades({
+          db,
+          container: document.getElementById('subtab-atividades'),
+          isLeader
+        });
+      } catch (err) {
+        console.error('Falha ao carregar atividades.js:', err);
+        document.getElementById('subtab-atividades').innerHTML =
+          `<div class="bg-rose-950/50 border border-rose-800 rounded-xl p-4 text-xs text-rose-300">
+            <strong>Erro ao carregar o módulo atividades.js:</strong> ${esc(err.message)}<br>
+            Verifique se o arquivo <code>atividades.js</code> está salvo na raiz do repositório com o nome exato em minúsculas.
+          </div>`;
+      }
     });
 
     // Avisos
