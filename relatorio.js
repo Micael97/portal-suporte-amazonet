@@ -1,7 +1,8 @@
 const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
-const CACHE_PREFIX = 'amz_relatorio_v5_';
+const CACHE_PREFIX = 'amz_relatorio_v6_';
 
 const SHEETS = {
+  agentesBase: 'AGENTES BASE',
   chat: 'CHAT',
   chatNota: 'CHAT NOTA',
   ligRecebida: 'LIG. RECEBIDA',
@@ -11,16 +12,19 @@ const SHEETS = {
   hubsoft: 'HUBSOFT'
 };
 
-// Usado apenas para separar a aba compartilhada HUBSOFT entre Helpdesk e Teleoperadores
-const HELPDESK_AGENTS = [
-  'domingos farias', 'iane brito', 'lucas bentes', 'luis amaral',
-  'matheus tavares', 'murilo costa', 'rodolfo silva', 'giovanna galvao',
-  'geovana galvao', 'juan santos', 'jesue leao', 'jesue silva'
+const SECTORS = [
+  { id: 'helpdesk', label: 'Helpdesk' },
+  { id: 'teleoperadores', label: 'Teleoperadores' },
+  { id: 'sucesso_cliente', label: 'Sucesso do Cliente' },
+  { id: 'todos', label: 'Todos' }
 ];
 
-const TELE_AGENTS = [
-  'antonio freitas', 'evely castro', 'jean silva',
-  'matheus jovino', 'vitoria silva', 'lucas fonseca'
+const LEADERS = [
+  { id: 'TODOS', label: 'Todos' },
+  { id: 'MICAEL', label: 'Micael' },
+  { id: 'LEONARDO', label: 'Leonardo' },
+  { id: 'WILL', label: 'Will' },
+  { id: 'LUCAS GABRIEL', label: 'Lucas Gabriel' }
 ];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({
@@ -37,22 +41,24 @@ const norm = (s) => String(s ?? '')
 const readCache = (k) => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch { return null; } };
 const writeCache = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-function matchesTeam(name, list) {
-  const n = norm(name);
-  if (!n) return false;
-  return list.some(t => {
-    if (n.includes(t) || t.includes(n)) return true;
-    const p = t.split(' ');
-    return p.length >= 2 && n.includes(p[0]) && n.includes(p[p.length - 1]);
-  });
+function fmtHMS(mins) {
+  if (!mins || mins <= 0 || Number.isNaN(mins)) return '00:00:00';
+  const sec = Math.round(mins * 60);
+  return [Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60]
+    .map(n => String(n).padStart(2, '0')).join(':');
 }
 
-// Plugin nativo para exibir os valores em todos os gráficos
+// Plugin nativo com prevenção de sobreposição (bounding box collision) + formato de duração
 const amzDataLabelsPlugin = {
   id: 'amzDataLabels',
   afterDatasetsDraw(chart) {
     const { ctx } = chart;
     const isHorizontal = chart.options?.indexAxis === 'y';
+    const drawnBoxes = [];
+
+    const overlaps = (box) => drawnBoxes.some(b =>
+      !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)
+    );
 
     ctx.save();
     ctx.font = '700 10px system-ui, -apple-system, sans-serif';
@@ -70,36 +76,53 @@ const amzDataLabelsPlugin = {
         const raw = Number(ds.data[i]);
         if (!raw || Number.isNaN(raw)) return;
 
+        let text = '';
+        let x = el.x;
+        let y = el.y;
+        let align = 'center';
+        let baseline = 'bottom';
+        let color = '#e2e8f0';
+
         if (type === 'doughnut' || type === 'pie') {
           const pct = total ? ((raw / total) * 100).toFixed(1) : '0';
+          if (total && (raw / total) < 0.05) return; // evita sobreposição em fatias muito finas
           const pos = el.tooltipPosition();
-          ctx.fillStyle = '#ffffff';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(`${raw} (${pct}%)`, pos.x, pos.y);
-          return;
-        }
-
-        const label = ds.valueFormat === 'min'
-          ? `${raw.toFixed(1)}m`
-          : raw.toLocaleString('pt-BR');
-
-        if (type === 'line') {
-          ctx.fillStyle = ds.borderColor || '#e2e8f0';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'bottom';
-          ctx.fillText(label, el.x, el.y - 6);
-        } else if (isHorizontal) {
-          ctx.fillStyle = '#e2e8f0';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(label, el.x + 5, el.y);
+          text = `${raw} (${pct}%)`;
+          x = pos.x;
+          y = pos.y;
+          baseline = 'middle';
+          color = '#ffffff';
         } else {
-          ctx.fillStyle = '#e2e8f0';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'bottom';
-          ctx.fillText(label, el.x, el.y - 4);
+          text = ds.valueFormat === 'duration'
+            ? fmtHMS(raw)
+            : raw.toLocaleString('pt-BR');
+
+          if (type === 'line') {
+            color = ds.borderColor || '#e2e8f0';
+            y = ds.labelPosition === 'bottom' ? el.y + 13 : el.y - 8;
+            baseline = ds.labelPosition === 'bottom' ? 'top' : 'bottom';
+          } else if (isHorizontal) {
+            x = el.x + 5;
+            align = 'left';
+            baseline = 'middle';
+          } else {
+            y = el.y - 4;
+          }
         }
+
+        const w = ctx.measureText(text).width + 6;
+        const h = 13;
+        const x1 = align === 'left' ? x : x - w / 2;
+        const y1 = baseline === 'middle' ? y - h / 2 : (baseline === 'top' ? y : y - h);
+        const box = { x1, y1, x2: x1 + w, y2: y1 + h };
+
+        if (overlaps(box)) return;
+        drawnBoxes.push(box);
+
+        ctx.fillStyle = color;
+        ctx.textAlign = align;
+        ctx.textBaseline = baseline;
+        ctx.fillText(text, x, y);
       });
     });
 
@@ -160,16 +183,9 @@ function parseMins(cell) {
 
   const n = typeof cell.v === 'number' ? cell.v : parseFloat(txt.replace(',', '.'));
   if (!Number.isNaN(n) && n > 0) {
-    return n < 1 ? n * 1440 : n; // fração de dia do Sheets ou valor já em minutos
+    return n < 1 ? n * 1440 : n;
   }
   return null;
-}
-
-function fmtHMS(mins) {
-  if (!mins || mins <= 0 || Number.isNaN(mins)) return '00:00:00';
-  const sec = Math.round(mins * 60);
-  return [Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60]
-    .map(n => String(n).padStart(2, '0')).join(':');
 }
 
 const toISO = (dt) => dt
@@ -226,37 +242,113 @@ const findHeaderIdx = (cols, kws) => {
   return -1;
 };
 
-// Consulta cirúrgica por letras de colunas exatas + filtro de data no servidor do Google
-async function fetchExact(sheetName, selectCols, dateColLetter, extraWhere, startISO, endISO, force = false) {
+// Carrega AGENTES BASE (Col B = Nome, Col C = Liderança, Col D = Função)
+async function fetchAgentsBase(force = false) {
+  const bust = force ? `&_=${Date.now()}` : '';
+  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.agentesBase)}&tq=${encodeURIComponent('select B, C, D')}${bust}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const table = parseGviz(await res.text());
+  const list = [];
+
+  (table.rows || []).forEach(r => {
+    const nome = cTxt(r, 0);
+    const lider = cTxt(r, 1);
+    const funcao = cTxt(r, 2);
+    if (!nome || norm(nome) === 'nome' || norm(nome) === 'agente') return;
+    list.push({ nome, normNome: norm(nome), lider: norm(lider), funcao: norm(funcao) });
+  });
+  return list;
+}
+
+function findAgentInfo(agentName, agentsBase) {
+  const n = norm(agentName);
+  if (!n || !agentsBase.length) return null;
+  let found = agentsBase.find(a => a.normNome === n);
+  if (found) return found;
+  found = agentsBase.find(a => a.normNome.includes(n) || n.includes(a.normNome));
+  if (found) return found;
+  const parts = n.split(' ').filter(Boolean);
+  if (parts.length >= 2) {
+    return agentsBase.find(a => a.normNome.includes(parts[0]) && a.normNome.includes(parts[parts.length - 1])) || null;
+  }
+  return null;
+}
+
+function matchesLeader(leaderText, selectedLeader) {
+  if (!selectedLeader || selectedLeader === 'TODOS') return true;
+  const l = norm(leaderText);
+  if (!l) return false;
+  const target = norm(selectedLeader);
+  if (target === 'will') return l.includes('will') || l.includes('wilkem');
+  return l.includes(target);
+}
+
+function matchesSector(funcaoText, selectedSector) {
+  if (selectedSector === 'todos') return true;
+  const f = norm(funcaoText);
+  if (!f) return false;
+  if (selectedSector === 'helpdesk') return f.includes('helpdesk') || f.includes('chat') || f.includes('suporte');
+  if (selectedSector === 'teleoperadores') return f.includes('teleoperador') || f.includes('ligac');
+  if (selectedSector === 'sucesso_cliente') return f.includes('sucesso') || f.includes('cs') || f.includes('relacionamento');
+  return true;
+}
+
+function allowRecord(agentName, rowLeader, sector, leaderFilter, agentsBase) {
+  if (norm(agentName) === 'bot service account') return false;
+  const info = findAgentInfo(agentName, agentsBase);
+
+  // Filtro de setor/função (usa AGENTES BASE quando não for "todos")
+  if (sector !== 'todos') {
+    if (!info || !matchesSector(info.funcao, sector)) return false;
+  }
+
+  // Filtro de liderança (usa coluna da própria linha ou AGENTES BASE)
+  if (leaderFilter !== 'TODOS') {
+    const effectiveLeader = rowLeader || (info ? info.lider : '');
+    if (!matchesLeader(effectiveLeader, leaderFilter)) return false;
+  }
+
+  return true;
+}
+
+// Consulta com filtro no servidor + fallback automático local se vier 0 linhas
+async function fetchExact(sheetName, selectCols, dateColLetter, startISO, endISO, force = false) {
   const bust = force ? `&_=${Date.now()}` : '';
   const base = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
 
-  // 1. Descobre o tipo da coluna de data (date vs datetime vs string)
   const metaRes = await fetch(`${base}&tq=${encodeURIComponent(`select ${dateColLetter} limit 1`)}${bust}`);
   if (!metaRes.ok) throw new Error(`HTTP ${metaRes.status}`);
   const meta = parseGviz(await metaRes.text());
   const dType = meta.cols?.[0]?.type || 'string';
 
   const endNextISO = addDaysISO(endISO, 1);
-  const wheres = [];
   let filteredServer = false;
+  let query = `select ${selectCols} limit 15000`;
 
   if (dType === 'date') {
-    wheres.push(`${dateColLetter} >= date '${startISO}' and ${dateColLetter} <= date '${endISO}'`);
+    query = `select ${selectCols} where ${dateColLetter} >= date '${startISO}' and ${dateColLetter} <= date '${endISO}'`;
     filteredServer = true;
   } else if (dType === 'datetime') {
-    wheres.push(`${dateColLetter} >= datetime '${startISO} 00:00:00' and ${dateColLetter} < datetime '${endNextISO} 00:00:00'`);
+    query = `select ${selectCols} where ${dateColLetter} >= datetime '${startISO} 00:00:00' and ${dateColLetter} < datetime '${endNextISO} 00:00:00'`;
     filteredServer = true;
   }
-  if (extraWhere) wheres.push(extraWhere);
 
-  const whereClause = wheres.length ? ` where ${wheres.join(' and ')}` : '';
-  const limitClause = filteredServer ? '' : ' limit 15000';
-  const query = `select ${selectCols}${whereClause}${limitClause}`;
-
-  const res = await fetch(`${base}&tq=${encodeURIComponent(query)}${bust}`);
+  let res = await fetch(`${base}&tq=${encodeURIComponent(query)}${bust}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const table = parseGviz(await res.text());
+  let table = parseGviz(await res.text());
+
+  // Fallback se o filtro no servidor retornar 0 linhas (ex.: coluna de data mista)
+  if (filteredServer && !table.rows.length) {
+    const fbRes = await fetch(`${base}&tq=${encodeURIComponent(`select ${selectCols} limit 15000`)}${bust}`);
+    if (fbRes.ok) {
+      const fbTable = parseGviz(await fbRes.text());
+      if (fbTable.rows.length) {
+        table = fbTable;
+        filteredServer = false;
+      }
+    }
+  }
 
   return {
     table,
@@ -269,13 +361,11 @@ async function fetchExact(sheetName, selectCols, dateColLetter, extraWhere, star
   };
 }
 
-function aggHubsoft(hubTable, keySet, teamList) {
-  // Colunas fixas pela arquitetura: A (0) = Agente, H (7) = data_cadastro, O (14) = status
+function aggHubsoft(hubTable, keySet, sector, leaderFilter, agentsBase) {
   const cols = hubTable.cols || [];
-  const idxAgent = 0;
-  const idxDate = 7;
-  const idxStatus = 14;
-  // Colunas complementares (se existirem na aba HUBSOFT)
+  const idxAgent = 0;  // Col A
+  const idxDate = 7;   // Col H
+  const idxStatus = 14; // Col O
   const idxTipo = findHeaderIdx(cols, ['tipo', 'assunto', 'categoria']);
   const idxMotivo = findHeaderIdx(cols, ['motivo', 'fechamento', 'solucao']);
   const idxCidade = findHeaderIdx(cols, ['cidade', 'municipio', 'local']);
@@ -287,7 +377,8 @@ function aggHubsoft(hubTable, keySet, teamList) {
     const dk = toISO(parseDate(r.c?.[idxDate]));
     if (!keySet.has(dk)) return;
     const ag = cTxt(r, idxAgent);
-    if (ag && !matchesTeam(ag, teamList)) return;
+    if (!allowRecord(ag, '', sector, leaderFilter, agentsBase)) return;
+
     total++;
     if (ag) agent[ag] = (agent[ag] || 0) + 1;
     const st = cTxt(r, idxStatus); if (st) status[st] = (status[st] || 0) + 1;
@@ -306,10 +397,8 @@ function aggHubsoft(hubTable, keySet, teamList) {
   };
 }
 
-function buildHelpdesk(tables, startISO, endISO) {
-  // CHAT select A, C, F, J, P, R, S  => índices: 0:Agente, 1:Data, 2:Operação, 3:Tabulação, 4:TME, 5:1ºTMR, 6:TMA
+function buildChatDataset(tables, startISO, endISO, sector, leaderFilter, agentsBase) {
   const chatRows = tables.chat?.rows || [];
-  // CHAT NOTA select A, C, U => índices: 0:Agente, 1:Data, 2:Score
   const notaRows = tables.chatNota?.rows || [];
 
   const keys = buildDateKeys(startISO, endISO);
@@ -320,7 +409,7 @@ function buildHelpdesk(tables, startISO, endISO) {
 
   const byAgent = {}, byTab = {};
   let liq = 0, tr = 0, slaOk = 0, slaTot = 0;
-  let tmaS = 0, tmaC = 0, tmrS = 0, tmrC = 0, tmeS = 0, tmeC = 0;
+  let tmaS = 0, tmaC = 0, tmrS = 0, tmrC = 0;
 
   chatRows.forEach(r => {
     const dt = parseDate(r.c?.[1]);
@@ -328,9 +417,9 @@ function buildHelpdesk(tables, startISO, endISO) {
     if (!keySet.has(dk)) return;
 
     const agent = cTxt(r, 0);
-    if (norm(agent) === 'bot service account') return;
+    if (!allowRecord(agent, '', sector, leaderFilter, agentsBase)) return;
+
     const tab = cTxt(r, 3);
-    const tme = parseMins(r.c?.[4]);
     const tmr = parseMins(r.c?.[5]);
     const tma = parseMins(r.c?.[6]);
     const isTr = norm(tab) === 'transferencia' || norm(tab).includes('transfer');
@@ -347,7 +436,6 @@ function buildHelpdesk(tables, startISO, endISO) {
       byDay[dk].tmrS += tmr; byDay[dk].tmrC++;
       tmrS += tmr; tmrC++;
     }
-    if (tme !== null && tme > 0) { tmeS += tme; tmeC++; }
 
     const hr = dt ? dt.getHours() : null;
     if (hr !== null && hr >= 7 && hr <= 22) byHour[`${String(hr).padStart(2, '0')}h`]++;
@@ -359,13 +447,20 @@ function buildHelpdesk(tables, startISO, endISO) {
     if (tab) byTab[tab] = (byTab[tab] || 0) + 1;
   });
 
-  // Avaliações (CHAT NOTA!A,C,U)
+  // Avaliações (CHAT NOTA!A,C,U — filtrado em JS para aceitar número ou texto)
   const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
   let notaSum = 0, notaCnt = 0;
   notaRows.forEach(r => {
     const dk = toISO(parseDate(r.c?.[1]));
     if (!keySet.has(dk)) return;
-    const v = cNum(r, 2);
+    const agent = cTxt(r, 0);
+    if (!allowRecord(agent, '', sector, leaderFilter, agentsBase)) return;
+
+    let v = cNum(r, 2);
+    if (v === null) {
+      const m = cTxt(r, 2).match(/[1-5]/);
+      if (m) v = Number(m[0]);
+    }
     if (v === null || v <= 0 || v > 5) return;
     const rd = Math.round(v);
     stars[rd === 1 ? '1 Estrela' : `${rd} Estrelas`]++;
@@ -373,10 +468,11 @@ function buildHelpdesk(tables, startISO, endISO) {
     notaCnt++;
   });
 
-  const hub = aggHubsoft(tables.hubsoft || { cols: [], rows: [] }, keySet, HELPDESK_AGENTS);
+  const hub = aggHubsoft(tables.hubsoft || { cols: [], rows: [] }, keySet, sector, leaderFilter, agentsBase);
   const bruto = liq + tr;
 
   return {
+    mode: 'chat',
     startISO, endISO,
     kpis: [
       { label: 'Atendimento Líquido', value: liq.toLocaleString('pt-BR'), sub: bruto ? `${((liq / bruto) * 100).toFixed(1)}% do bruto` : 'Sem registros', accent: 'text-cyan-300' },
@@ -401,12 +497,9 @@ function buildHelpdesk(tables, startISO, endISO) {
   };
 }
 
-function buildTele(tables, startISO, endISO) {
-  // LIG. RECEBIDA select A,B,C,E,G,J,P => 0:Data, 1:Agente, 2:Liderança, 3:Qtd, 4:TempoTotal, 5:TempoEspera, 6:TMA_seg
+function buildTeleDataset(tables, startISO, endISO, leaderFilter, agentsBase) {
   const recRows = tables.ligRecebida?.rows || [];
-  // LIG. EFETUADA select A,B,C,E,G => 0:Data, 1:Agente, 2:Liderança, 3:Qtd, 4:TempoTotal
   const efeRows = tables.ligEfetuada?.rows || [];
-  // LIG. NOTA select A,B,C,E => 0:Data, 1:Agente, 2:Liderança, 3:Nota
   const notaRows = tables.ligNota?.rows || [];
 
   const keys = buildDateKeys(startISO, endISO);
@@ -420,7 +513,10 @@ function buildTele(tables, startISO, endISO) {
     const dk = toISO(parseDate(r.c?.[0]));
     if (!keySet.has(dk)) return;
     const ag = cTxt(r, 1);
-    const qty = cNum(r, 3) || 0;
+    const rowLider = cTxt(r, 2);
+    if (!allowRecord(ag, rowLider, 'todos', leaderFilter, agentsBase)) return;
+
+    const qty = cNum(r, 3) ?? 0;
     if (qty > 0) {
       byDay[dk].rec += qty;
       totRec += qty;
@@ -431,7 +527,6 @@ function buildTele(tables, startISO, endISO) {
     const tEsp = parseMins(r.c?.[5]);
     if (tEsp !== null && tEsp > 0) tempoEspMin += tEsp;
 
-    // Col P: TMA em segundos (> 0)
     const tmaSec = cNum(r, 6);
     if (tmaSec !== null && tmaSec > 0) {
       byDay[dk].tmaSecSum += tmaSec;
@@ -443,7 +538,11 @@ function buildTele(tables, startISO, endISO) {
     const dk = toISO(parseDate(r.c?.[0]));
     if (!keySet.has(dk)) return;
     const ag = cTxt(r, 1);
-    const qty = cNum(r, 3) || 0;
+    const rowLider = cTxt(r, 2);
+    if (!allowRecord(ag, rowLider, 'todos', leaderFilter, agentsBase)) return;
+
+    const qtyVal = cNum(r, 3);
+    const qty = qtyVal !== null ? qtyVal : 1;
     if (qty > 0) {
       byDay[dk].efe += qty;
       totEfe += qty;
@@ -453,12 +552,15 @@ function buildTele(tables, startISO, endISO) {
     if (tTot !== null && tTot > 0) tempoEfeMin += tTot;
   });
 
-  // LIG. NOTA (Col E > 0)
   const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
   let notaSum = 0, notaCnt = 0;
   notaRows.forEach(r => {
     const dk = toISO(parseDate(r.c?.[0]));
     if (!keySet.has(dk)) return;
+    const ag = cTxt(r, 1);
+    const rowLider = cTxt(r, 2);
+    if (!allowRecord(ag, rowLider, 'todos', leaderFilter, agentsBase)) return;
+
     const v = cNum(r, 3);
     if (v === null || v <= 0 || v > 5) return;
     const rd = Math.round(v);
@@ -467,7 +569,6 @@ function buildTele(tables, startISO, endISO) {
     notaCnt++;
   });
 
-  // LIG. TABULAÇÃO (detecção por cabeçalho)
   const tabTbl = tables.ligTabulacao || { cols: [], rows: [] };
   const tDateIdx = findHeaderIdx(tabTbl.cols, ['data', 'dia', 'inicio']);
   const tNameIdx = findHeaderIdx(tabTbl.cols, ['tabula', 'motivo', 'assunto', 'categoria']);
@@ -479,12 +580,13 @@ function buildTele(tables, startISO, endISO) {
     if (lb && !/^\d{2}\/\d{2}\/\d{4}/.test(lb)) byTab[lb] = (byTab[lb] || 0) + 1;
   });
 
-  const hub = aggHubsoft(tables.hubsoft || { cols: [], rows: [] }, keySet, TELE_AGENTS);
+  const hub = aggHubsoft(tables.hubsoft || { cols: [], rows: [] }, keySet, 'teleoperadores', leaderFilter, agentsBase);
   const totLig = totRec + totEfe;
   const tmaMedioMin = totLig > 0 ? (tempoRecMin + tempoEfeMin) / totLig : 0;
   const tmeMedioMin = totRec > 0 ? tempoEspMin / totRec : 0;
 
   return {
+    mode: 'tele',
     startISO, endISO,
     kpis: [
       { label: 'Lig. Recebidas', value: totRec.toLocaleString('pt-BR'), sub: `TME Médio: ${fmtHMS(tmeMedioMin)}`, accent: 'text-orange-300' },
@@ -514,21 +616,33 @@ export function initRelatorio(container) {
   const yesterdayISO = addDaysISO(todayISO, -1);
 
   let activeSector = 'helpdesk';
+  let activeLeader = 'TODOS';
   let activePreset = 'semanal';
   let startISO = addDaysISO(yesterdayISO, -6);
   let endISO = yesterdayISO;
   let charts = [];
+  let cachedAgentsBase = null;
 
   container.innerHTML = `
     <div class="space-y-4">
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
+        <!-- LINHA 1: SETORES + LIDERANÇA + AÇÕES -->
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
-          <div id="rel-sector-tabs" class="flex items-center gap-1.5">
-            <button data-sector="helpdesk" class="rel-sec-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition">Helpdesk</button>
-            <button data-sector="teleoperadores" class="rel-sec-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition">Teleoperadores</button>
+          <div id="rel-sector-tabs" class="flex flex-wrap items-center gap-1.5">
+            ${SECTORS.map(s => `
+              <button data-sector="${s.id}" class="rel-sec-btn px-3.5 py-2 rounded-lg text-xs font-semibold transition">${esc(s.label)}</button>
+            `).join('')}
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5">
+              <label for="rel-leader-select" class="text-[10px] font-bold uppercase text-slate-400">Liderança:</label>
+              <select id="rel-leader-select"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100 focus:outline-none focus:border-blue-500">
+                ${LEADERS.map(l => `<option value="${l.id}">${esc(l.label)}</option>`).join('')}
+              </select>
+            </div>
+
             <button id="rel-diag-toggle" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">
               Status da Planilha
             </button>
@@ -538,6 +652,7 @@ export function initRelatorio(container) {
           </div>
         </div>
 
+        <!-- LINHA 2: PAINEL DE DATA + ATALHOS -->
         <div class="flex flex-wrap items-end justify-between gap-3">
           <div class="flex flex-wrap items-end gap-2">
             <div>
@@ -557,10 +672,10 @@ export function initRelatorio(container) {
           </div>
 
           <div id="rel-presets" class="flex flex-wrap items-center gap-1.5">
-            <button data-preset="diario" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition">Ontem</button>
-            <button data-preset="semanal" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-800 text-blue-300 border border-blue-500/60 transition">7 dias</button>
-            <button data-preset="mensal" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition">31 dias</button>
-            <button data-preset="mes_atual" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition">Mês Atual</button>
+            <button data-preset="diario" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition">Ontem</button>
+            <button data-preset="semanal" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition">7 dias</button>
+            <button data-preset="mensal" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition">31 dias</button>
+            <button data-preset="mes_atual" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition">Mês Atual</button>
           </div>
         </div>
 
@@ -576,6 +691,7 @@ export function initRelatorio(container) {
   const diagEl = container.querySelector('#rel-diag-panel');
   const inpStart = container.querySelector('#rel-date-start');
   const inpEnd = container.querySelector('#rel-date-end');
+  const selLeader = container.querySelector('#rel-leader-select');
 
   const clearCharts = () => { charts.forEach(c => { try { c.destroy(); } catch {} }); charts = []; };
 
@@ -586,8 +702,8 @@ export function initRelatorio(container) {
         ${sub ? `<p class="text-[11px] text-slate-400">${esc(sub)}</p>` : ''}
       </div>
       ${empty
-        ? `<div class="h-56 flex items-center justify-center rounded-lg bg-slate-950/60 border border-slate-800/80 text-xs text-slate-500">Sem registros para este gráfico no período selecionado.</div>`
-        : `<div class="relative w-full ${full ? 'h-72' : 'h-64'}"><canvas id="${id}"></canvas></div>`}
+        ? `<div class="h-56 flex items-center justify-center rounded-lg bg-slate-950/60 border border-slate-800/80 text-xs text-slate-500">Sem registros para este gráfico no período/filtro selecionado.</div>`
+        : `<div class="relative w-full ${full ? 'h-80' : 'h-64'}"><canvas id="${id}"></canvas></div>`}
     </div>`;
 
   const addChart = (Chart, id, cfg) => {
@@ -605,10 +721,10 @@ export function initRelatorio(container) {
       },
       options: {
         indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-        layout: { padding: { right: 38 } },
+        layout: { padding: { right: 42 } },
         plugins: { legend: { display: false } },
         scales: {
-          x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+          x: { grace: '12%', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
           y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 10 } } }
         }
       }
@@ -648,12 +764,24 @@ export function initRelatorio(container) {
           </div>`).join('')}
       </div>`;
 
-    if (activeSector === 'helpdesk') {
+    const durationTooltip = {
+      callbacks: {
+        label(ctx) {
+          const dsCfg = ctx.dataset;
+          const val = ctx.parsed.y;
+          if (dsCfg.valueFormat === 'duration') return `${dsCfg.label}: ${fmtHMS(val)}`;
+          return `${dsCfg.label}: ${Number(val).toLocaleString('pt-BR')}`;
+        }
+      }
+    };
+
+    if (ds.mode === 'chat') {
       const hasDaily = ds.daily.some(d => d.liq > 0 || d.tr > 0);
       const hasHour = Object.values(ds.byHour).some(v => v > 0);
+      const sectorLabel = SECTORS.find(s => s.id === activeSector)?.label || 'Helpdesk';
 
       bodyEl.innerHTML = `${kpis}<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        ${card('ch-main', 'Atendimento Líquido × Transferência + TMA / 1º TMR', `Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)}`, true, !hasDaily)}
+        ${card('ch-main', `Atendimento Líquido × Transferência + TMA / 1º TMR (${sectorLabel})`, `Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)} • Tempos em duração (HH:MM:SS)`, true, !hasDaily)}
         ${card('ch-hour', 'Distribuição por Hora (07h às 22h)', 'Volume de atendimentos por faixa horária', false, !hasHour)}
         ${card('ch-stars', 'Avaliação (Estrelas)', 'Scores > 0 na aba CHAT NOTA (Coluna U)', false, !ds.starsTotal)}
         ${card('ch-agent', 'Atendimento Chat por Agente', 'Líquido vs. Transferência por colaborador', false, !ds.agentList.length)}
@@ -673,18 +801,18 @@ export function initRelatorio(container) {
             datasets: [
               { label: 'Atendimento Líquido', data: ds.daily.map(d => d.liq), backgroundColor: '#06b6d4', borderRadius: 4, yAxisID: 'y' },
               { label: 'Transferência', data: ds.daily.map(d => d.tr), backgroundColor: '#f59e0b', borderRadius: 4, yAxisID: 'y' },
-              { label: 'TMA (min)', data: ds.daily.map(d => d.tma), valueFormat: 'min', type: 'line', borderColor: '#38bdf8', backgroundColor: '#38bdf8', tension: 0.3, yAxisID: 'y1', pointRadius: 3 },
-              { label: '1º TMR (min)', data: ds.daily.map(d => d.tmr), valueFormat: 'min', type: 'line', borderColor: '#10b981', backgroundColor: '#10b981', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
+              { label: 'TMA', data: ds.daily.map(d => d.tma), valueFormat: 'duration', labelPosition: 'top', type: 'line', borderColor: '#38bdf8', backgroundColor: '#38bdf8', tension: 0.3, yAxisID: 'y1', pointRadius: 3 },
+              { label: '1º TMR', data: ds.daily.map(d => d.tmr), valueFormat: 'duration', labelPosition: 'bottom', type: 'line', borderColor: '#10b981', backgroundColor: '#10b981', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
             ]
           },
           options: {
             responsive: true, maintainAspectRatio: false,
-            layout: { padding: { top: 22 } },
-            plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+            layout: { padding: { top: 24 } },
+            plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }, tooltip: durationTooltip },
             scales: {
               x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
-              y: { position: 'left', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
-              y1: { position: 'right', grid: { display: false }, ticks: { color: '#38bdf8', font: { size: 10 }, callback: v => `${v}m` } }
+              y: { position: 'left', grace: '20%', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+              y1: { position: 'right', grace: '20%', grid: { display: false }, ticks: { color: '#38bdf8', font: { size: 10 }, callback: v => fmtHMS(v) } }
             }
           }
         });
@@ -698,7 +826,10 @@ export function initRelatorio(container) {
             responsive: true, maintainAspectRatio: false,
             layout: { padding: { top: 20 } },
             plugins: { legend: { display: false } },
-            scales: { x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10 } } }, y: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } } }
+            scales: {
+              x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+              y: { grace: '15%', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } }
+            }
           }
         });
       }
@@ -717,9 +848,12 @@ export function initRelatorio(container) {
           },
           options: {
             indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-            layout: { padding: { right: 38 } },
+            layout: { padding: { right: 42 } },
             plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 10 } } } },
-            scales: { x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } }, y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 10 } } } }
+            scales: {
+              x: { grace: '12%', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+              y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 10 } } }
+            }
           }
         });
       }
@@ -734,7 +868,7 @@ export function initRelatorio(container) {
       const hasDaily = ds.daily.some(d => d.rec > 0 || d.efe > 0);
 
       bodyEl.innerHTML = `${kpis}<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        ${card('ch-main', 'Atendimento Lig. Recebida e Efetuada + TMA', `Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)}`, true, !hasDaily)}
+        ${card('ch-main', 'Atendimento Lig. Recebida e Efetuada + TMA', `Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)} • TMA em duração (HH:MM:SS)`, true, !hasDaily)}
         ${card('ch-stars', 'Avaliação (Estrelas)', 'Notas > 0 na aba LIG. NOTA (Coluna E)', false, !ds.starsTotal)}
         ${card('ch-agent', 'Atendimento por Agente', 'Soma de Recebidas (Col E) + Efetuadas (Col E)', false, !ds.byAgent.length)}
         ${card('ch-hub-ag', 'Atendimento Hubsoft por Agente', 'Registros na aba HUBSOFT (Coluna A / Data Coluna H)', false, !ds.hub.agent.length)}
@@ -752,17 +886,17 @@ export function initRelatorio(container) {
             datasets: [
               { label: 'Lig. Recebida', data: ds.daily.map(d => d.rec), backgroundColor: '#f97316', borderRadius: 4, yAxisID: 'y' },
               { label: 'Lig. Efetuada', data: ds.daily.map(d => d.efe), backgroundColor: '#2563eb', borderRadius: 4, yAxisID: 'y' },
-              { label: 'TMA (min)', data: ds.daily.map(d => d.tma), valueFormat: 'min', type: 'line', borderColor: '#f43f5e', backgroundColor: '#f43f5e', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
+              { label: 'TMA', data: ds.daily.map(d => d.tma), valueFormat: 'duration', labelPosition: 'top', type: 'line', borderColor: '#f43f5e', backgroundColor: '#f43f5e', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
             ]
           },
           options: {
             responsive: true, maintainAspectRatio: false,
-            layout: { padding: { top: 22 } },
-            plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+            layout: { padding: { top: 24 } },
+            plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }, tooltip: durationTooltip },
             scales: {
               x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
-              y: { position: 'left', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
-              y1: { position: 'right', grid: { display: false }, ticks: { color: '#f43f5e', font: { size: 10 }, callback: v => `${v}m` } }
+              y: { position: 'left', grace: '20%', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+              y1: { position: 'right', grace: '20%', grid: { display: false }, ticks: { color: '#f43f5e', font: { size: 10 }, callback: v => fmtHMS(v) } }
             }
           }
         });
@@ -782,8 +916,8 @@ export function initRelatorio(container) {
     container.querySelectorAll('.rel-sec-btn').forEach(b => {
       const act = b.dataset.sector === activeSector;
       b.className = act
-        ? 'rel-sec-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
-        : 'rel-sec-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
+        ? 'rel-sec-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
+        : 'rel-sec-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
     });
     container.querySelectorAll('.rel-pre-btn').forEach(b => {
       const act = b.dataset.preset === activePreset;
@@ -804,7 +938,7 @@ export function initRelatorio(container) {
       return;
     }
 
-    const cKey = `${CACHE_PREFIX}${activeSector}_${startISO}_${endISO}`;
+    const cKey = `${CACHE_PREFIX}${activeSector}_${activeLeader}_${startISO}_${endISO}`;
     const cached = !force ? readCache(cKey) : null;
     if (cached) {
       await render(cached);
@@ -814,27 +948,33 @@ export function initRelatorio(container) {
     }
 
     try {
-      const jobs = activeSector === 'helpdesk'
+      if (!cachedAgentsBase || force) {
+        try { cachedAgentsBase = await fetchAgentsBase(force); }
+        catch { cachedAgentsBase = []; }
+      }
+
+      const isTele = activeSector === 'teleoperadores';
+      const jobs = isTele
         ? [
-            { k: 'chat', s: SHEETS.chat, cols: 'A, C, F, J, P, R, S', d: 'C', w: '' },
-            { k: 'chatNota', s: SHEETS.chatNota, cols: 'A, C, U', d: 'C', w: 'U > 0' },
-            { k: 'hubsoft', s: SHEETS.hubsoft, cols: '*', d: 'H', w: '' }
+            { k: 'ligRecebida', s: SHEETS.ligRecebida, cols: 'A, B, C, E, G, J, P', d: 'A' },
+            { k: 'ligEfetuada', s: SHEETS.ligEfetuada, cols: 'A, B, C, E, G', d: 'A' },
+            { k: 'ligNota', s: SHEETS.ligNota, cols: 'A, B, C, E', d: 'A' },
+            { k: 'ligTabulacao', s: SHEETS.ligTabulacao, cols: '*', d: 'A' },
+            { k: 'hubsoft', s: SHEETS.hubsoft, cols: '*', d: 'H' }
           ]
         : [
-            { k: 'ligRecebida', s: SHEETS.ligRecebida, cols: 'A, B, C, E, G, J, P', d: 'A', w: '' },
-            { k: 'ligEfetuada', s: SHEETS.ligEfetuada, cols: 'A, B, C, E, G', d: 'A', w: '' },
-            { k: 'ligNota', s: SHEETS.ligNota, cols: 'A, B, C, E', d: 'A', w: 'E > 0' },
-            { k: 'ligTabulacao', s: SHEETS.ligTabulacao, cols: '*', d: 'A', w: '' },
-            { k: 'hubsoft', s: SHEETS.hubsoft, cols: '*', d: 'H', w: '' }
+            { k: 'chat', s: SHEETS.chat, cols: 'A, C, F, J, P, R, S', d: 'C' },
+            { k: 'chatNota', s: SHEETS.chatNota, cols: 'A, C, U', d: 'C' },
+            { k: 'hubsoft', s: SHEETS.hubsoft, cols: '*', d: 'H' }
           ];
 
       const tables = {};
-      const diagLines = [];
+      const diagLines = [`<div><strong class="text-emerald-300">AGENTES BASE:</strong> ${cachedAgentsBase.length} agentes carregados</div>`];
       const warns = [];
 
       await Promise.all(jobs.map(async job => {
         try {
-          const res = await fetchExact(job.s, job.cols, job.d, job.w, startISO, endISO, force);
+          const res = await fetchExact(job.s, job.cols, job.d, startISO, endISO, force);
           tables[job.k] = res.table;
           diagLines.push(`<div><strong class="text-blue-300">${esc(res.meta.sheetName)}:</strong> ${res.meta.rows} linhas • Coluna data: ${esc(res.meta.dateCol)} • Filtro servidor: ${res.meta.filteredServer ? 'Sim' : 'Local'}</div>`);
         } catch (e) {
@@ -846,9 +986,9 @@ export function initRelatorio(container) {
 
       diagEl.innerHTML = `<p class="font-bold text-white mb-1">Status da Planilha (${dayBR(startISO)} a ${dayBR(endISO)})</p>${diagLines.join('')}`;
 
-      const ds = activeSector === 'helpdesk'
-        ? buildHelpdesk(tables, startISO, endISO)
-        : buildTele(tables, startISO, endISO);
+      const ds = isTele
+        ? buildTeleDataset(tables, startISO, endISO, activeLeader, cachedAgentsBase)
+        : buildChatDataset(tables, startISO, endISO, activeSector, activeLeader, cachedAgentsBase);
 
       writeCache(cKey, ds);
       await render(ds);
@@ -868,6 +1008,11 @@ export function initRelatorio(container) {
   container.querySelector('#rel-sector-tabs').addEventListener('click', e => {
     const b = e.target.closest('.rel-sec-btn');
     if (b && b.dataset.sector !== activeSector) { activeSector = b.dataset.sector; load(false); }
+  });
+
+  selLeader.addEventListener('change', () => {
+    activeLeader = selLeader.value;
+    load(false);
   });
 
   container.querySelector('#rel-presets').addEventListener('click', e => {
