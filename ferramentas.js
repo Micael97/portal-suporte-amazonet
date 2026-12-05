@@ -28,6 +28,12 @@ const TOOLS = [
     label: 'Redes Wi-Fi (2.4 / 5 / 6 GHz)',
     file: 'wifi.html',
     desc: 'Guia POP-WIFI-04: diferenças entre 2.4, 5 e 6 GHz, evolução Wi-Fi 1–7, Band Steering, vídeos e simulador.'
+  },
+  {
+    id: 'rssi',
+    label: 'RSSI, dBm & SNR (Wi-Fi)',
+    file: 'rssi.html',
+    desc: 'Guia POP-WIFI-03: intensidade (RSSI/dBm), qualidade (SNR), calculadora interativa, vistoria por cômodo e soluções.'
   }
 ];
 
