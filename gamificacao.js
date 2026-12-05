@@ -97,20 +97,26 @@ function renderAvatar(foto, nome, sizeClass = 'w-10 h-10 text-xs') {
     </div>`;
 }
 
+const isNameHeader = (h) =>
+  h.includes('nome') || h.includes('agente') || h.includes('colaborador') || h.includes('operador') || h.includes('atendente');
+
 function extractRanking(rows) {
   let headerIdx = rows.findIndex(r => {
     const joined = r.map(norm);
-    return joined.some(c => c.includes('nome')) &&
-           joined.some(c => c.includes('pontua') || c.includes('posi') || c.includes('porcent'));
+    return joined.some(isNameHeader) &&
+           joined.some(c => c.includes('pontua') || c.includes('ponto') || c.includes('posi') || c.includes('porcent') || c.includes('lig.') || c.includes('tma') || c.includes('nota'));
   });
-  if (headerIdx === -1) headerIdx = 0;
+  if (headerIdx === -1) {
+    headerIdx = rows.findIndex(r => r.map(norm).some(isNameHeader));
+  }
+  if (headerIdx === -1) return { items: [], ipcCols: [], debugRows: rows.slice(0, 6) };
 
   const headers = rows[headerIdx] || [];
   const normHeaders = headers.map(norm);
 
-  const idxPos = normHeaders.findIndex(h => h.includes('posi') || h === '#' || h === 'rank');
+  const idxPos = normHeaders.findIndex(h => h.includes('posi') || h === '#' || h === 'rank' || h === 'pos');
   const idxFoto = normHeaders.findIndex(h => h.includes('foto') || h.includes('avatar') || h.includes('img'));
-  const idxNome = normHeaders.findIndex(h => h.includes('nome') || h.includes('agente') || h.includes('colaborador'));
+  const idxNome = normHeaders.findIndex(isNameHeader);
   const idxPontos = normHeaders.findIndex(h => h.includes('pontua') || h.includes('ponto') || h === 'pts');
   const idxPct = normHeaders.findIndex(h => h.includes('porcent') || h.includes('meta') || h === '%' || h === 'ipc');
 
@@ -135,7 +141,7 @@ function extractRanking(rows) {
     });
   }
 
-  return { items, ipcCols };
+  return { items, ipcCols, debugRows: rows.slice(0, 6) };
 }
 
 function renderPodium(items) {
@@ -302,11 +308,29 @@ export function initGamificacao(container) {
       const res = await fetch(csvUrl);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
+
+      if (/^\s*<!doctype|^\s*<html/i.test(text)) {
+        bodyEl.innerHTML = `
+          <div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200 space-y-1">
+            <p class="font-bold">O Google Sheets retornou HTML em vez de CSV.</p>
+            <p class="text-rose-300/80">No Google Sheets, abra <strong>Arquivo → Compartilhar → Publicar na Web</strong> e confirme se a planilha inteira (ou essas duas abas) está publicada.</p>
+          </div>`;
+        return;
+      }
+
       const rows = parseCSV(text);
-      const { items, ipcCols } = extractRanking(rows);
+      const { items, ipcCols, debugRows } = extractRanking(rows);
 
       if (!items.length) {
-        bodyEl.innerHTML = `<div class="rounded-xl border border-amber-800/60 bg-amber-950/30 p-6 text-xs text-amber-200">Nenhum dado encontrado nesta aba. Verifique se o cabeçalho contém as colunas <code>POSIÇÃO</code>, <code>NOME</code> e <code>PONTUAÇÃO</code>.</div>`;
+        const preview = (debugRows || [])
+          .map((r, i) => `Linha ${i + 1}: ${r.filter(Boolean).join(' | ')}`)
+          .join('\n');
+        bodyEl.innerHTML = `
+          <div class="rounded-xl border border-amber-800/60 bg-amber-950/30 p-5 text-xs text-amber-200 space-y-2">
+            <p class="font-bold">Cabeçalho não reconhecido automaticamente nesta aba.</p>
+            <p class="text-amber-300/80">Primeiras linhas recebidas da planilha (envie este trecho para ajustarmos o mapeamento exato):</p>
+            <pre class="bg-slate-950/80 border border-slate-800 rounded-lg p-3 text-[11px] text-slate-300 overflow-x-auto whitespace-pre-wrap">${esc(preview || '(resposta vazia)')}</pre>
+          </div>`;
         return;
       }
 
@@ -320,7 +344,7 @@ export function initGamificacao(container) {
       bodyEl.innerHTML = `
         <div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200 space-y-1">
           <p class="font-bold">Não foi possível carregar os dados da planilha (${esc(err.message)}).</p>
-          <p class="text-rose-300/80">Confirme se a planilha está publicada na Web como CSV ou use o botão <strong>Planilha Original ↗</strong> acima.</p>
+          <p class="text-rose-300/80">Confirme se a planilha está publicada na Web ou use o botão <strong>Planilha Original ↗</strong> acima.</p>
         </div>`;
     }
   }
