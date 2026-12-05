@@ -120,59 +120,75 @@
 
         <!-- ABA: ESCALAS -->
         <div id="tab-escalas" class="tab-content hidden space-y-4">
-          <section class="leader-only hidden bg-slate-900 border border-blue-900/60 rounded-xl p-4 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
-              <div>
-                <h2 class="text-sm font-bold text-blue-400 uppercase">Editor de Escala (Liderança)</h2>
-                <p class="text-xs text-slate-400">Clique nas células da tabela para alternar: Trabalho → F → HE → FE</p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <label class="text-xs text-slate-400">Início (Seg):</label>
-                <input id="sched-start-date" type="date" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs" />
-                <button id="btn-gen-week" type="button" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-xs font-semibold">Gerar 7 dias</button>
-                <button id="btn-save-sched" type="button" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Salvar no Banco</button>
-              </div>
-            </div>
+          <!-- SUB-ABAS DE ESCALAS -->
+          <div class="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+            <button data-subtab="helpdesk" class="subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white">
+              Escala Helpdesk
+            </button>
+            <button data-subtab="atividades" class="subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">
+              Atividades Teleoperadores
+            </button>
+          </div>
 
-            <form id="add-staff-form" class="grid grid-cols-1 sm:grid-cols-5 gap-2">
-              <input id="staff-name" type="text" required placeholder="Nome do colaborador"
-                class="sm:col-span-2 px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs" />
-              <select id="staff-team" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs">
-                <option value="01">Equipe 01</option>
-                <option value="02">Equipe 02</option>
-                <option value="SAC">Teleoperador</option>
-              </select>
-              <select id="staff-turno" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs">
-                <option value="M">M (07:00 às 16:24)</option>
-                <option value="Inter">Inter (09:00 às 18:24)</option>
-                <option value="N">N (12:36 às 22:00)</option>
-              </select>
-              <button type="submit" class="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-xs font-semibold">+ Adicionar</button>
-            </form>
-          </section>
-
-          <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div class="flex flex-wrap items-center gap-2">
-                <input id="sched-search" type="text" placeholder="Buscar colaborador..."
-                  class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs w-44" />
-                <button data-code="F" class="code-btn px-2.5 py-1 rounded border border-red-800/60 bg-red-950/40 text-red-300 text-xs font-bold">F (<span id="cnt-f">0</span>)</button>
-                <button data-code="HE" class="code-btn px-2.5 py-1 rounded border border-amber-800/60 bg-amber-950/40 text-amber-300 text-xs font-bold">HE (<span id="cnt-he">0</span>)</button>
-                <button data-code="FE" class="code-btn px-2.5 py-1 rounded border border-blue-800/60 bg-blue-950/40 text-blue-300 text-xs font-bold">FE (<span id="cnt-fe">0</span>)</button>
+          <!-- SUB-ABA 1: HELPDESK -->
+          <div id="subtab-helpdesk" class="space-y-4">
+            <section class="leader-only hidden bg-slate-900 border border-blue-900/60 rounded-xl p-4 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                <div>
+                  <h2 class="text-sm font-bold text-blue-400 uppercase">Editor de Escala (Liderança)</h2>
+                  <p class="text-xs text-slate-400">Clique nas células da tabela para alternar: Trabalho → F → HE → FE</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="text-xs text-slate-400">Início (Seg):</label>
+                  <input id="sched-start-date" type="date" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs" />
+                  <button id="btn-gen-week" type="button" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-xs font-semibold">Gerar 7 dias</button>
+                  <button id="btn-save-sched" type="button" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Salvar no Banco</button>
+                </div>
               </div>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button data-shift="M" class="shift-btn px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-xs font-semibold">M</button>
-                <button data-shift="Inter" class="shift-btn px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-xs font-semibold">Inter</button>
-                <button data-shift="N" class="shift-btn px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-xs font-semibold">N</button>
-                <button id="btn-clear-filters" class="hidden px-2.5 py-1 rounded bg-slate-700 text-xs text-slate-200">Limpar</button>
-              </div>
-            </div>
 
-            <div class="overflow-x-auto">
-              <table id="sched-table" class="sched-table"></table>
-            </div>
-            <p class="text-[11px] text-slate-500">Clique na data (cabeçalho) para ver o resumo do plantão do dia ou no nome para ver o resumo individual.</p>
-          </section>
+              <form id="add-staff-form" class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                <input id="staff-name" type="text" required placeholder="Nome do colaborador"
+                  class="sm:col-span-2 px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs" />
+                <select id="staff-team" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs">
+                  <option value="01">Equipe 01</option>
+                  <option value="02">Equipe 02</option>
+                  <option value="SAC">Teleoperador</option>
+                </select>
+                <select id="staff-turno" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs">
+                  <option value="M">M (07:00 às 16:24)</option>
+                  <option value="Inter">Inter (09:00 às 18:24)</option>
+                  <option value="N">N (12:36 às 22:00)</option>
+                </select>
+                <button type="submit" class="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-xs font-semibold">+ Adicionar</button>
+              </form>
+            </section>
+
+            <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  <input id="sched-search" type="text" placeholder="Buscar colaborador..."
+                    class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs w-44" />
+                  <button data-code="F" class="code-btn px-2.5 py-1 rounded border border-red-800/60 bg-red-950/40 text-red-300 text-xs font-bold">F (<span id="cnt-f">0</span>)</button>
+                  <button data-code="HE" class="code-btn px-2.5 py-1 rounded border border-amber-800/60 bg-amber-950/40 text-amber-300 text-xs font-bold">HE (<span id="cnt-he">0</span>)</button>
+                  <button data-code="FE" class="code-btn px-2.5 py-1 rounded border border-blue-800/60 bg-blue-950/40 text-blue-300 text-xs font-bold">FE (<span id="cnt-fe">0</span>)</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button data-shift="M" class="shift-btn px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-xs font-semibold">M</button>
+                  <button data-shift="Inter" class="shift-btn px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-xs font-semibold">Inter</button>
+                  <button data-shift="N" class="shift-btn px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-xs font-semibold">N</button>
+                  <button id="btn-clear-filters" class="hidden px-2.5 py-1 rounded bg-slate-700 text-xs text-slate-200">Limpar</button>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table id="sched-table" class="sched-table"></table>
+              </div>
+              <p class="text-[11px] text-slate-500">Clique na data (cabeçalho) para ver o resumo do plantão do dia ou no nome para ver o resumo individual.</p>
+            </section>
+          </div>
+
+          <!-- SUB-ABA 2: ATIVIDADES TELEOPERADORES (MÓDULO EXTERNO atividades.js) -->
+          <div id="subtab-atividades" class="hidden"></div>
         </div>
 
         <!-- ABA: POPs -->
@@ -202,7 +218,6 @@
 
           <div class="mural-frame shadow-2xl">
             <div class="bg-white text-slate-900 border-2 border-slate-900 rounded-2xl p-4 sm:p-6 space-y-5">
-              <!-- CABEÇALHO FESTIVO -->
               <div class="text-center space-y-2">
                 <h2 class="text-4xl sm:text-6xl select-none leading-none">
                   <span class="parabens-letter text-purple-300">P</span>
@@ -215,9 +230,7 @@
                   <span class="parabens-letter text-fuchsia-300">S</span>
                 </h2>
 
-                <!-- ILUSTRAÇÃO SVG (BONEQUINHOS + BOLO) -->
                 <div class="flex items-end justify-center gap-6 sm:gap-12 pt-1">
-                  <!-- Bonequinho Esquerdo -->
                   <svg viewBox="0 0 90 95" class="w-16 h-16 sm:w-20 sm:h-20" aria-hidden="true">
                     <polygon points="45,5 30,28 60,28" fill="#f9a8d4" stroke="#1e293b" stroke-width="2.5"/>
                     <circle cx="45" cy="5" r="3.5" fill="#fde047" stroke="#1e293b" stroke-width="2"/>
@@ -229,7 +242,6 @@
                     <path d="M60,66 L80,44" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>
                   </svg>
 
-                  <!-- Bolo de Aniversário -->
                   <svg viewBox="0 0 100 95" class="w-20 h-20 sm:w-24 sm:h-24" aria-hidden="true">
                     <path d="M50,7 C55,14 55,20 50,23 C45,20 45,14 50,7 Z" fill="#fde047" stroke="#1e293b" stroke-width="2"/>
                     <rect x="47" y="23" width="6" height="14" rx="2" fill="#c084fc" stroke="#1e293b" stroke-width="2"/>
@@ -239,7 +251,6 @@
                     <path d="M16,64 Q27,73 38,64 T60,64 T84,64 L84,57 L16,57 Z" fill="#fb7185" stroke="#1e293b" stroke-width="2"/>
                   </svg>
 
-                  <!-- Bonequinho Direito -->
                   <svg viewBox="0 0 90 95" class="w-16 h-16 sm:w-20 sm:h-20" aria-hidden="true">
                     <polygon points="45,5 30,28 60,28" fill="#7dd3fc" stroke="#1e293b" stroke-width="2.5"/>
                     <circle cx="45" cy="5" r="3.5" fill="#fde047" stroke="#1e293b" stroke-width="2"/>
@@ -253,7 +264,6 @@
                 </div>
               </div>
 
-              <!-- GRADE DOS 12 MESES -->
               <div id="aniv-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <p class="col-span-full text-center text-sm text-slate-500 py-6">Carregando aniversariantes...</p>
               </div>
@@ -279,6 +289,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { initAtividades, stopAtividades } from './atividades.js';
 
     const firebaseConfig = {
       apiKey: "AIzaSyC9yj3seIf9WPbBxfH15IYVcmbid8XIG74",
@@ -344,7 +355,7 @@
       return days;
     }
 
-    // MURAL DE ANIVERSARIANTES (Google Sheets -> Grade 12 meses)
+    // MURAL DE ANIVERSARIANTES
     function parseBirthDayMonth(cell) {
       if (!cell) return null;
       const text = String(cell.f || cell.v || '').trim();
@@ -421,7 +432,6 @@
                 }
               </div>
 
-              <!-- Balões decorativos -->
               <svg viewBox="0 0 60 36" class="w-10 h-6 self-end mt-2 opacity-90" aria-hidden="true">
                 <ellipse cx="16" cy="13" rx="9" ry="11" fill="${c1}" stroke="#1e293b" stroke-width="1.5"/>
                 <ellipse cx="30" cy="11" rx="9" ry="11" fill="${c2}" stroke="#1e293b" stroke-width="1.5"/>
@@ -448,7 +458,7 @@
 
     document.getElementById('btn-reload-aniv').addEventListener('click', () => carregarAniversariantes(true));
 
-    // Navegação
+    // Navegação principal
     function switchTab(tabName) {
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
       document.getElementById(`tab-${tabName}`).classList.remove('hidden');
@@ -469,11 +479,27 @@
       sidebar.classList.toggle('flex');
     });
 
+    // Sub-abas dentro de Escalas
+    document.querySelectorAll('.subtab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.subtab;
+        document.getElementById('subtab-helpdesk').classList.toggle('hidden', target !== 'helpdesk');
+        document.getElementById('subtab-atividades').classList.toggle('hidden', target !== 'atividades');
+        document.querySelectorAll('.subtab-btn').forEach(b => {
+          const act = b.dataset.subtab === target;
+          b.className = act
+            ? 'subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white'
+            : 'subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800';
+        });
+      });
+    });
+
     // Autenticação
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
         if (unsubAvisos) { unsubAvisos(); unsubAvisos = null; }
         if (unsubEscala) { unsubEscala(); unsubEscala = null; }
+        stopAtividades();
         loginView.classList.remove('hidden');
         appView.classList.add('hidden');
         return;
@@ -499,6 +525,11 @@
 
       escutarAvisos();
       escutarEscala();
+      initAtividades({
+        db,
+        container: document.getElementById('subtab-atividades'),
+        isLeader
+      });
     });
 
     // Avisos
@@ -525,7 +556,7 @@
       });
     }
 
-    // Escala em tempo real
+    // Escala Helpdesk em tempo real
     function escutarEscala() {
       if (unsubEscala) unsubEscala();
       unsubEscala = onSnapshot(doc(db, 'escalas', 'helpdesk_atual'), (snap) => {
