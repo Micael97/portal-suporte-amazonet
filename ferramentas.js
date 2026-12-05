@@ -36,6 +36,12 @@ const TOOLS = [
     desc: 'Guia POP-WIFI-03: intensidade (RSSI/dBm), qualidade (SNR), calculadora interativa, vistoria por cômodo e soluções.'
   },
   {
+    id: 'rf_dbm',
+    label: 'Potência RF (dB, dBm, dBi & EIRP)',
+    file: 'rf-dbm.html',
+    desc: 'Guia POP-RF-01: fundamentos de dB, dBm, dBi, calculadora de EIRP e simulador ISP de sinal óptico (CTO até a ONU).'
+  },
+  {
     id: 'titularidade',
     label: 'Troca de Titularidade',
     file: 'troca-titularidade.html',
