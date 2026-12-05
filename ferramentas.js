@@ -22,6 +22,12 @@ const TOOLS = [
     label: 'Ping & Latência (RTT/Jitter)',
     file: 'latencia.html',
     desc: 'Guia POP-REDE-05 sobre latência, PING, RTT, TTFB, Throughput, simuladores interativos e diagnóstico de lag.'
+  },
+  {
+    id: 'wifi',
+    label: 'Redes Wi-Fi (2.4 / 5 / 6 GHz)',
+    file: 'wifi.html',
+    desc: 'Guia POP-WIFI-04: diferenças entre 2.4, 5 e 6 GHz, evolução Wi-Fi 1–7, Band Steering, vídeos e simulador.'
   }
 ];
 
@@ -50,7 +56,9 @@ export function initFerramentas(container) {
         <iframe id="tool-iframe"
           title="Ferramenta Técnica"
           class="w-full h-[78vh] min-h-[580px] bg-white border-0"
-          loading="lazy">
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+          allowfullscreen>
         </iframe>
       </div>
     </div>
