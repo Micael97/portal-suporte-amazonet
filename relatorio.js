@@ -1,11 +1,9 @@
 const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
-const CACHE_PREFIX = 'amz_relatorio_v4_';
+const CACHE_PREFIX = 'amz_relatorio_v5_';
 
-// Nomes exatos das abas na planilha Relatório Oficial ©
 const SHEETS = {
   chat: 'CHAT',
-  chatNota: 'AV. CHAT',
-  chatNotaFallback: 'CHAT NOTA',
+  chatNota: 'CHAT NOTA',
   ligRecebida: 'LIG. RECEBIDA',
   ligEfetuada: 'LIG. EFETUADA',
   ligTabulacao: 'LIG. TABULAÇÃO',
@@ -13,7 +11,7 @@ const SHEETS = {
   hubsoft: 'HUBSOFT'
 };
 
-// Usado apenas para separar a aba compartilhada HUBSOFT
+// Usado apenas para separar a aba compartilhada HUBSOFT entre Helpdesk e Teleoperadores
 const HELPDESK_AGENTS = [
   'domingos farias', 'iane brito', 'lucas bentes', 'luis amaral',
   'matheus tavares', 'murilo costa', 'rodolfo silva', 'giovanna galvao',
@@ -49,7 +47,7 @@ function matchesTeam(name, list) {
   });
 }
 
-// Plugin nativo para exibir os valores em todos os gráficos (barras, linhas e rosca)
+// Plugin nativo para exibir os valores em todos os gráficos
 const amzDataLabelsPlugin = {
   id: 'amzDataLabels',
   afterDatasetsDraw(chart) {
@@ -64,7 +62,7 @@ const amzDataLabelsPlugin = {
       if (meta.hidden) return;
 
       const type = meta.type || chart.config.type;
-      const total = type === 'doughnut' || type === 'pie'
+      const total = (type === 'doughnut' || type === 'pie')
         ? ds.data.reduce((a, b) => a + (Number(b) || 0), 0)
         : 0;
 
@@ -155,21 +153,20 @@ function parseMins(cell) {
     if (g) return +g[1] * 60 + +g[2] + +g[3] / 60;
   }
   const txt = String(cell.f || cell.v || '').trim();
-  const hms = txt.match(/^(\d{1,2}):(\d{2}):(\d{2})$/);
+  const hms = txt.match(/^(\d{1,3}):(\d{2}):(\d{2})$/);
   if (hms) return +hms[1] * 60 + +hms[2] + (+hms[3] / 60);
   const hm = txt.match(/^(\d{1,2}):(\d{2})$/);
   if (hm) return +hm[1] * 60 + +hm[2];
 
   const n = typeof cell.v === 'number' ? cell.v : parseFloat(txt.replace(',', '.'));
   if (!Number.isNaN(n) && n > 0) {
-    if (n < 1) return n * 1440; // fração de dia do Google Sheets
-    if (n <= 600) return n;     // já está em minutos
+    return n < 1 ? n * 1440 : n; // fração de dia do Sheets ou valor já em minutos
   }
   return null;
 }
 
 function fmtHMS(mins) {
-  if (!mins || mins <= 0) return '00:00:00';
+  if (!mins || mins <= 0 || Number.isNaN(mins)) return '00:00:00';
   const sec = Math.round(mins * 60);
   return [Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
@@ -205,37 +202,7 @@ function buildDateKeys(startISO, endISO) {
   return keys;
 }
 
-// Busca inteligente de coluna: evita confundir colunas de Data/Hora com Tabulação, Nota ou Qtd
-function colIdx(cols, kws, opts = {}) {
-  const { excludeDate = false, preferNumber = false } = opts;
-  const isDateCol = (c, lbl) =>
-    c.type === 'date' || c.type === 'datetime' ||
-    /\b(data|dt|dia|hora|horario)\b/.test(lbl);
-
-  for (const kw of kws) {
-    // 1ª passada: respeitando preferNumber se solicitado
-    if (preferNumber) {
-      const idxNum = cols.findIndex(c => {
-        const l = norm(c.label);
-        if (excludeDate && isDateCol(c, l)) return false;
-        return c.type === 'number' && l.includes(kw);
-      });
-      if (idxNum >= 0) return idxNum;
-    }
-    // 2ª passada: qualquer tipo permitido
-    const idx = cols.findIndex(c => {
-      const l = norm(c.label);
-      if (excludeDate && isDateCol(c, l)) return false;
-      return l.includes(kw);
-    });
-    if (idx >= 0) return idx;
-  }
-  return -1;
-}
-
-const colLabel = (cols, i) => (i >= 0 && cols[i]) ? `${cols[i].label || cols[i].id} [${cols[i].type}]` : 'não encontrada';
 const cTxt = (r, i) => (i < 0 || !r?.c?.[i]) ? '' : String(r.c[i].f ?? r.c[i].v ?? '').trim();
-
 const cNum = (r, i) => {
   if (i < 0 || !r?.c?.[i]) return null;
   const v = r.c[i].v;
@@ -250,101 +217,100 @@ const topN = (obj, n = 10) => Object.entries(obj)
   .sort((a, b) => b[1] - a[1])
   .slice(0, n);
 
-async function fetchSheetRange(sheetName, startISO, endISO, force = false) {
+const findHeaderIdx = (cols, kws) => {
+  const lb = cols.map(c => norm(c.label));
+  for (const kw of kws) {
+    const i = lb.findIndex(l => l.includes(kw));
+    if (i >= 0) return i;
+  }
+  return -1;
+};
+
+// Consulta cirúrgica por letras de colunas exatas + filtro de data no servidor do Google
+async function fetchExact(sheetName, selectCols, dateColLetter, extraWhere, startISO, endISO, force = false) {
   const bust = force ? `&_=${Date.now()}` : '';
   const base = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
 
-  const metaRes = await fetch(`${base}&tq=${encodeURIComponent('select * limit 1')}${bust}`);
+  // 1. Descobre o tipo da coluna de data (date vs datetime vs string)
+  const metaRes = await fetch(`${base}&tq=${encodeURIComponent(`select ${dateColLetter} limit 1`)}${bust}`);
   if (!metaRes.ok) throw new Error(`HTTP ${metaRes.status}`);
   const meta = parseGviz(await metaRes.text());
+  const dType = meta.cols?.[0]?.type || 'string';
 
-  const dIdx = colIdx(meta.cols, ['data', 'inicio', 'criacao', 'dia', 'abertura', 'fechamento']);
-  const dCol = dIdx >= 0 ? meta.cols[dIdx] : null;
   const endNextISO = addDaysISO(endISO, 1);
-
-  let q = 'select * limit 15000';
+  const wheres = [];
   let filteredServer = false;
 
-  if (dCol && dCol.type === 'date') {
-    q = `select * where ${dCol.id} >= date '${startISO}' and ${dCol.id} <= date '${endISO}'`;
+  if (dType === 'date') {
+    wheres.push(`${dateColLetter} >= date '${startISO}' and ${dateColLetter} <= date '${endISO}'`);
     filteredServer = true;
-  } else if (dCol && dCol.type === 'datetime') {
-    q = `select * where ${dCol.id} >= datetime '${startISO} 00:00:00' and ${dCol.id} < datetime '${endNextISO} 00:00:00'`;
+  } else if (dType === 'datetime') {
+    wheres.push(`${dateColLetter} >= datetime '${startISO} 00:00:00' and ${dateColLetter} < datetime '${endNextISO} 00:00:00'`);
     filteredServer = true;
   }
+  if (extraWhere) wheres.push(extraWhere);
 
-  const res = await fetch(`${base}&tq=${encodeURIComponent(q)}${bust}`);
+  const whereClause = wheres.length ? ` where ${wheres.join(' and ')}` : '';
+  const limitClause = filteredServer ? '' : ' limit 15000';
+  const query = `select ${selectCols}${whereClause}${limitClause}`;
+
+  const res = await fetch(`${base}&tq=${encodeURIComponent(query)}${bust}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const tbl = parseGviz(await res.text());
+  const table = parseGviz(await res.text());
 
   return {
-    table: tbl,
+    table,
     meta: {
       sheetName,
-      rows: tbl.rows.length,
-      dateCol: dCol ? `${dCol.label || dCol.id} (${dCol.type})` : 'não identificada',
-      filteredServer,
-      colsPreview: tbl.cols.map(c => c.label).filter(Boolean).slice(0, 10).join(', ')
+      rows: table.rows.length,
+      dateCol: `${dateColLetter} (${dType})`,
+      filteredServer
     }
   };
 }
 
-function aggHubsoft(hub, keySet, teamList) {
-  const hDate = colIdx(hub.cols, ['data', 'abertura', 'criacao', 'dia', 'fechamento']);
-  const hAg = colIdx(hub.cols, ['agente', 'atendente', 'usuario', 'operador', 'responsavel', 'nome'], { excludeDate: true });
-  const hTp = colIdx(hub.cols, ['tipo', 'assunto', 'categoria'], { excludeDate: true });
-  const hMt = colIdx(hub.cols, ['motivo', 'fechamento', 'solucao'], { excludeDate: true });
-  const hCd = colIdx(hub.cols, ['cidade', 'municipio', 'local'], { excludeDate: true });
+function aggHubsoft(hubTable, keySet, teamList) {
+  // Colunas fixas pela arquitetura: A (0) = Agente, H (7) = data_cadastro, O (14) = status
+  const cols = hubTable.cols || [];
+  const idxAgent = 0;
+  const idxDate = 7;
+  const idxStatus = 14;
+  // Colunas complementares (se existirem na aba HUBSOFT)
+  const idxTipo = findHeaderIdx(cols, ['tipo', 'assunto', 'categoria']);
+  const idxMotivo = findHeaderIdx(cols, ['motivo', 'fechamento', 'solucao']);
+  const idxCidade = findHeaderIdx(cols, ['cidade', 'municipio', 'local']);
 
-  const agent = {}, tipo = {}, motivo = {}, cidade = {};
+  const agent = {}, status = {}, tipo = {}, motivo = {}, cidade = {};
   let total = 0;
 
-  hub.rows.forEach(r => {
-    const dk = toISO(parseDate(r.c?.[hDate]));
+  (hubTable.rows || []).forEach(r => {
+    const dk = toISO(parseDate(r.c?.[idxDate]));
     if (!keySet.has(dk)) return;
-    const ag = cTxt(r, hAg);
+    const ag = cTxt(r, idxAgent);
     if (ag && !matchesTeam(ag, teamList)) return;
     total++;
     if (ag) agent[ag] = (agent[ag] || 0) + 1;
-    const tp = cTxt(r, hTp); if (tp) tipo[tp] = (tipo[tp] || 0) + 1;
-    const mt = cTxt(r, hMt); if (mt) motivo[mt] = (motivo[mt] || 0) + 1;
-    const cd = cTxt(r, hCd); if (cd) cidade[cd] = (cidade[cd] || 0) + 1;
+    const st = cTxt(r, idxStatus); if (st) status[st] = (status[st] || 0) + 1;
+    const tp = cTxt(r, idxTipo); if (tp) tipo[tp] = (tipo[tp] || 0) + 1;
+    const mt = cTxt(r, idxMotivo); if (mt) motivo[mt] = (motivo[mt] || 0) + 1;
+    const cd = cTxt(r, idxCidade); if (cd) cidade[cd] = (cidade[cd] || 0) + 1;
   });
 
-  return { total, agent: topN(agent, 12), tipo: topN(tipo), motivo: topN(motivo), cidade: topN(cidade) };
-}
-
-function aggStars(tbl, keySet) {
-  const nDate = colIdx(tbl.cols, ['data', 'dia', 'abertura', 'inicio']);
-  const nVal = colIdx(tbl.cols, ['nota', 'avalia', 'estrela', 'csat', 'score', 'classifica'], { excludeDate: true, preferNumber: true });
-  const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
-  let sum = 0, cnt = 0;
-
-  tbl.rows.forEach(r => {
-    const dk = toISO(parseDate(r.c?.[nDate]));
-    if (!keySet.has(dk)) return;
-    let v = cNum(r, nVal);
-    if (v === null) {
-      const m = cTxt(r, nVal).match(/[1-5]/);
-      if (m) v = Number(m[0]);
-    }
-    if (v === null || v < 1 || v > 5) return;
-    const rd = Math.round(v);
-    stars[rd === 1 ? '1 Estrela' : `${rd} Estrelas`]++;
-    sum += v;
-    cnt++;
-  });
-  return { stars, avg: cnt ? (sum / cnt).toFixed(2) : '—', cnt, colNota: colLabel(tbl.cols, nVal) };
+  return {
+    total,
+    agent: topN(agent, 12),
+    status: topN(status, 8),
+    tipo: topN(tipo, 10),
+    motivo: topN(motivo, 10),
+    cidade: topN(cidade, 10)
+  };
 }
 
 function buildHelpdesk(tables, startISO, endISO) {
-  const chat = tables.chat || { cols: [], rows: [] };
-  const cDate = colIdx(chat.cols, ['data', 'inicio', 'abertura', 'dia']);
-  const cHour = colIdx(chat.cols, ['hora', 'horario']);
-  const cAgent = colIdx(chat.cols, ['agente', 'atendente', 'analista', 'operador', 'usuario', 'nome'], { excludeDate: true });
-  const cTab = colIdx(chat.cols, ['tabula', 'motivo', 'assunto', 'categoria', 'tag', 'classifica'], { excludeDate: true });
-  const cTma = colIdx(chat.cols, ['tma', 'tempo de atendimento', 'tempo atendimento', 'duracao', 't.a', 'tempo medio'], { excludeDate: true });
-  const cTmr = colIdx(chat.cols, ['tmr', 'tme', 'primeira resposta', 'tempo de espera', 'espera', 't.e'], { excludeDate: true });
+  // CHAT select A, C, F, J, P, R, S  => índices: 0:Agente, 1:Data, 2:Operação, 3:Tabulação, 4:TME, 5:1ºTMR, 6:TMA
+  const chatRows = tables.chat?.rows || [];
+  // CHAT NOTA select A, C, U => índices: 0:Agente, 1:Data, 2:Score
+  const notaRows = tables.chatNota?.rows || [];
 
   const keys = buildDateKeys(startISO, endISO);
   const keySet = new Set(keys);
@@ -353,58 +319,71 @@ function buildHelpdesk(tables, startISO, endISO) {
   for (let h = 7; h <= 22; h++) byHour[`${String(h).padStart(2, '0')}h`] = 0;
 
   const byAgent = {}, byTab = {};
-  let liq = 0, tr = 0, slaOk = 0, slaTot = 0, tmaS = 0, tmaC = 0, tmrS = 0, tmrC = 0;
+  let liq = 0, tr = 0, slaOk = 0, slaTot = 0;
+  let tmaS = 0, tmaC = 0, tmrS = 0, tmrC = 0, tmeS = 0, tmeC = 0;
 
-  chat.rows.forEach(r => {
-    const dt = parseDate(r.c?.[cDate]);
+  chatRows.forEach(r => {
+    const dt = parseDate(r.c?.[1]);
     const dk = toISO(dt);
     if (!keySet.has(dk)) return;
 
-    let hr = dt ? dt.getHours() : null;
-    if (cHour >= 0 && r.c?.[cHour]) {
-      const m = parseMins(r.c[cHour]);
-      if (m !== null) hr = Math.floor(m / 60);
-      else { const hm = cTxt(r, cHour).match(/(\d{1,2})[:h]/); if (hm) hr = +hm[1]; }
-    }
-
-    const agent = cTxt(r, cAgent);
-    const tab = cTxt(r, cTab);
-    const tma = parseMins(r.c?.[cTma]);
-    const tmr = parseMins(r.c?.[cTmr]);
-    const isTr = norm(tab).includes('transfer');
+    const agent = cTxt(r, 0);
+    if (norm(agent) === 'bot service account') return;
+    const tab = cTxt(r, 3);
+    const tme = parseMins(r.c?.[4]);
+    const tmr = parseMins(r.c?.[5]);
+    const tma = parseMins(r.c?.[6]);
+    const isTr = norm(tab) === 'transferencia' || norm(tab).includes('transfer');
 
     if (isTr) { byDay[dk].tr++; tr++; } else { byDay[dk].liq++; liq++; }
-    if (tma !== null && tma >= 0) {
-      byDay[dk].tmaS += tma; byDay[dk].tmaC++; tmaS += tma; tmaC++; slaTot++;
+
+    if (tma !== null && tma > 0) {
+      byDay[dk].tmaS += tma; byDay[dk].tmaC++;
+      tmaS += tma; tmaC++;
+      slaTot++;
       if (tma <= 30) slaOk++;
     }
-    if (tmr !== null && tmr >= 0) {
-      byDay[dk].tmrS += tmr; byDay[dk].tmrC++; tmrS += tmr; tmrC++;
+    if (tmr !== null && tmr > 0) {
+      byDay[dk].tmrS += tmr; byDay[dk].tmrC++;
+      tmrS += tmr; tmrC++;
     }
+    if (tme !== null && tme > 0) { tmeS += tme; tmeC++; }
+
+    const hr = dt ? dt.getHours() : null;
     if (hr !== null && hr >= 7 && hr <= 22) byHour[`${String(hr).padStart(2, '0')}h`]++;
+
     if (agent) {
       if (!byAgent[agent]) byAgent[agent] = { liq: 0, tr: 0 };
       if (isTr) byAgent[agent].tr++; else byAgent[agent].liq++;
     }
-    // Evita que strings de data poluam o gráfico de tabulação caso a coluna esteja deslocada
-    if (tab && !/^\d{2}\/\d{2}\/\d{4}/.test(tab)) {
-      byTab[tab] = (byTab[tab] || 0) + 1;
-    }
+    if (tab) byTab[tab] = (byTab[tab] || 0) + 1;
   });
 
-  const aval = aggStars(tables.chatNota || { cols: [], rows: [] }, keySet);
+  // Avaliações (CHAT NOTA!A,C,U)
+  const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
+  let notaSum = 0, notaCnt = 0;
+  notaRows.forEach(r => {
+    const dk = toISO(parseDate(r.c?.[1]));
+    if (!keySet.has(dk)) return;
+    const v = cNum(r, 2);
+    if (v === null || v <= 0 || v > 5) return;
+    const rd = Math.round(v);
+    stars[rd === 1 ? '1 Estrela' : `${rd} Estrelas`]++;
+    notaSum += v;
+    notaCnt++;
+  });
+
   const hub = aggHubsoft(tables.hubsoft || { cols: [], rows: [] }, keySet, HELPDESK_AGENTS);
   const bruto = liq + tr;
 
   return {
     startISO, endISO,
-    mappingDebug: `CHAT → Tabulação: ${colLabel(chat.cols, cTab)} | TMA: ${colLabel(chat.cols, cTma)} | TMR: ${colLabel(chat.cols, cTmr)} | Nota: ${aval.colNota}`,
     kpis: [
       { label: 'Atendimento Líquido', value: liq.toLocaleString('pt-BR'), sub: bruto ? `${((liq / bruto) * 100).toFixed(1)}% do bruto` : 'Sem registros', accent: 'text-cyan-300' },
       { label: 'Transferências', value: tr.toLocaleString('pt-BR'), sub: bruto ? `${((tr / bruto) * 100).toFixed(1)}% do bruto` : 'Sem registros', accent: 'text-amber-300' },
       { label: 'Total Bruto Chat', value: bruto.toLocaleString('pt-BR'), sub: `Hubsoft: ${hub.total.toLocaleString('pt-BR')}`, accent: 'text-white' },
       { label: 'TMA Médio', value: fmtHMS(tmaC ? tmaS / tmaC : 0), sub: slaTot ? `SLA ≤30m: ${((slaOk / slaTot) * 100).toFixed(1)}%` : '—', accent: 'text-blue-300' },
-      { label: 'TMR Médio', value: fmtHMS(tmrC ? tmrS / tmrC : 0), sub: aval.cnt ? `Nota média: ${aval.avg} (${aval.cnt})` : 'Sem notas', accent: 'text-emerald-300' }
+      { label: '1º TMR / Nota', value: notaCnt ? `${(notaSum / notaCnt).toFixed(2)} ★` : '—', sub: `1º TMR: ${fmtHMS(tmrC ? tmrS / tmrC : 0)} • ${notaCnt} notas`, accent: 'text-emerald-300' }
     ],
     daily: keys.map(k => ({
       label: dayBR(k).slice(0, 5),
@@ -415,90 +394,115 @@ function buildHelpdesk(tables, startISO, endISO) {
     })),
     byHour,
     agentList: Object.entries(byAgent).sort((a, b) => (b[1].liq + b[1].tr) - (a[1].liq + a[1].tr)),
-    stars: aval.stars,
-    starsTotal: aval.cnt,
-    byTab: topN(byTab),
+    stars,
+    starsTotal: notaCnt,
+    byTab: topN(byTab, 10),
     hub
   };
 }
 
 function buildTele(tables, startISO, endISO) {
-  const rec = tables.ligRecebida || { cols: [], rows: [] };
-  const efe = tables.ligEfetuada || { cols: [], rows: [] };
-  const tab = tables.ligTabulacao || { cols: [], rows: [] };
+  // LIG. RECEBIDA select A,B,C,E,G,J,P => 0:Data, 1:Agente, 2:Liderança, 3:Qtd, 4:TempoTotal, 5:TempoEspera, 6:TMA_seg
+  const recRows = tables.ligRecebida?.rows || [];
+  // LIG. EFETUADA select A,B,C,E,G => 0:Data, 1:Agente, 2:Liderança, 3:Qtd, 4:TempoTotal
+  const efeRows = tables.ligEfetuada?.rows || [];
+  // LIG. NOTA select A,B,C,E => 0:Data, 1:Agente, 2:Liderança, 3:Nota
+  const notaRows = tables.ligNota?.rows || [];
 
   const keys = buildDateKeys(startISO, endISO);
   const keySet = new Set(keys);
-  const byDay = Object.fromEntries(keys.map(k => [k, { rec: 0, efe: 0, tmaS: 0, tmaW: 0 }]));
+  const byDay = Object.fromEntries(keys.map(k => [k, { rec: 0, efe: 0, tmaSecSum: 0, tmaSecCnt: 0 }]));
   const byAgent = {};
-  let totRec = 0, totEfe = 0, tmaS = 0, tmaW = 0;
-  const debugCols = [];
 
-  const processCallSheet = (tbl, labelName, field, qtyKeywords) => {
-    const dI = colIdx(tbl.cols, ['data', 'dia', 'inicio']);
-    const aI = colIdx(tbl.cols, ['agente', 'operador', 'atendente', 'usuario', 'nome'], { excludeDate: true });
-    const qI = colIdx(tbl.cols, qtyKeywords, { excludeDate: true, preferNumber: true });
-    const tI = colIdx(tbl.cols, ['tma ligacao', 'tma', 'duracao', 'tempo medio'], { excludeDate: true });
+  let totRec = 0, totEfe = 0, tempoRecMin = 0, tempoEfeMin = 0, tempoEspMin = 0;
 
-    debugCols.push(`${labelName} → Qtd: ${colLabel(tbl.cols, qI)} | TMA: ${colLabel(tbl.cols, tI)}`);
-
-    tbl.rows.forEach(r => {
-      const dk = toISO(parseDate(r.c?.[dI]));
-      if (!keySet.has(dk)) return;
-      const ag = cTxt(r, aI);
-      const qtyVal = qI >= 0 ? cNum(r, qI) : null;
-      const qty = qtyVal !== null ? qtyVal : 1;
-      if (qty <= 0) return;
-
-      byDay[dk][field] += qty;
-      if (field === 'rec') totRec += qty; else totEfe += qty;
+  recRows.forEach(r => {
+    const dk = toISO(parseDate(r.c?.[0]));
+    if (!keySet.has(dk)) return;
+    const ag = cTxt(r, 1);
+    const qty = cNum(r, 3) || 0;
+    if (qty > 0) {
+      byDay[dk].rec += qty;
+      totRec += qty;
       if (ag) byAgent[ag] = (byAgent[ag] || 0) + qty;
+    }
+    const tTot = parseMins(r.c?.[4]);
+    if (tTot !== null && tTot > 0) tempoRecMin += tTot;
+    const tEsp = parseMins(r.c?.[5]);
+    if (tEsp !== null && tEsp > 0) tempoEspMin += tEsp;
 
-      const tma = parseMins(r.c?.[tI]);
-      if (tma !== null && tma > 0) {
-        byDay[dk].tmaS += tma * qty;
-        byDay[dk].tmaW += qty;
-        tmaS += tma * qty;
-        tmaW += qty;
-      }
-    });
-  };
+    // Col P: TMA em segundos (> 0)
+    const tmaSec = cNum(r, 6);
+    if (tmaSec !== null && tmaSec > 0) {
+      byDay[dk].tmaSecSum += tmaSec;
+      byDay[dk].tmaSecCnt++;
+    }
+  });
 
-  processCallSheet(rec, 'LIG. RECEBIDA', 'rec', ['ligacao recebida', 'ligacoes recebidas', 'recebida', 'atendidas', 'qtd', 'total']);
-  processCallSheet(efe, 'LIG. EFETUADA', 'efe', ['ligacao efetuada', 'ligacoes efetuadas', 'efetuada', 'realizada', 'qtd', 'quant', 'total', 'chamadas']);
+  efeRows.forEach(r => {
+    const dk = toISO(parseDate(r.c?.[0]));
+    if (!keySet.has(dk)) return;
+    const ag = cTxt(r, 1);
+    const qty = cNum(r, 3) || 0;
+    if (qty > 0) {
+      byDay[dk].efe += qty;
+      totEfe += qty;
+      if (ag) byAgent[ag] = (byAgent[ag] || 0) + qty;
+    }
+    const tTot = parseMins(r.c?.[4]);
+    if (tTot !== null && tTot > 0) tempoEfeMin += tTot;
+  });
 
-  const tDate = colIdx(tab.cols, ['data', 'dia', 'inicio']);
-  const tName = colIdx(tab.cols, ['tabula', 'motivo', 'assunto', 'categoria'], { excludeDate: true });
+  // LIG. NOTA (Col E > 0)
+  const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
+  let notaSum = 0, notaCnt = 0;
+  notaRows.forEach(r => {
+    const dk = toISO(parseDate(r.c?.[0]));
+    if (!keySet.has(dk)) return;
+    const v = cNum(r, 3);
+    if (v === null || v <= 0 || v > 5) return;
+    const rd = Math.round(v);
+    stars[rd === 1 ? '1 Estrela' : `${rd} Estrelas`]++;
+    notaSum += v;
+    notaCnt++;
+  });
+
+  // LIG. TABULAÇÃO (detecção por cabeçalho)
+  const tabTbl = tables.ligTabulacao || { cols: [], rows: [] };
+  const tDateIdx = findHeaderIdx(tabTbl.cols, ['data', 'dia', 'inicio']);
+  const tNameIdx = findHeaderIdx(tabTbl.cols, ['tabula', 'motivo', 'assunto', 'categoria']);
   const byTab = {};
-  tab.rows.forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[tDate])))) return;
-    const lb = cTxt(r, tName);
+  (tabTbl.rows || []).forEach(r => {
+    const dk = toISO(parseDate(r.c?.[tDateIdx >= 0 ? tDateIdx : 0]));
+    if (!keySet.has(dk)) return;
+    const lb = cTxt(r, tNameIdx);
     if (lb && !/^\d{2}\/\d{2}\/\d{4}/.test(lb)) byTab[lb] = (byTab[lb] || 0) + 1;
   });
 
-  const aval = aggStars(tables.ligNota || { cols: [], rows: [] }, keySet);
   const hub = aggHubsoft(tables.hubsoft || { cols: [], rows: [] }, keySet, TELE_AGENTS);
+  const totLig = totRec + totEfe;
+  const tmaMedioMin = totLig > 0 ? (tempoRecMin + tempoEfeMin) / totLig : 0;
+  const tmeMedioMin = totRec > 0 ? tempoEspMin / totRec : 0;
 
   return {
     startISO, endISO,
-    mappingDebug: debugCols.join(' | '),
     kpis: [
-      { label: 'Lig. Recebidas', value: totRec.toLocaleString('pt-BR'), sub: 'Atendimentos receptivos', accent: 'text-orange-300' },
+      { label: 'Lig. Recebidas', value: totRec.toLocaleString('pt-BR'), sub: `TME Médio: ${fmtHMS(tmeMedioMin)}`, accent: 'text-orange-300' },
       { label: 'Lig. Efetuadas', value: totEfe.toLocaleString('pt-BR'), sub: 'Contatos ativos', accent: 'text-blue-300' },
-      { label: 'Total Ligações', value: (totRec + totEfe).toLocaleString('pt-BR'), sub: `Hubsoft: ${hub.total.toLocaleString('pt-BR')}`, accent: 'text-white' },
-      { label: 'TMA Médio', value: fmtHMS(tmaW ? tmaS / tmaW : 0), sub: 'Ponderado por volume', accent: 'text-rose-300' },
-      { label: 'Avaliação Média', value: aval.avg, sub: `${aval.cnt} avaliações`, accent: 'text-emerald-300' }
+      { label: 'Total Ligações', value: totLig.toLocaleString('pt-BR'), sub: `Hubsoft: ${hub.total.toLocaleString('pt-BR')}`, accent: 'text-white' },
+      { label: 'TMA Médio', value: fmtHMS(tmaMedioMin), sub: '(Tempo Rec + Efe) / Total', accent: 'text-rose-300' },
+      { label: 'Avaliação Média', value: notaCnt ? `${(notaSum / notaCnt).toFixed(2)} ★` : '—', sub: `${notaCnt} avaliações`, accent: 'text-emerald-300' }
     ],
     daily: keys.map(k => ({
       label: dayBR(k).slice(0, 5),
       rec: byDay[k].rec,
       efe: byDay[k].efe,
-      tma: byDay[k].tmaW ? +(byDay[k].tmaS / byDay[k].tmaW).toFixed(2) : 0
+      tma: byDay[k].tmaSecCnt ? +((byDay[k].tmaSecSum / byDay[k].tmaSecCnt) / 60).toFixed(2) : 0
     })),
     byAgent: topN(byAgent, 12),
-    stars: aval.stars,
-    starsTotal: aval.cnt,
-    byTab: topN(byTab),
+    stars,
+    starsTotal: notaCnt,
+    byTab: topN(byTab, 10),
     hub
   };
 }
@@ -601,7 +605,7 @@ export function initRelatorio(container) {
       },
       options: {
         indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-        layout: { padding: { right: 36 } },
+        layout: { padding: { right: 38 } },
         plugins: { legend: { display: false } },
         scales: {
           x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
@@ -649,12 +653,13 @@ export function initRelatorio(container) {
       const hasHour = Object.values(ds.byHour).some(v => v > 0);
 
       bodyEl.innerHTML = `${kpis}<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        ${card('ch-main', 'Atendimento Líquido × Transferência + TMA / TMR', `Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)}`, true, !hasDaily)}
+        ${card('ch-main', 'Atendimento Líquido × Transferência + TMA / 1º TMR', `Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)}`, true, !hasDaily)}
         ${card('ch-hour', 'Distribuição por Hora (07h às 22h)', 'Volume de atendimentos por faixa horária', false, !hasHour)}
-        ${card('ch-stars', 'Avaliação (Estrelas)', 'Notas registradas em AV. CHAT / CHAT NOTA', false, !ds.starsTotal)}
+        ${card('ch-stars', 'Avaliação (Estrelas)', 'Scores > 0 na aba CHAT NOTA (Coluna U)', false, !ds.starsTotal)}
         ${card('ch-agent', 'Atendimento Chat por Agente', 'Líquido vs. Transferência por colaborador', false, !ds.agentList.length)}
-        ${card('ch-hub-ag', 'Atendimento Hubsoft por Agente', 'Equipe Helpdesk na aba HUBSOFT', false, !ds.hub.agent.length)}
-        ${card('ch-tab', 'Tabulação (Top 10)', 'Principais motivos tabulados no chat', false, !ds.byTab.length)}
+        ${card('ch-hub-ag', 'Atendimento Hubsoft por Agente', 'Registros na aba HUBSOFT (Coluna A / Data Coluna H)', false, !ds.hub.agent.length)}
+        ${card('ch-tab', 'Tabulação Chat (Top 10)', 'Coluna J da aba CHAT', false, !ds.byTab.length)}
+        ${card('ch-hub-st', 'Status Hubsoft', 'Coluna O da aba HUBSOFT', false, !ds.hub.status.length)}
         ${card('ch-cid', 'Atendimento por Cidade Hubsoft (Top 10)', 'Demanda por município', false, !ds.hub.cidade.length)}
         ${card('ch-tipo', 'Tipo de Atendimento Hubsoft (Top 10)', 'Classificação dos chamados', false, !ds.hub.tipo.length)}
         ${card('ch-mot', 'Motivo de Fechamento Hubsoft (Top 10)', 'Causas de encerramento', false, !ds.hub.motivo.length)}
@@ -669,12 +674,12 @@ export function initRelatorio(container) {
               { label: 'Atendimento Líquido', data: ds.daily.map(d => d.liq), backgroundColor: '#06b6d4', borderRadius: 4, yAxisID: 'y' },
               { label: 'Transferência', data: ds.daily.map(d => d.tr), backgroundColor: '#f59e0b', borderRadius: 4, yAxisID: 'y' },
               { label: 'TMA (min)', data: ds.daily.map(d => d.tma), valueFormat: 'min', type: 'line', borderColor: '#38bdf8', backgroundColor: '#38bdf8', tension: 0.3, yAxisID: 'y1', pointRadius: 3 },
-              { label: 'TMR (min)', data: ds.daily.map(d => d.tmr), valueFormat: 'min', type: 'line', borderColor: '#10b981', backgroundColor: '#10b981', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
+              { label: '1º TMR (min)', data: ds.daily.map(d => d.tmr), valueFormat: 'min', type: 'line', borderColor: '#10b981', backgroundColor: '#10b981', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
             ]
           },
           options: {
             responsive: true, maintainAspectRatio: false,
-            layout: { padding: { top: 20 } },
+            layout: { padding: { top: 22 } },
             plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
             scales: {
               x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
@@ -691,7 +696,7 @@ export function initRelatorio(container) {
           data: { labels: Object.keys(ds.byHour), datasets: [{ data: Object.values(ds.byHour), backgroundColor: '#06b6d4', borderRadius: 4 }] },
           options: {
             responsive: true, maintainAspectRatio: false,
-            layout: { padding: { top: 18 } },
+            layout: { padding: { top: 20 } },
             plugins: { legend: { display: false } },
             scales: { x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10 } } }, y: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } } }
           }
@@ -712,7 +717,7 @@ export function initRelatorio(container) {
           },
           options: {
             indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-            layout: { padding: { right: 36 } },
+            layout: { padding: { right: 38 } },
             plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 10 } } } },
             scales: { x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } }, y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 10 } } } }
           }
@@ -721,6 +726,7 @@ export function initRelatorio(container) {
 
       hBar(Chart, 'ch-hub-ag', ds.hub.agent, '#0ea5e9');
       hBar(Chart, 'ch-tab', ds.byTab, '#0891b2');
+      hBar(Chart, 'ch-hub-st', ds.hub.status, '#6366f1');
       hBar(Chart, 'ch-cid', ds.hub.cidade, '#06b6d4');
       hBar(Chart, 'ch-tipo', ds.hub.tipo, '#38bdf8');
       hBar(Chart, 'ch-mot', ds.hub.motivo, '#0e7490');
@@ -729,10 +735,10 @@ export function initRelatorio(container) {
 
       bodyEl.innerHTML = `${kpis}<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         ${card('ch-main', 'Atendimento Lig. Recebida e Efetuada + TMA', `Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)}`, true, !hasDaily)}
-        ${card('ch-stars', 'Avaliação (Estrelas)', 'Notas registradas na aba LIG. NOTA', false, !ds.starsTotal)}
-        ${card('ch-agent', 'Atendimento por Agente', 'Total de ligações por teleoperador', false, !ds.byAgent.length)}
-        ${card('ch-hub-ag', 'Atendimento Hubsoft por Agente', 'Equipe Teleoperadores na aba HUBSOFT', false, !ds.hub.agent.length)}
-        ${card('ch-tab', 'Tabulação (Top 10)', 'Principais motivos tabulados', false, !ds.byTab.length)}
+        ${card('ch-stars', 'Avaliação (Estrelas)', 'Notas > 0 na aba LIG. NOTA (Coluna E)', false, !ds.starsTotal)}
+        ${card('ch-agent', 'Atendimento por Agente', 'Soma de Recebidas (Col E) + Efetuadas (Col E)', false, !ds.byAgent.length)}
+        ${card('ch-hub-ag', 'Atendimento Hubsoft por Agente', 'Registros na aba HUBSOFT (Coluna A / Data Coluna H)', false, !ds.hub.agent.length)}
+        ${card('ch-tab', 'Tabulação (Top 10)', 'Aba LIG. TABULAÇÃO', false, !ds.byTab.length)}
         ${card('ch-cid', 'Atendimento por Cidade Hubsoft (Top 10)', 'Demanda por município', false, !ds.hub.cidade.length)}
         ${card('ch-tipo', 'Tipo de Atendimento Hubsoft (Top 10)', 'Classificação dos chamados', false, !ds.hub.tipo.length)}
         ${card('ch-mot', 'Motivo de Fechamento Hubsoft (Top 10)', 'Causas de encerramento', false, !ds.hub.motivo.length)}
@@ -751,7 +757,7 @@ export function initRelatorio(container) {
           },
           options: {
             responsive: true, maintainAspectRatio: false,
-            layout: { padding: { top: 20 } },
+            layout: { padding: { top: 22 } },
             plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
             scales: {
               x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
@@ -808,42 +814,41 @@ export function initRelatorio(container) {
     }
 
     try {
-      const keys = activeSector === 'helpdesk'
-        ? ['chat', 'chatNota', 'hubsoft']
-        : ['ligRecebida', 'ligEfetuada', 'ligTabulacao', 'ligNota', 'hubsoft'];
+      const jobs = activeSector === 'helpdesk'
+        ? [
+            { k: 'chat', s: SHEETS.chat, cols: 'A, C, F, J, P, R, S', d: 'C', w: '' },
+            { k: 'chatNota', s: SHEETS.chatNota, cols: 'A, C, U', d: 'C', w: 'U > 0' },
+            { k: 'hubsoft', s: SHEETS.hubsoft, cols: '*', d: 'H', w: '' }
+          ]
+        : [
+            { k: 'ligRecebida', s: SHEETS.ligRecebida, cols: 'A, B, C, E, G, J, P', d: 'A', w: '' },
+            { k: 'ligEfetuada', s: SHEETS.ligEfetuada, cols: 'A, B, C, E, G', d: 'A', w: '' },
+            { k: 'ligNota', s: SHEETS.ligNota, cols: 'A, B, C, E', d: 'A', w: 'E > 0' },
+            { k: 'ligTabulacao', s: SHEETS.ligTabulacao, cols: '*', d: 'A', w: '' },
+            { k: 'hubsoft', s: SHEETS.hubsoft, cols: '*', d: 'H', w: '' }
+          ];
 
       const tables = {};
       const diagLines = [];
       const warns = [];
 
-      await Promise.all(keys.map(async k => {
+      await Promise.all(jobs.map(async job => {
         try {
-          let res = await fetchSheetRange(SHEETS[k], startISO, endISO, force);
-          // Fallback automático para CHAT NOTA se AV. CHAT vier vazia no período
-          if (k === 'chatNota' && !res.table.rows.length && SHEETS.chatNotaFallback) {
-            try {
-              const fb = await fetchSheetRange(SHEETS.chatNotaFallback, startISO, endISO, force);
-              if (fb.table.rows.length) res = fb;
-            } catch {}
-          }
-          tables[k] = res.table;
-          diagLines.push(`<div><strong class="text-blue-300">${esc(res.meta.sheetName)}:</strong> ${res.meta.rows} linhas • Data: ${esc(res.meta.dateCol)} • Colunas: <span class="text-slate-400">${esc(res.meta.colsPreview || 'sem cabeçalho')}</span></div>`);
+          const res = await fetchExact(job.s, job.cols, job.d, job.w, startISO, endISO, force);
+          tables[job.k] = res.table;
+          diagLines.push(`<div><strong class="text-blue-300">${esc(res.meta.sheetName)}:</strong> ${res.meta.rows} linhas • Coluna data: ${esc(res.meta.dateCol)} • Filtro servidor: ${res.meta.filteredServer ? 'Sim' : 'Local'}</div>`);
         } catch (e) {
-          warns.push(`${SHEETS[k]}: ${e.message}`);
-          tables[k] = { cols: [], rows: [] };
-          diagLines.push(`<div class="text-rose-300"><strong>${esc(SHEETS[k])}:</strong> Falha (${esc(e.message)})</div>`);
+          warns.push(`${job.s}: ${e.message}`);
+          tables[job.k] = { cols: [], rows: [] };
+          diagLines.push(`<div class="text-rose-300"><strong>${esc(job.s)}:</strong> Falha (${esc(e.message)})</div>`);
         }
       }));
+
+      diagEl.innerHTML = `<p class="font-bold text-white mb-1">Status da Planilha (${dayBR(startISO)} a ${dayBR(endISO)})</p>${diagLines.join('')}`;
 
       const ds = activeSector === 'helpdesk'
         ? buildHelpdesk(tables, startISO, endISO)
         : buildTele(tables, startISO, endISO);
-
-      diagEl.innerHTML = `
-        <p class="font-bold text-white mb-1">Diagnóstico da Planilha (${dayBR(startISO)} a ${dayBR(endISO)})</p>
-        ${diagLines.join('')}
-        <div class="pt-1 mt-1 border-t border-slate-800 text-amber-300"><strong>Mapeamento ativo:</strong> ${esc(ds.mappingDebug)}</div>
-      `;
 
       writeCache(cKey, ds);
       await render(ds);
