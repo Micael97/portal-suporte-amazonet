@@ -1,5 +1,5 @@
 const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
-const CACHE_PREFIX = 'amz_relatorio_v3_';
+const CACHE_PREFIX = 'amz_relatorio_v4_';
 
 // Nomes exatos das abas na planilha Relatório Oficial ©
 const SHEETS = {
@@ -13,6 +13,7 @@ const SHEETS = {
   hubsoft: 'HUBSOFT'
 };
 
+// Usado apenas para separar a aba compartilhada HUBSOFT
 const HELPDESK_AGENTS = [
   'domingos farias', 'iane brito', 'lucas bentes', 'luis amaral',
   'matheus tavares', 'murilo costa', 'rodolfo silva', 'giovanna galvao',
@@ -48,6 +49,66 @@ function matchesTeam(name, list) {
   });
 }
 
+// Plugin nativo para exibir os valores em todos os gráficos (barras, linhas e rosca)
+const amzDataLabelsPlugin = {
+  id: 'amzDataLabels',
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    const isHorizontal = chart.options?.indexAxis === 'y';
+
+    ctx.save();
+    ctx.font = '700 10px system-ui, -apple-system, sans-serif';
+
+    chart.data.datasets.forEach((ds, dsIdx) => {
+      const meta = chart.getDatasetMeta(dsIdx);
+      if (meta.hidden) return;
+
+      const type = meta.type || chart.config.type;
+      const total = type === 'doughnut' || type === 'pie'
+        ? ds.data.reduce((a, b) => a + (Number(b) || 0), 0)
+        : 0;
+
+      meta.data.forEach((el, i) => {
+        const raw = Number(ds.data[i]);
+        if (!raw || Number.isNaN(raw)) return;
+
+        if (type === 'doughnut' || type === 'pie') {
+          const pct = total ? ((raw / total) * 100).toFixed(1) : '0';
+          const pos = el.tooltipPosition();
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${raw} (${pct}%)`, pos.x, pos.y);
+          return;
+        }
+
+        const label = ds.valueFormat === 'min'
+          ? `${raw.toFixed(1)}m`
+          : raw.toLocaleString('pt-BR');
+
+        if (type === 'line') {
+          ctx.fillStyle = ds.borderColor || '#e2e8f0';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(label, el.x, el.y - 6);
+        } else if (isHorizontal) {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, el.x + 5, el.y);
+        } else {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(label, el.x, el.y - 4);
+        }
+      });
+    });
+
+    ctx.restore();
+  }
+};
+
 async function ensureChartJS() {
   if (window.Chart) return window.Chart;
   await new Promise((res, rej) => {
@@ -57,6 +118,9 @@ async function ensureChartJS() {
     s.onerror = () => rej(new Error('Falha ao carregar biblioteca Chart.js.'));
     document.head.appendChild(s);
   });
+  if (!window.Chart.registry.plugins.get('amzDataLabels')) {
+    window.Chart.register(amzDataLabelsPlugin);
+  }
   return window.Chart;
 }
 
@@ -90,10 +154,18 @@ function parseMins(cell) {
     const g = cell.v.match(/Date\(\d+,\d+,\d+,(\d+),(\d+),(\d+)\)/);
     if (g) return +g[1] * 60 + +g[2] + +g[3] / 60;
   }
-  const m = String(cell.f || cell.v || '').trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-  if (m) return +m[1] * 60 + +m[2] + (+(m[3] || 0) / 60);
-  const n = Number(cell.v);
-  return (!Number.isNaN(n) && n > 0 && n < 1) ? n * 1440 : null;
+  const txt = String(cell.f || cell.v || '').trim();
+  const hms = txt.match(/^(\d{1,2}):(\d{2}):(\d{2})$/);
+  if (hms) return +hms[1] * 60 + +hms[2] + (+hms[3] / 60);
+  const hm = txt.match(/^(\d{1,2}):(\d{2})$/);
+  if (hm) return +hm[1] * 60 + +hm[2];
+
+  const n = typeof cell.v === 'number' ? cell.v : parseFloat(txt.replace(',', '.'));
+  if (!Number.isNaN(n) && n > 0) {
+    if (n < 1) return n * 1440; // fração de dia do Google Sheets
+    if (n <= 600) return n;     // já está em minutos
+  }
+  return null;
 }
 
 function fmtHMS(mins) {
@@ -133,15 +205,35 @@ function buildDateKeys(startISO, endISO) {
   return keys;
 }
 
-const colIdx = (cols, kws) => {
-  const lb = cols.map(c => norm(c.label));
+// Busca inteligente de coluna: evita confundir colunas de Data/Hora com Tabulação, Nota ou Qtd
+function colIdx(cols, kws, opts = {}) {
+  const { excludeDate = false, preferNumber = false } = opts;
+  const isDateCol = (c, lbl) =>
+    c.type === 'date' || c.type === 'datetime' ||
+    /\b(data|dt|dia|hora|horario)\b/.test(lbl);
+
   for (const kw of kws) {
-    const i = lb.findIndex(l => l.includes(kw));
-    if (i >= 0) return i;
+    // 1ª passada: respeitando preferNumber se solicitado
+    if (preferNumber) {
+      const idxNum = cols.findIndex(c => {
+        const l = norm(c.label);
+        if (excludeDate && isDateCol(c, l)) return false;
+        return c.type === 'number' && l.includes(kw);
+      });
+      if (idxNum >= 0) return idxNum;
+    }
+    // 2ª passada: qualquer tipo permitido
+    const idx = cols.findIndex(c => {
+      const l = norm(c.label);
+      if (excludeDate && isDateCol(c, l)) return false;
+      return l.includes(kw);
+    });
+    if (idx >= 0) return idx;
   }
   return -1;
-};
+}
 
+const colLabel = (cols, i) => (i >= 0 && cols[i]) ? `${cols[i].label || cols[i].id} [${cols[i].type}]` : 'não encontrada';
 const cTxt = (r, i) => (i < 0 || !r?.c?.[i]) ? '' : String(r.c[i].f ?? r.c[i].v ?? '').trim();
 
 const cNum = (r, i) => {
@@ -192,25 +284,24 @@ async function fetchSheetRange(sheetName, startISO, endISO, force = false) {
       rows: tbl.rows.length,
       dateCol: dCol ? `${dCol.label || dCol.id} (${dCol.type})` : 'não identificada',
       filteredServer,
-      colsPreview: tbl.cols.map(c => c.label).filter(Boolean).slice(0, 8).join(', ')
+      colsPreview: tbl.cols.map(c => c.label).filter(Boolean).slice(0, 10).join(', ')
     }
   };
 }
 
 function aggHubsoft(hub, keySet, teamList) {
   const hDate = colIdx(hub.cols, ['data', 'abertura', 'criacao', 'dia', 'fechamento']);
-  const hAg = colIdx(hub.cols, ['agente', 'atendente', 'usuario', 'operador', 'responsavel', 'nome']);
-  const hTp = colIdx(hub.cols, ['tipo', 'assunto', 'categoria']);
-  const hMt = colIdx(hub.cols, ['motivo', 'fechamento', 'solucao']);
-  const hCd = colIdx(hub.cols, ['cidade', 'municipio', 'local']);
+  const hAg = colIdx(hub.cols, ['agente', 'atendente', 'usuario', 'operador', 'responsavel', 'nome'], { excludeDate: true });
+  const hTp = colIdx(hub.cols, ['tipo', 'assunto', 'categoria'], { excludeDate: true });
+  const hMt = colIdx(hub.cols, ['motivo', 'fechamento', 'solucao'], { excludeDate: true });
+  const hCd = colIdx(hub.cols, ['cidade', 'municipio', 'local'], { excludeDate: true });
 
   const agent = {}, tipo = {}, motivo = {}, cidade = {};
-  let total = 0, rawInRange = 0;
+  let total = 0;
 
   hub.rows.forEach(r => {
     const dk = toISO(parseDate(r.c?.[hDate]));
     if (!keySet.has(dk)) return;
-    rawInRange++;
     const ag = cTxt(r, hAg);
     if (ag && !matchesTeam(ag, teamList)) return;
     total++;
@@ -220,12 +311,12 @@ function aggHubsoft(hub, keySet, teamList) {
     const cd = cTxt(r, hCd); if (cd) cidade[cd] = (cidade[cd] || 0) + 1;
   });
 
-  return { total, rawInRange, agent: topN(agent, 12), tipo: topN(tipo), motivo: topN(motivo), cidade: topN(cidade) };
+  return { total, agent: topN(agent, 12), tipo: topN(tipo), motivo: topN(motivo), cidade: topN(cidade) };
 }
 
 function aggStars(tbl, keySet) {
   const nDate = colIdx(tbl.cols, ['data', 'dia', 'abertura', 'inicio']);
-  const nVal = colIdx(tbl.cols, ['nota', 'avalia', 'estrela', 'csat', 'score']);
+  const nVal = colIdx(tbl.cols, ['nota', 'avalia', 'estrela', 'csat', 'score', 'classifica'], { excludeDate: true, preferNumber: true });
   const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
   let sum = 0, cnt = 0;
 
@@ -243,17 +334,17 @@ function aggStars(tbl, keySet) {
     sum += v;
     cnt++;
   });
-  return { stars, avg: cnt ? (sum / cnt).toFixed(2) : '—', cnt };
+  return { stars, avg: cnt ? (sum / cnt).toFixed(2) : '—', cnt, colNota: colLabel(tbl.cols, nVal) };
 }
 
 function buildHelpdesk(tables, startISO, endISO) {
   const chat = tables.chat || { cols: [], rows: [] };
   const cDate = colIdx(chat.cols, ['data', 'inicio', 'abertura', 'dia']);
   const cHour = colIdx(chat.cols, ['hora', 'horario']);
-  const cAgent = colIdx(chat.cols, ['agente', 'atendente', 'analista', 'operador', 'usuario', 'nome']);
-  const cTab = colIdx(chat.cols, ['tabula', 'motivo', 'assunto', 'categoria', 'tag']);
-  const cTma = colIdx(chat.cols, ['tma', 'duracao', 'tempo medio atendimento', 't.a']);
-  const cTmr = colIdx(chat.cols, ['tmr', 'tme', 'espera', 'primeira resposta', 't.e']);
+  const cAgent = colIdx(chat.cols, ['agente', 'atendente', 'analista', 'operador', 'usuario', 'nome'], { excludeDate: true });
+  const cTab = colIdx(chat.cols, ['tabula', 'motivo', 'assunto', 'categoria', 'tag', 'classifica'], { excludeDate: true });
+  const cTma = colIdx(chat.cols, ['tma', 'tempo de atendimento', 'tempo atendimento', 'duracao', 't.a', 'tempo medio'], { excludeDate: true });
+  const cTmr = colIdx(chat.cols, ['tmr', 'tme', 'primeira resposta', 'tempo de espera', 'espera', 't.e'], { excludeDate: true });
 
   const keys = buildDateKeys(startISO, endISO);
   const keySet = new Set(keys);
@@ -295,7 +386,10 @@ function buildHelpdesk(tables, startISO, endISO) {
       if (!byAgent[agent]) byAgent[agent] = { liq: 0, tr: 0 };
       if (isTr) byAgent[agent].tr++; else byAgent[agent].liq++;
     }
-    if (tab) byTab[tab] = (byTab[tab] || 0) + 1;
+    // Evita que strings de data poluam o gráfico de tabulação caso a coluna esteja deslocada
+    if (tab && !/^\d{2}\/\d{2}\/\d{4}/.test(tab)) {
+      byTab[tab] = (byTab[tab] || 0) + 1;
+    }
   });
 
   const aval = aggStars(tables.chatNota || { cols: [], rows: [] }, keySet);
@@ -304,6 +398,7 @@ function buildHelpdesk(tables, startISO, endISO) {
 
   return {
     startISO, endISO,
+    mappingDebug: `CHAT → Tabulação: ${colLabel(chat.cols, cTab)} | TMA: ${colLabel(chat.cols, cTma)} | TMR: ${colLabel(chat.cols, cTmr)} | Nota: ${aval.colNota}`,
     kpis: [
       { label: 'Atendimento Líquido', value: liq.toLocaleString('pt-BR'), sub: bruto ? `${((liq / bruto) * 100).toFixed(1)}% do bruto` : 'Sem registros', accent: 'text-cyan-300' },
       { label: 'Transferências', value: tr.toLocaleString('pt-BR'), sub: bruto ? `${((tr / bruto) * 100).toFixed(1)}% do bruto` : 'Sem registros', accent: 'text-amber-300' },
@@ -337,19 +432,20 @@ function buildTele(tables, startISO, endISO) {
   const byDay = Object.fromEntries(keys.map(k => [k, { rec: 0, efe: 0, tmaS: 0, tmaW: 0 }]));
   const byAgent = {};
   let totRec = 0, totEfe = 0, tmaS = 0, tmaW = 0;
+  const debugCols = [];
 
-  const processCallSheet = (tbl, field, qtyKeywords) => {
+  const processCallSheet = (tbl, labelName, field, qtyKeywords) => {
     const dI = colIdx(tbl.cols, ['data', 'dia', 'inicio']);
-    const aI = colIdx(tbl.cols, ['agente', 'operador', 'atendente', 'usuario', 'nome']);
-    const qI = colIdx(tbl.cols, qtyKeywords);
-    const tI = colIdx(tbl.cols, ['tma ligacao', 'tma', 'duracao', 'tempo medio']);
+    const aI = colIdx(tbl.cols, ['agente', 'operador', 'atendente', 'usuario', 'nome'], { excludeDate: true });
+    const qI = colIdx(tbl.cols, qtyKeywords, { excludeDate: true, preferNumber: true });
+    const tI = colIdx(tbl.cols, ['tma ligacao', 'tma', 'duracao', 'tempo medio'], { excludeDate: true });
+
+    debugCols.push(`${labelName} → Qtd: ${colLabel(tbl.cols, qI)} | TMA: ${colLabel(tbl.cols, tI)}`);
 
     tbl.rows.forEach(r => {
       const dk = toISO(parseDate(r.c?.[dI]));
       if (!keySet.has(dk)) return;
       const ag = cTxt(r, aI);
-      if (ag && !matchesTeam(ag, TELE_AGENTS)) return;
-
       const qtyVal = qI >= 0 ? cNum(r, qI) : null;
       const qty = qtyVal !== null ? qtyVal : 1;
       if (qty <= 0) return;
@@ -368,16 +464,16 @@ function buildTele(tables, startISO, endISO) {
     });
   };
 
-  processCallSheet(rec, 'rec', ['ligacao recebida', 'recebida', 'atendidas', 'qtd']);
-  processCallSheet(efe, 'efe', ['ligacao efetuada', 'efetuada', 'realizada', 'qtd']);
+  processCallSheet(rec, 'LIG. RECEBIDA', 'rec', ['ligacao recebida', 'ligacoes recebidas', 'recebida', 'atendidas', 'qtd', 'total']);
+  processCallSheet(efe, 'LIG. EFETUADA', 'efe', ['ligacao efetuada', 'ligacoes efetuadas', 'efetuada', 'realizada', 'qtd', 'quant', 'total', 'chamadas']);
 
   const tDate = colIdx(tab.cols, ['data', 'dia', 'inicio']);
-  const tName = colIdx(tab.cols, ['tabula', 'motivo', 'assunto', 'categoria']);
+  const tName = colIdx(tab.cols, ['tabula', 'motivo', 'assunto', 'categoria'], { excludeDate: true });
   const byTab = {};
   tab.rows.forEach(r => {
     if (!keySet.has(toISO(parseDate(r.c?.[tDate])))) return;
     const lb = cTxt(r, tName);
-    if (lb) byTab[lb] = (byTab[lb] || 0) + 1;
+    if (lb && !/^\d{2}\/\d{2}\/\d{4}/.test(lb)) byTab[lb] = (byTab[lb] || 0) + 1;
   });
 
   const aval = aggStars(tables.ligNota || { cols: [], rows: [] }, keySet);
@@ -385,6 +481,7 @@ function buildTele(tables, startISO, endISO) {
 
   return {
     startISO, endISO,
+    mappingDebug: debugCols.join(' | '),
     kpis: [
       { label: 'Lig. Recebidas', value: totRec.toLocaleString('pt-BR'), sub: 'Atendimentos receptivos', accent: 'text-orange-300' },
       { label: 'Lig. Efetuadas', value: totEfe.toLocaleString('pt-BR'), sub: 'Contatos ativos', accent: 'text-blue-300' },
@@ -420,7 +517,6 @@ export function initRelatorio(container) {
 
   container.innerHTML = `
     <div class="space-y-4">
-      <!-- PAINEL SUPERIOR: SETOR + PAINEL DE DATA + ATALHOS -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
           <div id="rel-sector-tabs" class="flex items-center gap-1.5">
@@ -438,7 +534,6 @@ export function initRelatorio(container) {
           </div>
         </div>
 
-        <!-- PAINEL DE DATA -->
         <div class="flex flex-wrap items-end justify-between gap-3">
           <div class="flex flex-wrap items-end gap-2">
             <div>
@@ -465,7 +560,6 @@ export function initRelatorio(container) {
           </div>
         </div>
 
-        <!-- DIAGNÓSTICO DE CONEXÃO COM A PLANILHA -->
         <div id="rel-diag-panel" class="hidden rounded-lg bg-slate-950 border border-slate-800 p-3 text-[11px] text-slate-300 space-y-1"></div>
       </div>
 
@@ -507,6 +601,7 @@ export function initRelatorio(container) {
       },
       options: {
         indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        layout: { padding: { right: 36 } },
         plugins: { legend: { display: false } },
         scales: {
           x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
@@ -556,7 +651,7 @@ export function initRelatorio(container) {
       bodyEl.innerHTML = `${kpis}<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         ${card('ch-main', 'Atendimento Líquido × Transferência + TMA / TMR', `Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)}`, true, !hasDaily)}
         ${card('ch-hour', 'Distribuição por Hora (07h às 22h)', 'Volume de atendimentos por faixa horária', false, !hasHour)}
-        ${card('ch-stars', 'Avaliação (Estrelas)', 'Notas registradas na aba AV. CHAT', false, !ds.starsTotal)}
+        ${card('ch-stars', 'Avaliação (Estrelas)', 'Notas registradas em AV. CHAT / CHAT NOTA', false, !ds.starsTotal)}
         ${card('ch-agent', 'Atendimento Chat por Agente', 'Líquido vs. Transferência por colaborador', false, !ds.agentList.length)}
         ${card('ch-hub-ag', 'Atendimento Hubsoft por Agente', 'Equipe Helpdesk na aba HUBSOFT', false, !ds.hub.agent.length)}
         ${card('ch-tab', 'Tabulação (Top 10)', 'Principais motivos tabulados no chat', false, !ds.byTab.length)}
@@ -573,12 +668,13 @@ export function initRelatorio(container) {
             datasets: [
               { label: 'Atendimento Líquido', data: ds.daily.map(d => d.liq), backgroundColor: '#06b6d4', borderRadius: 4, yAxisID: 'y' },
               { label: 'Transferência', data: ds.daily.map(d => d.tr), backgroundColor: '#f59e0b', borderRadius: 4, yAxisID: 'y' },
-              { label: 'TMA (min)', data: ds.daily.map(d => d.tma), type: 'line', borderColor: '#38bdf8', backgroundColor: '#38bdf8', tension: 0.3, yAxisID: 'y1', pointRadius: 3 },
-              { label: 'TMR (min)', data: ds.daily.map(d => d.tmr), type: 'line', borderColor: '#10b981', backgroundColor: '#10b981', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
+              { label: 'TMA (min)', data: ds.daily.map(d => d.tma), valueFormat: 'min', type: 'line', borderColor: '#38bdf8', backgroundColor: '#38bdf8', tension: 0.3, yAxisID: 'y1', pointRadius: 3 },
+              { label: 'TMR (min)', data: ds.daily.map(d => d.tmr), valueFormat: 'min', type: 'line', borderColor: '#10b981', backgroundColor: '#10b981', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
             ]
           },
           options: {
             responsive: true, maintainAspectRatio: false,
+            layout: { padding: { top: 20 } },
             plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
             scales: {
               x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
@@ -595,6 +691,7 @@ export function initRelatorio(container) {
           data: { labels: Object.keys(ds.byHour), datasets: [{ data: Object.values(ds.byHour), backgroundColor: '#06b6d4', borderRadius: 4 }] },
           options: {
             responsive: true, maintainAspectRatio: false,
+            layout: { padding: { top: 18 } },
             plugins: { legend: { display: false } },
             scales: { x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10 } } }, y: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } } }
           }
@@ -615,6 +712,7 @@ export function initRelatorio(container) {
           },
           options: {
             indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            layout: { padding: { right: 36 } },
             plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 10 } } } },
             scales: { x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } }, y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 10 } } } }
           }
@@ -648,11 +746,12 @@ export function initRelatorio(container) {
             datasets: [
               { label: 'Lig. Recebida', data: ds.daily.map(d => d.rec), backgroundColor: '#f97316', borderRadius: 4, yAxisID: 'y' },
               { label: 'Lig. Efetuada', data: ds.daily.map(d => d.efe), backgroundColor: '#2563eb', borderRadius: 4, yAxisID: 'y' },
-              { label: 'TMA (min)', data: ds.daily.map(d => d.tma), type: 'line', borderColor: '#f43f5e', backgroundColor: '#f43f5e', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
+              { label: 'TMA (min)', data: ds.daily.map(d => d.tma), valueFormat: 'min', type: 'line', borderColor: '#f43f5e', backgroundColor: '#f43f5e', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
             ]
           },
           options: {
             responsive: true, maintainAspectRatio: false,
+            layout: { padding: { top: 20 } },
             plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
             scales: {
               x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
@@ -719,9 +818,16 @@ export function initRelatorio(container) {
 
       await Promise.all(keys.map(async k => {
         try {
-          const res = await fetchSheetRange(SHEETS[k], startISO, endISO, force);
+          let res = await fetchSheetRange(SHEETS[k], startISO, endISO, force);
+          // Fallback automático para CHAT NOTA se AV. CHAT vier vazia no período
+          if (k === 'chatNota' && !res.table.rows.length && SHEETS.chatNotaFallback) {
+            try {
+              const fb = await fetchSheetRange(SHEETS.chatNotaFallback, startISO, endISO, force);
+              if (fb.table.rows.length) res = fb;
+            } catch {}
+          }
           tables[k] = res.table;
-          diagLines.push(`<div><strong class="text-blue-300">${esc(res.meta.sheetName)}:</strong> ${res.meta.rows} linhas lidas • Coluna data: ${esc(res.meta.dateCol)} • Filtro servidor: ${res.meta.filteredServer ? 'Sim' : 'Local'} • Colunas: <span class="text-slate-400">${esc(res.meta.colsPreview || 'sem cabeçalho')}</span></div>`);
+          diagLines.push(`<div><strong class="text-blue-300">${esc(res.meta.sheetName)}:</strong> ${res.meta.rows} linhas • Data: ${esc(res.meta.dateCol)} • Colunas: <span class="text-slate-400">${esc(res.meta.colsPreview || 'sem cabeçalho')}</span></div>`);
         } catch (e) {
           warns.push(`${SHEETS[k]}: ${e.message}`);
           tables[k] = { cols: [], rows: [] };
@@ -729,11 +835,15 @@ export function initRelatorio(container) {
         }
       }));
 
-      diagEl.innerHTML = `<p class="font-bold text-white mb-1">Diagnóstico da Planilha (${dayBR(startISO)} a ${dayBR(endISO)})</p>${diagLines.join('')}`;
-
       const ds = activeSector === 'helpdesk'
         ? buildHelpdesk(tables, startISO, endISO)
         : buildTele(tables, startISO, endISO);
+
+      diagEl.innerHTML = `
+        <p class="font-bold text-white mb-1">Diagnóstico da Planilha (${dayBR(startISO)} a ${dayBR(endISO)})</p>
+        ${diagLines.join('')}
+        <div class="pt-1 mt-1 border-t border-slate-800 text-amber-300"><strong>Mapeamento ativo:</strong> ${esc(ds.mappingDebug)}</div>
+      `;
 
       writeCache(cKey, ds);
       await render(ds);
