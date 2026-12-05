@@ -43,6 +43,40 @@ const ROLES = {
   }
 };
 
+// Carga inicial (usada apenas enquanto o Firestore estiver vazio)
+const DEFAULT_OPERATORS = [
+  {
+    name: 'ANTONIO FREITAS',
+    shiftGroup: 'manha',
+    hours: '07:00 às 13:00',
+    days: { seg: 'RECORRENTES', ter: 'OFFLINE', qua: 'TITULARIDADE', qui: 'RECORRENTES', sex: 'OFFLINE', sab: 'TITULARIDADE' }
+  },
+  {
+    name: 'EVELY CASTRO',
+    shiftGroup: 'manha',
+    hours: '08:00 às 14:00',
+    days: { seg: 'TITULARIDADE', ter: 'RECORRENTES', qua: 'OFFLINE', qui: 'TITULARIDADE', sex: 'RECORRENTES', sab: 'OFFLINE' }
+  },
+  {
+    name: 'MATHEUS JOVINO',
+    shiftGroup: 'manha',
+    hours: '08:00 às 14:00',
+    days: { seg: 'OFFLINE', ter: 'TITULARIDADE', qua: 'RECORRENTES', qui: 'OFFLINE', sex: 'TITULARIDADE', sab: 'RECORRENTES' }
+  },
+  {
+    name: 'VITÓRIA NOGUEIRA',
+    shiftGroup: 'tarde',
+    hours: '14:00 às 20:00',
+    days: { seg: 'RECORRENTES', ter: 'OFFLINE', qua: 'TITULARIDADE', qui: 'RECORRENTES', sex: 'OFFLINE', sab: 'TITULARIDADE' }
+  },
+  {
+    name: 'JEAN SILVA',
+    shiftGroup: 'tarde',
+    hours: '13:00 às 19:00',
+    days: { seg: 'OFFLINE', ter: 'TITULARIDADE', qua: 'RECORRENTES', qui: 'OFFLINE', sex: 'TITULARIDADE', sab: 'RECORRENTES' }
+  }
+];
+
 const ROLE_ORDER = ['OFFLINE', 'RECORRENTES', 'TITULARIDADE'];
 const DAYS = [
   { id: 'seg', label: 'SEGUNDA' },
@@ -179,7 +213,6 @@ export function initAtividades({ db, container, isLeader }) {
 
     clearBtn.classList.toggle('hidden', !(state.query || state.roleFilter));
 
-    // Pílulas rápidas
     pills.innerHTML = `
       <button data-op="" class="ativ-pill px-2.5 py-1 rounded-full text-[11px] font-bold ${!state.query ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300 border border-slate-700'}">
         Todos (${state.operators.length})
@@ -191,7 +224,6 @@ export function initAtividades({ db, container, isLeader }) {
       `).join('')}
     `;
 
-    // Botões de turno
     container.querySelectorAll('.ativ-shift-btn').forEach(btn => {
       const act = !state.query && btn.dataset.shift === state.shiftFilter;
       btn.className = act
@@ -199,13 +231,11 @@ export function initAtividades({ db, container, isLeader }) {
         : 'ativ-shift-btn px-2.5 py-1 rounded text-xs font-semibold text-slate-300 hover:bg-slate-700';
     });
 
-    // Destaque dos cards de função
     container.querySelectorAll('.ativ-role-card').forEach(c => {
       c.classList.toggle('ring-2', state.roleFilter === c.dataset.rolecard);
       c.classList.toggle('ring-amber-400', state.roleFilter === c.dataset.rolecard);
     });
 
-    // Resumo "Quem está na função no dia selecionado"
     const dayObj = DAYS.find(d => d.id === state.selectedDay) || DAYS[0];
     ROLE_ORDER.forEach(rKey => {
       const names = state.operators
@@ -250,7 +280,6 @@ export function initAtividades({ db, container, isLeader }) {
       return;
     }
 
-    // Tabela geral (todos ou filtrados por turno)
     tbl.innerHTML = `
       <thead>
         <tr class="bg-slate-800 text-slate-200">
@@ -288,7 +317,6 @@ export function initAtividades({ db, container, isLeader }) {
       </tbody>`;
   }
 
-  // Eventos
   container.querySelector('#ativ-search').addEventListener('input', (e) => {
     state.query = e.target.value;
     render();
@@ -401,9 +429,11 @@ export function initAtividades({ db, container, isLeader }) {
     });
   }
 
-  // Escuta em tempo real no Firestore
   unsub = onSnapshot(doc(db, 'escalas', 'atividades_teleoperadores'), (snap) => {
-    state.operators = snap.exists() ? (snap.data().operators || []) : [];
+    const saved = snap.exists() ? (snap.data().operators || []) : [];
+    state.operators = saved.length
+      ? saved
+      : DEFAULT_OPERATORS.map(op => ({ ...op, days: { ...op.days } }));
     render();
   });
 }
