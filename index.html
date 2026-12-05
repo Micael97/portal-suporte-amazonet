@@ -173,6 +173,16 @@
           <span class="nav-label truncate">Relatório</span>
         </button>
 
+        <button id="nav-relatorio-lideranca" data-tab="relatorio-lideranca" title="Relatório Liderança"
+          class="hidden nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20V10"></path>
+            <path d="M18 20V4"></path>
+            <path d="M6 20v-4"></path>
+          </svg>
+          <span class="nav-label truncate">Relatório Liderança</span>
+        </button>
+
         <button data-tab="aniversario" title="Aniversário"
           class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -222,6 +232,9 @@
         <!-- ABA: RELATÓRIO (relatorio.js) -->
         <div id="tab-relatorio" class="tab-content hidden"></div>
 
+        <!-- ABA: RELATÓRIO LIDERANÇA (relatorio-lideranca.js) -->
+        <div id="tab-relatorio-lideranca" class="tab-content hidden"></div>
+
         <!-- ABA: ANIVERSÁRIO (aniversarios.js) -->
         <div id="tab-aniversario" class="tab-content hidden"></div>
 
@@ -255,10 +268,12 @@
     const collapseBtn = document.getElementById('sidebar-collapse-btn');
 
     const cleanups = [];
+    let currentIsLeader = false;
     let anivIniciado = false;
     let ferrIniciado = false;
     let gamifIniciado = false;
     let relIniciado = false;
+    let relLidIniciado = false;
 
     const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -305,8 +320,12 @@
 
     // Navegação principal
     function switchTab(tabName) {
+      if (tabName === 'relatorio-lideranca' && !currentIsLeader) return;
+
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      const targetEl = document.getElementById(`tab-${tabName}`);
+      if (targetEl) targetEl.classList.remove('hidden');
+
       document.querySelectorAll('.nav-btn').forEach(btn => {
         const active = btn.dataset.tab === tabName;
         btn.classList.toggle('bg-blue-600', active);
@@ -339,6 +358,12 @@
         const container = document.getElementById('tab-relatorio');
         loadModule('relatorio.js', container, 'initRelatorio', null, container);
       }
+
+      if (tabName === 'relatorio-lideranca' && !relLidIniciado && currentIsLeader) {
+        relLidIniciado = true;
+        const container = document.getElementById('tab-relatorio-lideranca');
+        loadModule('relatorio-lideranca.js', container, 'initRelatorioLideranca', null, container);
+      }
     }
 
     document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -369,10 +394,16 @@
       }
 
       if (!user) {
+        currentIsLeader = false;
         anivIniciado = false;
         ferrIniciado = false;
         gamifIniciado = false;
         relIniciado = false;
+        relLidIniciado = false;
+        document.getElementById('nav-relatorio-lideranca')?.classList.add('hidden');
+        const rlContainer = document.getElementById('tab-relatorio-lideranca');
+        if (rlContainer) rlContainer.innerHTML = '';
+        switchTab('avisos');
         loginView.classList.remove('hidden');
         appView.classList.add('hidden');
         return;
@@ -392,8 +423,10 @@
       } catch (err) { console.error(err); }
 
       const isLeader = role === 'admin' || role === 'lideranca';
+      currentIsLeader = isLeader;
       document.getElementById('user-name').textContent = nome;
       document.getElementById('user-badge').textContent = role;
+      document.getElementById('nav-relatorio-lideranca')?.classList.toggle('hidden', !isLeader);
 
       loadModule('avisos.js', document.getElementById('tab-avisos'), 'initAvisos', 'stopAvisos', {
         db, container: document.getElementById('tab-avisos'), isLeader
