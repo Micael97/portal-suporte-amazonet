@@ -270,6 +270,14 @@
           <span class="nav-label truncate">Relatório Liderança</span>
         </button>
 
+        <button id="nav-tickets-avaliados" data-tab="tickets-avaliados" title="Tickets Avaliados"
+          class="hidden nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+          </svg>
+          <span class="nav-label truncate">Tickets Avaliados</span>
+        </button>
+
         <button data-tab="aniversario" title="Aniversário"
           class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -305,6 +313,7 @@
         <div id="tab-ipc" class="tab-content hidden"></div>
         <div id="tab-relatorio" class="tab-content hidden"></div>
         <div id="tab-relatorio-lideranca" class="tab-content hidden"></div>
+        <div id="tab-tickets-avaliados" class="tab-content hidden"></div>
         <div id="tab-aniversario" class="tab-content hidden"></div>
       </main>
     </div>
@@ -357,6 +366,7 @@
     let ipcIniciado = false;
     let relIniciado = false;
     let relLidIniciado = false;
+    let ticketsAvalIniciado = false;
 
     const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -404,7 +414,7 @@
     }
 
     function switchTab(tabName) {
-      if (tabName === 'relatorio-lideranca' && !currentIsLeader) return;
+      if ((tabName === 'relatorio-lideranca' || tabName === 'tickets-avaliados') && !currentIsLeader) return;
 
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
       const targetEl = document.getElementById(`tab-${tabName}`);
@@ -463,6 +473,12 @@
         const container = document.getElementById('tab-relatorio-lideranca');
         loadModule('relatorio-lideranca.js', container, 'initRelatorioLideranca', null, container);
       }
+
+      if (tabName === 'tickets-avaliados' && !ticketsAvalIniciado && currentIsLeader) {
+        ticketsAvalIniciado = true;
+        const container = document.getElementById('tab-tickets-avaliados');
+        loadModule('tickets-avaliados.js', container, 'initTicketsAvaliados', null, { container });
+      }
     }
 
     document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -500,8 +516,10 @@
         ipcIniciado = false;
         relIniciado = false;
         relLidIniciado = false;
+        ticketsAvalIniciado = false;
         document.getElementById('nav-relatorio-lideranca')?.classList.add('hidden');
-        ['tab-gameficacao', 'tab-ipc', 'tab-relatorio-lideranca'].forEach(id => {
+        document.getElementById('nav-tickets-avaliados')?.classList.add('hidden');
+        ['tab-gameficacao', 'tab-ipc', 'tab-relatorio-lideranca', 'tab-tickets-avaliados'].forEach(id => {
           const el = document.getElementById(id);
           if (el) el.innerHTML = '';
         });
@@ -545,6 +563,7 @@
       document.getElementById('user-name').textContent = nome;
       document.getElementById('user-badge').textContent = role;
       document.getElementById('nav-relatorio-lideranca')?.classList.toggle('hidden', !isLeader);
+      document.getElementById('nav-tickets-avaliados')?.classList.toggle('hidden', !isLeader);
 
       loadModule('avisos.js', document.getElementById('tab-avisos'), 'initAvisos', 'stopAvisos', {
         db, container: document.getElementById('tab-avisos'), isLeader
