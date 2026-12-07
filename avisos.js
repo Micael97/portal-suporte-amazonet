@@ -9,19 +9,12 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-import {
-  getStorage,
-  ref,
-  uploadBytes,
-  getDownloadURL,
-  deleteObject
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
-
 const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[m]));
 
-const MAX_IMAGE_MB = 5;
+const MAX_INPUT_MB = 8;
+const MAX_BASE64_CHARS = 800000; // margem segura abaixo do limite de 1 MB do Firestore
 let unsub = null;
 
 export function stopAvisos() {
@@ -31,11 +24,40 @@ export function stopAvisos() {
   }
 }
 
+function compressImageToBase64(file, maxWidth = 1000, quality = 0.72) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Falha ao ler o arquivo de imagem.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Arquivo inválido ou corrompido.'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        if (dataUrl.length > MAX_BASE64_CHARS) {
+          reject(new Error('Mesmo após compressão, a imagem ficou muito grande para o Firestore. Tente uma imagem menor.'));
+          return;
+        }
+        resolve(dataUrl);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function initAvisos({ db, container, isLeader }) {
   stopAvisos();
   if (!container) return;
-
-  const storage = getStorage();
 
   container.innerHTML = `
     <div class="space-y-6">
@@ -102,8 +124,8 @@ export function initAvisos({ db, container, isLeader }) {
         resetImageSelection();
         return;
       }
-      if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
-        alert(`A imagem excede o limite de ${MAX_IMAGE_MB} MB.`);
+      if (file.size > MAX_INPUT_MB * 1024 * 1024) {
+        alert(`A imagem excede o limite de ${MAX_INPUT_MB} MB.`);
         resetImageSelection();
         return;
       }
@@ -121,24 +143,18 @@ export function initAvisos({ db, container, isLeader }) {
       submitBtn.textContent = 'Publicando...';
 
       try {
-        let imagemUrl = '';
-        let imagemPath = '';
+        let imagemBase64 = '';
         const file = imgInput?.files?.[0];
 
         if (file) {
-          const safeName = file.name.replace(/[^\w.-]/g, '_');
-          imagemPath = `avisos/${Date.now()}_${safeName}`;
-          const storageRef = ref(storage, imagemPath);
-          await uploadBytes(storageRef, file);
-          imagemUrl = await getDownloadURL(storageRef);
+          imagemBase64 = await compressImageToBase64(file);
         }
 
         await addDoc(collection(db, 'avisos'), {
           titulo: container.querySelector('#aviso-titulo').value.trim(),
           categoria: container.querySelector('#aviso-categoria').value,
           mensagem: container.querySelector('#aviso-msg').value.trim(),
-          imagemUrl,
-          imagemPath,
+          imagemBase64,
           ativo: true,
           createdAt: serverTimestamp()
         });
@@ -161,18 +177,10 @@ export function initAvisos({ db, container, isLeader }) {
       if (!confirm('Deseja realmente excluir este aviso?')) return;
 
       const docId = btn.dataset.id;
-      const imgPath = btn.dataset.imgPath || '';
       btn.disabled = true;
       btn.textContent = 'Excluindo...';
 
       try {
-        if (imgPath) {
-          try {
-            await deleteObject(ref(storage, imgPath));
-          } catch (storageErr) {
-            console.warn('Imagem não encontrada ou já removida no Storage:', storageErr);
-          }
-        }
         await deleteDoc(doc(db, 'avisos', docId));
       } catch (err) {
         alert('Erro ao excluir aviso: ' + err.message);
@@ -191,6 +199,7 @@ export function initAvisos({ db, container, isLeader }) {
 
     listEl.innerHTML = snapshot.docs.map(d => {
       const item = d.data();
+      const imgSrc = item.imagemBase64 || item.imagemUrl || '';
       return `
         <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
@@ -198,19 +207,17 @@ export function initAvisos({ db, container, isLeader }) {
             <div class="flex items-center gap-2 shrink-0">
               <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-200 uppercase">${esc(item.categoria)}</span>
               ${isLeader ? `
-                <button type="button" data-id="${esc(d.id)}" data-img-path="${esc(item.imagemPath || '')}"
+                <button type="button" data-id="${esc(d.id)}"
                   class="btn-del-aviso text-xs px-2.5 py-0.5 rounded bg-rose-950/70 hover:bg-rose-700 border border-rose-800 text-rose-200 font-semibold transition">
                   Excluir
                 </button>` : ''}
             </div>
           </div>
           <p class="text-slate-300 whitespace-pre-line">${esc(item.mensagem)}</p>
-          ${item.imagemUrl ? `
+          ${imgSrc ? `
             <div class="pt-1">
-              <a href="${esc(item.imagemUrl)}" target="_blank" rel="noopener noreferrer" title="Abrir imagem em tamanho real">
-                <img src="${esc(item.imagemUrl)}" alt="Imagem do comunicado"
-                  class="max-h-80 rounded-lg border border-slate-700 object-contain bg-slate-950/60 hover:opacity-95 transition" />
-              </a>
+              <img src="${esc(imgSrc)}" alt="Imagem do comunicado"
+                class="max-h-80 rounded-lg border border-slate-700 object-contain bg-slate-950/60" />
             </div>` : ''}
         </div>`;
     }).join('');
