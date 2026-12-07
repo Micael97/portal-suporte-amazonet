@@ -424,7 +424,7 @@ function computeTeleRanking(tables, agents, rangeKeys) {
   const metaEfe = cfg.metaDiaEfe * workdays;
 
   return Object.values(stats).map(s => {
-    const tma = s.tot > 0 ? (s.tRecM + s.tEfeM) / s.tot : 0;
+    const tma = s.rec > 0 ? s.tRecM / s.rec : 0;
     const nota = s.notaC ? s.notaS / s.notaC : 0;
     const pctAval = s.rec > 0 ? s.avalTotal / s.rec : 0;
     const pctTab = s.tot > 0 ? Math.min(1, s.tab / s.tot) : 0;
