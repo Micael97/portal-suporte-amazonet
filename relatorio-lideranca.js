@@ -183,7 +183,7 @@ function matchAgentName(rawName, targetNorm) {
   const n = norm(rawName);
   if (!n || !targetNorm) return false;
   if (n === targetNorm || n.includes(targetNorm) || targetNorm.includes(n)) return true;
-  const p = targetNorm.split(' ');
+  const p = targetNorm.split(' ').filter(Boolean);
   return p.length >= 2 && n.includes(p[0]) && n.includes(p[p.length - 1]);
 }
 
@@ -197,12 +197,12 @@ function filterAgents(agentsBase, funcaoKeyword, leaderFilter, teamFilter) {
 }
 
 function buildHelpdeskModel(tables, agents, filters) {
-  const { startISO, endISO, operacao, agenteInd, exibicao } = filters;
+  const { startISO, endISO, agente, exibicao } = filters;
   const seriesStart = startISO === endISO ? addDaysISO(endISO, -6) : startISO;
   const rangeKeys = new Set(buildDateKeys(startISO, endISO));
   const seriesKeys = buildDateKeys(seriesStart, endISO).filter(k => !isSunday(k));
   const seriesSet = new Set(seriesKeys);
-  const opNorm = norm(operacao);
+  const indNorm = (agente && agente !== 'TODOS') ? norm(agente) : null;
 
   const stats = {};
   agents.forEach(a => {
@@ -219,22 +219,21 @@ function buildHelpdeskModel(tables, agents, filters) {
   };
 
   const daily = Object.fromEntries(seriesKeys.map(k => [k, { liq: 0, tr: 0, tmaS: 0, tmaC: 0 }]));
-  const indNorm = agenteInd !== 'TODOS' ? norm(agenteInd) : null;
 
+  // CHAT: A(0), C(1), J(2), P(3), R(4), S(5)
   (tables.chat?.rows || []).forEach(r => {
     const dk = toISO(parseDate(r.c?.[1]));
     if (!dk || (!rangeKeys.has(dk) && !seriesSet.has(dk))) return;
-    if (opNorm && opNorm !== 'todas' && !norm(cTxt(r, 2)).includes(opNorm)) return;
 
     const ag = cTxt(r, 0);
     const st = findStat(ag);
     if (!st) return;
 
-    const tab = cTxt(r, 3);
+    const tab = cTxt(r, 2);
     const isTr = norm(tab) === 'transferencia' || norm(tab).includes('transfer');
-    const tme = parseMins(r.c?.[4]);
-    const tm1r = parseMins(r.c?.[5]);
-    const tma = parseMins(r.c?.[6]);
+    const tme = parseMins(r.c?.[3]);
+    const tm1r = parseMins(r.c?.[4]);
+    const tma = parseMins(r.c?.[5]);
 
     if (rangeKeys.has(dk)) {
       if (isTr) st.tr++; else st.liq++;
@@ -253,6 +252,7 @@ function buildHelpdeskModel(tables, agents, filters) {
     }
   });
 
+  // CHAT NOTA: A(0), C(1), U(2)
   (tables.chatNota?.rows || []).forEach(r => {
     const dk = toISO(parseDate(r.c?.[1]));
     if (!rangeKeys.has(dk)) return;
@@ -263,6 +263,7 @@ function buildHelpdeskModel(tables, agents, filters) {
     if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
   });
 
+  // HUBSOFT: A(0), H(1), O(2)
   (tables.hubsoft?.rows || []).forEach(r => {
     const dk = toISO(parseDate(r.c?.[1]));
     if (!rangeKeys.has(dk)) return;
@@ -305,8 +306,13 @@ function buildHelpdeskModel(tables, agents, filters) {
   };
 
   const indRow = indNorm ? rows.find(r => matchAgentName(r.nome, indNorm)) : null;
+  const visibleRows = (exibicao === 'INDIVIDUAL' && indRow) ? [indRow] : rows;
+
   return {
-    rows, equipe, media, individual: indRow || equipe,
+    rows: visibleRows,
+    equipe,
+    media,
+    individual: indRow || equipe,
     series: seriesKeys.map(k => ({
       label: dayBR(k).slice(0, 5),
       liq: daily[k].liq,
@@ -317,13 +323,13 @@ function buildHelpdeskModel(tables, agents, filters) {
 }
 
 function buildTeleModel(tables, agents, filters) {
-  const { startISO, endISO, lideranca, equipe: teamFilter, agenteInd, exibicao } = filters;
+  const { startISO, endISO, lideranca, equipe: teamFilter, agente, exibicao } = filters;
   const effectiveLeader = teamFilter !== 'TODAS' ? teamFilter : lideranca;
   const seriesStart = startISO === endISO ? addDaysISO(endISO, -6) : startISO;
   const rangeKeys = new Set(buildDateKeys(startISO, endISO));
   const seriesKeys = buildDateKeys(seriesStart, endISO);
   const seriesSet = new Set(seriesKeys);
-  const indNorm = agenteInd !== 'TODOS' ? norm(agenteInd) : null;
+  const indNorm = (agente && agente !== 'TODOS') ? norm(agente) : null;
 
   const stats = {};
   const createStat = (nome) => ({
@@ -333,7 +339,6 @@ function buildTeleModel(tables, agents, filters) {
 
   agents.forEach(a => { stats[a.normNome] = createStat(a.nome); });
 
-  // Busca na base; se o nome tiver grafia diferente na aba de ligação mas passar na Liderança (Col C), inclui dinamicamente
   const getOrAddStat = (rawName, rowLeader) => {
     const n = norm(rawName);
     if (!n || n === 'bot service account') return null;
@@ -449,8 +454,13 @@ function buildTeleModel(tables, agents, filters) {
   };
 
   const indRow = indNorm ? rows.find(r => matchAgentName(r.nome, indNorm)) : null;
+  const visibleRows = (exibicao === 'INDIVIDUAL' && indRow) ? [indRow] : rows;
+
   return {
-    rows, equipe, media, individual: indRow || equipe,
+    rows: visibleRows,
+    equipe,
+    media,
+    individual: indRow || equipe,
     series: seriesKeys.map(k => ({
       label: dayBR(k).slice(0, 5),
       recS: daily[k].recS, efeS: daily[k].efeS,
@@ -470,7 +480,6 @@ export function initRelatorioLideranca(container) {
     panel: 'helpdesk',
     startISO: addDaysISO(yesterdayISO, -6),
     endISO: yesterdayISO,
-    operacao: 'TODAS',
     lideranca: 'TODAS',
     equipe: 'TODAS',
     agente: 'TODOS',
@@ -498,7 +507,7 @@ export function initRelatorioLideranca(container) {
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5 items-end">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 items-end">
           <div>
             <label for="rl-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Inicial</label>
             <input id="rl-start" type="date" value="${state.startISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
@@ -506,10 +515,6 @@ export function initRelatorioLideranca(container) {
           <div>
             <label for="rl-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Final</label>
             <input id="rl-end" type="date" value="${state.endISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
-          </div>
-          <div id="rl-op-wrap">
-            <label for="rl-op" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Operação</label>
-            <input id="rl-op" type="text" value="TODAS" placeholder="TODAS ou filtro..." class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
           </div>
           <div>
             <label for="rl-lider" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Liderança</label>
@@ -550,10 +555,8 @@ export function initRelatorioLideranca(container) {
 
   const bodyEl = container.querySelector('#rl-body');
   const diagEl = container.querySelector('#rl-diag');
-  const opWrap = container.querySelector('#rl-op-wrap');
   const inpStart = container.querySelector('#rl-start');
   const inpEnd = container.querySelector('#rl-end');
-  const inpOp = container.querySelector('#rl-op');
   const selLider = container.querySelector('#rl-lider');
   const selEquipe = container.querySelector('#rl-equipe');
   const selAgente = container.querySelector('#rl-agente');
@@ -618,7 +621,7 @@ export function initRelatorioLideranca(container) {
         </div>
         <div class="rounded-xl border border-slate-800 bg-slate-900 p-4">
           <h3 class="text-xs font-extrabold uppercase text-white mb-1">Operadores × Status Hubsoft</h3>
-          <p class="text-[11px] text-slate-400 mb-2">Resolvido, Pendente e Aguardando (ordenado por volume)</p>
+          <p class="text-[11px] text-slate-400 mb-2">Resolvido, Pendente e Aguardando (${esc(state.exibicao)}${state.agente !== 'TODOS' ? ` • ${esc(state.agente)}` : ''})</p>
           <div class="relative h-72"><canvas id="rl-hd-hub"></canvas></div>
         </div>
       </div>
@@ -680,7 +683,7 @@ export function initRelatorioLideranca(container) {
       }
     }));
 
-    const hubRows = rows.filter(r => r.hub > 0);
+    const hubRows = state.exibicao === 'INDIVIDUAL' ? rows : rows.filter(r => r.hub > 0);
     charts.push(new Chart(container.querySelector('#rl-hd-hub'), {
       type: 'bar',
       data: {
@@ -720,7 +723,7 @@ export function initRelatorioLideranca(container) {
 
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4">
         <h3 class="text-xs font-extrabold uppercase text-white mb-1">Recebidas e Efetuadas (Seg–Sáb vs. Domingo) + TMA Médio</h3>
-        <p class="text-[11px] text-slate-400 mb-2">TMA diário extraído de LIG. RECEBIDA!P (em duração HH:MM:SS)</p>
+        <p class="text-[11px] text-slate-400 mb-2">Modo: ${esc(state.exibicao)}${state.agente !== 'TODOS' ? ` • ${esc(state.agente)}` : ''}</p>
         <div class="relative h-80"><canvas id="rl-tp-combo"></canvas></div>
       </div>
 
@@ -785,13 +788,11 @@ export function initRelatorioLideranca(container) {
   async function load(force = false) {
     state.startISO = inpStart.value;
     state.endISO = inpEnd.value;
-    state.operacao = inpOp.value.trim() || 'TODAS';
     state.lideranca = selLider.value;
     state.equipe = selEquipe.value;
     state.agente = selAgente.value;
     state.exibicao = selExib.value;
 
-    opWrap.classList.toggle('hidden', state.panel !== 'helpdesk');
     container.querySelectorAll('.rl-tab-btn').forEach(b => {
       const act = b.dataset.panel === state.panel;
       b.className = act
@@ -809,7 +810,7 @@ export function initRelatorioLideranca(container) {
 
       if (state.panel === 'helpdesk') {
         const [chat, chatNota, hubsoft] = await Promise.all([
-          fetchRange(SHEETS.chat, 'A, C, F, J, P, R, S', 'C', queryStart, state.endISO, force),
+          fetchRange(SHEETS.chat, 'A, C, J, P, R, S', 'C', queryStart, state.endISO, force),
           fetchRange(SHEETS.chatNota, 'A, C, U', 'C', state.startISO, state.endISO, force),
           fetchRange(SHEETS.hubsoft, 'A, H, O', 'H', state.startISO, state.endISO, force)
         ]);
@@ -836,12 +837,12 @@ export function initRelatorioLideranca(container) {
     }
   }
 
-  // Eventos de todos os botões e filtros (recarregamento imediato)
   container.querySelector('#rl-panel-tabs').addEventListener('click', e => {
     const b = e.target.closest('.rl-tab-btn');
     if (b && b.dataset.panel !== state.panel) {
       state.panel = b.dataset.panel;
       state.agente = 'TODOS';
+      selExib.value = 'EQUIPE';
       load(false);
     }
   });
@@ -852,9 +853,11 @@ export function initRelatorioLideranca(container) {
 
   selLider.addEventListener('change', () => { state.lideranca = selLider.value; populateAgentsSelect(); load(false); });
   selEquipe.addEventListener('change', () => { state.equipe = selEquipe.value; populateAgentsSelect(); load(false); });
-  selAgente.addEventListener('change', () => load(false));
+  selAgente.addEventListener('change', () => {
+    selExib.value = selAgente.value !== 'TODOS' ? 'INDIVIDUAL' : 'EQUIPE';
+    load(false);
+  });
   selExib.addEventListener('change', () => load(false));
-  inpOp.addEventListener('keydown', (e) => { if (e.key === 'Enter') load(false); });
 
   load(false);
 }
