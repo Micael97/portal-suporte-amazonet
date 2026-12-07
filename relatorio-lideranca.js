@@ -1,5 +1,4 @@
 const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
-const CACHE_PREFIX = 'amz_rel_lid_v1_';
 
 const SHEETS = {
   agentesBase: 'AGENTES BASE',
@@ -112,7 +111,9 @@ const cNum = (r, i) => {
   if (i < 0 || !r?.c?.[i]) return null;
   const v = r.c[i].v;
   if (typeof v === 'number') return v;
-  const n = parseFloat(String(r.c[i].f ?? v ?? '').replace(/[^\d,.-]/g, '').replace(',', '.'));
+  const raw = String(r.c[i].f ?? v ?? '').trim();
+  if (!raw) return null;
+  const n = parseFloat(raw.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, ''));
   return Number.isNaN(n) ? null : n;
 };
 
@@ -166,9 +167,9 @@ async function fetchRange(sheetName, selectCols, dateCol, startISO, endISO, forc
   let table = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(q)}${bust}`)).text());
   if (server && !table.rows.length) {
     const fb = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(`select ${selectCols} limit 15000`)}${bust}`)).text());
-    if (fb.rows.length) table = fb;
+    if (fb.rows.length) { table = fb; server = false; }
   }
-  return table;
+  return { table, meta: { sheetName, rows: table.rows.length, dType, server } };
 }
 
 function matchLeader(val, filter) {
@@ -220,7 +221,6 @@ function buildHelpdeskModel(tables, agents, filters) {
   const daily = Object.fromEntries(seriesKeys.map(k => [k, { liq: 0, tr: 0, tmaS: 0, tmaC: 0 }]));
   const indNorm = agenteInd !== 'TODOS' ? norm(agenteInd) : null;
 
-  // CHAT: A(0), C(1), F(2), J(3), P(4), R(5), S(6)
   (tables.chat?.rows || []).forEach(r => {
     const dk = toISO(parseDate(r.c?.[1]));
     if (!dk || (!rangeKeys.has(dk) && !seriesSet.has(dk))) return;
@@ -253,7 +253,6 @@ function buildHelpdeskModel(tables, agents, filters) {
     }
   });
 
-  // CHAT NOTA: A(0), C(1), U(2)
   (tables.chatNota?.rows || []).forEach(r => {
     const dk = toISO(parseDate(r.c?.[1]));
     if (!rangeKeys.has(dk)) return;
@@ -264,7 +263,6 @@ function buildHelpdeskModel(tables, agents, filters) {
     if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
   });
 
-  // HUBSOFT: A(0), H(1), O(2)
   (tables.hubsoft?.rows || []).forEach(r => {
     const dk = toISO(parseDate(r.c?.[1]));
     if (!rangeKeys.has(dk)) return;
@@ -302,21 +300,13 @@ function buildHelpdeskModel(tables, agents, filters) {
   };
 
   const media = {
-    liq: equipe.liq / nAg,
-    tr: equipe.tr / nAg,
-    tot: equipe.tot / nAg,
-    tm1r: equipe.tm1r,
-    tma: equipe.tma,
-    tme: equipe.tme,
-    nota: equipe.nota,
-    hub: equipe.hub / nAg
+    liq: equipe.liq / nAg, tr: equipe.tr / nAg, tot: equipe.tot / nAg,
+    tm1r: equipe.tm1r, tma: equipe.tma, tme: equipe.tme, nota: equipe.nota, hub: equipe.hub / nAg
   };
 
   const indRow = indNorm ? rows.find(r => matchAgentName(r.nome, indNorm)) : null;
-  const individual = indRow || equipe;
-
   return {
-    rows, equipe, media, individual, hasInd: Boolean(indRow),
+    rows, equipe, media, individual: indRow || equipe,
     series: seriesKeys.map(k => ({
       label: dayBR(k).slice(0, 5),
       liq: daily[k].liq,
@@ -327,7 +317,8 @@ function buildHelpdeskModel(tables, agents, filters) {
 }
 
 function buildTeleModel(tables, agents, filters) {
-  const { startISO, endISO, agenteInd, exibicao } = filters;
+  const { startISO, endISO, lideranca, equipe: teamFilter, agenteInd, exibicao } = filters;
+  const effectiveLeader = teamFilter !== 'TODAS' ? teamFilter : lideranca;
   const seriesStart = startISO === endISO ? addDaysISO(endISO, -6) : startISO;
   const rangeKeys = new Set(buildDateKeys(startISO, endISO));
   const seriesKeys = buildDateKeys(seriesStart, endISO);
@@ -335,16 +326,24 @@ function buildTeleModel(tables, agents, filters) {
   const indNorm = agenteInd !== 'TODOS' ? norm(agenteInd) : null;
 
   const stats = {};
-  agents.forEach(a => {
-    stats[a.normNome] = {
-      nome: a.nome, rec: 0, efe: 0, tot: 0,
-      tRecM: 0, tEfeM: 0, tEspM: 0, notaS: 0, notaC: 0, hub: 0
-    };
+  const createStat = (nome) => ({
+    nome, rec: 0, efe: 0, tot: 0,
+    tRecM: 0, tEfeM: 0, tEspM: 0, notaS: 0, notaC: 0, hub: 0
   });
 
-  const findStat = (raw) => {
-    const k = Object.keys(stats).find(sn => matchAgentName(raw, sn));
-    return k ? stats[k] : null;
+  agents.forEach(a => { stats[a.normNome] = createStat(a.nome); });
+
+  // Busca na base; se o nome tiver grafia diferente na aba de ligação mas passar na Liderança (Col C), inclui dinamicamente
+  const getOrAddStat = (rawName, rowLeader) => {
+    const n = norm(rawName);
+    if (!n || n === 'bot service account') return null;
+    const key = Object.keys(stats).find(sn => matchAgentName(rawName, sn));
+    if (key) return stats[key];
+    if (matchLeader(rowLeader, effectiveLeader)) {
+      stats[n] = createStat(rawName);
+      return stats[n];
+    }
+    return null;
   };
 
   const daily = Object.fromEntries(seriesKeys.map(k => [k, { recS: 0, efeS: 0, recD: 0, efeD: 0, tmaSecS: 0, tmaSecC: 0 }]));
@@ -354,7 +353,7 @@ function buildTeleModel(tables, agents, filters) {
     const dk = toISO(parseDate(r.c?.[0]));
     if (!dk || (!rangeKeys.has(dk) && !seriesSet.has(dk))) return;
     const ag = cTxt(r, 1);
-    const st = findStat(ag);
+    const st = getOrAddStat(ag, cTxt(r, 2));
     if (!st) return;
 
     const qty = cNum(r, 3) ?? 0;
@@ -362,11 +361,11 @@ function buildTeleModel(tables, agents, filters) {
     const tEsp = parseMins(r.c?.[5]) || 0;
     const tmaSec = cNum(r, 6) || 0;
 
-    if (rangeKeys.has(dk)) {
+    if (rangeKeys.has(dk) && qty > 0) {
       st.rec += qty; st.tot += qty;
       st.tRecM += tTot; st.tEspM += tEsp;
     }
-    if (seriesSet.has(dk)) {
+    if (seriesSet.has(dk) && qty > 0) {
       const use = (exibicao === 'INDIVIDUAL' && indNorm) ? matchAgentName(ag, indNorm) : true;
       if (use) {
         if (isSunday(dk)) daily[dk].recD += qty; else daily[dk].recS += qty;
@@ -380,18 +379,17 @@ function buildTeleModel(tables, agents, filters) {
     const dk = toISO(parseDate(r.c?.[0]));
     if (!dk || (!rangeKeys.has(dk) && !seriesSet.has(dk))) return;
     const ag = cTxt(r, 1);
-    const st = findStat(ag);
+    const st = getOrAddStat(ag, cTxt(r, 2));
     if (!st) return;
 
-    const qtyVal = cNum(r, 3);
-    const qty = qtyVal !== null ? qtyVal : 1;
+    const qty = cNum(r, 3) ?? 0;
     const tTot = parseMins(r.c?.[4]) || 0;
 
-    if (rangeKeys.has(dk)) {
+    if (rangeKeys.has(dk) && qty > 0) {
       st.efe += qty; st.tot += qty;
       st.tEfeM += tTot;
     }
-    if (seriesSet.has(dk)) {
+    if (seriesSet.has(dk) && qty > 0) {
       const use = (exibicao === 'INDIVIDUAL' && indNorm) ? matchAgentName(ag, indNorm) : true;
       if (use) {
         if (isSunday(dk)) daily[dk].efeD += qty; else daily[dk].efeS += qty;
@@ -403,7 +401,7 @@ function buildTeleModel(tables, agents, filters) {
   (tables.ligNota?.rows || []).forEach(r => {
     const dk = toISO(parseDate(r.c?.[0]));
     if (!rangeKeys.has(dk)) return;
-    const st = findStat(cTxt(r, 1));
+    const st = getOrAddStat(cTxt(r, 1), cTxt(r, 2));
     if (!st) return;
     const v = cNum(r, 3);
     if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
@@ -413,8 +411,8 @@ function buildTeleModel(tables, agents, filters) {
   (tables.hubsoft?.rows || []).forEach(r => {
     const dk = toISO(parseDate(r.c?.[1]));
     if (!rangeKeys.has(dk)) return;
-    const st = findStat(cTxt(r, 0));
-    if (st) st.hub++;
+    const key = Object.keys(stats).find(sn => matchAgentName(cTxt(r, 0), sn));
+    if (key) stats[key].hub++;
   });
 
   const rows = Object.values(stats)
@@ -451,10 +449,8 @@ function buildTeleModel(tables, agents, filters) {
   };
 
   const indRow = indNorm ? rows.find(r => matchAgentName(r.nome, indNorm)) : null;
-  const individual = indRow || equipe;
-
   return {
-    rows, equipe, media, individual, hasInd: Boolean(indRow),
+    rows, equipe, media, individual: indRow || equipe,
     series: seriesKeys.map(k => ({
       label: dayBR(k).slice(0, 5),
       recS: daily[k].recS, efeS: daily[k].efeS,
@@ -489,57 +485,63 @@ export function initRelatorioLideranca(container) {
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div id="rl-panel-tabs" class="flex items-center gap-2">
-            <button data-panel="helpdesk" class="rl-tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white">Gráficos Helpdesk</button>
-            <button data-panel="teleoperador" class="rl-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800">Gráfico Teleoperador</button>
+            <button type="button" data-panel="helpdesk" class="rl-tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition">Gráficos Helpdesk</button>
+            <button type="button" data-panel="teleoperador" class="rl-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition">Gráfico Teleoperador</button>
           </div>
-          <button id="rl-refresh" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200">
-            Atualizar Bases
-          </button>
+          <div class="flex items-center gap-2">
+            <button id="rl-diag-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">
+              Status da Planilha
+            </button>
+            <button id="rl-refresh" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+              Atualizar Bases
+            </button>
+          </div>
         </div>
 
-        <!-- FILTROS DE ENTRADA (ESPELHO DA LINHA 6 / LINHA 4 DA PLANILHA) -->
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5 items-end">
           <div>
-            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Inicial</label>
+            <label for="rl-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Inicial</label>
             <input id="rl-start" type="date" value="${state.startISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
           </div>
           <div>
-            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Final</label>
+            <label for="rl-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Final</label>
             <input id="rl-end" type="date" value="${state.endISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
           </div>
           <div id="rl-op-wrap">
-            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Operação</label>
+            <label for="rl-op" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Operação</label>
             <input id="rl-op" type="text" value="TODAS" placeholder="TODAS ou filtro..." class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
           </div>
           <div>
-            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Liderança</label>
+            <label for="rl-lider" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Liderança</label>
             <select id="rl-lider" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
               ${LEADERS.map(l => `<option value="${l}">${esc(l)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Equipe</label>
+            <label for="rl-equipe" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Equipe</label>
             <select id="rl-equipe" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
               ${TEAMS.map(t => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Agente Individual</label>
+            <label for="rl-agente" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Agente Individual</label>
             <select id="rl-agente" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
               <option value="TODOS">TODOS</option>
             </select>
           </div>
           <div>
-            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Exibição</label>
+            <label for="rl-exib" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Exibição</label>
             <div class="flex gap-1.5">
               <select id="rl-exib" class="flex-1 px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
                 <option value="EQUIPE">EQUIPE</option>
                 <option value="INDIVIDUAL">INDIVIDUAL</option>
               </select>
-              <button id="rl-apply" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white">Ir</button>
+              <button id="rl-apply" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Aplicar</button>
             </div>
           </div>
         </div>
+
+        <div id="rl-diag" class="hidden rounded-lg bg-slate-950 border border-slate-800 p-3 text-[11px] text-slate-300 space-y-1"></div>
       </div>
 
       <div id="rl-body" class="space-y-4"></div>
@@ -547,8 +549,15 @@ export function initRelatorioLideranca(container) {
   `;
 
   const bodyEl = container.querySelector('#rl-body');
+  const diagEl = container.querySelector('#rl-diag');
   const opWrap = container.querySelector('#rl-op-wrap');
+  const inpStart = container.querySelector('#rl-start');
+  const inpEnd = container.querySelector('#rl-end');
+  const inpOp = container.querySelector('#rl-op');
+  const selLider = container.querySelector('#rl-lider');
+  const selEquipe = container.querySelector('#rl-equipe');
   const selAgente = container.querySelector('#rl-agente');
+  const selExib = container.querySelector('#rl-exib');
 
   const clearCharts = () => { charts.forEach(c => { try { c.destroy(); } catch {} }); charts = []; };
 
@@ -774,12 +783,20 @@ export function initRelatorioLideranca(container) {
   }
 
   async function load(force = false) {
+    state.startISO = inpStart.value;
+    state.endISO = inpEnd.value;
+    state.operacao = inpOp.value.trim() || 'TODAS';
+    state.lideranca = selLider.value;
+    state.equipe = selEquipe.value;
+    state.agente = selAgente.value;
+    state.exibicao = selExib.value;
+
     opWrap.classList.toggle('hidden', state.panel !== 'helpdesk');
     container.querySelectorAll('.rl-tab-btn').forEach(b => {
       const act = b.dataset.panel === state.panel;
       b.className = act
-        ? 'rl-tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white'
-        : 'rl-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800';
+        ? 'rl-tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
+        : 'rl-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
     });
 
     bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando painel de liderança (${dayBR(state.startISO)} a ${dayBR(state.endISO)})...</div>`;
@@ -788,6 +805,7 @@ export function initRelatorioLideranca(container) {
       if (!agentsBase.length || force) agentsBase = await fetchAgentsBase(force);
       const filteredAgents = populateAgentsSelect();
       const queryStart = state.startISO === state.endISO ? addDaysISO(state.endISO, -6) : state.startISO;
+      const diagLines = [`<div><strong class="text-emerald-300">AGENTES BASE:</strong> ${agentsBase.length} total (${filteredAgents.length} filtrados)</div>`];
 
       if (state.panel === 'helpdesk') {
         const [chat, chatNota, hubsoft] = await Promise.all([
@@ -795,7 +813,11 @@ export function initRelatorioLideranca(container) {
           fetchRange(SHEETS.chatNota, 'A, C, U', 'C', state.startISO, state.endISO, force),
           fetchRange(SHEETS.hubsoft, 'A, H, O', 'H', state.startISO, state.endISO, force)
         ]);
-        await renderHelpdesk(buildHelpdeskModel({ chat, chatNota, hubsoft }, filteredAgents, state));
+        [chat, chatNota, hubsoft].forEach(r => {
+          diagLines.push(`<div><strong class="text-blue-300">${esc(r.meta.sheetName)}:</strong> ${r.meta.rows} linhas • Tipo data: ${esc(r.meta.dType)} • Servidor: ${r.meta.server ? 'Sim' : 'Local'}</div>`);
+        });
+        diagEl.innerHTML = diagLines.join('');
+        await renderHelpdesk(buildHelpdeskModel({ chat: chat.table, chatNota: chatNota.table, hubsoft: hubsoft.table }, filteredAgents, state));
       } else {
         const [ligRecebida, ligEfetuada, ligNota, hubsoft] = await Promise.all([
           fetchRange(SHEETS.ligRecebida, 'A, B, C, E, G, J, P', 'A', queryStart, state.endISO, force),
@@ -803,32 +825,36 @@ export function initRelatorioLideranca(container) {
           fetchRange(SHEETS.ligNota, 'A, B, C, E', 'A', state.startISO, state.endISO, force),
           fetchRange(SHEETS.hubsoft, 'A, H', 'H', state.startISO, state.endISO, force)
         ]);
-        await renderTele(buildTeleModel({ ligRecebida, ligEfetuada, ligNota, hubsoft }, filteredAgents, state));
+        [ligRecebida, ligEfetuada, ligNota, hubsoft].forEach(r => {
+          diagLines.push(`<div><strong class="text-blue-300">${esc(r.meta.sheetName)}:</strong> ${r.meta.rows} linhas • Tipo data: ${esc(r.meta.dType)} • Servidor: ${r.meta.server ? 'Sim' : 'Local'}</div>`);
+        });
+        diagEl.innerHTML = diagLines.join('');
+        await renderTele(buildTeleModel({ ligRecebida: ligRecebida.table, ligEfetuada: ligEfetuada.table, ligNota: ligNota.table, hubsoft: hubsoft.table }, filteredAgents, state));
       }
     } catch (err) {
       bodyEl.innerHTML = `<div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200"><strong>Erro ao carregar Relatório Liderança:</strong> ${esc(err.message)}</div>`;
     }
   }
 
+  // Eventos de todos os botões e filtros (recarregamento imediato)
   container.querySelector('#rl-panel-tabs').addEventListener('click', e => {
     const b = e.target.closest('.rl-tab-btn');
-    if (b && b.dataset.panel !== state.panel) { state.panel = b.dataset.panel; state.agente = 'TODOS'; load(false); }
+    if (b && b.dataset.panel !== state.panel) {
+      state.panel = b.dataset.panel;
+      state.agente = 'TODOS';
+      load(false);
+    }
   });
 
-  container.querySelector('#rl-apply').addEventListener('click', () => {
-    state.startISO = container.querySelector('#rl-start').value;
-    state.endISO = container.querySelector('#rl-end').value;
-    state.operacao = container.querySelector('#rl-op').value.trim() || 'TODAS';
-    state.lideranca = container.querySelector('#rl-lider').value;
-    state.equipe = container.querySelector('#rl-equipe').value;
-    state.agente = selAgente.value;
-    state.exibicao = container.querySelector('#rl-exib').value;
-    load(false);
-  });
-
-  container.querySelector('#rl-lider').addEventListener('change', (e) => { state.lideranca = e.target.value; populateAgentsSelect(); });
-  container.querySelector('#rl-equipe').addEventListener('change', (e) => { state.equipe = e.target.value; populateAgentsSelect(); });
+  container.querySelector('#rl-apply').addEventListener('click', () => load(false));
   container.querySelector('#rl-refresh').addEventListener('click', () => load(true));
+  container.querySelector('#rl-diag-btn').addEventListener('click', () => diagEl.classList.toggle('hidden'));
+
+  selLider.addEventListener('change', () => { state.lideranca = selLider.value; populateAgentsSelect(); load(false); });
+  selEquipe.addEventListener('change', () => { state.equipe = selEquipe.value; populateAgentsSelect(); load(false); });
+  selAgente.addEventListener('change', () => load(false));
+  selExib.addEventListener('change', () => load(false));
+  inpOp.addEventListener('keydown', (e) => { if (e.key === 'Enter') load(false); });
 
   load(false);
 }
