@@ -11,7 +11,7 @@ const SHEETS = {
   hubsoft: 'HUBSOFT'
 };
 
-// Regras de negócio (Metas e Pesos)
+// Regras de negócio (Metas e Pesos oficiais)
 const RULES = {
   globalMeta: 80.0,
   amostragemPiso: 0.50, // 50%
@@ -394,20 +394,21 @@ function computeIpcHelpdesk(tables, agents, rangeKeys, dayMode) {
     const tma = s.tmaC ? s.tmaS / s.tmaC : 0;
     const tme = s.tmeC ? s.tmeS / s.tmeC : 0;
     const nota = s.notaC ? s.notaS / s.notaC : 0;
-    const pctAval = s.liq > 0 ? s.notaC / s.liq : 0;
+    const pctAval = s.bruto > 0 ? s.notaC / s.bruto : 0;
     const pctHub = s.liq > 0 ? Math.min(1, s.hub / s.liq) : 0;
 
     // 5 Pilares (0% a 100% cada, peso 20%)
     const pProd = clamp01(metaVol > 0 ? s.liq / metaVol : 0);
-    const pQual = clamp01(nota > 0 ? nota / cfg.metaNota : 0);
+    const pQual = nota > 0 ? clamp01(nota / cfg.metaNota) : 0;
     const pPron = s.tmrC > 0 ? clamp01(tmr <= cfg.metaTmrMin ? 1 : cfg.metaTmrMin / tmr) : 0;
     const pEfic = s.tmaC > 0 ? clamp01(tma <= cfg.metaTmaMin ? 1 : cfg.metaTmaMin / tma) : 0;
     const pHub = clamp01(pctHub);
 
     const ipcBruto = (pProd + pQual + pPron + pEfic + pHub) * cfg.peso;
-    // Penalidade Pro-Rata de amostragem (< 50% de avaliações sobre o peso de Qualidade)
-    const fatorDeficitAval = pctAval < RULES.amostragemPiso ? (1 - (pctAval / RULES.amostragemPiso)) : 0;
-    const penalidade = pQual * cfg.peso * fatorDeficitAval;
+    // Penalidade Pro-Rata oficial Helpdesk: Qtd Notas vs 50% da Meta de Chats
+    const metaNotasPiso = metaVol * RULES.amostragemPiso;
+    const pctAmostMeta = clamp01(metaNotasPiso > 0 ? s.notaC / metaNotasPiso : 0);
+    const penalidade = (1 - pctAmostMeta) * cfg.peso;
     const ipcFinal = Math.max(0, ipcBruto - penalidade);
 
     return {
@@ -524,13 +525,15 @@ function computeIpcTele(tables, agents, rangeKeys, dayMode) {
     const pRec = clamp01(metaRec > 0 ? s.rec / metaRec : 0);
     const pEfe = clamp01(metaEfe > 0 ? s.efe / metaEfe : 0);
     const pTma = s.tot > 0 && tma > 0 ? clamp01(tma <= cfg.metaTmaMin ? 1 : cfg.metaTmaMin / tma) : 0;
-    const pNota = clamp01(nota > 0 ? nota / cfg.metaNota : 0);
+    const pNota = nota > 0 ? clamp01(nota / cfg.metaNota) : 0;
     const pTab = clamp01(pctTab);
     const pHub = clamp01(pctHub);
 
     const ipcBruto = (pRec + pEfe + pTma + pNota + pTab + pHub) * cfg.peso;
-    const fatorDeficitAval = pctAval < RULES.amostragemPiso ? (1 - (pctAval / RULES.amostragemPiso)) : 0;
-    const penalidade = pNota * cfg.peso * fatorDeficitAval;
+    // Penalidade Pro-Rata oficial Teleoperadores
+    const penalidade = pctAval < RULES.amostragemPiso
+      ? ((RULES.amostragemPiso - pctAval) / RULES.amostragemPiso) * cfg.peso
+      : 0;
     const ipcFinal = Math.max(0, ipcBruto - penalidade);
 
     return {
@@ -571,7 +574,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
     endISO: yesterdayISO,
     lideranca: 'TODAS',
     equipe: 'TODAS',
-    dayMode: 'ativos',
+    dayMode: 'uteis',
     autoDetectedSector: false
   };
 
@@ -622,8 +625,8 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
           <div>
             <label for="ipc-daymode" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Base de Dias (Meta)</label>
             <select id="ipc-daymode" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+              <option value="uteis" selected>Dias Seg–Sáb do Período</option>
               <option value="ativos">Dias Ativos do Agente</option>
-              <option value="uteis">Dias Seg–Sáb do Período</option>
             </select>
           </div>
           <div>
@@ -633,10 +636,10 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
 
         <div id="ipc-last-dates"></div>
         <div id="ipc-rules-box" class="hidden rounded-lg bg-slate-950 border border-slate-800 p-3 text-[11px] text-slate-300 space-y-1">
-          <p class="font-bold text-white">Critérios aplicados no IPC:</p>
-          <p><strong class="text-cyan-300">Helpdesk (5 pilares × 20%):</strong> Produtividade (48/dia), Qualidade (CSAT 4,5), Prontidão (TMR ≤ 00:02:00), Eficiência (TMA ≤ 00:30:00) e Hubsoft (100%).</p>
-          <p><strong class="text-orange-300">Teleoperadores (6 pilares × 16,67%):</strong> Recebidas (8,3/dia), Efetuadas (25/dia), TMA (≤ 00:05:00), Nota (4,5), Tabulação (100%) e Hubsoft (100%).</p>
-          <p><strong class="text-amber-300">Penalidade Pro-Rata & Meta Global:</strong> Desconto proporcional sobre o peso do pilar Qualidade quando a amostragem de avaliações fica abaixo de 50%. Meta Global: <strong>≥ 80,0%</strong>.</p>
+          <p class="font-bold text-white">Critérios oficiais aplicados no IPC:</p>
+          <p><strong class="text-cyan-300">Helpdesk (5 pilares × 20%):</strong> Produtividade (48/dia), Qualidade (CSAT 4,5), Prontidão (TMR ≤ 00:02:00), Eficiência (TMA ≤ 00:30:00) e Hubsoft (100%). Penalidade Pro-Rata sobre 20% quando Qtd Notas &lt; 50% da Meta de Chats.</p>
+          <p><strong class="text-orange-300">Teleoperadores (6 pilares × 16,67%):</strong> Recebidas (8,3/dia), Efetuadas (25/dia), TMA (≤ 00:05:00), Nota (4,5), Tabulação (100%) e Hubsoft (100%). Penalidade Pro-Rata sobre 16,67% quando % Avaliação &lt; 50%.</p>
+          <p><strong class="text-amber-300">Meta Global:</strong> <strong>≥ 80,0%</strong>.</p>
         </div>
       </div>
 
