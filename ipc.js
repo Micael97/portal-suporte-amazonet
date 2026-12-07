@@ -27,7 +27,7 @@ const RULES = {
     metaDiaRec: 8.3,
     metaDiaEfe: 25.0,
     metaNota: 4.5,
-    metaTmaMin: 5.0 // 00:05:00
+    metaTmaMin: 5.0 // 00:05:00 (TMA Ligações Recebidas — padrão PABX)
   }
 };
 
@@ -434,7 +434,7 @@ function computeIpcHelpdesk(tables, agents, rangeKeys, dayMode) {
   return rows;
 }
 
-// Motor IPC Teleoperadores (6 pilares x 16,67% = 100%)
+// Motor IPC Teleoperadores (6 pilares x 16,67% = 100%, TMA padrão PABX = apenas Recebidas)
 function computeIpcTele(tables, agents, rangeKeys, dayMode) {
   const keySet = new Set(rangeKeys);
   const periodWorkdays = countWorkdaysMonSat(rangeKeys);
@@ -514,6 +514,7 @@ function computeIpcTele(tables, agents, rangeKeys, dayMode) {
     const metaRec = cfg.metaDiaRec * dias;
     const metaEfe = cfg.metaDiaEfe * dias;
 
+    // TMA padrão PABX: apenas Ligações Recebidas
     const tma = s.rec > 0 ? s.tRecM / s.rec : 0;
     const tme = s.rec > 0 ? s.tEspM / s.rec : 0;
     const nota = s.notaC ? s.notaS / s.notaC : 0;
@@ -524,7 +525,7 @@ function computeIpcTele(tables, agents, rangeKeys, dayMode) {
     // 6 Pilares (0% a 100% cada, peso 16,67%)
     const pRec = clamp01(metaRec > 0 ? s.rec / metaRec : 0);
     const pEfe = clamp01(metaEfe > 0 ? s.efe / metaEfe : 0);
-    const pTma = s.tot > 0 && tma > 0 ? clamp01(tma <= cfg.metaTmaMin ? 1 : cfg.metaTmaMin / tma) : 0;
+    const pTma = s.rec > 0 && tma > 0 ? clamp01(tma <= cfg.metaTmaMin ? 1 : cfg.metaTmaMin / tma) : 0;
     const pNota = nota > 0 ? clamp01(nota / cfg.metaNota) : 0;
     const pTab = clamp01(pctTab);
     const pHub = clamp01(pctHub);
@@ -579,6 +580,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
 
   let agentsBase = [];
   let charts = [];
+  let requestId = 0;
 
   container.innerHTML = `
     <div class="space-y-4">
@@ -637,7 +639,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
         <div id="ipc-rules-box" class="hidden rounded-lg bg-slate-950 border border-slate-800 p-3 text-[11px] text-slate-300 space-y-1">
           <p class="font-bold text-white">Critérios oficiais aplicados no IPC:</p>
           <p><strong class="text-cyan-300">Helpdesk (5 pilares × 20%):</strong> Produtividade (48/dia), Qualidade (CSAT 4,5), Prontidão (TMR ≤ 00:02:00), Eficiência (TMA ≤ 00:30:00) e Hubsoft (100%). Penalidade Pro-Rata sobre 20% quando Qtd Notas &lt; 50% da Meta de Chats.</p>
-          <p><strong class="text-orange-300">Teleoperadores (6 pilares × 16,67%):</strong> Recebidas (8,3/dia), Efetuadas (25/dia), TMA (≤ 00:05:00), Nota (4,5), Tabulação (100%) e Hubsoft (100%). Penalidade Pro-Rata sobre 16,67% quando % Avaliação &lt; 50%.</p>
+          <p><strong class="text-orange-300">Teleoperadores (6 pilares × 16,67%):</strong> Recebidas (8,3/dia), Efetuadas (25/dia), TMA Recebidas padrão PABX (≤ 00:05:00), Nota (4,5), Tabulação (100%) e Hubsoft (100%). Penalidade Pro-Rata sobre 16,67% quando % Avaliação &lt; 50%.</p>
           <p><strong class="text-amber-300">Meta Global:</strong> <strong>≥ 80,0%</strong>.</p>
         </div>
       </div>
@@ -663,7 +665,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
 
   const ipcColor = (v) => v >= 80 ? '#22c55e' : v >= 65 ? '#f59e0b' : '#ef4444';
 
-  async function renderDashboard(rows) {
+  async function renderDashboard(rows, panelType) {
     const Chart = await ensureChartJS();
     clearCharts();
 
@@ -676,7 +678,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
       return;
     }
 
-    const isHd = state.panel === 'helpdesk';
+    const isHd = panelType === 'helpdesk';
     const avgIpc = rows.reduce((a, b) => a + b.ipcFinal, 0) / rows.length;
     const onTarget = rows.filter(r => r.ipcFinal >= RULES.globalMeta).length;
     const alertCnt = rows.length - onTarget;
@@ -732,7 +734,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
 
     const pillarLabels = isHd
       ? ['Produtividade', 'Qualidade (CSAT)', 'Prontidão (TMR)', 'Eficiência (TMA)', 'Hubsoft']
-      : ['Recebidas', 'Efetuadas', 'TMA', 'Nota (CSAT)', 'Tabulação', 'Hubsoft'];
+      : ['Recebidas', 'Efetuadas', 'TMA (Rec.)', 'Nota (CSAT)', 'Tabulação', 'Hubsoft'];
 
     const pillarMeans = isHd
       ? [
@@ -799,7 +801,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
               <th class="py-2.5 px-2">Liderança</th>
               <th class="py-2.5 px-2 text-right">Rec. (Meta)</th>
               <th class="py-2.5 px-2 text-right">Efe. (Meta)</th>
-              <th class="py-2.5 px-2 text-center">TMA</th>
+              <th class="py-2.5 px-2 text-center">TMA (Rec.)</th>
               <th class="py-2.5 px-2 text-center">Nota (% Aval)</th>
               <th class="py-2.5 px-2 text-center">Tabul.</th>
               <th class="py-2.5 px-2 text-center">Hubsoft</th>
@@ -895,6 +897,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
   }
 
   async function load(force = false) {
+    const myReq = ++requestId;
     state.startISO = inpStart.value;
     state.endISO = inpEnd.value;
     if (selLider) state.lideranca = selLider.value;
@@ -905,6 +908,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
 
     try {
       if (!agentsBase.length || force) agentsBase = await fetchAgentsBase(force);
+      if (myReq !== requestId) return;
 
       if (!isLeader && !state.autoDetectedSector) {
         const self = agentsBase.find(a => matchLoggedOperator(a, userName, userEmail));
@@ -912,14 +916,16 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
         state.autoDetectedSector = true;
       }
 
+      const targetPanel = state.panel;
+
       container.querySelectorAll('.ipc-tab-btn').forEach(b => {
-        const act = b.dataset.panel === state.panel;
+        const act = b.dataset.panel === targetPanel;
         b.className = act
           ? 'ipc-tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
           : 'ipc-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
       });
 
-      const fnKey = state.panel === 'helpdesk' ? 'helpdesk' : 'teleoperador';
+      const fnKey = targetPanel === 'helpdesk' ? 'helpdesk' : 'teleoperador';
       const effLeader = state.equipe !== 'TODAS' ? state.equipe : state.lideranca;
 
       let targetAgents = agentsBase.filter(a => a.normFuncao.includes(fnKey));
@@ -932,18 +938,19 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
       const rangeKeys = buildDateKeys(state.startISO, state.endISO);
       const lastDates = [];
 
-      if (state.panel === 'helpdesk') {
+      if (targetPanel === 'helpdesk') {
         const [chat, chatNota, hubsoft] = await Promise.all([
           fetchSmart(SHEETS.chat, 'A, C, J, P, R, S', 'C', 1, state.startISO, state.endISO, { force }),
           fetchSmart(SHEETS.chatNota, 'A, C, U', 'C', 1, state.startISO, state.endISO, { force }),
           fetchSmart(SHEETS.hubsoft, 'A, H', 'H', 1, state.startISO, state.endISO, { force })
         ]);
+        if (myReq !== requestId) return;
         [['Chat', chat], ['Chat Nota', chatNota], ['Hubsoft', hubsoft]].forEach(([lb, r]) => {
           lastDates.push({ label: lb, lastDateISO: r.meta.lastDateISO, invalidDates: r.meta.invalidDates });
         });
         lastDatesEl.innerHTML = renderLastDatesBar(lastDates, state.endISO);
         const rows = computeIpcHelpdesk({ chat: chat.table, chatNota: chatNota.table, hubsoft: hubsoft.table }, targetAgents, rangeKeys, state.dayMode);
-        await renderDashboard(rows);
+        await renderDashboard(rows, targetPanel);
       } else {
         const [ligRecebida, ligEfetuada, ligTabulacao, ligNota, hubsoft] = await Promise.all([
           fetchSmart(SHEETS.ligRecebida, 'A, B, C, E, G, J', 'A', 0, state.startISO, state.endISO, { fullLocal: true, force }),
@@ -952,6 +959,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
           fetchSmart(SHEETS.ligNota, 'A, B, C, E', 'A', 0, state.startISO, state.endISO, { force }),
           fetchSmart(SHEETS.hubsoft, 'A, H', 'H', 1, state.startISO, state.endISO, { force })
         ]);
+        if (myReq !== requestId) return;
         [['Lig. Recebida', ligRecebida], ['Lig. Efetuada', ligEfetuada], ['Tabulação', ligTabulacao], ['Lig. Nota', ligNota], ['Hubsoft', hubsoft]].forEach(([lb, r]) => {
           lastDates.push({ label: lb, lastDateISO: r.meta.lastDateISO, invalidDates: r.meta.invalidDates });
         });
@@ -963,9 +971,10 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
           ligNota: ligNota.table,
           hubsoft: hubsoft.table
         }, targetAgents, rangeKeys, state.dayMode);
-        await renderDashboard(rows);
+        await renderDashboard(rows, targetPanel);
       }
     } catch (err) {
+      if (myReq !== requestId) return;
       bodyEl.innerHTML = `<div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200"><strong>Erro ao carregar IPC:</strong> ${esc(err.message)}</div>`;
     }
   }
