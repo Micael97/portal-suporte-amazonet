@@ -369,7 +369,7 @@ function computeTeleRanking(tables, agents, rangeKeys) {
     stats[a.normNome] = {
       nome: a.nome, lider: a.lider || '—',
       rec: 0, efe: 0, tot: 0,
-      tRecM: 0, tEfeM: 0, notaS: 0, notaC: 0, tab: 0, hub: 0
+      tRecM: 0, tEfeM: 0, notaS: 0, notaC: 0, avalTotal: 0, tab: 0, hub: 0
     };
   });
   const findStat = (raw) => {
@@ -399,6 +399,7 @@ function computeTeleRanking(tables, agents, rangeKeys) {
     if (!keySet.has(toISO(parseDate(r.c?.[0])))) return;
     const st = findStat(cTxt(r, 1));
     if (!st) return;
+    st.avalTotal++;
     const v = cNum(r, 2);
     if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
   });
@@ -425,7 +426,7 @@ function computeTeleRanking(tables, agents, rangeKeys) {
   return Object.values(stats).map(s => {
     const tma = s.tot > 0 ? (s.tRecM + s.tEfeM) / s.tot : 0;
     const nota = s.notaC ? s.notaS / s.notaC : 0;
-    const pctAval = s.rec > 0 ? s.notaC / s.rec : 0;
+    const pctAval = s.rec > 0 ? s.avalTotal / s.rec : 0;
     const pctTab = s.tot > 0 ? Math.min(1, s.tab / s.tot) : 0;
     const pctHub = s.tot > 0 ? Math.min(1, s.hub / s.tot) : 0;
 
