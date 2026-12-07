@@ -86,6 +86,15 @@ function buildDateKeys(startISO, endISO) {
   return keys;
 }
 
+function countWorkdaysMonSat(keys) {
+  let c = 0;
+  for (const k of keys) {
+    const [y, m, d] = k.split('-').map(Number);
+    if (new Date(y, m - 1, d).getDay() !== 0) c++;
+  }
+  return Math.max(c, 1);
+}
+
 function fmtHMS(mins) {
   if (!mins || mins <= 0 || Number.isNaN(mins)) return '00:00:00';
   const sec = Math.round(mins * 60);
@@ -284,12 +293,12 @@ async function fetchSmart(sheetName, selectCols, dateCol, startISO, endISO, { fu
 
 function computeHelpdeskRanking(tables, agents, rangeKeys) {
   const keySet = new Set(rangeKeys);
+  const workdays = countWorkdaysMonSat(rangeKeys);
   const stats = {};
   agents.forEach(a => {
     stats[a.normNome] = {
       nome: a.nome, lider: a.lider || '—',
-      liq: 0, tr: 0, activeDays: new Set(),
-      tmrS: 0, tmrC: 0, tmaS: 0, tmaC: 0, notaS: 0, notaC: 0, hub: 0
+      liq: 0, tr: 0, tmrS: 0, tmrC: 0, tmaS: 0, tmaC: 0, notaS: 0, notaC: 0, hub: 0
     };
   });
   const findStat = (raw) => {
@@ -298,12 +307,10 @@ function computeHelpdeskRanking(tables, agents, rangeKeys) {
   };
 
   (tables.chat?.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[1]));
-    if (!keySet.has(dk)) return;
+    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
     const st = findStat(cTxt(r, 0));
     if (!st) return;
     const isTr = norm(cTxt(r, 2)).includes('transfer');
-    st.activeDays.add(dk);
     if (isTr) st.tr++; else st.liq++;
     const tmr = parseMins(r.c?.[3]), tma = parseMins(r.c?.[4]);
     if (tmr > 0) { st.tmrS += tmr; st.tmrC++; }
@@ -326,23 +333,25 @@ function computeHelpdeskRanking(tables, agents, rangeKeys) {
   });
 
   const cfg = RULES.helpdesk;
+  const metaVol = cfg.metaDiaChats * workdays;
+  const metaNotasPiso = metaVol * RULES.amostragemPiso;
+
   return Object.values(stats).map(s => {
-    const dias = Math.max(s.activeDays.size, 1);
     const tmr = s.tmrC ? s.tmrS / s.tmrC : 0;
     const tma = s.tmaC ? s.tmaS / s.tmaC : 0;
     const nota = s.notaC ? s.notaS / s.notaC : 0;
-    const pctAval = s.liq > 0 ? s.notaC / s.liq : 0;
     const pctHub = s.liq > 0 ? Math.min(1, s.hub / s.liq) : 0;
 
-    const pProd = clamp01(s.liq / (cfg.metaDiaChats * dias));
-    const pQual = clamp01(nota / cfg.metaNota);
+    const pProd = clamp01(s.liq / metaVol);
+    const pQual = nota > 0 ? clamp01(nota / cfg.metaNota) : 0;
     const pPron = s.tmrC > 0 ? clamp01(tmr <= cfg.metaTmrMin ? 1 : cfg.metaTmrMin / tmr) : 0;
     const pEfic = s.tmaC > 0 ? clamp01(tma <= cfg.metaTmaMin ? 1 : cfg.metaTmaMin / tma) : 0;
     const pHub = clamp01(pctHub);
 
     const ipcBruto = (pProd + pQual + pPron + pEfic + pHub) * cfg.peso;
-    const deficit = pctAval < RULES.amostragemPiso ? (1 - pctAval / RULES.amostragemPiso) : 0;
-    const ipcFinal = Math.max(0, ipcBruto - (pQual * cfg.peso * deficit));
+    const pctAmostMeta = clamp01(metaNotasPiso > 0 ? s.notaC / metaNotasPiso : 0);
+    const penalidade = (1 - pctAmostMeta) * cfg.peso;
+    const ipcFinal = Math.max(0, ipcBruto - penalidade);
 
     return {
       nome: s.nome, lider: s.lider, ipcNum: ipcFinal,
@@ -354,11 +363,12 @@ function computeHelpdeskRanking(tables, agents, rangeKeys) {
 
 function computeTeleRanking(tables, agents, rangeKeys) {
   const keySet = new Set(rangeKeys);
+  const workdays = countWorkdaysMonSat(rangeKeys);
   const stats = {};
   agents.forEach(a => {
     stats[a.normNome] = {
       nome: a.nome, lider: a.lider || '—',
-      rec: 0, efe: 0, tot: 0, activeDays: new Set(),
+      rec: 0, efe: 0, tot: 0,
       tRecM: 0, tEfeM: 0, notaS: 0, notaC: 0, tab: 0, hub: 0
     };
   });
@@ -368,22 +378,20 @@ function computeTeleRanking(tables, agents, rangeKeys) {
   };
 
   (tables.ligRecebida?.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[0]));
-    if (!keySet.has(dk)) return;
+    if (!keySet.has(toISO(parseDate(r.c?.[0])))) return;
     const st = findStat(cTxt(r, 1));
     if (!st) return;
     const qty = cNum(r, 2) ?? 0;
-    if (qty > 0) { st.rec += qty; st.tot += qty; st.activeDays.add(dk); }
+    if (qty > 0) { st.rec += qty; st.tot += qty; }
     st.tRecM += parseMins(r.c?.[3]) || 0;
   });
 
   (tables.ligEfetuada?.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[0]));
-    if (!keySet.has(dk)) return;
+    if (!keySet.has(toISO(parseDate(r.c?.[0])))) return;
     const st = findStat(cTxt(r, 1));
     if (!st) return;
     const qty = cNum(r, 2) ?? 0;
-    if (qty > 0) { st.efe += qty; st.tot += qty; st.activeDays.add(dk); }
+    if (qty > 0) { st.efe += qty; st.tot += qty; }
     st.tEfeM += parseMins(r.c?.[3]) || 0;
   });
 
@@ -411,24 +419,28 @@ function computeTeleRanking(tables, agents, rangeKeys) {
   });
 
   const cfg = RULES.tele;
+  const metaRec = cfg.metaDiaRec * workdays;
+  const metaEfe = cfg.metaDiaEfe * workdays;
+
   return Object.values(stats).map(s => {
-    const dias = Math.max(s.activeDays.size, 1);
     const tma = s.tot > 0 ? (s.tRecM + s.tEfeM) / s.tot : 0;
     const nota = s.notaC ? s.notaS / s.notaC : 0;
     const pctAval = s.rec > 0 ? s.notaC / s.rec : 0;
     const pctTab = s.tot > 0 ? Math.min(1, s.tab / s.tot) : 0;
     const pctHub = s.tot > 0 ? Math.min(1, s.hub / s.tot) : 0;
 
-    const pRec = clamp01(s.rec / (cfg.metaDiaRec * dias));
-    const pEfe = clamp01(s.efe / (cfg.metaDiaEfe * dias));
+    const pRec = clamp01(s.rec / metaRec);
+    const pEfe = clamp01(s.efe / metaEfe);
     const pTma = s.tot > 0 && tma > 0 ? clamp01(tma <= cfg.metaTmaMin ? 1 : cfg.metaTmaMin / tma) : 0;
-    const pNota = clamp01(nota / cfg.metaNota);
+    const pNota = nota > 0 ? clamp01(nota / cfg.metaNota) : 0;
     const pTab = clamp01(pctTab);
     const pHub = clamp01(pctHub);
 
     const ipcBruto = (pRec + pEfe + pTma + pNota + pTab + pHub) * cfg.peso;
-    const deficit = pctAval < RULES.amostragemPiso ? (1 - pctAval / RULES.amostragemPiso) : 0;
-    const ipcFinal = Math.max(0, ipcBruto - (pNota * cfg.peso * deficit));
+    const penalidade = pctAval < RULES.amostragemPiso
+      ? ((RULES.amostragemPiso - pctAval) / RULES.amostragemPiso) * cfg.peso
+      : 0;
+    const ipcFinal = Math.max(0, ipcBruto - penalidade);
 
     return {
       nome: s.nome, lider: s.lider, ipcNum: ipcFinal,
@@ -549,11 +561,13 @@ export function initGameficacao(arg) {
   const container = (arg && arg.nodeType === 1) ? arg : arg?.container;
   if (!container) return;
 
+  const yesterdayISO = addDaysISO(toISO(new Date()), -1);
+
   const state = {
     panel: 'teleoperadores',
     activeMonth: '2026-12',
     startISO: '2026-12-01',
-    endISO: toISO(new Date())
+    endISO: yesterdayISO
   };
 
   let agentsBase = [];
@@ -640,7 +654,7 @@ export function initGameficacao(arg) {
           fetchSmart(SHEETS.ligRecebida, 'A, B, E, G', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
           fetchSmart(SHEETS.ligEfetuada, 'A, B, E, G', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
           fetchSmart(SHEETS.ligTabulacao, '*', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
-          fetchSmart(SHEETS.ligNota, 'A, B, E', 'A', state.startISO, state.endISO, { force }),
+          fetchSmart(SHEETS.ligNota, 'A, B, E', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
           fetchSmart(SHEETS.hubsoft, 'A, H', 'H', state.startISO, state.endISO, { force })
         ]);
         items = computeTeleRanking({ ligRecebida, ligEfetuada, ligTabulacao, ligNota, hubsoft }, tpAgents, rangeKeys);
@@ -678,7 +692,7 @@ export function initGameficacao(arg) {
     if (!mObj) return;
     state.activeMonth = mObj.key;
     inpStart.value = mObj.start;
-    inpEnd.value = mObj.end;
+    inpEnd.value = mObj.end > yesterdayISO ? yesterdayISO : mObj.end;
     load(false);
   });
 
