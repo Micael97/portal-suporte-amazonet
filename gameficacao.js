@@ -4,6 +4,7 @@ const PHOTOS_CACHE_KEY = 'amz_gamef_photos_v4';
 const SHEETS = {
   agentesBase: 'AGENTES BASE',
   fotosAgentes: 'FOTOS AGENTES',
+  historicoPodio: 'HISTORICO PODIO',
   chat: 'CHAT',
   chatNota: 'CHAT NOTA',
   ligRecebida: 'LIG. RECEBIDA',
@@ -218,6 +219,51 @@ async function loadPhotosMap(force = false) {
   return map;
 }
 
+let memoryPodiumHistory = null;
+
+async function fetchPodiumHistory(force = false) {
+  if (memoryPodiumHistory && !force) return memoryPodiumHistory;
+  const list = [];
+  try {
+    const bust = force ? `&_=${Date.now()}` : '';
+    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.historicoPodio)}&tq=${encodeURIComponent('select A, B, C, D, E')}${bust}`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const table = parseGviz(await res.text());
+      (table.rows || []).forEach(r => {
+        const mes = cTxt(r, 0);
+        const setorRaw = norm(cTxt(r, 1));
+        if (!mes || norm(mes) === 'mes' || !setorRaw) return;
+        const sector = setorRaw.includes('help') ? 'helpdesk' : setorRaw.includes('tele') ? 'teleoperadores' : '';
+        if (!sector) return;
+        list.push({
+          mes,
+          sector,
+          first: cTxt(r, 2),
+          second: cTxt(r, 3),
+          third: cTxt(r, 4)
+        });
+      });
+    }
+  } catch (err) {
+    console.warn('Aba HISTORICO PODIO ainda não disponível:', err.message);
+  }
+  memoryPodiumHistory = list;
+  return list;
+}
+
+function countAgentTrophies(agentName, sectorId, historyList) {
+  const target = norm(agentName);
+  let gold = 0, silver = 0, bronze = 0;
+  for (const row of (historyList || [])) {
+    if (row.sector !== sectorId) continue;
+    if (row.first && matchAgentName(row.first, target)) gold++;
+    if (row.second && matchAgentName(row.second, target)) silver++;
+    if (row.third && matchAgentName(row.third, target)) bronze++;
+  }
+  return { gold, silver, bronze };
+}
+
 function resolvePhoto(nome, photosMap) {
   if (!photosMap) return '';
   const key = norm(nome);
@@ -424,6 +470,7 @@ function computeTeleRanking(tables, agents, rangeKeys) {
   const metaEfe = cfg.metaDiaEfe * workdays;
 
   return Object.values(stats).map(s => {
+    // TMA padrão PABX: apenas Ligações Recebidas
     const tma = s.rec > 0 ? s.tRecM / s.rec : 0;
     const nota = s.notaC ? s.notaS / s.notaC : 0;
     const pctAval = s.rec > 0 ? s.avalTotal / s.rec : 0;
@@ -432,7 +479,7 @@ function computeTeleRanking(tables, agents, rangeKeys) {
 
     const pRec = clamp01(s.rec / metaRec);
     const pEfe = clamp01(s.efe / metaEfe);
-    const pTma = s.tot > 0 && tma > 0 ? clamp01(tma <= cfg.metaTmaMin ? 1 : cfg.metaTmaMin / tma) : 0;
+    const pTma = s.rec > 0 && tma > 0 ? clamp01(tma <= cfg.metaTmaMin ? 1 : cfg.metaTmaMin / tma) : 0;
     const pNota = nota > 0 ? clamp01(nota / cfg.metaNota) : 0;
     const pTab = clamp01(pctTab);
     const pHub = clamp01(pctHub);
@@ -451,7 +498,7 @@ function computeTeleRanking(tables, agents, rangeKeys) {
   }).sort((a, b) => b.ipcNum - a.ipcNum);
 }
 
-function renderPodium(items, photosMap) {
+function renderPodium(items, photosMap, podiumHistory, sectorId) {
   const top3 = items.slice(0, 3);
   if (!top3.length) return '';
   const styles = [
@@ -464,6 +511,7 @@ function renderPodium(items, photosMap) {
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
       ${top3.map((item, i) => {
         const st = styles[i];
+        const tr = countAgentTrophies(item.nome, sectorId, podiumHistory);
         return `
           <div class="rounded-xl border ${st.ring} p-4 flex flex-col justify-between gap-3 ${st.order}">
             <div class="flex items-center justify-between gap-2">
@@ -477,6 +525,11 @@ function renderPodium(items, photosMap) {
                 <div class="flex items-center gap-1.5 text-xs text-slate-400 mt-0.5">
                   <span>IPC: <strong class="text-white">${item.ipcNum.toFixed(1).replace('.', ',')}%</strong></span>
                   <span class="truncate">• ${esc(item.lider)}</span>
+                </div>
+                <div class="flex items-center gap-1.5 mt-1.5">
+                  <span title="1º Lugar (Ouro): ${tr.gold}x" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-bold text-amber-300">🏆 ${tr.gold}</span>
+                  <span title="2º Lugar (Prata): ${tr.silver}x" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-400/15 border border-slate-400/40 text-[10px] font-bold text-slate-200">🥈 ${tr.silver}</span>
+                  <span title="3º Lugar (Bronze): ${tr.bronze}x" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-orange-500/15 border border-orange-400/40 text-[10px] font-bold text-orange-300">🥉 ${tr.bronze}</span>
                 </div>
               </div>
             </div>
@@ -631,9 +684,10 @@ export function initGameficacao(arg) {
     bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Consultando ${esc(panelCfg.label)} (${dayBR(state.startISO)} a ${dayBR(state.endISO)})...</div>`;
 
     try {
-      const [agents, photosMap] = await Promise.all([
+      const [agents, photosMap, podiumHistory] = await Promise.all([
         agentsBase.length && !force ? agentsBase : fetchAgentsBase(force),
-        loadPhotosMap(force)
+        loadPhotosMap(force),
+        fetchPodiumHistory(force)
       ]);
       agentsBase = agents;
 
@@ -672,7 +726,7 @@ export function initGameficacao(arg) {
             </div>
           </div>
         </div>
-        ${renderPodium(items, photosMap)}
+        ${renderPodium(items, photosMap, podiumHistory, state.panel)}
         ${renderDesktopTable(items, metricCols, photosMap)}
         ${renderMobileCards(items, metricCols, photosMap)}
       `;
