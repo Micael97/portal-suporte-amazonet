@@ -1,16 +1,27 @@
 import {
   collection,
   addDoc,
+  deleteDoc,
+  doc,
   onSnapshot,
   query,
   orderBy,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+import {
+  getStorage,
+  ref,
+  uploadBytes,
+  getDownloadURL,
+  deleteObject
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
 const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[m]));
 
+const MAX_IMAGE_MB = 5;
 let unsub = null;
 
 export function stopAvisos() {
@@ -24,22 +35,43 @@ export function initAvisos({ db, container, isLeader }) {
   stopAvisos();
   if (!container) return;
 
+  const storage = getStorage();
+
   container.innerHTML = `
     <div class="space-y-6">
       <section class="${isLeader ? '' : 'hidden'} bg-slate-900 border border-slate-800 rounded-xl p-5">
         <h2 class="text-sm font-semibold text-blue-400 uppercase mb-3">Publicar Novo Aviso (Liderança)</h2>
         <form id="aviso-form" class="grid grid-cols-1 md:grid-cols-4 gap-3">
           <input id="aviso-titulo" type="text" required placeholder="Título do aviso"
-            class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm" />
-          <select id="aviso-categoria" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm">
+            class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" />
+          <select id="aviso-categoria" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white">
             <option value="geral">Geral</option>
             <option value="instabilidade">Instabilidade</option>
             <option value="massiva">Massiva</option>
             <option value="manutencao">Manutenção</option>
           </select>
-          <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold py-2">Publicar</button>
+          <button id="aviso-submit-btn" type="submit"
+            class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 rounded-lg text-sm font-semibold py-2 text-white transition">
+            Publicar
+          </button>
+
           <textarea id="aviso-msg" required rows="2" placeholder="Descrição operacional..."
-            class="md:col-span-4 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm"></textarea>
+            class="md:col-span-4 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white"></textarea>
+
+          <div class="md:col-span-4 flex flex-wrap items-center gap-3">
+            <label for="aviso-img"
+              class="cursor-pointer inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+              <svg class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+              <span>Anexar imagem (opcional)</span>
+            </label>
+            <input id="aviso-img" type="file" accept="image/*" class="hidden" />
+            <span id="aviso-img-name" class="text-xs text-slate-400 truncate max-w-xs">Nenhuma imagem selecionada</span>
+            <button id="aviso-img-clear" type="button" class="hidden text-xs text-rose-400 hover:text-rose-300 font-semibold">Remover</button>
+          </div>
         </form>
       </section>
 
@@ -52,21 +84,100 @@ export function initAvisos({ db, container, isLeader }) {
 
   const listEl = container.querySelector('#avisos-list');
   const formEl = container.querySelector('#aviso-form');
+  const submitBtn = container.querySelector('#aviso-submit-btn');
+  const imgInput = container.querySelector('#aviso-img');
+  const imgNameEl = container.querySelector('#aviso-img-name');
+  const imgClearBtn = container.querySelector('#aviso-img-clear');
+
+  const resetImageSelection = () => {
+    if (imgInput) imgInput.value = '';
+    if (imgNameEl) imgNameEl.textContent = 'Nenhuma imagem selecionada';
+    if (imgClearBtn) imgClearBtn.classList.add('hidden');
+  };
+
+  if (isLeader && imgInput) {
+    imgInput.addEventListener('change', () => {
+      const file = imgInput.files?.[0];
+      if (!file) {
+        resetImageSelection();
+        return;
+      }
+      if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
+        alert(`A imagem excede o limite de ${MAX_IMAGE_MB} MB.`);
+        resetImageSelection();
+        return;
+      }
+      imgNameEl.textContent = `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+      imgClearBtn.classList.remove('hidden');
+    });
+
+    imgClearBtn.addEventListener('click', resetImageSelection);
+  }
 
   if (isLeader && formEl) {
     formEl.addEventListener('submit', async (e) => {
       e.preventDefault();
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Publicando...';
+
       try {
+        let imagemUrl = '';
+        let imagemPath = '';
+        const file = imgInput?.files?.[0];
+
+        if (file) {
+          const safeName = file.name.replace(/[^\w.-]/g, '_');
+          imagemPath = `avisos/${Date.now()}_${safeName}`;
+          const storageRef = ref(storage, imagemPath);
+          await uploadBytes(storageRef, file);
+          imagemUrl = await getDownloadURL(storageRef);
+        }
+
         await addDoc(collection(db, 'avisos'), {
           titulo: container.querySelector('#aviso-titulo').value.trim(),
           categoria: container.querySelector('#aviso-categoria').value,
           mensagem: container.querySelector('#aviso-msg').value.trim(),
+          imagemUrl,
+          imagemPath,
           ativo: true,
           createdAt: serverTimestamp()
         });
+
         e.target.reset();
+        resetImageSelection();
       } catch (err) {
         alert('Erro ao publicar aviso: ' + err.message);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Publicar';
+      }
+    });
+  }
+
+  if (isLeader && listEl) {
+    listEl.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.btn-del-aviso');
+      if (!btn) return;
+      if (!confirm('Deseja realmente excluir este aviso?')) return;
+
+      const docId = btn.dataset.id;
+      const imgPath = btn.dataset.imgPath || '';
+      btn.disabled = true;
+      btn.textContent = 'Excluindo...';
+
+      try {
+        if (imgPath) {
+          try {
+            await deleteObject(ref(storage, imgPath));
+          } catch (storageErr) {
+            console.warn('Imagem não encontrada ou já removida no Storage:', storageErr);
+          }
+        }
+        await deleteDoc(doc(db, 'avisos', docId));
+      } catch (err) {
+        alert('Erro ao excluir aviso: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = 'Excluir';
       }
     });
   }
@@ -77,15 +188,30 @@ export function initAvisos({ db, container, isLeader }) {
       listEl.innerHTML = '<p class="text-slate-500">Nenhum aviso publicado.</p>';
       return;
     }
+
     listEl.innerHTML = snapshot.docs.map(d => {
       const item = d.data();
       return `
-        <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700">
-          <div class="flex items-center justify-between mb-1">
+        <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
             <strong class="text-white">${esc(item.titulo)}</strong>
-            <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-200 uppercase">${esc(item.categoria)}</span>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-200 uppercase">${esc(item.categoria)}</span>
+              ${isLeader ? `
+                <button type="button" data-id="${esc(d.id)}" data-img-path="${esc(item.imagemPath || '')}"
+                  class="btn-del-aviso text-xs px-2.5 py-0.5 rounded bg-rose-950/70 hover:bg-rose-700 border border-rose-800 text-rose-200 font-semibold transition">
+                  Excluir
+                </button>` : ''}
+            </div>
           </div>
           <p class="text-slate-300 whitespace-pre-line">${esc(item.mensagem)}</p>
+          ${item.imagemUrl ? `
+            <div class="pt-1">
+              <a href="${esc(item.imagemUrl)}" target="_blank" rel="noopener noreferrer" title="Abrir imagem em tamanho real">
+                <img src="${esc(item.imagemUrl)}" alt="Imagem do comunicado"
+                  class="max-h-80 rounded-lg border border-slate-700 object-contain bg-slate-950/60 hover:opacity-95 transition" />
+              </a>
+            </div>` : ''}
         </div>`;
     }).join('');
   }, (err) => {
