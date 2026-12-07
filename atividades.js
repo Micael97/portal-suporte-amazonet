@@ -44,7 +44,7 @@ const ROLES = {
 };
 
 // Carga inicial (usada apenas enquanto o Firestore estiver vazio)
-const DEFAULT_OPERATORS = [];  
+const DEFAULT_OPERATORS = [];
 const ROLE_ORDER = ['OFFLINE', 'RECORRENTES', 'TITULARIDADE'];
 const DAYS = [
   { id: 'seg', label: 'SEGUNDA' },
@@ -135,32 +135,31 @@ export function initAtividades({ db, container, isLeader }) {
         <div id="ativ-pills" class="flex flex-wrap items-center gap-1.5"></div>
       </section>
 
-      <!-- GRADE PRINCIPAL + CARDS LATERAIS -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <section class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-xl p-3 overflow-x-auto">
-          <table id="ativ-table" class="w-full border-collapse text-xs"></table>
-        </section>
+      <!-- GRADE PRINCIPAL EM LARGURA TOTAL -->
+      <section class="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 overflow-x-auto md:overflow-hidden">
+        <table id="ativ-table" class="w-full table-fixed border-collapse text-xs"></table>
+      </section>
 
-        <aside class="lg:col-span-4 space-y-3">
-          ${ROLE_ORDER.map((rKey, idx) => {
-            const r = ROLES[rKey];
-            return `
-              <div data-rolecard="${rKey}" class="ativ-role-card cursor-pointer rounded-xl border border-slate-700 bg-slate-900 overflow-hidden transition">
-                <div class="${r.headerClass} px-3 py-1.5 text-xs font-extrabold uppercase flex justify-between">
-                  <span>${idx + 1}. ${r.label}</span>
-                  <span class="opacity-80 text-[10px]">Filtrar</span>
-                </div>
-                <div class="p-3 space-y-2 text-[11px] text-slate-300">
-                  <ul class="space-y-1">
-                    ${r.tasks.map(t => `<li>• ${esc(t)}</li>`).join('')}
-                  </ul>
-                  <div id="ativ-who-${rKey}" class="pt-2 border-t border-slate-800 text-[11px] font-bold text-amber-300"></div>
-                </div>
+      <!-- CARDS DE ATIVIDADES LADO A LADO -->
+      <aside class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        ${ROLE_ORDER.map((rKey, idx) => {
+          const r = ROLES[rKey];
+          return `
+            <div data-rolecard="${rKey}" class="ativ-role-card cursor-pointer rounded-xl border border-slate-700 bg-slate-900 overflow-hidden transition flex flex-col">
+              <div class="${r.headerClass} px-3 py-1.5 text-xs font-extrabold uppercase flex justify-between">
+                <span>${idx + 1}. ${r.label}</span>
+                <span class="opacity-80 text-[10px]">Filtrar</span>
               </div>
-            `;
-          }).join('')}
-        </aside>
-      </div>
+              <div class="p-3 space-y-2 text-[11px] text-slate-300 flex-1 flex flex-col justify-between">
+                <ul class="space-y-1">
+                  ${r.tasks.map(t => `<li>• ${esc(t)}</li>`).join('')}
+                </ul>
+                <div id="ativ-who-${rKey}" class="pt-2 border-t border-slate-800 text-[11px] font-bold text-amber-300"></div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </aside>
     </div>
   `;
 
@@ -255,12 +254,12 @@ export function initAtividades({ db, container, isLeader }) {
           ${ops.map(op => {
             const origIdx = state.operators.indexOf(op);
             return `
-              <th class="border border-slate-700 p-2 min-w-[130px]">
+              <th class="border border-slate-700 p-2 align-top">
                 <div class="flex items-center justify-between gap-1">
-                  <button data-op="${esc(op.name)}" class="ativ-pill text-left font-extrabold text-white hover:text-blue-400 truncate">${esc(op.name)}</button>
-                  ${isLeader && state.editMode ? `<button data-del="${origIdx}" class="ativ-del-btn text-red-400 hover:text-red-300 font-bold">✕</button>` : ''}
+                  <button data-op="${esc(op.name)}" class="ativ-pill text-left font-extrabold text-white hover:text-blue-400 truncate" title="${esc(op.name)}">${esc(op.name)}</button>
+                  ${isLeader && state.editMode ? `<button data-del="${origIdx}" class="ativ-del-btn text-red-400 hover:text-red-300 font-bold shrink-0">✕</button>` : ''}
                 </div>
-                <div class="text-[10px] text-slate-400 font-normal text-left">${op.shiftGroup === 'manha' ? 'Manhã' : 'Tarde'} • ${esc(op.hours)}</div>
+                <div class="text-[10px] text-slate-400 font-normal text-left leading-tight mt-0.5">${op.shiftGroup === 'manha' ? 'Manhã' : 'Tarde'} • ${esc(op.hours)}</div>
               </th>`;
           }).join('')}
         </tr>
@@ -277,7 +276,7 @@ export function initAtividades({ db, container, isLeader }) {
               return `
                 <td data-opidx="${origIdx}" data-day="${d.id}" data-role="${rKey}"
                     class="ativ-role-cell border border-slate-700 p-2 text-center cursor-pointer transition ${r.cellClass} ${dim} ${state.editMode ? 'hover:brightness-125' : ''}">
-                  <div class="font-extrabold text-[11px]">${r.label}</div>
+                  <div class="font-extrabold text-[11px] leading-tight break-words">${r.label}</div>
                 </td>`;
             }).join('')}
           </tr>
