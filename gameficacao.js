@@ -1,49 +1,42 @@
-import {
-  doc,
-  setDoc,
-  deleteDoc,
-  collection,
-  getDocs
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
 const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
-const BASE_PUB = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR5Ao0V0RvT69fgbL_0GXG8p2hiDJLZVqOEdaeq0kPTAmK-eOXlciKu66Vwir8azGUILYyeXIhAm6TV';
+const PHOTOS_CACHE_KEY = 'amz_gamef_photos_v4';
 
-const CACHE_PREFIX = 'amz_gamef_v3_';
-const PHOTOS_CACHE_KEY = 'amz_gamef_photos_v3';
+const SHEETS = {
+  agentesBase: 'AGENTES BASE',
+  fotosAgentes: 'FOTOS AGENTES',
+  chat: 'CHAT',
+  chatNota: 'CHAT NOTA',
+  ligRecebida: 'LIG. RECEBIDA',
+  ligEfetuada: 'LIG. EFETUADA',
+  ligTabulacao: 'LIG. TABULAÇÃO',
+  ligNota: 'LIG. NOTA',
+  hubsoft: 'HUBSOFT'
+};
 
-const FOTOS_EQUIPE = {};
+const RULES = {
+  amostragemPiso: 0.50,
+  helpdesk: { peso: 20.0, metaDiaChats: 48, metaNota: 4.5, metaTmrMin: 2.0, metaTmaMin: 30.0 },
+  tele: { peso: 100 / 6, metaDiaRec: 8.3, metaDiaEfe: 25.0, metaNota: 4.5, metaTmaMin: 5.0 }
+};
 
 const PANELS = [
-  {
-    id: 'teleoperadores',
-    label: 'Gameficação Teleoperadores',
-    shortLabel: 'Teleoperadores',
-    gid: '1153310090',
-    sheetName: 'GAMEFICAÇÃO TELEOPERADOR'
-  },
-  {
-    id: 'helpdesk',
-    label: 'Gameficação Helpdesk',
-    shortLabel: 'Helpdesk',
-    gid: '1676522043',
-    sheetName: 'GAMEFICAÇÃO HELPDESK'
-  }
+  { id: 'teleoperadores', label: 'Gameficação Teleoperadores', title: '🏆 ARENA DE GAMEFICAÇÃO • TELEOPERADORES' },
+  { id: 'helpdesk', label: 'Gameficação Helpdesk', title: '🏆 ARENA DE GAMEFICAÇÃO • HELPDESK' }
 ];
 
-const FIXED_MONTHS = [
-  { key: '2026-01', label: 'Jan/26' },
-  { key: '2026-02', label: 'Fev/26' },
-  { key: '2026-03', label: 'Mar/26' },
-  { key: '2026-04', label: 'Abr/26' },
-  { key: '2026-05', label: 'Mai/26' },
-  { key: '2026-06', label: 'Jun/26' },
-  { key: '2026-07', label: 'Jul/26' },
-  { key: '2026-08', label: 'Ago/26' },
-  { key: '2026-09', label: 'Set/26' },
-  { key: '2026-10', label: 'Out/26' },
-  { key: '2026-11', label: 'Nov/26' },
-  { key: '2026-12', label: 'Dez/26' }
+const MONTHS_2026 = [
+  { key: '2026-01', label: 'Jan/26', start: '2026-01-01', end: '2026-01-31' },
+  { key: '2026-02', label: 'Fev/26', start: '2026-02-01', end: '2026-02-28' },
+  { key: '2026-03', label: 'Mar/26', start: '2026-03-01', end: '2026-03-31' },
+  { key: '2026-04', label: 'Abr/26', start: '2026-04-01', end: '2026-04-30' },
+  { key: '2026-05', label: 'Mai/26', start: '2026-05-01', end: '2026-05-31' },
+  { key: '2026-06', label: 'Jun/26', start: '2026-06-01', end: '2026-06-30' },
+  { key: '2026-07', label: 'Jul/26', start: '2026-07-01', end: '2026-07-31' },
+  { key: '2026-08', label: 'Ago/26', start: '2026-08-01', end: '2026-08-31' },
+  { key: '2026-09', label: 'Set/26', start: '2026-09-01', end: '2026-09-30' },
+  { key: '2026-10', label: 'Out/26', start: '2026-10-01', end: '2026-10-31' },
+  { key: '2026-11', label: 'Nov/26', start: '2026-11-01', end: '2026-11-30' },
+  { key: '2026-12', label: 'Dez/26', start: '2026-12-01', end: '2026-12-31' }
 ];
 
 const PATENTES = [
@@ -55,71 +48,116 @@ const PATENTES = [
   { min: 0,   label: 'Bronze', icon: '🥉', cls: 'bg-orange-600/20 text-orange-300 border-orange-500/50' }
 ];
 
-const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[m]));
 
-const norm = (str) => String(str ?? '')
+const norm = (s) => String(s ?? '')
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '')
   .toLowerCase()
   .replace(/\s+/g, ' ')
   .trim();
 
-function readCache(key) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+const toISO = (dt) => dt
+  ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+  : '';
+
+const dayBR = (iso) => (iso && iso.includes('-')) ? iso.split('-').reverse().join('/') : '—';
+const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
+
+function addDaysISO(iso, delta) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + delta);
+  return toISO(dt);
 }
 
-function writeCache(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
+function buildDateKeys(startISO, endISO) {
+  const keys = [];
+  if (!startISO || !endISO || startISO > endISO) return keys;
+  const [sy, sm, sd] = startISO.split('-').map(Number);
+  const [ey, em, ed] = endISO.split('-').map(Number);
+  const endDt = new Date(ey, em - 1, ed);
+  for (let cur = new Date(sy, sm - 1, sd); cur <= endDt; cur.setDate(cur.getDate() + 1)) {
+    keys.push(toISO(cur));
+    if (keys.length > 366) break;
+  }
+  return keys;
 }
 
-function parseCSV(text) {
-  const rows = [];
-  let row = [];
-  let field = '';
-  let inQuotes = false;
+function fmtHMS(mins) {
+  if (!mins || mins <= 0 || Number.isNaN(mins)) return '00:00:00';
+  const sec = Math.round(mins * 60);
+  return [Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60]
+    .map(n => String(n).padStart(2, '0')).join(':');
+}
 
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    const next = text[i + 1];
+function parseGviz(text) {
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a === -1 || b === -1) throw new Error('Resposta inválida do Google Sheets.');
+  const json = JSON.parse(text.slice(a, b + 1));
+  if (json.status === 'error') throw new Error(json.errors?.[0]?.detailed_message || 'Erro no Sheets.');
+  return json.table || { cols: [], rows: [] };
+}
 
-    if (inQuotes) {
-      if (ch === '"' && next === '"') {
-        field += '"';
-        i++;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        field += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
-      row.push(field.trim());
-      field = '';
-    } else if (ch === '\r' || ch === '\n') {
-      if (ch === '\r' && next === '\n') i++;
-      row.push(field.trim());
-      if (row.some(c => c !== '')) rows.push(row);
-      row = [];
-      field = '';
-    } else {
-      field += ch;
-    }
+function parseDate(cell) {
+  if (!cell) return null;
+  if (typeof cell.v === 'string') {
+    const g = cell.v.match(/Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?\)/);
+    if (g) return new Date(+g[1], +g[2], +g[3], +(g[4] || 0), +(g[5] || 0), +(g[6] || 0));
   }
-  if (field !== '' || row.length > 0) {
-    row.push(field.trim());
-    if (row.some(c => c !== '')) rows.push(row);
+  const txt = String(cell.f || cell.v || '').trim();
+  const br = txt.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (br) return new Date(br[3].length === 2 ? 2000 + +br[3] : +br[3], +br[2] - 1, +br[1]);
+  const iso = txt.match(/(\d{4})-(\d{2})-(\d{2})/);
+  return iso ? new Date(+iso[1], +iso[2] - 1, +iso[3]) : null;
+}
+
+function parseMins(cell) {
+  if (!cell) return null;
+  if (Array.isArray(cell.v) && cell.v.length >= 2) {
+    return (+cell.v[0] || 0) * 60 + (+cell.v[1] || 0) + (+cell.v[2] || 0) / 60;
   }
-  return rows;
+  if (typeof cell.v === 'string') {
+    const g = cell.v.match(/Date\(\d+,\d+,\d+,(\d+),(\d+),(\d+)\)/);
+    if (g) return +g[1] * 60 + +g[2] + +g[3] / 60;
+  }
+  const txt = String(cell.f || cell.v || '').trim();
+  const hms = txt.match(/^(\d{1,3}):(\d{2}):(\d{2})$/);
+  if (hms) return +hms[1] * 60 + +hms[2] + (+hms[3] / 60);
+  const hm = txt.match(/^(\d{1,2}):(\d{2})$/);
+  if (hm) return +hm[1] * 60 + +hm[2];
+  const n = typeof cell.v === 'number' ? cell.v : parseFloat(txt.replace(',', '.'));
+  return (!Number.isNaN(n) && n > 0) ? (n < 1 ? n * 1440 : n) : null;
+}
+
+const cTxt = (r, i) => (i < 0 || !r?.c?.[i]) ? '' : String(r.c[i].f ?? r.c[i].v ?? '').trim();
+const cNum = (r, i) => {
+  if (i < 0 || !r?.c?.[i]) return null;
+  const v = r.c[i].v;
+  if (typeof v === 'number') return v;
+  const raw = String(r.c[i].f ?? v ?? '').trim();
+  if (!raw) return null;
+  const n = parseFloat(raw.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, ''));
+  return Number.isNaN(n) ? null : n;
+};
+
+const findHeaderIdx = (cols, kws) => {
+  const lb = (cols || []).map(c => norm(c.label));
+  for (const kw of kws) {
+    const i = lb.findIndex(l => l.includes(kw));
+    if (i >= 0) return i;
+  }
+  return -1;
+};
+
+function matchAgentName(rawName, targetNorm) {
+  const n = norm(rawName);
+  if (!n || !targetNorm) return false;
+  if (n === targetNorm || n.includes(targetNorm) || targetNorm.includes(n)) return true;
+  const p = targetNorm.split(' ').filter(Boolean);
+  return p.length >= 2 && n.includes(p[0]) && n.includes(p[p.length - 1]);
 }
 
 function normalizeImageUrl(rawUrl) {
@@ -132,66 +170,6 @@ function normalizeImageUrl(rawUrl) {
   return url;
 }
 
-let memoryPhotos = readCache(PHOTOS_CACHE_KEY);
-const memoryPanels = {};
-
-async function loadPhotosMap(force = false) {
-  if (memoryPhotos && !force) return memoryPhotos;
-
-  const map = {};
-  Object.entries(FOTOS_EQUIPE).forEach(([k, v]) => {
-    map[norm(k)] = normalizeImageUrl(v);
-  });
-
-  try {
-    const bust = force ? `&_=${Date.now()}` : '';
-    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent('FOTOS AGENTES')}${bust}`;
-    const res = await fetch(url);
-    if (res.ok) {
-      const text = await res.text();
-      if (!/^\s*<!doctype|^\s*<html/i.test(text)) {
-        const rows = parseCSV(text);
-        for (const r of rows) {
-          const urlCell = r.find(c => /^https?:\/\//i.test(c.trim()));
-          if (!urlCell) continue;
-          const imgUrl = normalizeImageUrl(urlCell);
-          const textCells = r.filter(c => c.trim() && !/^https?:\/\//i.test(c.trim()));
-          for (const tc of textCells) {
-            const key = norm(tc);
-            if (key.length >= 3 && !key.includes('foto') && !key.includes('link') && !key.includes('status')) {
-              map[key] = imgUrl;
-            }
-          }
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('Não foi possível ler FOTOS AGENTES automaticamente:', err);
-  }
-
-  memoryPhotos = map;
-  writeCache(PHOTOS_CACHE_KEY, map);
-  return map;
-}
-
-function resolvePhoto(fotoCsv, nome, photosMap) {
-  const direct = normalizeImageUrl(fotoCsv);
-  if (direct) return direct;
-  if (!photosMap) return '';
-
-  const key = norm(nome);
-  if (photosMap[key]) return photosMap[key];
-
-  const parts = key.split(' ').filter(Boolean);
-  if (parts.length >= 2) {
-    const first = parts[0];
-    const last = parts[parts.length - 1];
-    const foundKey = Object.keys(photosMap).find(k => k.includes(first) && k.includes(last));
-    if (foundKey) return photosMap[foundKey];
-  }
-  return '';
-}
-
 function getInitials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return '?';
@@ -199,21 +177,53 @@ function getInitials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function parsePercent(val) {
-  const clean = String(val || '').replace('%', '').replace(',', '.').trim();
-  const num = parseFloat(clean);
-  if (Number.isNaN(num)) return null;
-  return Math.max(0, Math.min(120, num));
-}
-
 function getPatente(pctNum) {
-  if (pctNum === null) return null;
   return PATENTES.find(p => pctNum >= p.min) || PATENTES[PATENTES.length - 1];
 }
 
-function renderAvatar(foto, nome, photosMap, sizeClass = 'w-10 h-10 text-xs') {
+let memoryPhotos = null;
+try { memoryPhotos = JSON.parse(localStorage.getItem(PHOTOS_CACHE_KEY) || 'null'); } catch {}
+
+async function loadPhotosMap(force = false) {
+  if (memoryPhotos && !force) return memoryPhotos;
+  const map = {};
+  try {
+    const bust = force ? `&_=${Date.now()}` : '';
+    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.fotosAgentes)}${bust}`;
+    const table = parseGviz(await (await fetch(url)).text());
+    (table.rows || []).forEach(r => {
+      const cells = (r.c || []).map(c => String(c?.f ?? c?.v ?? '').trim());
+      const urlCell = cells.find(c => /^https?:\/\//i.test(c));
+      if (!urlCell) return;
+      const imgUrl = normalizeImageUrl(urlCell);
+      cells.filter(c => c && !/^https?:\/\//i.test(c)).forEach(tc => {
+        const key = norm(tc);
+        if (key.length >= 3 && !key.includes('foto') && !key.includes('link')) map[key] = imgUrl;
+      });
+    });
+  } catch (err) {
+    console.warn('Erro ao ler FOTOS AGENTES:', err);
+  }
+  memoryPhotos = map;
+  try { localStorage.setItem(PHOTOS_CACHE_KEY, JSON.stringify(map)); } catch {}
+  return map;
+}
+
+function resolvePhoto(nome, photosMap) {
+  if (!photosMap) return '';
+  const key = norm(nome);
+  if (photosMap[key]) return photosMap[key];
+  const parts = key.split(' ').filter(Boolean);
+  if (parts.length >= 2) {
+    const fk = Object.keys(photosMap).find(k => k.includes(parts[0]) && k.includes(parts[parts.length - 1]));
+    if (fk) return photosMap[fk];
+  }
+  return '';
+}
+
+function renderAvatar(nome, photosMap, sizeClass = 'w-8 h-8 text-[11px]') {
   const initials = esc(getInitials(nome));
-  const url = resolvePhoto(foto, nome, photosMap);
+  const url = resolvePhoto(nome, photosMap);
   if (url) {
     return `
       <div class="${sizeClass} rounded-full overflow-hidden bg-slate-800 border border-slate-700 shrink-0 flex items-center justify-center font-bold text-blue-300">
@@ -228,137 +238,209 @@ function renderAvatar(foto, nome, photosMap, sizeClass = 'w-10 h-10 text-xs') {
     </div>`;
 }
 
-const isNameHeader = (h) =>
-  h.includes('nome') || h.includes('agente') || h.includes('analista') ||
-  h.includes('colaborador') || h.includes('operador') || h.includes('atendente');
+async function fetchAgentsBase(force = false) {
+  const bust = force ? `&_=${Date.now()}` : '';
+  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.agentesBase)}&tq=${encodeURIComponent('select B, C, D')}${bust}`;
+  const table = parseGviz(await (await fetch(url)).text());
+  const seen = new Set(), list = [];
+  (table.rows || []).forEach(r => {
+    const nome = cTxt(r, 0), lider = cTxt(r, 1), funcao = cTxt(r, 2);
+    const n = norm(nome);
+    if (!n || n === 'nome' || n === 'agente' || n === 'bot service account' || seen.has(n)) return;
+    seen.add(n);
+    list.push({ nome, normNome: n, lider, funcao, normFuncao: norm(funcao) });
+  });
+  return list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
 
-const isMetricHeader = (h) =>
-  h.includes('ipc final') || h.includes('tma') || h.includes('tmr') ||
-  h.includes('nota') || h.includes('lig.') || h.includes('chat') ||
-  h.includes('hubsoft') || h.includes('tabula');
+async function fetchSmart(sheetName, selectCols, dateCol, startISO, endISO, { fullLocal = false, force = false } = {}) {
+  const bust = force ? `&_=${Date.now()}` : '';
+  const base = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
 
-function extractArenaData(rows) {
-  let headerIdx = rows.findIndex(r => {
-    const joined = r.map(norm);
-    const metricHits = joined.filter(isMetricHeader).length;
-    return metricHits >= 2 || (joined.some(isNameHeader) && metricHits >= 1);
+  if (fullLocal) {
+    return parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(`select ${selectCols}`)}${bust}`)).text());
+  }
+
+  const metaRes = await fetch(`${base}&tq=${encodeURIComponent(`select ${dateCol} limit 1`)}${bust}`);
+  const dType = parseGviz(await metaRes.text()).cols?.[0]?.type || 'string';
+  const endNextISO = addDaysISO(endISO, 1);
+
+  let q = `select ${selectCols}`, server = false;
+  if (dType === 'date') {
+    q = `select ${selectCols} where ${dateCol} >= date '${startISO}' and ${dateCol} <= date '${endISO}'`;
+    server = true;
+  } else if (dType === 'datetime') {
+    q = `select ${selectCols} where ${dateCol} >= datetime '${startISO} 00:00:00' and ${dateCol} < datetime '${endNextISO} 00:00:00'`;
+    server = true;
+  }
+
+  let table = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(q)}${bust}`)).text());
+  if (server && !table.rows.length) {
+    const fb = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(`select ${selectCols} limit 15000`)}${bust}`)).text());
+    if (fb.rows.length) table = fb;
+  }
+  return table;
+}
+
+function computeHelpdeskRanking(tables, agents, rangeKeys) {
+  const keySet = new Set(rangeKeys);
+  const stats = {};
+  agents.forEach(a => {
+    stats[a.normNome] = {
+      nome: a.nome, lider: a.lider || '—',
+      liq: 0, tr: 0, activeDays: new Set(),
+      tmrS: 0, tmrC: 0, tmaS: 0, tmaC: 0, notaS: 0, notaC: 0, hub: 0
+    };
+  });
+  const findStat = (raw) => {
+    const k = Object.keys(stats).find(sn => matchAgentName(raw, sn));
+    return k ? stats[k] : null;
+  };
+
+  (tables.chat?.rows || []).forEach(r => {
+    const dk = toISO(parseDate(r.c?.[1]));
+    if (!keySet.has(dk)) return;
+    const st = findStat(cTxt(r, 0));
+    if (!st) return;
+    const isTr = norm(cTxt(r, 2)).includes('transfer');
+    st.activeDays.add(dk);
+    if (isTr) st.tr++; else st.liq++;
+    const tmr = parseMins(r.c?.[3]), tma = parseMins(r.c?.[4]);
+    if (tmr > 0) { st.tmrS += tmr; st.tmrC++; }
+    if (tma > 0) { st.tmaS += tma; st.tmaC++; }
   });
 
-  if (headerIdx === -1) {
-    headerIdx = rows.findIndex(r => {
-      const joined = r.map(norm);
-      return joined.some(isNameHeader) && joined.filter(Boolean).length >= 3;
-    });
-  }
+  (tables.chatNota?.rows || []).forEach(r => {
+    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
+    const st = findStat(cTxt(r, 0));
+    if (!st) return;
+    let v = cNum(r, 2);
+    if (v === null) { const m = cTxt(r, 2).match(/[1-5]/); if (m) v = +m[0]; }
+    if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
+  });
 
-  const topRows = headerIdx > 0 ? rows.slice(0, headerIdx) : rows.slice(0, 6);
-  let arenaTitle = '';
-  let periodoInfo = [];
+  (tables.hubsoft?.rows || []).forEach(r => {
+    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
+    const st = findStat(cTxt(r, 0));
+    if (st) st.hub++;
+  });
 
-  for (let i = 0; i < topRows.length; i++) {
-    const nonEmpty = topRows[i].filter(Boolean);
-    const joinedNorm = nonEmpty.map(norm).join(' ');
+  const cfg = RULES.helpdesk;
+  return Object.values(stats).map(s => {
+    const dias = Math.max(s.activeDays.size, 1);
+    const tmr = s.tmrC ? s.tmrS / s.tmrC : 0;
+    const tma = s.tmaC ? s.tmaS / s.tmaC : 0;
+    const nota = s.notaC ? s.notaS / s.notaC : 0;
+    const pctAval = s.liq > 0 ? s.notaC / s.liq : 0;
+    const pctHub = s.liq > 0 ? Math.min(1, s.hub / s.liq) : 0;
 
-    if (!arenaTitle && (joinedNorm.includes('arena') || joinedNorm.includes('gamifica') || joinedNorm.includes('gamefica'))) {
-      arenaTitle = nonEmpty.join(' • ').replace(/gamifica[cç][aã]o/gi, 'GAMEFICAÇÃO');
-      continue;
-    }
-    if (joinedNorm.includes('data inicial') || joinedNorm.includes('data final')) {
-      periodoInfo = nonEmpty;
-      continue;
-    }
-  }
+    const pProd = clamp01(s.liq / (cfg.metaDiaChats * dias));
+    const pQual = clamp01(nota / cfg.metaNota);
+    const pPron = s.tmrC > 0 ? clamp01(tmr <= cfg.metaTmrMin ? 1 : cfg.metaTmrMin / tmr) : 0;
+    const pEfic = s.tmaC > 0 ? clamp01(tma <= cfg.metaTmaMin ? 1 : cfg.metaTmaMin / tma) : 0;
+    const pHub = clamp01(pctHub);
 
-  if (headerIdx === -1) {
-    return { arenaTitle, periodoInfo, items: [], ipcCols: [], hasPontos: false, debugRows: rows.slice(0, 15) };
-  }
+    const ipcBruto = (pProd + pQual + pPron + pEfic + pHub) * cfg.peso;
+    const deficit = pctAval < RULES.amostragemPiso ? (1 - pctAval / RULES.amostragemPiso) : 0;
+    const ipcFinal = Math.max(0, ipcBruto - (pQual * cfg.peso * deficit));
 
-  const headers = rows[headerIdx] || [];
-  const normHeaders = headers.map(norm);
-
-  const idxPos = normHeaders.findIndex(h => h.includes('posi') || h === '#' || h === 'rank' || h === 'pos' || h === 'pos.');
-  const idxFoto = normHeaders.findIndex(h => h.includes('foto') || h.includes('avatar') || h.includes('img'));
-  let idxNome = normHeaders.findIndex(isNameHeader);
-  const idxLider = normHeaders.findIndex(h => h.includes('lider'));
-  const idxPontos = normHeaders.findIndex(h => h.includes('pontua') || h.includes('ponto') || h === 'pts');
-  const idxPct = normHeaders.findIndex(h =>
-    !h.includes('progresso') &&
-    (h.includes('ipc final') || h.includes('porcent') || h === '%' || h === 'ipc')
-  );
-
-  if (idxNome === -1) {
-    const sampleRow = rows[headerIdx + 1] || [];
-    idxNome = sampleRow.findIndex((val, idx) =>
-      idx !== idxPos && idx !== idxFoto && idx !== idxLider && idx !== idxPct &&
-      /[a-zA-ZÀ-ÿ]{3,}/.test(val) && !val.includes('%') && !/^\d/.test(val.trim())
-    );
-  }
-
-  const coreSet = new Set([idxPos, idxFoto, idxNome, idxLider, idxPontos, idxPct].filter(i => i >= 0));
-  const ipcCols = headers
-    .map((label, idx) => ({ label: label.trim(), idx, normLabel: norm(label) }))
-    .filter(c => c.label !== '' && !coreSet.has(c.idx) && !c.normLabel.includes('progresso') && !c.normLabel.includes('patente'));
-
-  const items = [];
-  for (let i = headerIdx + 1; i < rows.length; i++) {
-    const r = rows[i];
-    const nome = idxNome >= 0 ? (r[idxNome] || '').trim() : '';
-    const nomeNorm = norm(nome);
-    if (!nome || nomeNorm === 'total' || nomeNorm === 'media' || nomeNorm.startsWith('trilha') || nomeNorm.includes('atualizado')) continue;
-
-    const pct = idxPct >= 0 ? (r[idxPct] || '').trim() : '';
-    const pctNum = parsePercent(pct);
-
-    items.push({
-      pos: idxPos >= 0 && r[idxPos] ? r[idxPos].trim() : `${items.length + 1}º`,
-      foto: idxFoto >= 0 ? (r[idxFoto] || '').trim() : '',
-      nome,
-      lider: idxLider >= 0 ? (r[idxLider] || '').trim() : '',
-      pontos: idxPontos >= 0 ? (r[idxPontos] || '').trim() : '',
-      pct,
-      pctNum,
-      patente: getPatente(pctNum),
-      ipc: ipcCols.map(c => ({ label: c.label, value: (r[c.idx] || '—').trim() || '—' }))
-    });
-  }
-
-  return { arenaTitle, periodoInfo, items, ipcCols, hasPontos: idxPontos >= 0, debugRows: rows.slice(0, 15) };
+    return {
+      nome: s.nome, lider: s.lider, ipcNum: ipcFinal,
+      patente: getPatente(ipcFinal),
+      metrics: [String(s.liq), fmtHMS(tmr), fmtHMS(tma), s.notaC ? nota.toFixed(1).replace('.', ',') : '—', `${Math.round(pctHub * 100)}%`]
+    };
+  }).sort((a, b) => b.ipcNum - a.ipcNum);
 }
 
-function renderArenaHeader(data, extraBadge = '') {
-  const periodoBadges = [];
-  for (let i = 0; i < (data.periodoInfo || []).length; i++) {
-    const cur = data.periodoInfo[i];
-    const next = data.periodoInfo[i + 1];
-    if (norm(cur).includes('data inicial') && next) {
-      periodoBadges.push(`Início: ${next}`);
-      i++;
-    } else if (norm(cur).includes('data final') && next) {
-      periodoBadges.push(`Fim: ${next}`);
-      i++;
-    }
-  }
+function computeTeleRanking(tables, agents, rangeKeys) {
+  const keySet = new Set(rangeKeys);
+  const stats = {};
+  agents.forEach(a => {
+    stats[a.normNome] = {
+      nome: a.nome, lider: a.lider || '—',
+      rec: 0, efe: 0, tot: 0, activeDays: new Set(),
+      tRecM: 0, tEfeM: 0, notaS: 0, notaC: 0, tab: 0, hub: 0
+    };
+  });
+  const findStat = (raw) => {
+    const k = Object.keys(stats).find(sn => matchAgentName(raw, sn));
+    return k ? stats[k] : null;
+  };
 
-  const cleanTitle = (data.arenaTitle || '🏆 ARENA DE GAMEFICAÇÃO').replace(/gamifica[cç][aã]o/gi, 'GAMEFICAÇÃO');
+  (tables.ligRecebida?.rows || []).forEach(r => {
+    const dk = toISO(parseDate(r.c?.[0]));
+    if (!keySet.has(dk)) return;
+    const st = findStat(cTxt(r, 1));
+    if (!st) return;
+    const qty = cNum(r, 2) ?? 0;
+    if (qty > 0) { st.rec += qty; st.tot += qty; st.activeDays.add(dk); }
+    st.tRecM += parseMins(r.c?.[3]) || 0;
+  });
 
-  return `
-    <div class="rounded-xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950/30 p-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm md:text-base font-extrabold text-white tracking-wide">
-          ${esc(cleanTitle)}
-        </h2>
-        <div class="flex flex-wrap items-center gap-1.5">
-          ${extraBadge ? `<span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-950/80 border border-blue-700/70 text-blue-200">${esc(extraBadge)}</span>` : ''}
-          ${periodoBadges.map(b => `<span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200">${esc(b)}</span>`).join('')}
-        </div>
-      </div>
-    </div>`;
+  (tables.ligEfetuada?.rows || []).forEach(r => {
+    const dk = toISO(parseDate(r.c?.[0]));
+    if (!keySet.has(dk)) return;
+    const st = findStat(cTxt(r, 1));
+    if (!st) return;
+    const qty = cNum(r, 2) ?? 0;
+    if (qty > 0) { st.efe += qty; st.tot += qty; st.activeDays.add(dk); }
+    st.tEfeM += parseMins(r.c?.[3]) || 0;
+  });
+
+  (tables.ligNota?.rows || []).forEach(r => {
+    if (!keySet.has(toISO(parseDate(r.c?.[0])))) return;
+    const st = findStat(cTxt(r, 1));
+    if (!st) return;
+    const v = cNum(r, 2);
+    if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
+  });
+
+  const tabTbl = tables.ligTabulacao || { cols: [], rows: [] };
+  const tDateIdx = findHeaderIdx(tabTbl.cols, ['data', 'dia', 'inicio']);
+  const tAgIdx = findHeaderIdx(tabTbl.cols, ['agente', 'operador', 'atendente', 'usuario', 'nome']);
+  (tabTbl.rows || []).forEach(r => {
+    if (!keySet.has(toISO(parseDate(r.c?.[tDateIdx >= 0 ? tDateIdx : 0])))) return;
+    const st = findStat(cTxt(r, tAgIdx >= 0 ? tAgIdx : 1));
+    if (st) st.tab++;
+  });
+
+  (tables.hubsoft?.rows || []).forEach(r => {
+    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
+    const st = findStat(cTxt(r, 0));
+    if (st) st.hub++;
+  });
+
+  const cfg = RULES.tele;
+  return Object.values(stats).map(s => {
+    const dias = Math.max(s.activeDays.size, 1);
+    const tma = s.tot > 0 ? (s.tRecM + s.tEfeM) / s.tot : 0;
+    const nota = s.notaC ? s.notaS / s.notaC : 0;
+    const pctAval = s.rec > 0 ? s.notaC / s.rec : 0;
+    const pctTab = s.tot > 0 ? Math.min(1, s.tab / s.tot) : 0;
+    const pctHub = s.tot > 0 ? Math.min(1, s.hub / s.tot) : 0;
+
+    const pRec = clamp01(s.rec / (cfg.metaDiaRec * dias));
+    const pEfe = clamp01(s.efe / (cfg.metaDiaEfe * dias));
+    const pTma = s.tot > 0 && tma > 0 ? clamp01(tma <= cfg.metaTmaMin ? 1 : cfg.metaTmaMin / tma) : 0;
+    const pNota = clamp01(nota / cfg.metaNota);
+    const pTab = clamp01(pctTab);
+    const pHub = clamp01(pctHub);
+
+    const ipcBruto = (pRec + pEfe + pTma + pNota + pTab + pHub) * cfg.peso;
+    const deficit = pctAval < RULES.amostragemPiso ? (1 - pctAval / RULES.amostragemPiso) : 0;
+    const ipcFinal = Math.max(0, ipcBruto - (pNota * cfg.peso * deficit));
+
+    return {
+      nome: s.nome, lider: s.lider, ipcNum: ipcFinal,
+      patente: getPatente(ipcFinal),
+      metrics: [String(s.rec), String(s.efe), fmtHMS(tma), s.notaC ? nota.toFixed(1).replace('.', ',') : '—', `${Math.round(pctTab * 100)}%`, `${Math.round(pctHub * 100)}%`]
+    };
+  }).sort((a, b) => b.ipcNum - a.ipcNum);
 }
 
-function renderPodium(items, hasPontos, photosMap) {
+function renderPodium(items, photosMap) {
   const top3 = items.slice(0, 3);
   if (!top3.length) return '';
-
   const styles = [
     { badge: '🥇 1º Lugar', ring: 'border-amber-400/60 bg-amber-500/10', text: 'text-amber-300', bar: 'bg-amber-400', order: 'md:order-2 md:-mt-2' },
     { badge: '🥈 2º Lugar', ring: 'border-slate-400/50 bg-slate-500/10', text: 'text-slate-200', bar: 'bg-slate-300', order: 'md:order-1' },
@@ -369,77 +451,63 @@ function renderPodium(items, hasPontos, photosMap) {
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
       ${top3.map((item, i) => {
         const st = styles[i];
-        const barWidth = item.pctNum !== null ? Math.min(100, item.pctNum) : 0;
         return `
           <div class="rounded-xl border ${st.ring} p-4 flex flex-col justify-between gap-3 ${st.order}">
             <div class="flex items-center justify-between gap-2">
               <span class="text-[11px] font-extrabold uppercase tracking-wider ${st.text}">${st.badge}</span>
-              ${item.patente ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${item.patente.cls}">${item.patente.icon} ${item.patente.label}</span>` : ''}
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${item.patente.cls}">${item.patente.icon} ${item.patente.label}</span>
             </div>
             <div class="flex items-center gap-3">
-              ${renderAvatar(item.foto, item.nome, photosMap, 'w-12 h-12 text-sm')}
+              ${renderAvatar(item.nome, photosMap, 'w-11 h-11 text-xs')}
               <div class="min-w-0 flex-1">
                 <p class="font-bold text-white text-sm truncate">${esc(item.nome)}</p>
-                <div class="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-                  <span>IPC: <strong class="text-white">${esc(item.pct || '—')}</strong></span>
-                  ${hasPontos && item.pontos ? `<span>• Pts: <strong class="text-white">${esc(item.pontos)}</strong></span>` : ''}
-                  ${item.lider ? `<span class="truncate">• ${esc(item.lider)}</span>` : ''}
+                <div class="flex items-center gap-1.5 text-xs text-slate-400 mt-0.5">
+                  <span>IPC: <strong class="text-white">${item.ipcNum.toFixed(1).replace('.', ',')}%</strong></span>
+                  <span class="truncate">• ${esc(item.lider)}</span>
                 </div>
               </div>
             </div>
-            ${item.pctNum !== null ? `
-              <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
-                <div class="h-full ${st.bar} rounded-full transition-all" style="width:${barWidth}%"></div>
-              </div>` : ''}
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full ${st.bar} rounded-full" style="width:${Math.min(100, item.ipcNum)}%"></div>
+            </div>
           </div>`;
       }).join('')}
     </div>`;
 }
 
-function renderDesktopTable(items, ipcCols, hasPontos, photosMap) {
-  const hasLider = items.some(i => i.lider);
+function renderDesktopTable(items, metricCols, photosMap) {
   return `
-    <div class="hidden md:block rounded-xl border border-slate-800 bg-slate-900/70 overflow-x-auto">
-      <table class="w-full text-left border-collapse">
+    <div class="hidden md:block rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+      <table class="w-full table-fixed border-collapse text-left">
         <thead>
-          <tr class="border-b border-slate-800 bg-slate-900 text-[11px] uppercase tracking-wider text-slate-400">
-            <th class="py-3 px-3 text-center">Pos.</th>
-            <th class="py-3 px-3">Colaborador</th>
-            ${hasLider ? `<th class="py-3 px-3">Líder</th>` : ''}
-            <th class="py-3 px-3 text-center">Patente</th>
-            ${hasPontos ? `<th class="py-3 px-3 text-right">Pontuação</th>` : ''}
-            <th class="py-3 px-3 w-36">IPC Final</th>
-            ${(ipcCols || []).map(c => `<th class="py-3 px-3 text-center whitespace-nowrap">${esc(c.label)}</th>`).join('')}
+          <tr class="border-b border-slate-800 bg-slate-900 text-[10px] uppercase tracking-wider text-slate-400">
+            <th class="py-2.5 px-1.5 text-center w-11">Pos.</th>
+            <th class="py-2.5 px-2 w-[23%]">Colaborador</th>
+            <th class="py-2.5 px-1.5 w-[11%]">Líder</th>
+            <th class="py-2.5 px-1.5 text-center w-[12%]">Patente</th>
+            <th class="py-2.5 px-1.5 text-center w-[10%]">IPC Final</th>
+            ${metricCols.map(c => `<th class="py-2.5 px-1 text-center leading-tight">${esc(c)}</th>`).join('')}
           </tr>
         </thead>
-        <tbody class="divide-y divide-slate-800/70 text-xs">
+        <tbody class="divide-y divide-slate-800/70 text-[11px]">
           ${items.map((item, idx) => {
-            const pctNum = item.pctNum;
-            const pctColor = pctNum === null ? 'text-slate-300' : pctNum >= 71 ? 'text-emerald-400' : pctNum >= 51 ? 'text-amber-300' : 'text-rose-400';
-            const barColor = pctNum === null ? 'bg-slate-600' : pctNum >= 71 ? 'bg-emerald-500' : pctNum >= 51 ? 'bg-amber-400' : 'bg-rose-500';
+            const pctColor = item.ipcNum >= 71 ? 'text-emerald-400' : item.ipcNum >= 51 ? 'text-amber-300' : 'text-rose-400';
+            const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '';
             return `
               <tr class="hover:bg-slate-800/40 transition">
-                <td class="py-2.5 px-3 text-center font-bold whitespace-nowrap ${idx < 3 ? 'text-amber-300' : 'text-slate-400'}">${esc(item.pos)}</td>
-                <td class="py-2.5 px-3">
-                  <div class="flex items-center gap-2.5">
-                    ${renderAvatar(item.foto, item.nome, photosMap, 'w-8 h-8 text-[11px]')}
-                    <span class="font-semibold text-slate-100 whitespace-nowrap">${esc(item.nome)}</span>
+                <td class="py-2 px-1.5 text-center font-bold ${idx < 3 ? 'text-amber-300' : 'text-slate-400'}">${medal || `${idx + 1}º`}</td>
+                <td class="py-2 px-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    ${renderAvatar(item.nome, photosMap, 'w-7 h-7 text-[10px]')}
+                    <span class="font-semibold text-slate-100 truncate" title="${esc(item.nome)}">${esc(item.nome)}</span>
                   </div>
                 </td>
-                ${hasLider ? `<td class="py-2.5 px-3 text-slate-400 whitespace-nowrap">${esc(item.lider || '—')}</td>` : ''}
-                <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                  ${item.patente ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${item.patente.cls}">${item.patente.icon} ${item.patente.label}</span>` : '—'}
+                <td class="py-2 px-1.5 text-slate-400 truncate" title="${esc(item.lider)}">${esc(item.lider)}</td>
+                <td class="py-2 px-1.5 text-center">
+                  <span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded-full border truncate max-w-full ${item.patente.cls}">${item.patente.icon} ${item.patente.label}</span>
                 </td>
-                ${hasPontos ? `<td class="py-2.5 px-3 text-right font-bold text-white whitespace-nowrap">${esc(item.pontos || '—')}</td>` : ''}
-                <td class="py-2.5 px-3">
-                  <div class="flex items-center gap-2">
-                    <span class="font-bold ${pctColor} w-12 text-right shrink-0">${esc(item.pct || '—')}</span>
-                    <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden min-w-[56px]">
-                      <div class="h-full ${barColor} rounded-full" style="width:${pctNum !== null ? Math.min(100, pctNum) : 0}%"></div>
-                    </div>
-                  </div>
-                </td>
-                ${(item.ipc || []).map(m => `<td class="py-2.5 px-3 text-center text-slate-300 whitespace-nowrap">${esc(m.value)}</td>`).join('')}
+                <td class="py-2 px-1.5 text-center font-extrabold ${pctColor}">${item.ipcNum.toFixed(1).replace('.', ',')}%</td>
+                ${item.metrics.map(m => `<td class="py-2 px-1 text-center text-slate-300 truncate">${esc(m)}</td>`).join('')}
               </tr>`;
           }).join('')}
         </tbody>
@@ -447,103 +515,72 @@ function renderDesktopTable(items, ipcCols, hasPontos, photosMap) {
     </div>`;
 }
 
-function renderMobileCards(items, hasPontos, photosMap) {
+function renderMobileCards(items, metricCols, photosMap) {
   return `
     <div class="md:hidden space-y-3">
       ${items.map((item, idx) => {
-        const pctNum = item.pctNum;
-        const pctColor = pctNum === null ? 'text-slate-300' : pctNum >= 71 ? 'text-emerald-400' : pctNum >= 51 ? 'text-amber-300' : 'text-rose-400';
-        const barColor = pctNum === null ? 'bg-slate-600' : pctNum >= 71 ? 'bg-emerald-500' : pctNum >= 51 ? 'bg-amber-400' : 'bg-rose-500';
+        const pctColor = item.ipcNum >= 71 ? 'text-emerald-400' : item.ipcNum >= 51 ? 'text-amber-300' : 'text-rose-400';
         return `
           <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
-                <span class="text-xs font-extrabold shrink-0 ${idx < 3 ? 'text-amber-300' : 'text-slate-400'}">${esc(item.pos)}</span>
-                ${renderAvatar(item.foto, item.nome, photosMap, 'w-10 h-10 text-xs')}
+                <span class="text-xs font-extrabold ${idx < 3 ? 'text-amber-300' : 'text-slate-400'}">${idx + 1}º</span>
+                ${renderAvatar(item.nome, photosMap, 'w-9 h-9 text-xs')}
                 <div class="min-w-0">
                   <p class="text-sm font-bold text-white truncate">${esc(item.nome)}</p>
-                  <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
-                    ${item.patente ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${item.patente.cls}">${item.patente.icon} ${item.patente.label}</span>` : ''}
-                    ${item.lider ? `<span class="text-[10px] text-slate-400">${esc(item.lider)}</span>` : ''}
-                  </div>
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${item.patente.cls}">${item.patente.icon} ${item.patente.label}</span>
                 </div>
               </div>
-              <div class="text-right shrink-0">
-                <p class="text-sm font-extrabold ${pctColor}">${esc(item.pct || '—')}</p>
-                ${hasPontos && item.pontos ? `<p class="text-[10px] text-slate-400">${esc(item.pontos)} pts</p>` : ''}
-              </div>
+              <span class="text-sm font-extrabold ${pctColor}">${item.ipcNum.toFixed(1).replace('.', ',')}%</span>
             </div>
-            ${pctNum !== null ? `
-              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                <div class="h-full ${barColor} rounded-full" style="width:${Math.min(100, pctNum)}%"></div>
-              </div>` : ''}
-            ${(item.ipc || []).length ? `
-              <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
-                ${item.ipc.map(m => `
-                  <div class="bg-slate-950/70 rounded-lg px-2.5 py-1.5">
-                    <p class="text-[10px] text-slate-500 uppercase truncate">${esc(m.label)}</p>
-                    <p class="text-xs font-semibold text-slate-200">${esc(m.value)}</p>
-                  </div>`).join('')}
-              </div>` : ''}
+            <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-800">
+              ${item.metrics.map((val, i) => `
+                <div class="bg-slate-950/70 rounded-lg px-2 py-1 text-center">
+                  <p class="text-[9px] text-slate-500 uppercase truncate">${esc(metricCols[i])}</p>
+                  <p class="text-[11px] font-semibold text-slate-200">${esc(val)}</p>
+                </div>`).join('')}
+            </div>
           </div>`;
       }).join('')}
     </div>`;
 }
 
-async function fetchPanelData(panel, force = false) {
-  const bust = force ? `&_=${Date.now()}` : '';
-  const csvUrl = `${BASE_PUB}/pub?gid=${panel.gid}&single=true&output=csv${bust}`;
-  const res = await fetch(csvUrl);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const text = await res.text();
-  if (/^\s*<!doctype|^\s*<html/i.test(text)) {
-    throw new Error('HTML_RETURNED');
-  }
-  const rows = parseCSV(text);
-  const data = extractArenaData(rows);
-  memoryPanels[panel.id] = data;
-  writeCache(CACHE_PREFIX + panel.id, data);
-  return data;
-}
-
 export function initGameficacao(arg) {
-  const isNode = arg && arg.nodeType === 1;
-  const container = isNode ? arg : arg?.container;
-  const db = isNode ? null : arg?.db;
-  const isLeader = isNode ? false : Boolean(arg?.isLeader);
-
+  const container = (arg && arg.nodeType === 1) ? arg : arg?.container;
   if (!container) return;
 
-  let activeTab = PANELS[0].id; // 'teleoperadores' | 'helpdesk' | 'historico'
-  let histSector = 'helpdesk';
-  let histMonthKey = '2026-12';
-  let historyMap = {}; // { 'helpdesk_2026-12': docData }
-  let historyLoaded = false;
+  const state = {
+    panel: 'teleoperadores',
+    activeMonth: '2026-12',
+    startISO: '2026-12-01',
+    endISO: toISO(new Date())
+  };
+
+  let agentsBase = [];
 
   container.innerHTML = `
     <div class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <div id="gamef-tabs" class="flex flex-wrap items-center gap-2"></div>
-        <div id="gamef-actions" class="flex flex-wrap items-center gap-2">
-          ${isLeader && db ? `
-            <div id="gamef-freeze-box" class="flex items-center gap-1.5 bg-slate-900 border border-slate-800 rounded-lg p-1">
-              <select id="gamef-freeze-month" class="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-200">
-                ${FIXED_MONTHS.map(m => `<option value="${m.key}" ${m.key === '2026-12' ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
-              </select>
-              <button id="gamef-freeze-btn" type="button"
-                class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
-                Fixar no Histórico
-              </button>
-            </div>` : ''}
-          <span id="gamef-sync-badge" class="hidden text-[11px] text-slate-400"></span>
-          <button id="gamef-refresh" type="button"
-            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
-            Atualizar
-          </button>
-          <a id="gamef-open-external" href="#" target="_blank" rel="noopener noreferrer"
-            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
-            Planilha Original ↗
-          </a>
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div id="gamef-tabs" class="flex flex-wrap items-center gap-2">
+            ${PANELS.map(p => `
+              <button type="button" data-panel="${p.id}" class="gamef-tab-btn px-4 py-2 rounded-lg text-xs transition">${esc(p.label)}</button>
+            `).join('')}
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="gamef-start" type="date" value="${state.startISO}" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            <span class="text-xs text-slate-500">até</span>
+            <input id="gamef-end" type="date" value="${state.endISO}" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            <button id="gamef-consultar" type="button" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Consultar</button>
+          </div>
+        </div>
+
+        <div id="gamef-months" class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-bold uppercase text-slate-400 mr-1">Meses:</span>
+          ${MONTHS_2026.map(m => `
+            <button type="button" data-mkey="${m.key}" class="gamef-month-btn px-2.5 py-1 rounded-md text-[11px] transition">${esc(m.label)}</button>
+          `).join('')}
         </div>
       </div>
 
@@ -551,277 +588,104 @@ export function initGameficacao(arg) {
     </div>
   `;
 
-  const tabsEl = container.querySelector('#gamef-tabs');
   const bodyEl = container.querySelector('#gamef-body');
-  const extLinkEl = container.querySelector('#gamef-open-external');
-  const refreshBtn = container.querySelector('#gamef-refresh');
-  const syncBadge = container.querySelector('#gamef-sync-badge');
-  const freezeBox = container.querySelector('#gamef-freeze-box');
-  const freezeMonthSel = container.querySelector('#gamef-freeze-month');
-  const freezeBtn = container.querySelector('#gamef-freeze-btn');
+  const inpStart = container.querySelector('#gamef-start');
+  const inpEnd = container.querySelector('#gamef-end');
 
-  function renderTabs() {
-    const allTabs = [
-      ...PANELS.map(p => ({ id: p.id, label: p.label })),
-      { id: 'historico', label: 'Histórico' }
-    ];
-    tabsEl.innerHTML = allTabs.map(t => `
-      <button data-panel="${esc(t.id)}" class="gamef-tab-btn px-4 py-2 rounded-lg text-xs transition ${
-        t.id === activeTab
-          ? 'font-bold bg-blue-600 text-white'
-          : 'font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
-      }">
-        ${esc(t.label)}
-      </button>
-    `).join('');
-
-    const isHist = activeTab === 'historico';
-    if (freezeBox) freezeBox.classList.toggle('hidden', isHist);
-    extLinkEl.classList.toggle('hidden', isHist);
-  }
-
-  function renderPanelBody(data, photosMap, extraBadge = '') {
-    if (!data || !data.items || !data.items.length) {
-      const preview = (data?.debugRows || [])
-        .map((r, i) => `Linha ${i + 1}: ${r.filter(Boolean).join(' | ')}`)
-        .join('\n');
-      bodyEl.innerHTML = `
-        ${renderArenaHeader(data || {}, extraBadge)}
-        <div class="rounded-xl border border-amber-800/60 bg-amber-950/30 p-5 text-xs text-amber-200 space-y-2">
-          <p class="font-bold">Tabela de ranking não reconhecida nesta aba.</p>
-          <pre class="bg-slate-950/80 border border-slate-800 rounded-lg p-3 text-[11px] text-slate-300 overflow-x-auto whitespace-pre-wrap">${esc(preview || '(resposta vazia)')}</pre>
-        </div>`;
-      return;
-    }
-
-    bodyEl.innerHTML = `
-      ${renderArenaHeader(data, extraBadge)}
-      ${renderPodium(data.items, data.hasPontos, photosMap)}
-      ${renderDesktopTable(data.items, data.ipcCols, data.hasPontos, photosMap)}
-      ${renderMobileCards(data.items, data.hasPontos, photosMap)}
-    `;
-  }
-
-  async function loadHistoryDocs(force = false) {
-    if (!db) return;
-    if (historyLoaded && !force) return;
-    const snap = await getDocs(collection(db, 'gameficacao_historico'));
-    const nextMap = {};
-    snap.forEach(d => { nextMap[d.id] = d.data(); });
-    historyMap = nextMap;
-    historyLoaded = true;
-  }
-
-  async function renderHistoryView(force = false) {
-    renderTabs();
-    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando histórico fixo...</div>`;
-
-    try {
-      const [, photosMap] = await Promise.all([
-        loadHistoryDocs(force),
-        loadPhotosMap(false)
-      ]);
-
-      const docId = `${histSector}_${histMonthKey}`;
-      const record = historyMap[docId];
-      const monthObj = FIXED_MONTHS.find(m => m.key === histMonthKey) || FIXED_MONTHS[0];
-      const sectorObj = PANELS.find(p => p.id === histSector) || PANELS[0];
-
-      const controlsHtml = `
-        <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-            <div class="flex items-center gap-2">
-              ${PANELS.map(p => `
-                <button type="button" data-hsector="${esc(p.id)}" class="hist-sector-btn px-3.5 py-1.5 rounded-lg text-xs transition ${
-                  histSector === p.id
-                    ? 'font-bold bg-blue-600 text-white'
-                    : 'font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800'
-                }">${esc(p.shortLabel)}</button>
-              `).join('')}
-            </div>
-            ${record && isLeader && db ? `
-              <button id="hist-delete-btn" type="button"
-                class="px-3 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-700 border border-rose-800 text-xs font-semibold text-rose-200 transition">
-                Excluir ${esc(monthObj.label)}
-              </button>` : ''}
-          </div>
-
-          <div class="flex flex-wrap items-center gap-1.5">
-            ${FIXED_MONTHS.map(m => {
-              const hasData = Boolean(historyMap[`${histSector}_${m.key}`]);
-              const active = histMonthKey === m.key;
-              return `
-                <button type="button" data-hmonth="${esc(m.key)}" class="hist-month-btn px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 ${
-                  active
-                    ? 'font-bold bg-blue-600 text-white'
-                    : hasData
-                      ? 'font-semibold bg-emerald-950/40 text-emerald-200 border border-emerald-700/60 hover:bg-emerald-900/50'
-                      : 'font-medium bg-slate-950 text-slate-400 border border-slate-800 hover:bg-slate-800'
-                }">
-                  <span>${esc(m.label)}</span>
-                  ${hasData ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>' : ''}
-                </button>`;
-            }).join('')}
-          </div>
-        </div>
-      `;
-
-      if (!record || !record.data) {
-        bodyEl.innerHTML = `
-          ${controlsHtml}
-          <div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400 space-y-1.5">
-            <p class="font-bold text-slate-200">Sem histórico fixado para ${esc(sectorObj.shortLabel)} em ${esc(monthObj.label)}.</p>
-            ${isLeader ? `<p>Para salvar este mês, abra a aba <strong>${esc(sectorObj.label)}</strong>, carregue o período desejado e clique em <strong>Fixar no Histórico</strong>.</p>` : ''}
-          </div>`;
-      } else {
-        const savedDate = record.savedAt ? new Date(record.savedAt).toLocaleDateString('pt-BR') : '';
-        const badge = `Histórico Fixo • ${monthObj.label}${savedDate ? ` (salvo em ${savedDate})` : ''}`;
-        bodyEl.innerHTML = `
-          ${controlsHtml}
-          ${renderArenaHeader(record.data, badge)}
-          ${renderPodium(record.data.items || [], Boolean(record.data.hasPontos), photosMap)}
-          ${renderDesktopTable(record.data.items || [], record.data.ipcCols || [], Boolean(record.data.hasPontos), photosMap)}
-          ${renderMobileCards(record.data.items || [], Boolean(record.data.hasPontos), photosMap)}
-        `;
-      }
-
-      bodyEl.querySelectorAll('.hist-sector-btn').forEach(b => {
-        b.addEventListener('click', () => { histSector = b.dataset.hsector; renderHistoryView(false); });
-      });
-      bodyEl.querySelectorAll('.hist-month-btn').forEach(b => {
-        b.addEventListener('click', () => { histMonthKey = b.dataset.hmonth; renderHistoryView(false); });
-      });
-      const delBtn = bodyEl.querySelector('#hist-delete-btn');
-      if (delBtn) {
-        delBtn.addEventListener('click', async () => {
-          if (!confirm(`Deseja excluir o histórico fixo de ${sectorObj.shortLabel} (${monthObj.label})?`)) return;
-          try {
-            await deleteDoc(doc(db, 'gameficacao_historico', docId));
-            delete historyMap[docId];
-            renderHistoryView(false);
-          } catch (err) {
-            alert('Erro ao excluir histórico: ' + err.message);
-          }
-        });
-      }
-    } catch (err) {
-      bodyEl.innerHTML = `<div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200"><strong>Erro ao carregar histórico:</strong> ${esc(err.message)}</div>`;
-    }
-  }
-
-  function prefetchOthers(currentId) {
-    PANELS.filter(p => p.id !== currentId).forEach(p => {
-      if (!memoryPanels[p.id]) {
-        fetchPanelData(p, false).catch(() => {});
-      }
+  function syncButtons() {
+    container.querySelectorAll('.gamef-tab-btn').forEach(b => {
+      const act = b.dataset.panel === state.panel;
+      b.className = act
+        ? 'gamef-tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
+        : 'gamef-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
+    });
+    container.querySelectorAll('.gamef-month-btn').forEach(b => {
+      const act = b.dataset.mkey === state.activeMonth;
+      b.className = act
+        ? 'gamef-month-btn px-2.5 py-1 rounded-md text-[11px] font-bold bg-blue-600 text-white transition'
+        : 'gamef-month-btn px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
     });
   }
 
-  async function loadPanel(id, force = false) {
-    activeTab = id;
-    if (id === 'historico') {
-      await renderHistoryView(force);
-      return;
-    }
+  async function load(force = false) {
+    state.startISO = inpStart.value;
+    state.endISO = inpEnd.value;
+    syncButtons();
 
-    const panel = PANELS.find(p => p.id === id) || PANELS[0];
-    activeTab = panel.id;
-    renderTabs();
-
-    extLinkEl.href = `${BASE_PUB}/pubhtml?gid=${panel.gid}&single=true`;
-
-    const cached = !force ? (memoryPanels[panel.id] || readCache(CACHE_PREFIX + panel.id)) : null;
-    if (cached) {
-      memoryPanels[panel.id] = cached;
-      renderPanelBody(cached, memoryPhotos || {});
-      syncBadge.textContent = 'Sincronizando...';
-      syncBadge.classList.remove('hidden');
-    } else {
-      bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando ${esc(panel.label)}...</div>`;
-    }
+    const panelCfg = PANELS.find(p => p.id === state.panel) || PANELS[0];
+    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Consultando ${esc(panelCfg.label)} (${dayBR(state.startISO)} a ${dayBR(state.endISO)})...</div>`;
 
     try {
-      const [freshData, photosMap] = await Promise.all([
-        fetchPanelData(panel, force),
+      const [agents, photosMap] = await Promise.all([
+        agentsBase.length && !force ? agentsBase : fetchAgentsBase(force),
         loadPhotosMap(force)
       ]);
-      if (activeTab === panel.id) {
-        renderPanelBody(freshData, photosMap);
-        syncBadge.textContent = 'Atualizado';
-        syncBadge.classList.remove('hidden');
-        setTimeout(() => syncBadge.classList.add('hidden'), 1800);
-      }
-      prefetchOthers(panel.id);
-    } catch (err) {
-      syncBadge.classList.add('hidden');
-      if (cached) return;
-      if (err.message === 'HTML_RETURNED') {
-        bodyEl.innerHTML = `
-          <div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200 space-y-1">
-            <p class="font-bold">O Google Sheets retornou HTML em vez de CSV.</p>
-            <p class="text-rose-300/80">Confirme em <strong>Arquivo → Compartilhar → Publicar na Web</strong> se a planilha está publicada.</p>
-          </div>`;
+      agentsBase = agents;
+
+      const rangeKeys = buildDateKeys(state.startISO, state.endISO);
+      let items = [], metricCols = [];
+
+      if (state.panel === 'helpdesk') {
+        const hdAgents = agents.filter(a => a.normFuncao.includes('helpdesk'));
+        const [chat, chatNota, hubsoft] = await Promise.all([
+          fetchSmart(SHEETS.chat, 'A, C, J, R, S', 'C', state.startISO, state.endISO, { force }),
+          fetchSmart(SHEETS.chatNota, 'A, C, U', 'C', state.startISO, state.endISO, { force }),
+          fetchSmart(SHEETS.hubsoft, 'A, H', 'H', state.startISO, state.endISO, { force })
+        ]);
+        items = computeHelpdeskRanking({ chat, chatNota, hubsoft }, hdAgents, rangeKeys);
+        metricCols = ['Chats', 'TMR', 'TMA', 'Nota', 'Hubsoft'];
       } else {
-        bodyEl.innerHTML = `
-          <div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200 space-y-1">
-            <p class="font-bold">Não foi possível carregar os dados da planilha (${esc(err.message)}).</p>
-            <p class="text-rose-300/80">Use o botão <strong>Planilha Original ↗</strong> acima ou tente novamente.</p>
-          </div>`;
+        const tpAgents = agents.filter(a => a.normFuncao.includes('teleoperador'));
+        const [ligRecebida, ligEfetuada, ligTabulacao, ligNota, hubsoft] = await Promise.all([
+          fetchSmart(SHEETS.ligRecebida, 'A, B, E, G', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
+          fetchSmart(SHEETS.ligEfetuada, 'A, B, E, G', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
+          fetchSmart(SHEETS.ligTabulacao, '*', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
+          fetchSmart(SHEETS.ligNota, 'A, B, E', 'A', state.startISO, state.endISO, { force }),
+          fetchSmart(SHEETS.hubsoft, 'A, H', 'H', state.startISO, state.endISO, { force })
+        ]);
+        items = computeTeleRanking({ ligRecebida, ligEfetuada, ligTabulacao, ligNota, hubsoft }, tpAgents, rangeKeys);
+        metricCols = ['Rec.', 'Efe.', 'TMA', 'Nota', 'Tab.', 'Hub.'];
       }
+
+      bodyEl.innerHTML = `
+        <div class="rounded-xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950/30 p-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm md:text-base font-extrabold text-white tracking-wide">${esc(panelCfg.title)}</h2>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200">Início: ${dayBR(state.startISO)}</span>
+              <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200">Fim: ${dayBR(state.endISO)}</span>
+            </div>
+          </div>
+        </div>
+        ${renderPodium(items, photosMap)}
+        ${renderDesktopTable(items, metricCols, photosMap)}
+        ${renderMobileCards(items, metricCols, photosMap)}
+      `;
+    } catch (err) {
+      bodyEl.innerHTML = `<div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200"><strong>Erro ao consultar Gameficação:</strong> ${esc(err.message)}</div>`;
     }
   }
 
-  tabsEl.addEventListener('click', (e) => {
-    const btn = e.target.closest('.gamef-tab-btn');
-    if (btn && btn.dataset.panel !== activeTab) loadPanel(btn.dataset.panel, false);
+  container.querySelector('#gamef-tabs').addEventListener('click', e => {
+    const b = e.target.closest('.gamef-tab-btn');
+    if (b && b.dataset.panel !== state.panel) { state.panel = b.dataset.panel; load(false); }
   });
 
-  refreshBtn.addEventListener('click', () => {
-    memoryPhotos = null;
-    loadPanel(activeTab, true);
+  container.querySelector('#gamef-months').addEventListener('click', e => {
+    const b = e.target.closest('.gamef-month-btn');
+    if (!b) return;
+    const mObj = MONTHS_2026.find(m => m.key === b.dataset.mkey);
+    if (!mObj) return;
+    state.activeMonth = mObj.key;
+    inpStart.value = mObj.start;
+    inpEnd.value = mObj.end;
+    load(false);
   });
 
-  if (freezeBtn && db && isLeader) {
-    freezeBtn.addEventListener('click', async () => {
-      const panel = PANELS.find(p => p.id === activeTab);
-      if (!panel) return;
-      const currentData = memoryPanels[panel.id];
-      if (!currentData || !currentData.items?.length) {
-        alert('Aguarde o carregamento do ranking antes de fixar no histórico.');
-        return;
-      }
-      const mKey = freezeMonthSel.value;
-      const mObj = FIXED_MONTHS.find(m => m.key === mKey);
-      if (!confirm(`Fixar o ranking atual de ${panel.shortLabel} no histórico de ${mObj.label}?`)) return;
+  container.querySelector('#gamef-consultar').addEventListener('click', () => {
+    state.activeMonth = '';
+    load(true);
+  });
 
-      freezeBtn.disabled = true;
-      freezeBtn.textContent = 'Salvando...';
-      try {
-        const payload = {
-          sector: panel.id,
-          monthKey: mKey,
-          monthLabel: mObj.label,
-          savedAt: new Date().toISOString(),
-          data: {
-            arenaTitle: currentData.arenaTitle,
-            periodoInfo: currentData.periodoInfo,
-            items: currentData.items,
-            ipcCols: currentData.ipcCols,
-            hasPontos: currentData.hasPontos
-          }
-        };
-        const docId = `${panel.id}_${mKey}`;
-        await setDoc(doc(db, 'gameficacao_historico', docId), payload);
-        historyMap[docId] = payload;
-        alert(`Histórico de ${panel.shortLabel} (${mObj.label}) fixado com sucesso!`);
-      } catch (err) {
-        alert('Erro ao fixar histórico no Firestore: ' + err.message);
-      } finally {
-        freezeBtn.disabled = false;
-        freezeBtn.textContent = 'Fixar no Histórico';
-      }
-    });
-  }
-
-  loadPanel(activeTab, false);
+  load(false);
 }
