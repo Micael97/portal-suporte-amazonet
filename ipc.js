@@ -405,7 +405,6 @@ function computeIpcHelpdesk(tables, agents, rangeKeys, dayMode) {
     const pHub = clamp01(pctHub);
 
     const ipcBruto = (pProd + pQual + pPron + pEfic + pHub) * cfg.peso;
-    // Penalidade Pro-Rata oficial Helpdesk: Qtd Notas vs 50% da Meta de Chats
     const metaNotasPiso = metaVol * RULES.amostragemPiso;
     const pctAmostMeta = clamp01(metaNotasPiso > 0 ? s.notaC / metaNotasPiso : 0);
     const penalidade = (1 - pctAmostMeta) * cfg.peso;
@@ -446,7 +445,7 @@ function computeIpcTele(tables, agents, rangeKeys, dayMode) {
       nome: a.nome, lider: a.lider || '—', funcao: a.funcao || 'TELEOPERADOR',
       rec: 0, efe: 0, tot: 0, activeDays: new Set(),
       tRecM: 0, tEfeM: 0, tEspM: 0,
-      notaS: 0, notaC: 0, tab: 0, hub: 0
+      notaS: 0, notaC: 0, avalTotal: 0, tab: 0, hub: 0
     };
   });
 
@@ -486,6 +485,7 @@ function computeIpcTele(tables, agents, rangeKeys, dayMode) {
     if (!keySet.has(toISO(parseDate(r.c?.[0])))) return;
     const st = findStat(cTxt(r, 1));
     if (!st) return;
+    st.avalTotal++;
     const v = cNum(r, 3);
     if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
   });
@@ -517,7 +517,7 @@ function computeIpcTele(tables, agents, rangeKeys, dayMode) {
     const tma = s.tot > 0 ? (s.tRecM + s.tEfeM) / s.tot : 0;
     const tme = s.rec > 0 ? s.tEspM / s.rec : 0;
     const nota = s.notaC ? s.notaS / s.notaC : 0;
-    const pctAval = s.rec > 0 ? s.notaC / s.rec : 0;
+    const pctAval = s.rec > 0 ? s.avalTotal / s.rec : 0;
     const pctTab = s.tot > 0 ? Math.min(1, s.tab / s.tot) : 0;
     const pctHub = s.tot > 0 ? Math.min(1, s.hub / s.tot) : 0;
 
@@ -530,7 +530,6 @@ function computeIpcTele(tables, agents, rangeKeys, dayMode) {
     const pHub = clamp01(pctHub);
 
     const ipcBruto = (pRec + pEfe + pTma + pNota + pTab + pHub) * cfg.peso;
-    // Penalidade Pro-Rata oficial Teleoperadores
     const penalidade = pctAval < RULES.amostragemPiso
       ? ((RULES.amostragemPiso - pctAval) / RULES.amostragemPiso) * cfg.peso
       : 0;
@@ -907,7 +906,6 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
     try {
       if (!agentsBase.length || force) agentsBase = await fetchAgentsBase(force);
 
-      // Se operador logar pela primeira vez, direciona automaticamente para a sua função
       if (!isLeader && !state.autoDetectedSector) {
         const self = agentsBase.find(a => matchLoggedOperator(a, userName, userEmail));
         if (self && self.normFuncao.includes('teleoperador')) state.panel = 'teleoperador';
