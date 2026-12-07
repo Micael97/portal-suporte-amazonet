@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Portal Suporte Técnico — Amazonet</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     .sched-table { width: 100%; border-collapse: collapse; }
@@ -226,7 +226,7 @@
           <span class="nav-label truncate">Ferramentas</span>
         </button>
 
-        <button data-tab="gamificacao" title="Gamificação"
+        <button data-tab="gameficacao" title="Gameficação"
           class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
@@ -236,7 +236,7 @@
             <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
             <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
           </svg>
-          <span class="nav-label truncate">Gamificação</span>
+          <span class="nav-label truncate">Gameficação</span>
         </button>
 
         <button data-tab="ipc" title="IPC"
@@ -301,7 +301,7 @@
 
         <div id="tab-pops" class="tab-content hidden"></div>
         <div id="tab-ferramentas" class="tab-content hidden"></div>
-        <div id="tab-gamificacao" class="tab-content hidden"></div>
+        <div id="tab-gameficacao" class="tab-content hidden"></div>
         <div id="tab-ipc" class="tab-content hidden"></div>
         <div id="tab-relatorio" class="tab-content hidden"></div>
         <div id="tab-relatorio-lideranca" class="tab-content hidden"></div>
@@ -353,7 +353,7 @@
     let currentUserEmail = '';
     let anivIniciado = false;
     let ferrIniciado = false;
-    let gamifIniciado = false;
+    let gamefIniciado = false;
     let ipcIniciado = false;
     let relIniciado = false;
     let relLidIniciado = false;
@@ -431,10 +431,14 @@
         loadModule('ferramentas.js', container, 'initFerramentas', null, container);
       }
 
-      if (tabName === 'gamificacao' && !gamifIniciado) {
-        gamifIniciado = true;
-        const container = document.getElementById('tab-gamificacao');
-        loadModule('gamificacao.js', container, 'initGamificacao', null, container);
+      if (tabName === 'gameficacao' && !gamefIniciado) {
+        gamefIniciado = true;
+        const container = document.getElementById('tab-gameficacao');
+        loadModule('gameficacao.js', container, 'initGameficacao', null, {
+          db,
+          container,
+          isLeader: currentIsLeader
+        });
       }
 
       if (tabName === 'ipc' && !ipcIniciado) {
@@ -492,12 +496,12 @@
         currentUserEmail = '';
         anivIniciado = false;
         ferrIniciado = false;
-        gamifIniciado = false;
+        gamefIniciado = false;
         ipcIniciado = false;
         relIniciado = false;
         relLidIniciado = false;
         document.getElementById('nav-relatorio-lideranca')?.classList.add('hidden');
-        ['tab-ipc', 'tab-relatorio-lideranca'].forEach(id => {
+        ['tab-gameficacao', 'tab-ipc', 'tab-relatorio-lideranca'].forEach(id => {
           const el = document.getElementById(id);
           if (el) el.innerHTML = '';
         });
