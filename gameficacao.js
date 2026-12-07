@@ -1,25 +1,49 @@
+import {
+  doc,
+  setDoc,
+  deleteDoc,
+  collection,
+  getDocs
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
 const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
 const BASE_PUB = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR5Ao0V0RvT69fgbL_0GXG8p2hiDJLZVqOEdaeq0kPTAmK-eOXlciKu66Vwir8azGUILYyeXIhAm6TV';
 
-const CACHE_PREFIX = 'amz_gamif_v2_';
-const PHOTOS_CACHE_KEY = 'amz_gamif_photos_v2';
+const CACHE_PREFIX = 'amz_gamef_v3_';
+const PHOTOS_CACHE_KEY = 'amz_gamef_photos_v3';
 
-// Opcional: fallback manual
 const FOTOS_EQUIPE = {};
 
 const PANELS = [
   {
     id: 'teleoperadores',
-    label: 'Gamificação Teleoperadores',
+    label: 'Gameficação Teleoperadores',
+    shortLabel: 'Teleoperadores',
     gid: '1153310090',
     sheetName: 'GAMEFICAÇÃO TELEOPERADOR'
   },
   {
     id: 'helpdesk',
-    label: 'Gamificação Helpdesk',
+    label: 'Gameficação Helpdesk',
+    shortLabel: 'Helpdesk',
     gid: '1676522043',
     sheetName: 'GAMEFICAÇÃO HELPDESK'
   }
+];
+
+const FIXED_MONTHS = [
+  { key: '2026-01', label: 'Jan/26' },
+  { key: '2026-02', label: 'Fev/26' },
+  { key: '2026-03', label: 'Mar/26' },
+  { key: '2026-04', label: 'Abr/26' },
+  { key: '2026-05', label: 'Mai/26' },
+  { key: '2026-06', label: 'Jun/26' },
+  { key: '2026-07', label: 'Jul/26' },
+  { key: '2026-08', label: 'Ago/26' },
+  { key: '2026-09', label: 'Set/26' },
+  { key: '2026-10', label: 'Out/26' },
+  { key: '2026-11', label: 'Nov/26' },
+  { key: '2026-12', label: 'Dez/26' }
 ];
 
 const PATENTES = [
@@ -54,9 +78,7 @@ function readCache(key) {
 function writeCache(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Ignora se o storage estiver cheio ou bloqueado
-  }
+  } catch {}
 }
 
 function parseCSV(text) {
@@ -231,39 +253,24 @@ function extractArenaData(rows) {
 
   const topRows = headerIdx > 0 ? rows.slice(0, headerIdx) : rows.slice(0, 6);
   let arenaTitle = '';
-  let trilhaText = '';
   let periodoInfo = [];
-  const kpis = [];
 
   for (let i = 0; i < topRows.length; i++) {
     const nonEmpty = topRows[i].filter(Boolean);
     const joinedNorm = nonEmpty.map(norm).join(' ');
 
     if (!arenaTitle && (joinedNorm.includes('arena') || joinedNorm.includes('gamifica') || joinedNorm.includes('gamefica'))) {
-      arenaTitle = nonEmpty.join(' • ');
+      arenaTitle = nonEmpty.join(' • ').replace(/gamifica[cç][aã]o/gi, 'GAMEFICAÇÃO');
       continue;
     }
-    if (!trilhaText && (joinedNorm.includes('trilha') || joinedNorm.includes('bronze'))) {
-      trilhaText = nonEmpty.join(' ');
-      continue;
-    }
-    if (joinedNorm.includes('data inicial') || joinedNorm.includes('total')) {
+    if (joinedNorm.includes('data inicial') || joinedNorm.includes('data final')) {
       periodoInfo = nonEmpty;
       continue;
-    }
-    if (joinedNorm.includes('lider da arena') || joinedNorm.includes('media ipc')) {
-      const labels = nonEmpty;
-      const values = (topRows[i + 1] || []).filter(Boolean);
-      const subs = (topRows[i + 2] || []).filter(Boolean);
-      labels.forEach((lbl, idx) => {
-        kpis.push({ label: lbl, value: values[idx] || '—', sub: subs[idx] || '' });
-      });
-      i += 2;
     }
   }
 
   if (headerIdx === -1) {
-    return { arenaTitle, trilhaText, periodoInfo, kpis, items: [], ipcCols: [], hasPontos: false, debugRows: rows.slice(0, 15) };
+    return { arenaTitle, periodoInfo, items: [], ipcCols: [], hasPontos: false, debugRows: rows.slice(0, 15) };
   }
 
   const headers = rows[headerIdx] || [];
@@ -315,12 +322,12 @@ function extractArenaData(rows) {
     });
   }
 
-  return { arenaTitle, trilhaText, periodoInfo, kpis, items, ipcCols, hasPontos: idxPontos >= 0, debugRows: rows.slice(0, 15) };
+  return { arenaTitle, periodoInfo, items, ipcCols, hasPontos: idxPontos >= 0, debugRows: rows.slice(0, 15) };
 }
 
-function renderArenaHeader(data) {
+function renderArenaHeader(data, extraBadge = '') {
   const periodoBadges = [];
-  for (let i = 0; i < data.periodoInfo.length; i++) {
+  for (let i = 0; i < (data.periodoInfo || []).length; i++) {
     const cur = data.periodoInfo[i];
     const next = data.periodoInfo[i + 1];
     if (norm(cur).includes('data inicial') && next) {
@@ -329,40 +336,22 @@ function renderArenaHeader(data) {
     } else if (norm(cur).includes('data final') && next) {
       periodoBadges.push(`Fim: ${next}`);
       i++;
-    } else if (norm(cur) !== 'todas') {
-      periodoBadges.push(cur);
     }
   }
 
+  const cleanTitle = (data.arenaTitle || '🏆 ARENA DE GAMEFICAÇÃO').replace(/gamifica[cç][aã]o/gi, 'GAMEFICAÇÃO');
+
   return `
-    <div class="rounded-xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950/30 p-4 space-y-3">
+    <div class="rounded-xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950/30 p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-sm md:text-base font-extrabold text-white tracking-wide">
-          ${esc(data.arenaTitle || '🏆 ARENA DE GAMIFICAÇÃO')}
+          ${esc(cleanTitle)}
         </h2>
-        ${periodoBadges.length ? `
-          <div class="flex flex-wrap items-center gap-1.5">
-            ${periodoBadges.map(b => `<span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200">${esc(b)}</span>`).join('')}
-          </div>` : ''}
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${extraBadge ? `<span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-950/80 border border-blue-700/70 text-blue-200">${esc(extraBadge)}</span>` : ''}
+          ${periodoBadges.map(b => `<span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-slate-200">${esc(b)}</span>`).join('')}
+        </div>
       </div>
-
-      <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/80">
-        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">Trilha:</span>
-        ${[...PATENTES].reverse().map(p => {
-          const range = p.min === 100 ? '≥100%' : p.min === 86 ? '86–99%' : p.min === 71 ? '71–85%' : p.min === 51 ? '51–70%' : p.min === 26 ? '26–50%' : '0–25%';
-          return `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${p.cls}">${p.icon} ${p.label} (${range})</span>`;
-        }).join('')}
-      </div>
-
-      ${data.kpis.length ? `
-        <div class="grid grid-cols-2 md:grid-cols-5 gap-2.5 pt-1">
-          ${data.kpis.map(k => `
-            <div class="rounded-lg bg-slate-950/70 border border-slate-800 p-3 flex flex-col justify-between">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">${esc(k.label)}</p>
-              <p class="text-sm md:text-base font-extrabold text-white mt-1 truncate">${esc(k.value)}</p>
-              ${k.sub ? `<p class="text-[10px] text-slate-400 mt-0.5 truncate">${esc(k.sub)}</p>` : ''}
-            </div>`).join('')}
-        </div>` : ''}
     </div>`;
 }
 
@@ -420,7 +409,7 @@ function renderDesktopTable(items, ipcCols, hasPontos, photosMap) {
             <th class="py-3 px-3 text-center">Patente</th>
             ${hasPontos ? `<th class="py-3 px-3 text-right">Pontuação</th>` : ''}
             <th class="py-3 px-3 w-36">IPC Final</th>
-            ${ipcCols.map(c => `<th class="py-3 px-3 text-center whitespace-nowrap">${esc(c.label)}</th>`).join('')}
+            ${(ipcCols || []).map(c => `<th class="py-3 px-3 text-center whitespace-nowrap">${esc(c.label)}</th>`).join('')}
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-800/70 text-xs">
@@ -450,7 +439,7 @@ function renderDesktopTable(items, ipcCols, hasPontos, photosMap) {
                     </div>
                   </div>
                 </td>
-                ${item.ipc.map(m => `<td class="py-2.5 px-3 text-center text-slate-300 whitespace-nowrap">${esc(m.value)}</td>`).join('')}
+                ${(item.ipc || []).map(m => `<td class="py-2.5 px-3 text-center text-slate-300 whitespace-nowrap">${esc(m.value)}</td>`).join('')}
               </tr>`;
           }).join('')}
         </tbody>
@@ -488,7 +477,7 @@ function renderMobileCards(items, hasPontos, photosMap) {
               <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
                 <div class="h-full ${barColor} rounded-full" style="width:${Math.min(100, pctNum)}%"></div>
               </div>` : ''}
-            ${item.ipc.length ? `
+            ${(item.ipc || []).length ? `
               <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
                 ${item.ipc.map(m => `
                   <div class="bg-slate-950/70 rounded-lg px-2.5 py-1.5">
@@ -517,45 +506,87 @@ async function fetchPanelData(panel, force = false) {
   return data;
 }
 
-export function initGamificacao(container) {
+export function initGameficacao(arg) {
+  const isNode = arg && arg.nodeType === 1;
+  const container = isNode ? arg : arg?.container;
+  const db = isNode ? null : arg?.db;
+  const isLeader = isNode ? false : Boolean(arg?.isLeader);
+
   if (!container) return;
 
-  let activeId = PANELS[0].id;
+  let activeTab = PANELS[0].id; // 'teleoperadores' | 'helpdesk' | 'historico'
+  let histSector = 'helpdesk';
+  let histMonthKey = '2026-12';
+  let historyMap = {}; // { 'helpdesk_2026-12': docData }
+  let historyLoaded = false;
 
   container.innerHTML = `
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <div id="gamif-tabs" class="flex flex-wrap items-center gap-2"></div>
-        <div class="flex items-center gap-2">
-          <span id="gamif-sync-badge" class="hidden text-[11px] text-slate-400"></span>
-          <button id="gamif-refresh" type="button"
+        <div id="gamef-tabs" class="flex flex-wrap items-center gap-2"></div>
+        <div id="gamef-actions" class="flex flex-wrap items-center gap-2">
+          ${isLeader && db ? `
+            <div id="gamef-freeze-box" class="flex items-center gap-1.5 bg-slate-900 border border-slate-800 rounded-lg p-1">
+              <select id="gamef-freeze-month" class="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-200">
+                ${FIXED_MONTHS.map(m => `<option value="${m.key}" ${m.key === '2026-12' ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+              </select>
+              <button id="gamef-freeze-btn" type="button"
+                class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
+                Fixar no Histórico
+              </button>
+            </div>` : ''}
+          <span id="gamef-sync-badge" class="hidden text-[11px] text-slate-400"></span>
+          <button id="gamef-refresh" type="button"
             class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
             Atualizar
           </button>
-          <a id="gamif-open-external" href="#" target="_blank" rel="noopener noreferrer"
+          <a id="gamef-open-external" href="#" target="_blank" rel="noopener noreferrer"
             class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
             Planilha Original ↗
           </a>
         </div>
       </div>
 
-      <div id="gamif-body" class="space-y-4"></div>
+      <div id="gamef-body" class="space-y-4"></div>
     </div>
   `;
 
-  const tabsEl = container.querySelector('#gamif-tabs');
-  const bodyEl = container.querySelector('#gamif-body');
-  const extLinkEl = container.querySelector('#gamif-open-external');
-  const refreshBtn = container.querySelector('#gamif-refresh');
-  const syncBadge = container.querySelector('#gamif-sync-badge');
+  const tabsEl = container.querySelector('#gamef-tabs');
+  const bodyEl = container.querySelector('#gamef-body');
+  const extLinkEl = container.querySelector('#gamef-open-external');
+  const refreshBtn = container.querySelector('#gamef-refresh');
+  const syncBadge = container.querySelector('#gamef-sync-badge');
+  const freezeBox = container.querySelector('#gamef-freeze-box');
+  const freezeMonthSel = container.querySelector('#gamef-freeze-month');
+  const freezeBtn = container.querySelector('#gamef-freeze-btn');
 
-  function renderPanelBody(data, photosMap) {
-    if (!data.items.length) {
-      const preview = (data.debugRows || [])
+  function renderTabs() {
+    const allTabs = [
+      ...PANELS.map(p => ({ id: p.id, label: p.label })),
+      { id: 'historico', label: 'Histórico' }
+    ];
+    tabsEl.innerHTML = allTabs.map(t => `
+      <button data-panel="${esc(t.id)}" class="gamef-tab-btn px-4 py-2 rounded-lg text-xs transition ${
+        t.id === activeTab
+          ? 'font-bold bg-blue-600 text-white'
+          : 'font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
+      }">
+        ${esc(t.label)}
+      </button>
+    `).join('');
+
+    const isHist = activeTab === 'historico';
+    if (freezeBox) freezeBox.classList.toggle('hidden', isHist);
+    extLinkEl.classList.toggle('hidden', isHist);
+  }
+
+  function renderPanelBody(data, photosMap, extraBadge = '') {
+    if (!data || !data.items || !data.items.length) {
+      const preview = (data?.debugRows || [])
         .map((r, i) => `Linha ${i + 1}: ${r.filter(Boolean).join(' | ')}`)
         .join('\n');
       bodyEl.innerHTML = `
-        ${renderArenaHeader(data)}
+        ${renderArenaHeader(data || {}, extraBadge)}
         <div class="rounded-xl border border-amber-800/60 bg-amber-950/30 p-5 text-xs text-amber-200 space-y-2">
           <p class="font-bold">Tabela de ranking não reconhecida nesta aba.</p>
           <pre class="bg-slate-950/80 border border-slate-800 rounded-lg p-3 text-[11px] text-slate-300 overflow-x-auto whitespace-pre-wrap">${esc(preview || '(resposta vazia)')}</pre>
@@ -564,11 +595,118 @@ export function initGamificacao(container) {
     }
 
     bodyEl.innerHTML = `
-      ${renderArenaHeader(data)}
+      ${renderArenaHeader(data, extraBadge)}
       ${renderPodium(data.items, data.hasPontos, photosMap)}
       ${renderDesktopTable(data.items, data.ipcCols, data.hasPontos, photosMap)}
       ${renderMobileCards(data.items, data.hasPontos, photosMap)}
     `;
+  }
+
+  async function loadHistoryDocs(force = false) {
+    if (!db) return;
+    if (historyLoaded && !force) return;
+    const snap = await getDocs(collection(db, 'gameficacao_historico'));
+    const nextMap = {};
+    snap.forEach(d => { nextMap[d.id] = d.data(); });
+    historyMap = nextMap;
+    historyLoaded = true;
+  }
+
+  async function renderHistoryView(force = false) {
+    renderTabs();
+    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando histórico fixo...</div>`;
+
+    try {
+      const [, photosMap] = await Promise.all([
+        loadHistoryDocs(force),
+        loadPhotosMap(false)
+      ]);
+
+      const docId = `${histSector}_${histMonthKey}`;
+      const record = historyMap[docId];
+      const monthObj = FIXED_MONTHS.find(m => m.key === histMonthKey) || FIXED_MONTHS[0];
+      const sectorObj = PANELS.find(p => p.id === histSector) || PANELS[0];
+
+      const controlsHtml = `
+        <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div class="flex items-center gap-2">
+              ${PANELS.map(p => `
+                <button type="button" data-hsector="${esc(p.id)}" class="hist-sector-btn px-3.5 py-1.5 rounded-lg text-xs transition ${
+                  histSector === p.id
+                    ? 'font-bold bg-blue-600 text-white'
+                    : 'font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800'
+                }">${esc(p.shortLabel)}</button>
+              `).join('')}
+            </div>
+            ${record && isLeader && db ? `
+              <button id="hist-delete-btn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-700 border border-rose-800 text-xs font-semibold text-rose-200 transition">
+                Excluir ${esc(monthObj.label)}
+              </button>` : ''}
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${FIXED_MONTHS.map(m => {
+              const hasData = Boolean(historyMap[`${histSector}_${m.key}`]);
+              const active = histMonthKey === m.key;
+              return `
+                <button type="button" data-hmonth="${esc(m.key)}" class="hist-month-btn px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 ${
+                  active
+                    ? 'font-bold bg-blue-600 text-white'
+                    : hasData
+                      ? 'font-semibold bg-emerald-950/40 text-emerald-200 border border-emerald-700/60 hover:bg-emerald-900/50'
+                      : 'font-medium bg-slate-950 text-slate-400 border border-slate-800 hover:bg-slate-800'
+                }">
+                  <span>${esc(m.label)}</span>
+                  ${hasData ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>' : ''}
+                </button>`;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      if (!record || !record.data) {
+        bodyEl.innerHTML = `
+          ${controlsHtml}
+          <div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400 space-y-1.5">
+            <p class="font-bold text-slate-200">Sem histórico fixado para ${esc(sectorObj.shortLabel)} em ${esc(monthObj.label)}.</p>
+            ${isLeader ? `<p>Para salvar este mês, abra a aba <strong>${esc(sectorObj.label)}</strong>, carregue o período desejado e clique em <strong>Fixar no Histórico</strong>.</p>` : ''}
+          </div>`;
+      } else {
+        const savedDate = record.savedAt ? new Date(record.savedAt).toLocaleDateString('pt-BR') : '';
+        const badge = `Histórico Fixo • ${monthObj.label}${savedDate ? ` (salvo em ${savedDate})` : ''}`;
+        bodyEl.innerHTML = `
+          ${controlsHtml}
+          ${renderArenaHeader(record.data, badge)}
+          ${renderPodium(record.data.items || [], Boolean(record.data.hasPontos), photosMap)}
+          ${renderDesktopTable(record.data.items || [], record.data.ipcCols || [], Boolean(record.data.hasPontos), photosMap)}
+          ${renderMobileCards(record.data.items || [], Boolean(record.data.hasPontos), photosMap)}
+        `;
+      }
+
+      bodyEl.querySelectorAll('.hist-sector-btn').forEach(b => {
+        b.addEventListener('click', () => { histSector = b.dataset.hsector; renderHistoryView(false); });
+      });
+      bodyEl.querySelectorAll('.hist-month-btn').forEach(b => {
+        b.addEventListener('click', () => { histMonthKey = b.dataset.hmonth; renderHistoryView(false); });
+      });
+      const delBtn = bodyEl.querySelector('#hist-delete-btn');
+      if (delBtn) {
+        delBtn.addEventListener('click', async () => {
+          if (!confirm(`Deseja excluir o histórico fixo de ${sectorObj.shortLabel} (${monthObj.label})?`)) return;
+          try {
+            await deleteDoc(doc(db, 'gameficacao_historico', docId));
+            delete historyMap[docId];
+            renderHistoryView(false);
+          } catch (err) {
+            alert('Erro ao excluir histórico: ' + err.message);
+          }
+        });
+      }
+    } catch (err) {
+      bodyEl.innerHTML = `<div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200"><strong>Erro ao carregar histórico:</strong> ${esc(err.message)}</div>`;
+    }
   }
 
   function prefetchOthers(currentId) {
@@ -580,22 +718,18 @@ export function initGamificacao(container) {
   }
 
   async function loadPanel(id, force = false) {
-    const panel = PANELS.find(p => p.id === id) || PANELS[0];
-    activeId = panel.id;
+    activeTab = id;
+    if (id === 'historico') {
+      await renderHistoryView(force);
+      return;
+    }
 
-    tabsEl.innerHTML = PANELS.map(p => `
-      <button data-panel="${esc(p.id)}" class="gamif-tab-btn px-4 py-2 rounded-lg text-xs transition ${
-        p.id === activeId
-          ? 'font-bold bg-blue-600 text-white'
-          : 'font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
-      }">
-        ${esc(p.label)}
-      </button>
-    `).join('');
+    const panel = PANELS.find(p => p.id === id) || PANELS[0];
+    activeTab = panel.id;
+    renderTabs();
 
     extLinkEl.href = `${BASE_PUB}/pubhtml?gid=${panel.gid}&single=true`;
 
-    // 1. Renderização instantânea se houver cache em memória ou localStorage
     const cached = !force ? (memoryPanels[panel.id] || readCache(CACHE_PREFIX + panel.id)) : null;
     if (cached) {
       memoryPanels[panel.id] = cached;
@@ -606,13 +740,12 @@ export function initGamificacao(container) {
       bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando ${esc(panel.label)}...</div>`;
     }
 
-    // 2. Busca atualizada em segundo plano (sem travar quem já tem cache)
     try {
       const [freshData, photosMap] = await Promise.all([
         fetchPanelData(panel, force),
         loadPhotosMap(force)
       ]);
-      if (activeId === panel.id) {
+      if (activeTab === panel.id) {
         renderPanelBody(freshData, photosMap);
         syncBadge.textContent = 'Atualizado';
         syncBadge.classList.remove('hidden');
@@ -621,7 +754,7 @@ export function initGamificacao(container) {
       prefetchOthers(panel.id);
     } catch (err) {
       syncBadge.classList.add('hidden');
-      if (cached) return; // Mantém o cache na tela se a atualização em segundo plano falhar
+      if (cached) return;
       if (err.message === 'HTML_RETURNED') {
         bodyEl.innerHTML = `
           <div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200 space-y-1">
@@ -639,14 +772,56 @@ export function initGamificacao(container) {
   }
 
   tabsEl.addEventListener('click', (e) => {
-    const btn = e.target.closest('.gamif-tab-btn');
-    if (btn && btn.dataset.panel !== activeId) loadPanel(btn.dataset.panel, false);
+    const btn = e.target.closest('.gamef-tab-btn');
+    if (btn && btn.dataset.panel !== activeTab) loadPanel(btn.dataset.panel, false);
   });
 
   refreshBtn.addEventListener('click', () => {
     memoryPhotos = null;
-    loadPanel(activeId, true);
+    loadPanel(activeTab, true);
   });
 
-  loadPanel(activeId, false);
+  if (freezeBtn && db && isLeader) {
+    freezeBtn.addEventListener('click', async () => {
+      const panel = PANELS.find(p => p.id === activeTab);
+      if (!panel) return;
+      const currentData = memoryPanels[panel.id];
+      if (!currentData || !currentData.items?.length) {
+        alert('Aguarde o carregamento do ranking antes de fixar no histórico.');
+        return;
+      }
+      const mKey = freezeMonthSel.value;
+      const mObj = FIXED_MONTHS.find(m => m.key === mKey);
+      if (!confirm(`Fixar o ranking atual de ${panel.shortLabel} no histórico de ${mObj.label}?`)) return;
+
+      freezeBtn.disabled = true;
+      freezeBtn.textContent = 'Salvando...';
+      try {
+        const payload = {
+          sector: panel.id,
+          monthKey: mKey,
+          monthLabel: mObj.label,
+          savedAt: new Date().toISOString(),
+          data: {
+            arenaTitle: currentData.arenaTitle,
+            periodoInfo: currentData.periodoInfo,
+            items: currentData.items,
+            ipcCols: currentData.ipcCols,
+            hasPontos: currentData.hasPontos
+          }
+        };
+        const docId = `${panel.id}_${mKey}`;
+        await setDoc(doc(db, 'gameficacao_historico', docId), payload);
+        historyMap[docId] = payload;
+        alert(`Histórico de ${panel.shortLabel} (${mObj.label}) fixado com sucesso!`);
+      } catch (err) {
+        alert('Erro ao fixar histórico no Firestore: ' + err.message);
+      } finally {
+        freezeBtn.disabled = false;
+        freezeBtn.textContent = 'Fixar no Histórico';
+      }
+    });
+  }
+
+  loadPanel(activeTab, false);
 }
