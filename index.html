@@ -28,28 +28,12 @@
       letter-spacing: 0.04em;
     }
 
-    /* Barra lateral recolhida (Faixa fina - Desktop) */
     @media (min-width: 768px) {
-      #sidebar.sidebar-collapsed {
-        width: 4rem;
-        padding-left: 0.5rem;
-        padding-right: 0.5rem;
-      }
-      #sidebar.sidebar-collapsed .nav-label,
-      #sidebar.sidebar-collapsed .sidebar-title {
-        display: none;
-      }
-      #sidebar.sidebar-collapsed .sidebar-top {
-        justify-content: center;
-      }
-      #sidebar.sidebar-collapsed .nav-btn {
-        justify-content: center;
-        padding-left: 0;
-        padding-right: 0;
-      }
-      #sidebar.sidebar-collapsed #collapse-icon {
-        transform: rotate(180deg);
-      }
+      #sidebar.sidebar-collapsed { width: 4rem; padding-left: 0.5rem; padding-right: 0.5rem; }
+      #sidebar.sidebar-collapsed .nav-label, #sidebar.sidebar-collapsed .sidebar-title { display: none; }
+      #sidebar.sidebar-collapsed .sidebar-top { justify-content: center; }
+      #sidebar.sidebar-collapsed .nav-btn { justify-content: center; padding-left: 0; padding-right: 0; }
+      #sidebar.sidebar-collapsed #collapse-icon { transform: rotate(180deg); }
     }
   </style>
 </head>
@@ -96,7 +80,6 @@
     </header>
 
     <div class="flex flex-1">
-      <!-- MENU LATERAL RECOLHÍVEL (FAIXA FINA) -->
       <aside id="sidebar" class="hidden md:flex flex-col w-56 bg-slate-900 border-r border-slate-800 p-3 space-y-1 shrink-0 transition-all duration-200">
         <div class="sidebar-top flex items-center justify-between px-2 pb-2 mb-1 border-b border-slate-800/80">
           <p class="sidebar-title text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Navegação</p>
@@ -162,6 +145,16 @@
           <span class="nav-label truncate">Gamificação</span>
         </button>
 
+        <button data-tab="ipc" title="IPC"
+          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <circle cx="12" cy="12" r="6"></circle>
+            <circle cx="12" cy="12" r="2"></circle>
+          </svg>
+          <span class="nav-label truncate">IPC</span>
+        </button>
+
         <button data-tab="relatorio" title="Relatório"
           class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -200,44 +193,25 @@
         </button>
       </aside>
 
-      <!-- ÁREA PRINCIPAL (CONTAINERS DOS MÓDULOS) -->
       <main class="flex-1 p-4 md:p-6 max-w-full w-full mx-auto space-y-6 overflow-x-hidden">
-
-        <!-- ABA: AVISOS (avisos.js) -->
         <div id="tab-avisos" class="tab-content"></div>
 
-        <!-- ABA: ESCALAS (escala-helpdesk.js + atividades.js) -->
         <div id="tab-escalas" class="tab-content hidden space-y-4">
           <div class="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
-            <button data-subtab="helpdesk" class="subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white">
-              Escala Helpdesk
-            </button>
-            <button data-subtab="atividades" class="subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">
-              Atividades Teleoperadores
-            </button>
+            <button data-subtab="helpdesk" class="subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white">Escala Helpdesk</button>
+            <button data-subtab="atividades" class="subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">Atividades Teleoperadores</button>
           </div>
           <div id="subtab-helpdesk"></div>
           <div id="subtab-atividades" class="hidden"></div>
         </div>
 
-        <!-- ABA: POPs (pops.js) -->
         <div id="tab-pops" class="tab-content hidden"></div>
-
-        <!-- ABA: FERRAMENTAS (ferramentas.js) -->
         <div id="tab-ferramentas" class="tab-content hidden"></div>
-
-        <!-- ABA: GAMIFICAÇÃO (gamificacao.js) -->
         <div id="tab-gamificacao" class="tab-content hidden"></div>
-
-        <!-- ABA: RELATÓRIO (relatorio.js) -->
+        <div id="tab-ipc" class="tab-content hidden"></div>
         <div id="tab-relatorio" class="tab-content hidden"></div>
-
-        <!-- ABA: RELATÓRIO LIDERANÇA (relatorio-lideranca.js) -->
         <div id="tab-relatorio-lideranca" class="tab-content hidden"></div>
-
-        <!-- ABA: ANIVERSÁRIO (aniversarios.js) -->
         <div id="tab-aniversario" class="tab-content hidden"></div>
-
       </main>
     </div>
   </div>
@@ -269,9 +243,12 @@
 
     const cleanups = [];
     let currentIsLeader = false;
+    let currentUserName = '';
+    let currentUserEmail = '';
     let anivIniciado = false;
     let ferrIniciado = false;
     let gamifIniciado = false;
+    let ipcIniciado = false;
     let relIniciado = false;
     let relLidIniciado = false;
 
@@ -279,22 +256,14 @@
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));
 
-    // Estado recolhido da barra lateral (persistido no navegador)
     function applySidebarState(collapsed) {
       sidebar.classList.toggle('sidebar-collapsed', collapsed);
       collapseBtn.title = collapsed ? 'Abrir barra lateral' : 'Fechar barra lateral';
       try { localStorage.setItem('portal_sidebar_collapsed', collapsed ? '1' : '0'); } catch (_) {}
     }
 
-    try {
-      if (localStorage.getItem('portal_sidebar_collapsed') === '1') {
-        applySidebarState(true);
-      }
-    } catch (_) {}
-
-    collapseBtn.addEventListener('click', () => {
-      applySidebarState(!sidebar.classList.contains('sidebar-collapsed'));
-    });
+    try { if (localStorage.getItem('portal_sidebar_collapsed') === '1') applySidebarState(true); } catch (_) {}
+    collapseBtn.addEventListener('click', () => applySidebarState(!sidebar.classList.contains('sidebar-collapsed')));
 
     function renderModuleError(container, fileName, err) {
       if (!container) return;
@@ -308,9 +277,7 @@
     async function loadModule(fileName, container, initFnName, stopFnName, params) {
       try {
         const mod = await import(`./${fileName}?v=${Date.now()}`);
-        if (stopFnName && typeof mod[stopFnName] === 'function') {
-          cleanups.push(mod[stopFnName]);
-        }
+        if (stopFnName && typeof mod[stopFnName] === 'function') cleanups.push(mod[stopFnName]);
         mod[initFnName](params);
       } catch (err) {
         console.error(`Falha em ${fileName}:`, err);
@@ -318,7 +285,6 @@
       }
     }
 
-    // Navegação principal
     function switchTab(tabName) {
       if (tabName === 'relatorio-lideranca' && !currentIsLeader) return;
 
@@ -353,6 +319,17 @@
         loadModule('gamificacao.js', container, 'initGamificacao', null, container);
       }
 
+      if (tabName === 'ipc' && !ipcIniciado) {
+        ipcIniciado = true;
+        const container = document.getElementById('tab-ipc');
+        loadModule('ipc.js', container, 'initIpc', null, {
+          container,
+          isLeader: currentIsLeader,
+          userName: currentUserName,
+          userEmail: currentUserEmail
+        });
+      }
+
       if (tabName === 'relatorio' && !relIniciado) {
         relIniciado = true;
         const container = document.getElementById('tab-relatorio');
@@ -372,7 +349,6 @@
       sidebar.classList.toggle('flex');
     });
 
-    // Sub-abas de Escalas
     document.querySelectorAll('.subtab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const target = btn.dataset.subtab;
@@ -387,7 +363,6 @@
       });
     });
 
-    // Autenticação e inicialização dos módulos
     onAuthStateChanged(auth, async (user) => {
       while (cleanups.length) {
         try { cleanups.pop()(); } catch (_) {}
@@ -395,14 +370,19 @@
 
       if (!user) {
         currentIsLeader = false;
+        currentUserName = '';
+        currentUserEmail = '';
         anivIniciado = false;
         ferrIniciado = false;
         gamifIniciado = false;
+        ipcIniciado = false;
         relIniciado = false;
         relLidIniciado = false;
         document.getElementById('nav-relatorio-lideranca')?.classList.add('hidden');
-        const rlContainer = document.getElementById('tab-relatorio-lideranca');
-        if (rlContainer) rlContainer.innerHTML = '';
+        ['tab-ipc', 'tab-relatorio-lideranca'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.innerHTML = '';
+        });
         switchTab('avisos');
         loginView.classList.remove('hidden');
         appView.classList.add('hidden');
@@ -424,6 +404,9 @@
 
       const isLeader = role === 'admin' || role === 'lideranca';
       currentIsLeader = isLeader;
+      currentUserName = nome;
+      currentUserEmail = user.email || '';
+
       document.getElementById('user-name').textContent = nome;
       document.getElementById('user-badge').textContent = role;
       document.getElementById('nav-relatorio-lideranca')?.classList.toggle('hidden', !isLeader);
@@ -431,21 +414,17 @@
       loadModule('avisos.js', document.getElementById('tab-avisos'), 'initAvisos', 'stopAvisos', {
         db, container: document.getElementById('tab-avisos'), isLeader
       });
-
       loadModule('escala-helpdesk.js', document.getElementById('subtab-helpdesk'), 'initEscalaHelpdesk', 'stopEscalaHelpdesk', {
         db, container: document.getElementById('subtab-helpdesk'), isLeader
       });
-
       loadModule('atividades.js', document.getElementById('subtab-atividades'), 'initAtividades', 'stopAtividades', {
         db, container: document.getElementById('subtab-atividades'), isLeader
       });
-
       loadModule('pops.js', document.getElementById('tab-pops'), 'initPops', 'stopPops', {
         db, container: document.getElementById('tab-pops'), isLeader
       });
     });
 
-    // Login e Logout
     document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       loginError.classList.add('hidden');
