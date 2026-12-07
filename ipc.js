@@ -514,7 +514,7 @@ function computeIpcTele(tables, agents, rangeKeys, dayMode) {
     const metaRec = cfg.metaDiaRec * dias;
     const metaEfe = cfg.metaDiaEfe * dias;
 
-    const tma = s.tot > 0 ? (s.tRecM + s.tEfeM) / s.tot : 0;
+    const tma = s.rec > 0 ? s.tRecM / s.rec : 0;
     const tme = s.rec > 0 ? s.tEspM / s.rec : 0;
     const nota = s.notaC ? s.notaS / s.notaC : 0;
     const pctAval = s.rec > 0 ? s.avalTotal / s.rec : 0;
