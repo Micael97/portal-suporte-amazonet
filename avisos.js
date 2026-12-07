@@ -14,13 +14,18 @@ const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
 }[m]));
 
 const MAX_INPUT_MB = 8;
-const MAX_BASE64_CHARS = 800000; // margem segura abaixo do limite de 1 MB do Firestore
+const MAX_BASE64_CHARS = 800000;
 let unsub = null;
+let keydownHandler = null;
 
 export function stopAvisos() {
   if (unsub) {
     unsub();
     unsub = null;
+  }
+  if (keydownHandler) {
+    document.removeEventListener('keydown', keydownHandler);
+    keydownHandler = null;
   }
 }
 
@@ -102,6 +107,16 @@ export function initAvisos({ db, container, isLeader }) {
         <div id="avisos-list" class="space-y-3 text-sm text-slate-400">Carregando...</div>
       </section>
     </div>
+
+    <!-- Modal de Expansão de Imagem (Lightbox) -->
+    <div id="aviso-img-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4">
+      <button id="aviso-img-modal-close" type="button" title="Fechar (ESC)"
+        class="absolute top-4 right-4 w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-lg flex items-center justify-center transition">
+        ✕
+      </button>
+      <img id="aviso-img-modal-src" src="" alt="Imagem ampliada"
+        class="max-w-[95vw] max-h-[90vh] rounded-xl border border-slate-700 shadow-2xl object-contain" />
+    </div>
   `;
 
   const listEl = container.querySelector('#avisos-list');
@@ -110,6 +125,31 @@ export function initAvisos({ db, container, isLeader }) {
   const imgInput = container.querySelector('#aviso-img');
   const imgNameEl = container.querySelector('#aviso-img-name');
   const imgClearBtn = container.querySelector('#aviso-img-clear');
+
+  const modalEl = container.querySelector('#aviso-img-modal');
+  const modalImgEl = container.querySelector('#aviso-img-modal-src');
+  const modalCloseBtn = container.querySelector('#aviso-img-modal-close');
+
+  const closeModal = () => {
+    modalEl.classList.add('hidden');
+    modalImgEl.src = '';
+  };
+
+  const openModal = (src) => {
+    if (!src) return;
+    modalImgEl.src = src;
+    modalEl.classList.remove('hidden');
+  };
+
+  modalCloseBtn.addEventListener('click', closeModal);
+  modalEl.addEventListener('click', (e) => {
+    if (e.target === modalEl) closeModal();
+  });
+
+  keydownHandler = (e) => {
+    if (e.key === 'Escape' && !modalEl.classList.contains('hidden')) closeModal();
+  };
+  document.addEventListener('keydown', keydownHandler);
 
   const resetImageSelection = () => {
     if (imgInput) imgInput.value = '';
@@ -170,25 +210,30 @@ export function initAvisos({ db, container, isLeader }) {
     });
   }
 
-  if (isLeader && listEl) {
-    listEl.addEventListener('click', async (e) => {
-      const btn = e.target.closest('.btn-del-aviso');
-      if (!btn) return;
-      if (!confirm('Deseja realmente excluir este aviso?')) return;
+  listEl.addEventListener('click', async (e) => {
+    const imgEl = e.target.closest('.aviso-img-expand');
+    if (imgEl) {
+      openModal(imgEl.src);
+      return;
+    }
 
-      const docId = btn.dataset.id;
-      btn.disabled = true;
-      btn.textContent = 'Excluindo...';
+    if (!isLeader) return;
+    const btn = e.target.closest('.btn-del-aviso');
+    if (!btn) return;
+    if (!confirm('Deseja realmente excluir este aviso?')) return;
 
-      try {
-        await deleteDoc(doc(db, 'avisos', docId));
-      } catch (err) {
-        alert('Erro ao excluir aviso: ' + err.message);
-        btn.disabled = false;
-        btn.textContent = 'Excluir';
-      }
-    });
-  }
+    const docId = btn.dataset.id;
+    btn.disabled = true;
+    btn.textContent = 'Excluindo...';
+
+    try {
+      await deleteDoc(doc(db, 'avisos', docId));
+    } catch (err) {
+      alert('Erro ao excluir aviso: ' + err.message);
+      btn.disabled = false;
+      btn.textContent = 'Excluir';
+    }
+  });
 
   const q = query(collection(db, 'avisos'), orderBy('createdAt', 'desc'));
   unsub = onSnapshot(q, (snapshot) => {
@@ -216,8 +261,8 @@ export function initAvisos({ db, container, isLeader }) {
           <p class="text-slate-300 whitespace-pre-line">${esc(item.mensagem)}</p>
           ${imgSrc ? `
             <div class="pt-1">
-              <img src="${esc(imgSrc)}" alt="Imagem do comunicado"
-                class="max-h-80 rounded-lg border border-slate-700 object-contain bg-slate-950/60" />
+              <img src="${esc(imgSrc)}" alt="Imagem do comunicado" title="Clique para ampliar"
+                class="aviso-img-expand cursor-zoom-in max-h-80 rounded-lg border border-slate-700 object-contain bg-slate-950/60 hover:opacity-90 transition" />
             </div>` : ''}
         </div>`;
     }).join('');
