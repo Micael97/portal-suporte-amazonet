@@ -6,6 +6,14 @@ function getGoogleWeekNumber(year, month, day) {
   return Math.floor((dayOfYear - 1 + jan1Dow) / 7) + 1;
 }
 
+function getGoogleWeekNumber(year, month, day) {
+  const startUTC = Date.UTC(year, 0, 1);
+  const currentUTC = Date.UTC(year, month, day);
+  const dayOfYear = Math.floor((currentUTC - startUTC) / 86400000) + 1;
+  const jan1Dow = new Date(year, 0, 1).getDay();
+  return Math.floor((dayOfYear - 1 + jan1Dow) / 7) + 1;
+}
+
 function buildMonthDays(monthCfg) {
   const days = [];
   for (let d = 1; d <= monthCfg.daysCount; d++) {
