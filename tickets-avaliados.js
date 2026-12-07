@@ -156,7 +156,7 @@ export function initTicketsAvaliados({ container }) {
           </div>
           <div>
             <label for="ta-search" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Buscar</label>
-            <input id="ta-search" type="text" placeholder="Ticket, cliente, texto..." class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            <input id="ta-search" type="text" placeholder="Ticket, agente, comentário..." class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
           </div>
           <div>
             <button id="ta-apply" type="button" class="w-full px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">
@@ -185,7 +185,7 @@ export function initTicketsAvaliados({ container }) {
       if (state.agentFilter !== 'TODOS' && r.agente !== state.agentFilter) return false;
       if (state.notaFilter === 'BAIXAS' && (r.nota === null || r.nota > 3)) return false;
       if (['1', '2', '3', '4', '5'].includes(state.notaFilter) && String(r.nota) !== state.notaFilter) return false;
-      if (q && !norm(`${r.agente} ${r.ticket} ${r.cliente} ${r.tabulacao} ${r.comentario}`).includes(q)) return false;
+      if (q && !norm(`${r.agente} ${r.ticket} ${r.comentario}`).includes(q)) return false;
       return true;
     });
 
@@ -231,9 +231,7 @@ export function initTicketsAvaliados({ container }) {
               <th class="py-2.5 px-3">Data</th>
               <th class="py-2.5 px-3">Agente</th>
               <th class="py-2.5 px-3">Ticket / Protocolo</th>
-              <th class="py-2.5 px-3">Cliente</th>
               <th class="py-2.5 px-3 text-center">Nota</th>
-              <th class="py-2.5 px-3">Tabulação / Motivo</th>
               <th class="py-2.5 px-3">Comentário</th>
             </tr>
           </thead>
@@ -243,10 +241,8 @@ export function initTicketsAvaliados({ container }) {
                 <td class="py-2 px-3 text-slate-300 whitespace-nowrap">${esc(r.dataBR)}</td>
                 <td class="py-2 px-3 font-semibold text-white whitespace-nowrap">${esc(r.agente)}</td>
                 <td class="py-2 px-3 text-cyan-300 font-mono whitespace-nowrap">${esc(r.ticket || '—')}</td>
-                <td class="py-2 px-3 text-slate-300 max-w-[180px] truncate" title="${esc(r.cliente)}">${esc(r.cliente || '—')}</td>
                 <td class="py-2 px-3 text-center whitespace-nowrap">${notaBadge(r.nota)}</td>
-                <td class="py-2 px-3 text-slate-400 max-w-[180px] truncate" title="${esc(r.tabulacao)}">${esc(r.tabulacao || '—')}</td>
-                <td class="py-2 px-3 text-slate-300 max-w-[260px] truncate" title="${esc(r.comentario)}">${esc(r.comentario || '—')}</td>
+                <td class="py-2 px-3 text-slate-300 max-w-[360px] truncate" title="${esc(r.comentario)}">${esc(r.comentario || '—')}</td>
               </tr>`).join('')}
           </tbody>
         </table>
@@ -267,8 +263,6 @@ export function initTicketsAvaliados({ container }) {
       const idxData = findColIdx(cols, ['data', 'inicio', 'criacao', 'abertura'], 2);
       const idxNota = findColIdx(cols, ['nota', 'avaliacao', 'estrela', 'csat'], 20);
       const idxTicket = findColIdx(cols, ['protocolo', 'ticket', 'chamado', 'codigo', 'id'], 1);
-      const idxCliente = findColIdx(cols, ['cliente', 'contato', 'consumidor', 'nome cliente'], -1);
-      const idxTab = findColIdx(cols, ['tabulacao', 'motivo', 'assunto', 'categoria'], 9);
       const idxComent = findColIdx(cols, ['comentario', 'observacao', 'feedback', 'justificativa', 'mensagem'], -1);
 
       const records = [];
@@ -291,9 +285,7 @@ export function initTicketsAvaliados({ container }) {
           dataBR: dayBR(iso),
           agente,
           ticket: idxTicket >= 0 ? cTxt(r, idxTicket) : '',
-          cliente: idxCliente >= 0 ? cTxt(r, idxCliente) : '',
           nota,
-          tabulacao: idxTab >= 0 ? cTxt(r, idxTab) : '',
           comentario: idxComent >= 0 ? cTxt(r, idxComent) : ''
         });
       });
