@@ -303,7 +303,7 @@
           <img src="./favicon.svg?v=1" alt="Ícone Suporte" class="w-7 h-7 rounded-lg shrink-0" />
           <span class="font-bold text-white tracking-tight">Suporte</span>
         </div>
-        <span id="user-badge" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-sky-300 uppercase"></span>
+        <span id="user-badge" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-sky-300 uppercase font-semibold"></span>
       </div>
       <div class="flex items-center gap-4">
         <span id="user-name" class="text-sm text-slate-300 hidden sm:inline"></span>
@@ -485,6 +485,13 @@
     const googleProvider = new GoogleAuthProvider();
     googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+    const ROLE_DEFAULT_LABELS = {
+      admin: 'O Criador',
+      supervisor: 'Supervisor',
+      lideranca: 'Líder',
+      operador: 'Operador'
+    };
+
     const loginView = document.getElementById('login-view');
     const appView = document.getElementById('app-view');
     const loginError = document.getElementById('login-error');
@@ -492,14 +499,18 @@
     const loginBtn = document.getElementById('login-btn');
     const googleBtn = document.getElementById('google-login-btn');
     const logoutBtn = document.getElementById('logout-btn');
+    const userBadgeEl = document.getElementById('user-badge');
     const sidebar = document.getElementById('sidebar');
     const collapseBtn = document.getElementById('sidebar-collapse-btn');
 
     const cleanups = [];
+    let currentIsCreator = false;
     let currentIsLeader = false;
     let currentUserUid = '';
     let currentUserName = '';
     let currentUserEmail = '';
+    let currentUserCargo = '';
+    let currentUserSector = '';
     let anivIniciado = false;
     let ferrIniciado = false;
     let gamefIniciado = false;
@@ -512,9 +523,19 @@
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));
 
-    function runCleanups() {
+    async function runCleanups() {
+      const tasks = [];
       while (cleanups.length) {
-        try { cleanups.pop()(); } catch (_) {}
+        try {
+          const res = cleanups.pop()();
+          if (res && typeof res.then === 'function') tasks.push(res);
+        } catch (_) {}
+      }
+      if (tasks.length) {
+        await Promise.race([
+          Promise.allSettled(tasks),
+          new Promise(resolve => setTimeout(resolve, 1500))
+        ]);
       }
     }
 
@@ -593,7 +614,9 @@
         loadModule('gameficacao.js', container, 'initGameficacao', null, {
           db,
           container,
-          isLeader: currentIsLeader
+          isLeader: currentIsLeader,
+          isCreator: currentIsCreator,
+          userSector: currentUserSector
         });
       }
 
@@ -603,8 +626,10 @@
         loadModule('ipc.js', container, 'initIpc', null, {
           container,
           isLeader: currentIsLeader,
+          isCreator: currentIsCreator,
           userName: currentUserName,
-          userEmail: currentUserEmail
+          userEmail: currentUserEmail,
+          userSector: currentUserSector
         });
       }
 
@@ -648,13 +673,16 @@
     });
 
     onAuthStateChanged(auth, async (user) => {
-      runCleanups();
+      await runCleanups();
 
       if (!user) {
+        currentIsCreator = false;
         currentIsLeader = false;
         currentUserUid = '';
         currentUserName = '';
         currentUserEmail = '';
+        currentUserCargo = '';
+        currentUserSector = '';
         anivIniciado = false;
         ferrIniciado = false;
         gamefIniciado = false;
@@ -680,13 +708,23 @@
 
       let role = 'operador';
       let nome = user.displayName || user.email;
+      let cargo = '';
+      let sector = '';
       const isGoogleLogin = user.providerData?.some(p => p.providerId === 'google.com');
 
       try {
         const snap = await getDoc(doc(db, 'users', user.uid));
         if (snap.exists()) {
-          role = snap.data().role || 'operador';
-          nome = snap.data().name || nome;
+          const data = snap.data() || {};
+          if (data.active === false) {
+            await signOut(auth);
+            showLoginError('Seu acesso está desativado. Procure a liderança.');
+            return;
+          }
+          role = String(data.role || 'operador').trim().toLowerCase();
+          nome = String(data.name || nome).trim();
+          cargo = String(data.cargo || '').trim();
+          sector = String(data.sector || '').trim().toLowerCase();
         } else if (isGoogleLogin) {
           await signOut(auth);
           showLoginError('Conta Google não autorizada. Solicite à liderança o cadastro do seu acesso.');
@@ -701,36 +739,48 @@
         }
       }
 
-      loginView.classList.add('hidden');
-      appView.classList.remove('hidden');
+      const isCreator = role === 'admin';
+      const isLeader = role === 'admin' || role === 'supervisor' || role === 'lideranca';
+      const badgeLabel = cargo || ROLE_DEFAULT_LABELS[role] || role;
 
-      const isLeader = role === 'admin' || role === 'lideranca';
+      currentIsCreator = isCreator;
       currentIsLeader = isLeader;
       currentUserUid = user.uid;
       currentUserName = nome;
       currentUserEmail = user.email || '';
+      currentUserCargo = badgeLabel;
+      currentUserSector = sector;
+
+      loginView.classList.add('hidden');
+      appView.classList.remove('hidden');
 
       document.getElementById('user-name').textContent = nome;
-      document.getElementById('user-badge').textContent = role;
+      userBadgeEl.textContent = badgeLabel;
+      userBadgeEl.className = isCreator
+        ? 'text-xs px-2.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 uppercase font-bold tracking-wide'
+        : 'text-xs px-2 py-0.5 rounded bg-slate-800 text-sky-300 uppercase font-semibold';
+
       document.getElementById('nav-relatorio-lideranca')?.classList.toggle('hidden', !isLeader);
       document.getElementById('nav-tickets-avaliados')?.classList.toggle('hidden', !isLeader);
 
       loadModule('avisos.js', document.getElementById('tab-avisos'), 'initAvisos', 'stopAvisos', {
-        db, container: document.getElementById('tab-avisos'), isLeader
+        db, container: document.getElementById('tab-avisos'), isLeader, isCreator
       });
       loadModule('escala-helpdesk.js', document.getElementById('subtab-helpdesk'), 'initEscalaHelpdesk', 'stopEscalaHelpdesk', {
         db,
         container: document.getElementById('subtab-helpdesk'),
         isLeader,
+        isCreator,
         userUid: currentUserUid,
         userName: currentUserName,
-        userEmail: currentUserEmail
+        userEmail: currentUserEmail,
+        userCargo: currentUserCargo
       });
       loadModule('atividades.js', document.getElementById('subtab-atividades'), 'initAtividades', 'stopAtividades', {
-        db, container: document.getElementById('subtab-atividades'), isLeader
+        db, container: document.getElementById('subtab-atividades'), isLeader, isCreator
       });
       loadModule('pops.js', document.getElementById('tab-pops'), 'initPops', 'stopPops', {
-        db, container: document.getElementById('tab-pops'), isLeader
+        db, container: document.getElementById('tab-pops'), isLeader, isCreator
       });
     });
 
@@ -780,12 +830,11 @@
       }
     });
 
-    // Executa cleanups (como liberação de trava da escala) antes de encerrar o token de autenticação
+    // Aguarda cleanups (liberação da trava da escala) antes de encerrar o token de autenticação
     logoutBtn.addEventListener('click', async () => {
       logoutBtn.disabled = true;
       try {
-        runCleanups();
-        await new Promise(resolve => setTimeout(resolve, 250));
+        await runCleanups();
         await signOut(auth);
       } finally {
         logoutBtn.disabled = false;
