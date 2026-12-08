@@ -1,4 +1,11 @@
-import { doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {
+  doc,
+  onSnapshot,
+  setDoc,
+  updateDoc,
+  deleteField,
+  arrayUnion
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const MONTHS_CONFIG = [
   { key: '2026-12', label: 'Dezembro 2026 (Atual)', year: 2026, month: 11, daysCount: 31 },
@@ -8,6 +15,11 @@ const MONTHS_CONFIG = [
 const DOW_LETTERS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const MONTH_SHORT = { 10: 'Nov', 11: 'Dez' };
 const MONTH_FULL = { 10: 'Novembro', 11: 'Dezembro' };
+
+const HEARTBEAT_MS = 25000;
+const LOCK_TIMEOUT_MS = 90000;
+const OBSERVER_TIMEOUT_MS = 120000;
+const MAX_APPROVED_HISTORY = 200;
 
 const SHIFT_HOURS = {
   M: '07:00 às 16:24',
@@ -20,6 +32,14 @@ const SHIFT_HOURS = {
   Inter2: '13:00 às 19:00',
   N1: '14:00 às 20:00',
   Madrugada: '00:00 às 06:00'
+};
+
+const CODE_LABELS = {
+  '': 'Escalado',
+  F: 'F (Folga)',
+  HE: 'HE (Hora Extra)',
+  FE: 'FE (Feriado)',
+  FER: 'FER (Férias)'
 };
 
 const SECTORS = {
@@ -85,6 +105,10 @@ const DEFAULT_SCHEDULES = {
   }
 };
 
+function cloneObj(obj) {
+  return JSON.parse(JSON.stringify(obj || {}));
+}
+
 function getNextCode(currentCode) {
   const c = String(currentCode || '').trim().toUpperCase();
   if (!c) return 'F';
@@ -105,6 +129,34 @@ const norm = (str) => String(str ?? '')
   .toLowerCase()
   .replace(/\s+/g, ' ')
   .trim();
+
+function fmtDateTimeBR(iso) {
+  if (!iso) return '—';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '—';
+  const d = String(dt.getDate()).padStart(2, '0');
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${d}/${m} às ${hh}:${mm}`;
+}
+
+function getFallbackUid() {
+  try {
+    let id = sessionStorage.getItem('amz_esc_fallback_uid');
+    if (!id) {
+      id = 'sess_' + Math.random().toString(36).slice(2, 10);
+      sessionStorage.setItem('amz_esc_fallback_uid', id);
+    }
+    return id;
+  } catch {
+    return 'sess_' + Math.random().toString(36).slice(2, 10);
+  }
+}
+
+function safeKey(uid) {
+  return String(uid || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+}
 
 function getGoogleWeekNumber(year, month, day) {
   const startUTC = Date.UTC(year, 0, 1);
@@ -267,18 +319,27 @@ function mapRowsToSchedule(rows, staffList, daysCount) {
   return { grid: newGrid, matchedStaff };
 }
 
-let unsubSnapshot = null;
+let activeStopper = null;
 
 export function stopEscalaHelpdesk() {
-  if (typeof unsubSnapshot === 'function') {
-    unsubSnapshot();
-    unsubSnapshot = null;
+  if (typeof activeStopper === 'function') {
+    activeStopper();
+    activeStopper = null;
   }
 }
 
-export function initEscalaHelpdesk({ db, container, isLeader }) {
+export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', userName = '', userEmail = '' }) {
   if (!container) return;
   stopEscalaHelpdesk();
+
+  const myUid = safeKey(userUid || getFallbackUid());
+  const domName = document.getElementById('user-name')?.textContent?.trim();
+  const myName = String(userName || domName || userEmail || 'Líder').trim();
+
+  let unsubSnapshot = null;
+  let heartbeatTimer = null;
+  let clockCheckTimer = null;
+  let observerTimer = null;
 
   const state = {
     sector: 'helpdesk',
@@ -288,15 +349,29 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     codeFilter: null,
     shiftFilter: null,
     selectedDayKey: String(Math.min(new Date().getDate(), 31)).padStart(2, '0'),
-    editMode: false,
-    scheduleData: {},
-    savingInProgress: false,
-    pendingSave: false,
-    dirtyUntil: 0
+    docExists: false,
+    officialGrid: {},
+    draftGrid: null,
+    hasPendingDraft: false,
+    editSession: null,
+    observers: {},
+    pendingHistory: [],
+    approvedHistory: [],
+    agentNotice: null,
+    showInviteModal: false,
+    showHistoryPanel: false,
+    lastPingDocKey: ''
   };
 
   container.innerHTML = `
     <div class="space-y-3 w-full max-w-full overflow-x-hidden">
+      <!-- Notificação para Agentes após aprovação -->
+      <div id="esc-agent-notice" class="hidden rounded-xl border border-sky-500/45 bg-sky-950/50 px-4 py-3 text-xs text-sky-100 flex flex-wrap items-center justify-between gap-3"></div>
+
+      <!-- Notificação ao vivo de edição / trava / convite (somente Líderes) -->
+      <div id="esc-collab-bar" class="hidden rounded-xl border px-4 py-3 text-xs space-y-2"></div>
+
+      <!-- Barra principal -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div id="esc-sector-tabs" class="flex flex-wrap items-center gap-1.5">
@@ -330,6 +405,10 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
                 class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition">
                 Upload Arquivo
               </button>
+              <button id="esc-history-btn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+                Histórico (0)
+              </button>
               <input id="esc-upload-input" type="file" class="hidden" accept=".xlsx,.xls,.csv,.json,.txt,.tsv,.pdf,.png,.jpg,.jpeg" />
             ` : ''}
           </div>
@@ -342,36 +421,26 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
             </h2>
             <p id="esc-subtitle" class="text-[11px] text-slate-400"></p>
           </div>
-          <button id="esc-open-day-btn" type="button"
-            class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 hover:border-blue-500 text-xs transition">
-            <span class="text-slate-400">Dia:</span>
-            <span id="esc-selected-day-lbl" class="font-bold text-amber-300"></span>
-            <span id="esc-day-stats" class="px-1.5 py-0.5 rounded bg-slate-800 text-[11px] text-slate-200"></span>
-          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="esc-save-status" class="text-[11px] font-bold text-emerald-300"></span>
+            <button id="esc-open-day-btn" type="button"
+              class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 hover:border-blue-500 text-xs transition">
+              <span class="text-slate-400">Dia:</span>
+              <span id="esc-selected-day-lbl" class="font-bold text-amber-300"></span>
+              <span id="esc-day-stats" class="px-1.5 py-0.5 rounded bg-slate-800 text-[11px] text-slate-200"></span>
+            </button>
+          </div>
         </div>
 
         <div id="esc-upload-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
 
+      <!-- Grade + Legenda -->
       <div class="flex flex-col xl:flex-row gap-3 items-start w-full">
         <div class="w-full xl:flex-1 min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
-          <div id="esc-edit-banner" class="hidden bg-amber-500/15 border-b border-amber-500/40 px-3 py-2 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
-            <span><strong>Modo Edição ativo:</strong> clique em qualquer dia para alternar (Vazio → F → HE → FE → FER → Vazio).</span>
-            <div class="flex items-center gap-2">
-              <button id="esc-save-now" type="button" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[10px] font-bold text-white transition">
-                Salvar Alterações
-              </button>
-              <button id="esc-restore-default" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-300 transition" title="Apaga edições manuais e restaura a tabela padrão fixa de Dezembro/2026">
-                Restaurar Padrão Dez/26
-              </button>
-              <span id="esc-save-status" class="font-bold text-emerald-300"></span>
-            </div>
-          </div>
-
           <div class="hidden md:block w-full overflow-hidden">
             <table id="esc-table" class="w-full table-fixed border-collapse"></table>
           </div>
-
           <div id="esc-mobile-cards" class="md:hidden p-3 space-y-3"></div>
         </div>
 
@@ -410,8 +479,12 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
           </div>
         </aside>
       </div>
+
+      <!-- Painel de Histórico de Movimentação (somente Líderes) -->
+      ${isLeader ? `<div id="esc-history-panel" class="hidden rounded-xl border border-slate-800 bg-slate-900 overflow-hidden"></div>` : ''}
     </div>
 
+    <!-- Modal de Dia / Colaborador -->
     <div id="esc-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
       <div class="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh]">
         <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
@@ -421,6 +494,19 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
         <div id="esc-modal-body" class="p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"></div>
       </div>
     </div>
+
+    <!-- Modal de Convite para Coedição (somente Líderes) -->
+    ${isLeader ? `
+      <div id="esc-invite-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-sky-500/35 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+          <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
+            <h3 class="font-bold text-sm text-white">Convidar Líderes para Edição</h3>
+            <button id="esc-invite-close" type="button" class="text-slate-400 hover:text-white font-bold text-base">✕</button>
+          </div>
+          <div id="esc-invite-body" class="p-4 space-y-3 text-xs"></div>
+        </div>
+      </div>
+    ` : ''}
   `;
 
   const tableEl = container.querySelector('#esc-table');
@@ -430,13 +516,58 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   const shiftsTitleEl = container.querySelector('#esc-shifts-title');
   const subtitleEl = container.querySelector('#esc-subtitle');
   const feedbackEl = container.querySelector('#esc-upload-feedback');
+  const saveStatusEl = container.querySelector('#esc-save-status');
+  const collabBarEl = container.querySelector('#esc-collab-bar');
+  const agentNoticeEl = container.querySelector('#esc-agent-notice');
+  const historyPanelEl = container.querySelector('#esc-history-panel');
+  const historyBtn = container.querySelector('#esc-history-btn');
+  const editBtn = container.querySelector('#esc-toggle-edit');
+  const uploadBtn = container.querySelector('#esc-upload-btn');
+  const uploadInput = container.querySelector('#esc-upload-input');
   const modalEl = container.querySelector('#esc-modal');
   const modalTitleEl = container.querySelector('#esc-modal-title');
   const modalBodyEl = container.querySelector('#esc-modal-body');
+  const inviteModalEl = container.querySelector('#esc-invite-modal');
+  const inviteBodyEl = container.querySelector('#esc-invite-body');
 
   const getDocKey = () => `${state.monthKey}_${state.sector}`;
+  const getDocRef = (key = getDocKey()) => doc(db, 'escalas_mensais', key);
   const getMonthCfg = () => MONTHS_CONFIG.find(m => m.key === state.monthKey) || MONTHS_CONFIG[0];
   const getSectorCfg = () => SECTORS[state.sector] || SECTORS.helpdesk;
+
+  function isSessionAlive(sess = state.editSession) {
+    if (!sess || !sess.active || !sess.holderUid) return false;
+    const hb = Number(sess.lastHeartbeat) || 0;
+    return (Date.now() - hb) < LOCK_TIMEOUT_MS;
+  }
+
+  function isSessionStale(sess = state.editSession) {
+    if (!sess || !sess.active || !sess.holderUid) return false;
+    const hb = Number(sess.lastHeartbeat) || 0;
+    return (Date.now() - hb) >= LOCK_TIMEOUT_MS;
+  }
+
+  function getMyRoleInSession() {
+    if (!isLeader) return 'agent';
+    const sess = state.editSession;
+    if (!isSessionAlive(sess)) return 'idle';
+    if (sess.holderUid === myUid) return 'holder';
+    const invitedList = Array.isArray(sess.invited) ? sess.invited : [];
+    const explicitlyInvited = invitedList.some(i => i.uid === myUid);
+    if (sess.inviteAllLeaders || explicitlyInvited) return 'coeditor';
+    return 'observer';
+  }
+
+  function canIEditNow() {
+    const r = getMyRoleInSession();
+    return r === 'holder' || r === 'coeditor';
+  }
+
+  // Líderes veem o rascunho ao vivo enquanto existir; agentes sempre veem apenas a escala oficial aprovada
+  function getDisplayedGrid() {
+    if (isLeader && state.draftGrid) return state.draftGrid;
+    return state.officialGrid;
+  }
 
   function showFeedback(type, msg) {
     const styles = {
@@ -447,6 +578,457 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     feedbackEl.className = `rounded-lg px-3 py-2 text-xs border ${styles[type] || styles.warn}`;
     feedbackEl.textContent = msg;
     feedbackEl.classList.remove('hidden');
+  }
+
+  function setStatusText(txt, clearAfterMs = 0) {
+    if (!saveStatusEl) return;
+    saveStatusEl.textContent = txt;
+    if (clearAfterMs > 0) {
+      setTimeout(() => {
+        if (saveStatusEl && saveStatusEl.textContent === txt) saveStatusEl.textContent = '';
+      }, clearAfterMs);
+    }
+  }
+
+  function stopTimers() {
+    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+    if (observerTimer) { clearInterval(observerTimer); observerTimer = null; }
+  }
+
+  function startHeartbeat(docKey) {
+    stopTimers();
+    if (!db || !isLeader) return;
+    heartbeatTimer = setInterval(async () => {
+      if (getDocKey() !== docKey || getMyRoleInSession() !== 'holder') {
+        stopTimers();
+        return;
+      }
+      try {
+        await updateDoc(getDocRef(docKey), { 'editSession.lastHeartbeat': Date.now() });
+      } catch (err) {
+        console.warn('Falha no heartbeat da escala:', err.message);
+      }
+    }, HEARTBEAT_MS);
+  }
+
+  async function pingObserverPresence(docKey) {
+    if (!db || !isLeader || !state.docExists) return;
+    const role = getMyRoleInSession();
+    if (role !== 'observer' && role !== 'coeditor') return;
+    try {
+      await updateDoc(getDocRef(docKey), {
+        [`observers.${myUid}`]: { uid: myUid, name: myName, lastSeen: Date.now() }
+      });
+    } catch (err) {
+      console.warn('Falha ao registrar presença de observador:', err.message);
+    }
+  }
+
+  function syncObserverTimer() {
+    const role = getMyRoleInSession();
+    const docKey = getDocKey();
+    if ((role === 'observer' || role === 'coeditor') && isSessionAlive()) {
+      if (!observerTimer || state.lastPingDocKey !== docKey) {
+        if (observerTimer) clearInterval(observerTimer);
+        state.lastPingDocKey = docKey;
+        pingObserverPresence(docKey);
+        observerTimer = setInterval(() => pingObserverPresence(docKey), 45000);
+      }
+    } else if (observerTimer) {
+      clearInterval(observerTimer);
+      observerTimer = null;
+      state.lastPingDocKey = '';
+    }
+  }
+
+  async function startEditSession(forceTakeover = false) {
+    if (!db || !isLeader) return;
+    const docKey = getDocKey();
+    if (!forceTakeover && isSessionAlive() && state.editSession.holderUid !== myUid) {
+      showFeedback('warn', `${state.editSession.holderName} já está editando esta escala.`);
+      return;
+    }
+
+    const baseOfficial = cloneObj(state.officialGrid);
+    const baseDraft = state.draftGrid ? cloneObj(state.draftGrid) : cloneObj(baseOfficial);
+    const nowISO = new Date().toISOString();
+
+    const newSession = {
+      active: true,
+      holderUid: myUid,
+      holderName: myName,
+      startedAt: nowISO,
+      lastHeartbeat: Date.now(),
+      invited: [],
+      inviteAllLeaders: false,
+      requests: [],
+      lastAction: forceTakeover
+        ? `${myName} assumiu a edição após inatividade.`
+        : `${myName} iniciou a edição da escala.`,
+      lastActionBy: myName,
+      lastActionAt: nowISO,
+      lastCell: null
+    };
+
+    try {
+      setStatusText('Abrindo edição...');
+      await setDoc(getDocRef(docKey), {
+        monthKey: state.monthKey,
+        sector: state.sector,
+        grid: baseOfficial,
+        draftGrid: baseDraft,
+        hasPendingDraft: state.hasPendingDraft || false,
+        editSession: newSession,
+        updatedAt: nowISO
+      }, { merge: true });
+      state.docExists = true;
+      startHeartbeat(docKey);
+      setStatusText('Modo Edição ativo ✓', 2000);
+    } catch (err) {
+      showFeedback('err', `Erro ao iniciar edição: ${err.message}`);
+      setStatusText('');
+    }
+  }
+
+  async function pauseEditSession(targetDocKey = getDocKey()) {
+    stopTimers();
+    if (!db || !isLeader) return;
+    const sess = state.editSession;
+    if (!sess || !sess.active || sess.holderUid !== myUid) return;
+
+    const nowISO = new Date().toISOString();
+    try {
+      await updateDoc(getDocRef(targetDocKey), {
+        'editSession.active': false,
+        'editSession.lastAction': `${myName} pausou a edição.`,
+        'editSession.lastActionAt': nowISO,
+        'editSession.lastCell': null,
+        observers: deleteField()
+      });
+    } catch (err) {
+      console.warn('Erro ao liberar trava da escala:', err.message);
+    }
+  }
+
+  async function leaveCoEditing() {
+    if (!db || !isLeader || !isSessionAlive()) return;
+    const invited = (state.editSession.invited || []).filter(i => i.uid !== myUid);
+    try {
+      await updateDoc(getDocRef(), {
+        'editSession.invited': invited,
+        [`observers.${myUid}`]: deleteField()
+      });
+      showFeedback('ok', 'Você saiu da coedição.');
+    } catch (err) {
+      showFeedback('err', `Erro ao sair da coedição: ${err.message}`);
+    }
+  }
+
+  async function requestEditInvite() {
+    if (!db || !isLeader || !isSessionAlive()) return;
+    const currentReqs = Array.isArray(state.editSession.requests) ? state.editSession.requests : [];
+    if (currentReqs.some(r => r.uid === myUid)) {
+      showFeedback('warn', 'Sua solicitação já foi enviada. Aguarde o líder titular aprovar.');
+      return;
+    }
+    try {
+      await updateDoc(getDocRef(), {
+        'editSession.requests': arrayUnion({ uid: myUid, name: myName, at: new Date().toISOString() }),
+        [`observers.${myUid}`]: { uid: myUid, name: myName, lastSeen: Date.now() }
+      });
+      showFeedback('ok', `Solicitação enviada para ${state.editSession.holderName}.`);
+    } catch (err) {
+      showFeedback('err', `Erro ao solicitar convite: ${err.message}`);
+    }
+  }
+
+  async function inviteLeaderToEdit(targetUid, targetName) {
+    if (!db || !isLeader || getMyRoleInSession() !== 'holder') return;
+    const invited = Array.isArray(state.editSession.invited) ? [...state.editSession.invited] : [];
+    if (!invited.some(i => i.uid === targetUid)) {
+      invited.push({ uid: targetUid, name: targetName });
+    }
+    const requests = (state.editSession.requests || []).filter(r => r.uid !== targetUid);
+    try {
+      await updateDoc(getDocRef(), {
+        'editSession.invited': invited,
+        'editSession.requests': requests,
+        'editSession.lastAction': `${myName} convidou ${targetName} para editar junto.`,
+        'editSession.lastActionAt': new Date().toISOString()
+      });
+      showFeedback('ok', `${targetName} foi convidado(a) e já pode editar junto.`);
+    } catch (err) {
+      showFeedback('err', `Erro ao convidar líder: ${err.message}`);
+    }
+  }
+
+  async function revokeLeaderInvite(targetUid, targetName) {
+    if (!db || !isLeader || getMyRoleInSession() !== 'holder') return;
+    const invited = (state.editSession.invited || []).filter(i => i.uid !== targetUid);
+    try {
+      await updateDoc(getDocRef(), {
+        'editSession.invited': invited,
+        'editSession.lastAction': `${myName} removeu ${targetName} da coedição.`,
+        'editSession.lastActionAt': new Date().toISOString()
+      });
+    } catch (err) {
+      showFeedback('err', `Erro ao remover coeditor: ${err.message}`);
+    }
+  }
+
+  async function toggleInviteAllLeaders() {
+    if (!db || !isLeader || getMyRoleInSession() !== 'holder') return;
+    const nextVal = !state.editSession.inviteAllLeaders;
+    try {
+      await updateDoc(getDocRef(), {
+        'editSession.inviteAllLeaders': nextVal,
+        'editSession.lastAction': nextVal
+          ? `${myName} liberou a coedição para todos os líderes.`
+          : `${myName} fechou a coedição aberta.`,
+        'editSession.lastActionAt': new Date().toISOString()
+      });
+    } catch (err) {
+      showFeedback('err', `Erro ao alterar convite: ${err.message}`);
+    }
+  }
+
+  async function applyCellChange(staffId, dayKey) {
+    if (!db || !canIEditNow()) return;
+    const sectorCfg = getSectorCfg();
+    const monthCfg = getMonthCfg();
+    const person = sectorCfg.staff.find(p => p.id === staffId);
+    const staffName = person ? person.name : staffId;
+    const dayLabel = `${dayKey}/${MONTH_SHORT[monthCfg.month]}`;
+
+    const baseDraft = state.draftGrid ? cloneObj(state.draftGrid) : cloneObj(state.officialGrid);
+    if (!baseDraft[staffId]) baseDraft[staffId] = {};
+    const prevCode = baseDraft[staffId][dayKey] || '';
+    const nextCode = getNextCode(prevCode);
+
+    if (nextCode) baseDraft[staffId][dayKey] = nextCode;
+    else delete baseDraft[staffId][dayKey];
+
+    // Atualização otimista local
+    state.draftGrid = baseDraft;
+    state.hasPendingDraft = true;
+    render();
+
+    const nowISO = new Date().toISOString();
+    const fromLbl = CODE_LABELS[prevCode] || prevCode || 'Escalado';
+    const toLbl = CODE_LABELS[nextCode] || nextCode || 'Escalado';
+    const actionText = `${staffName} (${dayLabel}): ${fromLbl} → ${toLbl}`;
+
+    const logEntry = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      at: nowISO,
+      byUid: myUid,
+      byName: myName,
+      type: 'cell',
+      staffName,
+      dayLabel,
+      from: fromLbl,
+      to: toLbl,
+      summary: actionText
+    };
+
+    try {
+      setStatusText('Sincronizando...');
+      await updateDoc(getDocRef(), {
+        [`draftGrid.${staffId}.${dayKey}`]: nextCode ? nextCode : deleteField(),
+        hasPendingDraft: true,
+        'editSession.lastHeartbeat': Date.now(),
+        'editSession.lastAction': `${myName} alterou ${actionText}`,
+        'editSession.lastActionBy': myName,
+        'editSession.lastActionAt': nowISO,
+        'editSession.lastCell': { staffId, dayKey },
+        pendingHistory: arrayUnion(logEntry),
+        updatedAt: nowISO
+      });
+      setStatusText('Rascunho salvo ✓', 1500);
+    } catch (err) {
+      showFeedback('err', `Erro ao sincronizar alteração: ${err.message}`);
+      setStatusText('Erro ao salvar');
+    }
+  }
+
+  async function saveBulkDraft(newGrid, summaryText) {
+    if (!db || !isLeader) return;
+    if (isSessionAlive() && !canIEditNow()) {
+      showFeedback('warn', `${state.editSession.holderName} está editando esta escala. Aguarde ou solicite convite.`);
+      return;
+    }
+
+    const nowISO = new Date().toISOString();
+    const logEntry = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      at: nowISO,
+      byUid: myUid,
+      byName: myName,
+      type: 'bulk',
+      staffName: 'Escala Completa',
+      dayLabel: getMonthCfg().label,
+      from: 'Anterior',
+      to: 'Importado/Restaurado',
+      summary: summaryText
+    };
+
+    const sessionPayload = isSessionAlive()
+      ? {
+          ...state.editSession,
+          lastHeartbeat: Date.now(),
+          lastAction: `${myName}: ${summaryText}`,
+          lastActionBy: myName,
+          lastActionAt: nowISO,
+          lastCell: null
+        }
+      : {
+          active: true,
+          holderUid: myUid,
+          holderName: myName,
+          startedAt: nowISO,
+          lastHeartbeat: Date.now(),
+          invited: [],
+          inviteAllLeaders: false,
+          requests: [],
+          lastAction: `${myName}: ${summaryText}`,
+          lastActionBy: myName,
+          lastActionAt: nowISO,
+          lastCell: null
+        };
+
+    try {
+      setStatusText('Salvando rascunho...');
+      await setDoc(getDocRef(), {
+        monthKey: state.monthKey,
+        sector: state.sector,
+        grid: cloneObj(state.officialGrid),
+        draftGrid: cloneObj(newGrid),
+        hasPendingDraft: true,
+        editSession: sessionPayload,
+        pendingHistory: [...(state.pendingHistory || []), logEntry],
+        updatedAt: nowISO
+      }, { merge: true });
+      state.docExists = true;
+      if (sessionPayload.holderUid === myUid) startHeartbeat(getDocKey());
+      setStatusText('Rascunho pronto p/ aprovação ✓', 2500);
+    } catch (err) {
+      showFeedback('err', `Erro ao salvar rascunho: ${err.message}`);
+      setStatusText('');
+    }
+  }
+
+  async function approveAndPublish() {
+    if (!db || !isLeader) return;
+    const role = getMyRoleInSession();
+    if (isSessionAlive() && role !== 'holder') {
+      showFeedback('warn', `Apenas ${state.editSession.holderName} (titular da edição) pode aprovar e publicar esta sessão.`);
+      return;
+    }
+
+    const finalGrid = state.draftGrid ? cloneObj(state.draftGrid) : cloneObj(state.officialGrid);
+    const pending = Array.isArray(state.pendingHistory) ? state.pendingHistory : [];
+
+    if (!window.confirm(
+      `Aprovar e publicar esta escala para todos os agentes?\n\n` +
+      `Alterações registradas neste lote: ${pending.length}.\n` +
+      `Os agentes receberão uma notificação de atualização na aba Escalas.`
+    )) {
+      return;
+    }
+
+    const nowISO = new Date().toISOString();
+    const stamped = pending.map(item => ({
+      ...item,
+      approvedBy: myName,
+      approvedAt: nowISO
+    }));
+
+    const approvalEntry = {
+      id: `${Date.now()}_appr`,
+      at: nowISO,
+      byUid: myUid,
+      byName: myName,
+      type: 'approval',
+      staffName: 'Publicação Oficial',
+      dayLabel: getMonthCfg().label,
+      from: 'Rascunho',
+      to: 'Aprovado',
+      summary: `Escala aprovada e publicada por ${myName} (${pending.length} movimentação(ões)).`,
+      approvedBy: myName,
+      approvedAt: nowISO
+    };
+
+    const mergedHistory = [...(state.approvedHistory || []), ...stamped, approvalEntry]
+      .slice(-MAX_APPROVED_HISTORY);
+
+    const affectedNames = [...new Set(pending.map(p => p.staffName).filter(Boolean))].slice(0, 6);
+    const agentNotice = {
+      id: `${Date.now()}`,
+      approvedAt: nowISO,
+      approvedBy: myName,
+      sectorLabel: getSectorCfg().label,
+      monthLabel: getMonthCfg().label,
+      changesCount: pending.length,
+      affectedNames
+    };
+
+    stopTimers();
+    try {
+      setStatusText('Publicando...');
+      await setDoc(getDocRef(), {
+        monthKey: state.monthKey,
+        sector: state.sector,
+        grid: finalGrid,
+        draftGrid: deleteField(),
+        hasPendingDraft: false,
+        editSession: {
+          active: false,
+          lastAction: `Aprovada e publicada por ${myName}`,
+          lastActionAt: nowISO
+        },
+        observers: deleteField(),
+        pendingHistory: [],
+        history: mergedHistory,
+        agentNotice,
+        updatedAt: nowISO
+      }, { merge: true });
+      state.showInviteModal = false;
+      if (inviteModalEl) inviteModalEl.classList.add('hidden');
+      setStatusText('Aprovado e publicado ✓', 3000);
+      showFeedback('ok', 'Escala aprovada com sucesso! A equipe já foi notificada.');
+    } catch (err) {
+      showFeedback('err', `Erro ao aprovar e publicar: ${err.message}`);
+      setStatusText('');
+    }
+  }
+
+  async function discardDraft() {
+    if (!db || !isLeader) return;
+    const role = getMyRoleInSession();
+    if (isSessionAlive() && role !== 'holder') {
+      showFeedback('warn', `Apenas ${state.editSession.holderName} pode descartar este rascunho.`);
+      return;
+    }
+    if (!window.confirm('Descartar todas as alterações não aprovadas e voltar para a escala oficial atual?')) return;
+
+    stopTimers();
+    try {
+      await updateDoc(getDocRef(), {
+        draftGrid: deleteField(),
+        hasPendingDraft: false,
+        pendingHistory: [],
+        'editSession.active': false,
+        'editSession.lastAction': `Rascunho descartado por ${myName}`,
+        'editSession.lastActionAt': new Date().toISOString(),
+        'editSession.lastCell': null,
+        observers: deleteField()
+      });
+      state.showInviteModal = false;
+      if (inviteModalEl) inviteModalEl.classList.add('hidden');
+      showFeedback('warn', 'Rascunho descartado. A escala oficial permanece inalterada.');
+    } catch (err) {
+      showFeedback('err', `Erro ao descartar rascunho: ${err.message}`);
+    }
   }
 
   function populatePeriodOptions() {
@@ -466,23 +1048,55 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   }
 
   function subscribeCurrentSchedule() {
-    stopEscalaHelpdesk();
+    if (typeof unsubSnapshot === 'function') {
+      unsubSnapshot();
+      unsubSnapshot = null;
+    }
+    stopTimers();
     populatePeriodOptions();
+
     const docKey = getDocKey();
-    state.dirtyUntil = 0;
-    state.scheduleData = structuredClone(DEFAULT_SCHEDULES[docKey] || {});
+    state.docExists = false;
+    state.officialGrid = cloneObj(DEFAULT_SCHEDULES[docKey] || {});
+    state.draftGrid = null;
+    state.hasPendingDraft = false;
+    state.editSession = null;
+    state.observers = {};
+    state.pendingHistory = [];
+    state.approvedHistory = [];
+    state.agentNotice = null;
     render();
 
     if (!db) return;
     try {
-      const ref = doc(db, 'escalas_mensais', docKey);
-      unsubSnapshot = onSnapshot(ref, (snap) => {
-        if (Date.now() < state.dirtyUntil || state.savingInProgress) return;
-        if (snap.exists() && snap.data().grid) {
-          state.scheduleData = snap.data().grid;
+      unsubSnapshot = onSnapshot(getDocRef(docKey), (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          state.docExists = true;
+          state.officialGrid = data.grid ? cloneObj(data.grid) : cloneObj(DEFAULT_SCHEDULES[docKey] || {});
+          state.draftGrid = data.draftGrid ? cloneObj(data.draftGrid) : null;
+          state.hasPendingDraft = Boolean(data.hasPendingDraft || data.draftGrid);
+          state.editSession = data.editSession || null;
+          state.observers = data.observers || {};
+          state.pendingHistory = Array.isArray(data.pendingHistory) ? data.pendingHistory : [];
+          state.approvedHistory = Array.isArray(data.history) ? data.history : [];
+          state.agentNotice = data.agentNotice || null;
         } else {
-          state.scheduleData = structuredClone(DEFAULT_SCHEDULES[docKey] || {});
+          state.docExists = false;
+          state.officialGrid = cloneObj(DEFAULT_SCHEDULES[docKey] || {});
+          state.draftGrid = null;
+          state.hasPendingDraft = false;
+          state.editSession = null;
+          state.observers = {};
+          state.pendingHistory = [];
+          state.approvedHistory = [];
+          state.agentNotice = null;
         }
+
+        if (getMyRoleInSession() === 'holder' && !heartbeatTimer) {
+          startHeartbeat(docKey);
+        }
+        syncObserverTimer();
         render();
       }, (err) => {
         console.warn('Escala em modo local (Firestore):', err.message);
@@ -492,41 +1106,393 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     }
   }
 
-  async function saveSchedule(showToast = false) {
-    if (!db || !isLeader) return;
-    state.dirtyUntil = Date.now() + 2500;
-    if (state.savingInProgress) {
-      state.pendingSave = true;
+  function renderAgentNotice() {
+    if (isLeader || !state.agentNotice || !state.agentNotice.id) {
+      agentNoticeEl.classList.add('hidden');
+      return;
+    }
+    const seenKey = `esc_notice_seen_${getDocKey()}`;
+    let seenId = '';
+    try { seenId = localStorage.getItem(seenKey) || ''; } catch {}
+    if (seenId === state.agentNotice.id) {
+      agentNoticeEl.classList.add('hidden');
       return;
     }
 
-    state.savingInProgress = true;
-    const statusEl = container.querySelector('#esc-save-status');
-    if (statusEl) statusEl.textContent = 'Salvando...';
+    const n = state.agentNotice;
+    const namesTxt = (n.affectedNames || []).length
+      ? ` • Colaboradores movimentados: ${n.affectedNames.join(', ')}`
+      : '';
+    agentNoticeEl.innerHTML = `
+      <div class="space-y-0.5 min-w-0">
+        <p class="font-bold text-sky-200">
+          🔔 Escala atualizada e aprovada em ${esc(fmtDateTimeBR(n.approvedAt))}
+        </p>
+        <p class="text-[11px] text-slate-300">
+          Aprovada por <strong>${esc(n.approvedBy || 'Liderança')}</strong> (${n.changesCount || 0} movimentação(ões))${esc(namesTxt)}.
+        </p>
+      </div>
+      <button id="esc-dismiss-notice" type="button"
+        class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shrink-0 transition">
+        Ciente
+      </button>
+    `;
+    agentNoticeEl.classList.remove('hidden');
+    agentNoticeEl.querySelector('#esc-dismiss-notice')?.addEventListener('click', () => {
+      try { localStorage.setItem(seenKey, n.id); } catch {}
+      agentNoticeEl.classList.add('hidden');
+    });
+  }
 
-    try {
-      do {
-        state.pendingSave = false;
-        await setDoc(doc(db, 'escalas_mensais', getDocKey()), {
-          monthKey: state.monthKey,
-          sector: state.sector,
-          grid: state.scheduleData,
-          updatedAt: new Date().toISOString()
-        });
-      } while (state.pendingSave);
-
-      state.dirtyUntil = Date.now() + 1500;
-      if (statusEl) {
-        statusEl.textContent = 'Salvo ✓';
-        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 1800);
-      }
-      if (showToast) showFeedback('ok', 'Alterações salvas com sucesso no Firestore.');
-    } catch (err) {
-      if (statusEl) statusEl.textContent = 'Erro ao salvar';
-      showFeedback('err', `Erro ao salvar no Firestore: ${err.message}`);
-    } finally {
-      state.savingInProgress = false;
+  function renderCollabBar() {
+    if (!isLeader) {
+      collabBarEl.classList.add('hidden');
+      return;
     }
+
+    const role = getMyRoleInSession();
+    const sess = state.editSession || {};
+    const pendingCnt = state.pendingHistory.length;
+    const reqs = Array.isArray(sess.requests) ? sess.requests : [];
+    const invited = Array.isArray(sess.invited) ? sess.invited : [];
+    const stale = isSessionStale(sess);
+
+    // Atualiza estado dos botões da barra superior
+    if (editBtn) {
+      if (role === 'holder') {
+        editBtn.disabled = false;
+        editBtn.textContent = 'Pausar Edição';
+        editBtn.className = 'px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white transition';
+      } else if (role === 'coeditor') {
+        editBtn.disabled = false;
+        editBtn.textContent = 'Sair da Coedição';
+        editBtn.className = 'px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition';
+      } else if (role === 'observer') {
+        editBtn.disabled = true;
+        editBtn.textContent = 'Bloqueado (Em Edição)';
+        editBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-800/60 border border-slate-700 text-xs font-semibold text-slate-500 cursor-not-allowed';
+      } else {
+        editBtn.disabled = false;
+        editBtn.textContent = state.hasPendingDraft ? 'Continuar Edição' : 'Editar Escala';
+        editBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition';
+      }
+    }
+
+    if (uploadBtn) {
+      const blocked = role === 'observer';
+      uploadBtn.disabled = blocked;
+      uploadBtn.className = blocked
+        ? 'px-3 py-1.5 rounded-lg bg-slate-800/60 border border-slate-700 text-xs font-semibold text-slate-500 cursor-not-allowed'
+        : 'px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition';
+    }
+
+    if (historyBtn) {
+      const totalLogs = state.pendingHistory.length + state.approvedHistory.length;
+      historyBtn.textContent = `Histórico (${totalLogs})`;
+    }
+
+    // 1. Titular da edição ao vivo
+    if (role === 'holder') {
+      const inviteBadge = reqs.length
+        ? `<span class="ml-1 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px]">${reqs.length}</span>`
+        : (invited.length || sess.inviteAllLeaders ? `<span class="ml-1 px-1.5 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200 text-[10px]">${sess.inviteAllLeaders ? 'Aberto' : invited.length}</span>` : '');
+
+      collabBarEl.className = 'rounded-xl border border-amber-500/45 bg-amber-950/35 px-4 py-3 text-xs text-amber-100 space-y-2';
+      collabBarEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="space-y-0.5">
+            <p class="font-extrabold text-amber-200">
+              ✏️ Modo Edição Ao Vivo (Rascunho) — Clique nas células para alterar (Vazio → F → HE → FE → FER → Vazio)
+            </p>
+            <p class="text-[11px] text-slate-300">
+              Outros líderes estão acompanhando em tempo real (bloqueados até convite). Agentes só serão notificados após <strong>Aprovar e Publicar</strong>.
+              ${pendingCnt ? ` • <strong class="text-amber-300">${pendingCnt} movimentação(ões) pendente(s)</strong>` : ''}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="esc-open-invite" type="button"
+              class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white transition">
+              Convidar para Edição${inviteBadge}
+            </button>
+            <button id="esc-approve-btn" type="button"
+              class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
+              Aprovar e Publicar
+            </button>
+            <button id="esc-discard-btn" type="button"
+              class="px-2.5 py-1.5 rounded-lg bg-rose-900/70 hover:bg-rose-800 border border-rose-700 text-[11px] font-bold text-rose-200 transition">
+              Descartar Rascunho
+            </button>
+            ${DEFAULT_SCHEDULES[getDocKey()] ? `
+              <button id="esc-restore-default" type="button"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-semibold text-slate-200 transition">
+                Restaurar Padrão Dez/26
+              </button>` : ''}
+          </div>
+        </div>
+        ${reqs.length ? `
+          <div class="pt-2 border-t border-amber-500/25 flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-bold text-sky-300">Solicitações de edição:</span>
+            ${reqs.map(r => `
+              <button type="button" data-accept-uid="${esc(r.uid)}" data-accept-name="${esc(r.name)}"
+                class="esc-quick-accept px-2.5 py-1 rounded bg-emerald-600/80 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
+                Aceitar ${esc(r.name)}
+              </button>
+            `).join('')}
+          </div>` : ''}
+      `;
+      collabBarEl.classList.remove('hidden');
+      bindCollabEvents();
+      if (state.showInviteModal) renderInviteModal();
+      return;
+    }
+
+    // 2. Coeditor convidado
+    if (role === 'coeditor') {
+      collabBarEl.className = 'rounded-xl border border-emerald-500/45 bg-emerald-950/35 px-4 py-3 text-xs text-emerald-100 space-y-1';
+      collabBarEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="font-extrabold text-emerald-300">
+              ✅ Você foi convidado por ${esc(sess.holderName)} para editar esta escala ao vivo
+            </p>
+            <p class="text-[11px] text-slate-300">
+              Clique nas células para editar junto em tempo real. A publicação final e notificação aos agentes ficam sob controle de <strong>${esc(sess.holderName)}</strong>.
+            </p>
+          </div>
+          <span class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-950/70 border border-emerald-700/60 text-emerald-200">
+            Última ação: ${esc(sess.lastAction || '—')}
+          </span>
+        </div>
+      `;
+      collabBarEl.classList.remove('hidden');
+      return;
+    }
+
+    // 3. Outro líder editando — Observador bloqueado ao vivo
+    if (role === 'observer') {
+      const alreadyRequested = reqs.some(r => r.uid === myUid);
+      collabBarEl.className = 'rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-3 text-xs text-rose-100 space-y-1.5';
+      collabBarEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="space-y-0.5">
+            <p class="font-extrabold text-rose-200 flex items-center gap-2">
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-400 animate-pulse"></span>
+              ${esc(sess.holderName)} está editando esta escala agora (acompanhando ao vivo)
+            </p>
+            <p class="text-[11px] text-slate-300">
+              <strong>Última movimentação:</strong> ${esc(sess.lastAction || 'Em edição...')}
+              ${sess.lastActionAt ? ` (${esc(fmtDateTimeBR(sess.lastActionAt))})` : ''}
+            </p>
+          </div>
+          <button id="esc-request-invite" type="button" ${alreadyRequested ? 'disabled' : ''}
+            class="px-3 py-1.5 rounded-lg text-[11px] font-bold transition ${
+              alreadyRequested
+                ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
+                : 'bg-sky-600 hover:bg-sky-500 text-white'
+            }">
+            ${alreadyRequested ? 'Convite Solicitado ✓' : 'Solicitar Participação na Edição'}
+          </button>
+        </div>
+      `;
+      collabBarEl.classList.remove('hidden');
+      bindCollabEvents();
+      return;
+    }
+
+    // 4. Sessão expirada (queda de conexão do titular) ou Rascunho pendente aguardando aprovação
+    if (stale || state.hasPendingDraft) {
+      collabBarEl.className = 'rounded-xl border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-xs text-sky-100';
+      collabBarEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="space-y-0.5">
+            <p class="font-extrabold text-sky-200">
+              ${stale
+                ? `⚠️ A sessão de edição de ${esc(sess.holderName)} ficou inativa (sem sinal há mais de 90s).`
+                : `📝 Rascunho salvo aguardando aprovação (${pendingCnt} movimentação(ões) pendente(s)).`}
+            </p>
+            <p class="text-[11px] text-slate-300">
+              Os agentes ainda visualizam a escala oficial anterior até que um líder clique em <strong>Aprovar e Publicar</strong>.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="esc-takeover-btn" type="button"
+              class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-[11px] font-bold text-white transition">
+              ${stale ? 'Assumir Edição' : 'Continuar Editando'}
+            </button>
+            <button id="esc-approve-btn" type="button"
+              class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
+              Aprovar e Publicar
+            </button>
+            <button id="esc-discard-btn" type="button"
+              class="px-2.5 py-1.5 rounded-lg bg-rose-900/70 hover:bg-rose-800 border border-rose-700 text-[11px] font-bold text-rose-200 transition">
+              Descartar Rascunho
+            </button>
+          </div>
+        </div>
+      `;
+      collabBarEl.classList.remove('hidden');
+      bindCollabEvents();
+      return;
+    }
+
+    collabBarEl.classList.add('hidden');
+  }
+
+  function bindCollabEvents() {
+    collabBarEl.querySelector('#esc-open-invite')?.addEventListener('click', () => {
+      state.showInviteModal = true;
+      renderInviteModal();
+      inviteModalEl?.classList.remove('hidden');
+    });
+    collabBarEl.querySelector('#esc-approve-btn')?.addEventListener('click', () => approveAndPublish());
+    collabBarEl.querySelector('#esc-discard-btn')?.addEventListener('click', () => discardDraft());
+    collabBarEl.querySelector('#esc-takeover-btn')?.addEventListener('click', () => startEditSession(true));
+    collabBarEl.querySelector('#esc-request-invite')?.addEventListener('click', () => requestEditInvite());
+    collabBarEl.querySelector('#esc-restore-default')?.addEventListener('click', () => {
+      const def = DEFAULT_SCHEDULES[getDocKey()];
+      if (!def) {
+        showFeedback('warn', 'Não há base padrão pré-cadastrada para este mês/setor.');
+        return;
+      }
+      if (!window.confirm('Restaurar a tabela padrão fixa de Dezembro/2026 no rascunho atual?')) return;
+      saveBulkDraft(def, 'Restaurou a escala padrão fixa de Dezembro/2026');
+    });
+    collabBarEl.querySelectorAll('.esc-quick-accept').forEach(btn => {
+      btn.addEventListener('click', () => inviteLeaderToEdit(btn.dataset.acceptUid, btn.dataset.acceptName));
+    });
+  }
+
+  function renderInviteModal() {
+    if (!inviteBodyEl || getMyRoleInSession() !== 'holder') return;
+    const sess = state.editSession || {};
+    const invited = Array.isArray(sess.invited) ? sess.invited : [];
+    const reqs = Array.isArray(sess.requests) ? sess.requests : [];
+    const now = Date.now();
+
+    const activeObservers = Object.values(state.observers || {})
+      .filter(o => o && o.uid && o.uid !== myUid && (now - (Number(o.lastSeen) || 0)) < OBSERVER_TIMEOUT_MS);
+
+    inviteBodyEl.innerHTML = `
+      <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3 flex items-center justify-between gap-3">
+        <div>
+          <p class="font-bold text-white">Liberar edição para todos os líderes</p>
+          <p class="text-[11px] text-slate-400">Permite que qualquer líder online edite esta sessão com você.</p>
+        </div>
+        <button id="esc-toggle-open-invite" type="button"
+          class="px-3 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition ${
+            sess.inviteAllLeaders
+              ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+              : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+          }">
+          ${sess.inviteAllLeaders ? 'Liberado ✓' : 'Liberar'}
+        </button>
+      </div>
+
+      ${reqs.length ? `
+        <div class="space-y-1.5">
+          <p class="text-[10px] font-bold uppercase text-amber-300">Solicitações Pendentes</p>
+          ${reqs.map(r => `
+            <div class="flex items-center justify-between rounded-lg border border-amber-700/50 bg-amber-950/30 px-3 py-2">
+              <span class="font-semibold text-white">${esc(r.name)}</span>
+              <button type="button" data-inv-uid="${esc(r.uid)}" data-inv-name="${esc(r.name)}"
+                class="esc-do-invite px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white">
+                Convidar
+              </button>
+            </div>`).join('')}
+        </div>` : ''}
+
+      <div class="space-y-1.5">
+        <p class="text-[10px] font-bold uppercase text-slate-400">Líderes observando agora (${activeObservers.length})</p>
+        ${activeObservers.length ? activeObservers.map(o => {
+          const isAlready = invited.some(i => i.uid === o.uid);
+          return `
+            <div class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2">
+              <span class="font-semibold text-slate-100">${esc(o.name)}</span>
+              ${isAlready
+                ? `<button type="button" data-rev-uid="${esc(o.uid)}" data-rev-name="${esc(o.name)}" class="esc-do-revoke px-2.5 py-1 rounded bg-rose-900/70 hover:bg-rose-800 text-[11px] font-bold text-rose-200">Remover</button>`
+                : `<button type="button" data-inv-uid="${esc(o.uid)}" data-inv-name="${esc(o.name)}" class="esc-do-invite px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white">Convidar</button>`
+              }
+            </div>`;
+        }).join('') : '<p class="text-slate-500 italic">Nenhum outro líder está com esta escala aberta no momento. Você pode usar a opção "Liberar" acima.</p>'}
+      </div>
+
+      ${invited.length ? `
+        <div class="space-y-1.5 pt-2 border-t border-slate-800">
+          <p class="text-[10px] font-bold uppercase text-emerald-300">Convidados ativos nesta sessão (${invited.length})</p>
+          ${invited.map(i => `
+            <div class="flex items-center justify-between rounded-lg border border-emerald-800/50 bg-emerald-950/20 px-3 py-1.5">
+              <span class="font-semibold text-emerald-100">${esc(i.name)}</span>
+              <button type="button" data-rev-uid="${esc(i.uid)}" data-rev-name="${esc(i.name)}"
+                class="esc-do-revoke text-[11px] text-rose-300 hover:text-rose-200 font-semibold">Revogar</button>
+            </div>`).join('')}
+        </div>` : ''}
+    `;
+
+    inviteBodyEl.querySelector('#esc-toggle-open-invite')?.addEventListener('click', () => toggleInviteAllLeaders());
+    inviteBodyEl.querySelectorAll('.esc-do-invite').forEach(b => {
+      b.addEventListener('click', () => inviteLeaderToEdit(b.dataset.invUid, b.dataset.invName));
+    });
+    inviteBodyEl.querySelectorAll('.esc-do-revoke').forEach(b => {
+      b.addEventListener('click', () => revokeLeaderInvite(b.dataset.revUid, b.dataset.revName));
+    });
+  }
+
+  function renderHistoryPanel() {
+    if (!isLeader || !historyPanelEl) return;
+    if (!state.showHistoryPanel) {
+      historyPanelEl.classList.add('hidden');
+      return;
+    }
+
+    const pendingRev = [...state.pendingHistory].reverse();
+    const approvedRev = [...state.approvedHistory].reverse();
+
+    historyPanelEl.innerHTML = `
+      <div class="bg-slate-800/80 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-xs font-extrabold uppercase text-white">Histórico de Movimentação da Escala (Visível apenas para Liderança)</h3>
+          <p class="text-[10px] text-slate-400">Registra quem editou, o que mudou e quando foi aprovado para os agentes.</p>
+        </div>
+        <button id="esc-close-history" type="button" class="text-xs text-slate-400 hover:text-white font-bold">Fechar ✕</button>
+      </div>
+      <div class="p-4 space-y-4 max-h-96 overflow-y-auto text-xs">
+        ${pendingRev.length ? `
+          <div class="space-y-1.5">
+            <p class="text-[10px] font-extrabold uppercase text-amber-300">Movimentações no Rascunho Atual (Aguardando Aprovação — ${pendingRev.length})</p>
+            <div class="divide-y divide-slate-800/70 rounded-lg border border-amber-500/30 bg-amber-950/15">
+              ${pendingRev.map(h => `
+                <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span class="font-bold text-amber-200">${esc(h.byName)}</span>
+                    <span class="text-slate-300">• ${esc(h.summary)}</span>
+                  </div>
+                  <span class="text-[10px] text-slate-400">${esc(fmtDateTimeBR(h.at))}</span>
+                </div>`).join('')}
+            </div>
+          </div>` : ''}
+
+        <div class="space-y-1.5">
+          <p class="text-[10px] font-extrabold uppercase text-emerald-300">Histórico Aprovado (${approvedRev.length})</p>
+          ${approvedRev.length ? `
+            <div class="divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/50">
+              ${approvedRev.map(h => `
+                <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span class="font-bold ${h.type === 'approval' ? 'text-emerald-300' : 'text-sky-300'}">${esc(h.byName)}</span>
+                    <span class="text-slate-200">• ${esc(h.summary)}</span>
+                    ${h.approvedBy && h.type !== 'approval' ? `<span class="text-[10px] text-emerald-400/90 ml-1">(Aprovado por ${esc(h.approvedBy)})</span>` : ''}
+                  </div>
+                  <span class="text-[10px] text-slate-400">${esc(fmtDateTimeBR(h.at))}</span>
+                </div>`).join('')}
+            </div>` : '<p class="text-slate-500 italic">Nenhuma movimentação aprovada registrada ainda para este mês/setor.</p>'}
+        </div>
+      </div>
+    `;
+    historyPanelEl.classList.remove('hidden');
+    historyPanelEl.querySelector('#esc-close-history')?.addEventListener('click', () => {
+      state.showHistoryPanel = false;
+      historyPanelEl.classList.add('hidden');
+    });
   }
 
   function getCellBadgeClasses(code) {
@@ -538,9 +1504,15 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   }
 
   function render() {
+    renderAgentNotice();
+    renderCollabBar();
+    renderHistoryPanel();
+
     const monthCfg = getMonthCfg();
     const sectorCfg = getSectorCfg();
     const visibleDays = getVisibleDays();
+    const activeGrid = getDisplayedGrid();
+    const liveCell = (isLeader && isSessionAlive() && state.editSession?.lastCell) ? state.editSession.lastCell : null;
 
     if (!visibleDays.some(d => d.key === state.selectedDayKey)) {
       state.selectedDayKey = visibleDays[0].key;
@@ -553,7 +1525,8 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
         : 'esc-sector-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
     });
 
-    subtitleEl.textContent = `ESCALA ${sectorCfg.label.toUpperCase()} — ${MONTH_FULL[monthCfg.month].toUpperCase()} DE ${monthCfg.year} | BASE 5x2`;
+    const draftTag = (isLeader && state.draftGrid) ? ' • VISUALIZANDO RASCUNHO (NÃO APROVADO)' : '';
+    subtitleEl.textContent = `ESCALA ${sectorCfg.label.toUpperCase()} — ${MONTH_FULL[monthCfg.month].toUpperCase()} DE ${monthCfg.year} | BASE 5x2${draftTag}`;
     shiftsTitleEl.textContent = `Turnos ${sectorCfg.label}`;
 
     shiftsListEl.innerHTML = sectorCfg.shifts.map(sh => {
@@ -598,7 +1571,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     const mobileCards = [];
 
     sectorCfg.staff.forEach((person) => {
-      const pSched = state.scheduleData[person.id] || {};
+      const pSched = activeGrid[person.id] || {};
       visibleDays.forEach(d => {
         const c = pSched[d.key];
         if (counts[c] !== undefined) counts[c]++;
@@ -622,7 +1595,10 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
       visibleDays.forEach(d => {
         const code = pSched[d.key] || '';
         const cls = getCellBadgeClasses(code);
-        const sel = state.selectedDayKey === d.key ? 'ring-1 ring-inset ring-amber-400' : '';
+        const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
+        const sel = isLiveFocus
+          ? 'ring-2 ring-inset ring-sky-400 animate-pulse'
+          : (state.selectedDayKey === d.key ? 'ring-1 ring-inset ring-amber-400' : '');
         const hi = (state.codeFilter && code === state.codeFilter) ? 'ring-1 ring-blue-400' : '';
         const disp = isCompactMonth && code === 'FER' ? 'FR' : code;
         html += `<td data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(person.name)} • ${d.d}/${d.m}: ${code || 'Escalado'}" class="esc-cell border border-slate-800 text-center py-1 ${cls} ${sel} ${hi} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer hover:brightness-125 select-none">${esc(disp)}</td>`;
@@ -645,7 +1621,10 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
               ${visibleDays.map(d => {
                 const code = pSched[d.key] || '';
                 const cls = code ? getCellBadgeClasses(code) : 'bg-slate-900 text-slate-400';
-                const sel = state.selectedDayKey === d.key ? 'ring-1 ring-amber-400' : '';
+                const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
+                const sel = isLiveFocus
+                  ? 'ring-2 ring-sky-400 animate-pulse'
+                  : (state.selectedDayKey === d.key ? 'ring-1 ring-amber-400' : '');
                 return `
                   <button type="button" data-daykey="${d.key}" data-staffid="${person.id}"
                     class="esc-cell rounded-md border ${d.red ? 'border-rose-900/70' : 'border-slate-800'} ${cls} ${sel} py-1 flex flex-col items-center justify-center leading-tight">
@@ -679,7 +1658,7 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     const dObj = visibleDays.find(d => d.key === state.selectedDayKey) || visibleDays[0];
     let work = 0, off = 0;
     sectorCfg.staff.forEach(p => {
-      const c = (state.scheduleData[p.id] || {})[dObj.key] || '';
+      const c = (activeGrid[p.id] || {})[dObj.key] || '';
       if (c === 'F' || c === 'FE' || c === 'FER') off++;
       else work++;
     });
@@ -693,12 +1672,13 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   function openDayModal(dayKey) {
     const monthCfg = getMonthCfg();
     const sectorCfg = getSectorCfg();
+    const activeGrid = getDisplayedGrid();
     const dObj = buildMonthDays(monthCfg).find(d => d.key === dayKey);
     if (!dObj) return;
 
     const working = [], off = [];
     sectorCfg.staff.forEach(p => {
-      const code = (state.scheduleData[p.id] || {})[dayKey] || '';
+      const code = (activeGrid[p.id] || {})[dayKey] || '';
       const item = { ...p, code, hours: SHIFT_HOURS[p.turno] || '' };
       if (code === 'F' || code === 'FE' || code === 'FER') off.push(item);
       else working.push(item);
@@ -728,11 +1708,12 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   function openStaffModal(staffId) {
     const monthCfg = getMonthCfg();
     const sectorCfg = getSectorCfg();
+    const activeGrid = getDisplayedGrid();
     const person = sectorCfg.staff.find(p => p.id === staffId);
     if (!person) return;
 
     const days = buildMonthDays(monthCfg);
-    const pSched = state.scheduleData[person.id] || {};
+    const pSched = activeGrid[person.id] || {};
     const byCode = { F: [], HE: [], FE: [], FER: [] };
     days.forEach(d => {
       const c = pSched[d.key];
@@ -772,14 +1753,8 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     const cell = target.closest('.esc-cell');
     if (cell) {
       const { staffid, daykey } = cell.dataset;
-      if (state.editMode && isLeader) {
-        if (!state.scheduleData[staffid]) state.scheduleData[staffid] = {};
-        const cur = state.scheduleData[staffid][daykey] || '';
-        const next = getNextCode(cur);
-        if (next) state.scheduleData[staffid][daykey] = next;
-        else delete state.scheduleData[staffid][daykey];
-        render();
-        saveSchedule();
+      if (canIEditNow()) {
+        applyCellChange(staffid, daykey);
       } else {
         state.selectedDayKey = daykey;
         render();
@@ -787,9 +1762,11 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     }
   }
 
-  container.querySelector('#esc-sector-tabs').addEventListener('click', (e) => {
+  // Troca de setor / mês libera trava se usuário for o titular atual
+  container.querySelector('#esc-sector-tabs').addEventListener('click', async (e) => {
     const btn = e.target.closest('.esc-sector-btn');
     if (btn && btn.dataset.sector !== state.sector) {
+      if (getMyRoleInSession() === 'holder') await pauseEditSession(getDocKey());
       state.sector = btn.dataset.sector;
       state.shiftFilter = null;
       feedbackEl.classList.add('hidden');
@@ -797,7 +1774,8 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
     }
   });
 
-  container.querySelector('#esc-month-select').addEventListener('change', (e) => {
+  container.querySelector('#esc-month-select').addEventListener('change', async (e) => {
+    if (getMyRoleInSession() === 'holder') await pauseEditSession(getDocKey());
     state.monthKey = e.target.value;
     state.periodFilter = 'all';
     feedbackEl.classList.add('hidden');
@@ -840,43 +1818,40 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   tableEl.addEventListener('click', (e) => handleCellClick(e.target));
   mobileEl.addEventListener('click', (e) => handleCellClick(e.target));
 
-  const editBtn = container.querySelector('#esc-toggle-edit');
   if (editBtn) {
     editBtn.addEventListener('click', () => {
-      state.editMode = !state.editMode;
-      editBtn.textContent = state.editMode ? 'Concluir Edição' : 'Editar Escala';
-      editBtn.classList.toggle('bg-amber-600', state.editMode);
-      editBtn.classList.toggle('text-white', state.editMode);
-      container.querySelector('#esc-edit-banner').classList.toggle('hidden', !state.editMode);
+      const role = getMyRoleInSession();
+      if (role === 'holder') pauseEditSession();
+      else if (role === 'coeditor') leaveCoEditing();
+      else if (role === 'idle') startEditSession(isSessionStale());
     });
   }
 
-  const saveNowBtn = container.querySelector('#esc-save-now');
-  if (saveNowBtn) {
-    saveNowBtn.addEventListener('click', () => saveSchedule(true));
-  }
-
-  const restoreBtn = container.querySelector('#esc-restore-default');
-  if (restoreBtn) {
-    restoreBtn.addEventListener('click', () => {
-      const def = DEFAULT_SCHEDULES[getDocKey()];
-      if (!def) {
-        showFeedback('warn', 'Não há base padrão pré-cadastrada para este mês/setor.');
-        return;
-      }
-      if (!window.confirm('Isso vai apagar suas alterações manuais e restaurar a escala padrão fixa de Dezembro/2026. Deseja continuar?')) {
-        return;
-      }
-      state.scheduleData = structuredClone(def);
-      render();
-      saveSchedule(true);
+  if (historyBtn) {
+    historyBtn.addEventListener('click', () => {
+      state.showHistoryPanel = !state.showHistoryPanel;
+      renderHistoryPanel();
     });
   }
 
-  const uploadBtn = container.querySelector('#esc-upload-btn');
-  const uploadInput = container.querySelector('#esc-upload-input');
+  if (inviteModalEl) {
+    container.querySelector('#esc-invite-close')?.addEventListener('click', () => {
+      state.showInviteModal = false;
+      inviteModalEl.classList.add('hidden');
+    });
+    inviteModalEl.addEventListener('click', (e) => {
+      if (e.target === inviteModalEl) {
+        state.showInviteModal = false;
+        inviteModalEl.classList.add('hidden');
+      }
+    });
+  }
+
   if (uploadBtn && uploadInput) {
-    uploadBtn.addEventListener('click', () => uploadInput.click());
+    uploadBtn.addEventListener('click', () => {
+      if (getMyRoleInSession() === 'observer') return;
+      uploadInput.click();
+    });
     uploadInput.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       uploadInput.value = '';
@@ -895,10 +1870,9 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
 
         if (ext === 'json') {
           const parsed = JSON.parse(await file.text());
-          state.scheduleData = parsed.grid || parsed;
-          render();
-          await saveSchedule();
-          showFeedback('ok', `Arquivo JSON "${file.name}" importado e salvo com sucesso.`);
+          const newGrid = parsed.grid || parsed;
+          await saveBulkDraft(newGrid, `Importou arquivo JSON "${file.name}"`);
+          showFeedback('ok', `Arquivo JSON "${file.name}" carregado no rascunho. Clique em "Aprovar e Publicar" para notificar os agentes.`);
           return;
         }
 
@@ -914,10 +1888,8 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
         }
 
         const { grid, matchedStaff } = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg.daysCount);
-        state.scheduleData = grid;
-        render();
-        await saveSchedule();
-        showFeedback('ok', `Importação concluída (${file.name}): ${matchedStaff} colaboradores de ${sectorCfg.label} atualizados e salvos.`);
+        await saveBulkDraft(grid, `Importou "${file.name}" (${matchedStaff} colaboradores de ${sectorCfg.label})`);
+        showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores). Clique em "Aprovar e Publicar" para liberar aos agentes.`);
       } catch (err) {
         console.error('Erro no upload da escala:', err);
         showFeedback('err', `Falha ao importar "${file.name}": ${err.message}`);
@@ -928,6 +1900,30 @@ export function initEscalaHelpdesk({ db, container, isLeader }) {
   container.querySelector('#esc-open-day-btn').addEventListener('click', () => openDayModal(state.selectedDayKey));
   container.querySelector('#esc-modal-close').addEventListener('click', () => modalEl.classList.add('hidden'));
   modalEl.addEventListener('click', (e) => { if (e.target === modalEl) modalEl.classList.add('hidden'); });
+
+  // Verifica periodicamente se uma trava de outro líder expirou (> 90s sem heartbeat)
+  clockCheckTimer = setInterval(() => {
+    if (isLeader && state.editSession?.active) {
+      renderCollabBar();
+    }
+  }, 15000);
+
+  const onBeforeUnload = () => {
+    if (getMyRoleInSession() === 'holder') {
+      pauseEditSession(getDocKey());
+    }
+  };
+  window.addEventListener('beforeunload', onBeforeUnload);
+
+  activeStopper = () => {
+    if (typeof unsubSnapshot === 'function') { unsubSnapshot(); unsubSnapshot = null; }
+    stopTimers();
+    if (clockCheckTimer) { clearInterval(clockCheckTimer); clockCheckTimer = null; }
+    window.removeEventListener('beforeunload', onBeforeUnload);
+    if (getMyRoleInSession() === 'holder') {
+      pauseEditSession(getDocKey());
+    }
+  };
 
   subscribeCurrentSchedule();
 }
