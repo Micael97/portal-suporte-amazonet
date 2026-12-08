@@ -600,7 +600,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 ${isLeader ? 'lg:grid-cols-6' : 'lg:grid-cols-4'} gap-2.5 items-end">
+        <div class="grid grid-cols-2 sm:grid-cols-3 ${isLeader ? 'lg:grid-cols-6' : 'lg:grid-cols-3'} gap-2.5 items-end">
           <div>
             <label for="ipc-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Inicial</label>
             <input id="ipc-start" type="date" value="${state.startISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
@@ -622,14 +622,14 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
                 ${TEAMS.map(t => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}
               </select>
             </div>
+            <div>
+              <label for="ipc-daymode" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Base de Dias (Meta)</label>
+              <select id="ipc-daymode" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+                <option value="uteis" selected>Dias Seg–Sáb do Período</option>
+                <option value="ativos">Dias Ativos do Agente</option>
+              </select>
+            </div>
           ` : ''}
-          <div>
-            <label for="ipc-daymode" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Base de Dias (Meta)</label>
-            <select id="ipc-daymode" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
-              <option value="uteis" selected>Dias Seg–Sáb do Período</option>
-              <option value="ativos">Dias Ativos do Agente</option>
-            </select>
-          </div>
           <div>
             <button id="ipc-apply" type="button" class="w-full px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Aplicar</button>
           </div>
@@ -902,7 +902,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
     state.endISO = inpEnd.value;
     if (selLider) state.lideranca = selLider.value;
     if (selEquipe) state.equipe = selEquipe.value;
-    state.dayMode = selDayMode.value;
+    state.dayMode = selDayMode ? selDayMode.value : 'uteis';
 
     bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Calculando IPC (${dayBR(state.startISO)} a ${dayBR(state.endISO)})...</div>`;
 
@@ -988,7 +988,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
   container.querySelector('#ipc-rules-btn').addEventListener('click', () => rulesBox.classList.toggle('hidden'));
   if (selLider) selLider.addEventListener('change', () => load(false));
   if (selEquipe) selEquipe.addEventListener('change', () => load(false));
-  selDayMode.addEventListener('change', () => load(false));
+  if (selDayMode) selDayMode.addEventListener('change', () => load(false));
 
   load(false);
 }
