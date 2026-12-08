@@ -75,6 +75,7 @@ function buildDateKeys(startISO, endISO) {
   return keys;
 }
 
+// Teleoperadores: Segunda a Sábado (exclui domingo)
 function countWorkdaysMonSat(keys) {
   let c = 0;
   for (const k of keys) {
@@ -324,10 +325,10 @@ function renderLastDatesBar(lastDates, refEndISO) {
     </div>`;
 }
 
-// Motor IPC Helpdesk (5 pilares x 20% = 100%)
+// Motor IPC Helpdesk (5 pilares x 20% = 100%, conta todos os dias Seg–Dom inclusive domingo)
 function computeIpcHelpdesk(tables, agents, rangeKeys, dayMode) {
   const keySet = new Set(rangeKeys);
-  const periodWorkdays = countWorkdaysMonSat(rangeKeys);
+  const periodAllDays = Math.max(rangeKeys.length, 1);
   const stats = {};
 
   agents.forEach(a => {
@@ -383,8 +384,8 @@ function computeIpcHelpdesk(tables, agents, rangeKeys, dayMode) {
   });
 
   const cfg = RULES.helpdesk;
-  const rows = Object.values(stats).map(s => {
-    const dias = dayMode === 'ativos' ? Math.max(s.activeDays.size, 1) : periodWorkdays;
+  return Object.values(stats).map(s => {
+    const dias = dayMode === 'ativos' ? Math.max(s.activeDays.size, 1) : periodAllDays;
     const metaVol = cfg.metaDiaChats * dias;
 
     const tmr = s.tmrC ? s.tmrS / s.tmrC : 0;
@@ -427,11 +428,9 @@ function computeIpcHelpdesk(tables, agents, rangeKeys, dayMode) {
       status: ipcFinal >= RULES.globalMeta ? 'META' : 'ALERTA'
     };
   }).sort((a, b) => b.ipcFinal - a.ipcFinal);
-
-  return rows;
 }
 
-// Motor IPC Teleoperadores (6 pilares x 16,67% = 100%, TMA padrão PABX = apenas Recebidas)
+// Motor IPC Teleoperadores (6 pilares x 16,67% = 100%, Seg–Sáb, TMA padrão PABX = apenas Recebidas)
 function computeIpcTele(tables, agents, rangeKeys, dayMode) {
   const keySet = new Set(rangeKeys);
   const periodWorkdays = countWorkdaysMonSat(rangeKeys);
@@ -487,7 +486,7 @@ function computeIpcTele(tables, agents, rangeKeys, dayMode) {
     if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
   });
 
-  // LIG. TABULAÇÃO (detecção automática de Data e Agente)
+  // LIG. TABULAÇÃO
   const tabTbl = tables.ligTabulacao || { cols: [], rows: [] };
   const tDateIdx = findHeaderIdx(tabTbl.cols, ['data', 'dia', 'inicio']);
   const tAgIdx = findHeaderIdx(tabTbl.cols, ['agente', 'operador', 'atendente', 'usuario', 'nome']);
@@ -506,7 +505,7 @@ function computeIpcTele(tables, agents, rangeKeys, dayMode) {
   });
 
   const cfg = RULES.tele;
-  const rows = Object.values(stats).map(s => {
+  return Object.values(stats).map(s => {
     const dias = dayMode === 'ativos' ? Math.max(s.activeDays.size, 1) : periodWorkdays;
     const metaRec = cfg.metaDiaRec * dias;
     const metaEfe = cfg.metaDiaEfe * dias;
@@ -555,8 +554,6 @@ function computeIpcTele(tables, agents, rangeKeys, dayMode) {
       status: ipcFinal >= RULES.globalMeta ? 'META' : 'ALERTA'
     };
   }).sort((a, b) => b.ipcFinal - a.ipcFinal);
-
-  return rows;
 }
 
 export function initIpc({ container, isLeader = false, userName = '', userEmail = '' }) {
@@ -622,7 +619,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
             <div>
               <label for="ipc-daymode" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Base de Dias (Meta)</label>
               <select id="ipc-daymode" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
-                <option value="uteis" selected>Dias Seg–Sáb do Período</option>
+                <option value="uteis" selected>Todos os Dias (Seg–Dom)</option>
                 <option value="ativos">Dias Ativos do Agente</option>
               </select>
             </div>
@@ -635,8 +632,8 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
         <div id="ipc-last-dates"></div>
         <div id="ipc-rules-box" class="hidden rounded-lg bg-slate-950 border border-slate-800 p-3 text-[11px] text-slate-300 space-y-1">
           <p class="font-bold text-white">Critérios oficiais aplicados no IPC:</p>
-          <p><strong class="text-cyan-300">Helpdesk (5 pilares × 20%):</strong> Produtividade (48/dia), Qualidade (CSAT 4,5), Prontidão (TMR ≤ 00:02:00), Eficiência (TMA ≤ 00:30:00) e Hubsoft (100%). Penalidade Pro-Rata sobre 20% quando Qtd Notas &lt; 50% da Meta de Chats.</p>
-          <p><strong class="text-orange-300">Teleoperadores (6 pilares × 16,67%):</strong> Recebidas (8,3/dia), Efetuadas (25/dia), TMA Recebidas padrão PABX (≤ 00:05:00), Nota (4,5), Tabulação (100%) e Hubsoft (100%). Penalidade Pro-Rata sobre 16,67% quando % Avaliação &lt; 50%.</p>
+          <p><strong class="text-cyan-300">Helpdesk (5 pilares × 20% • Seg–Dom):</strong> Produtividade (48/dia), Qualidade (CSAT 4,5), Prontidão (TMR ≤ 00:02:00), Eficiência (TMA ≤ 00:30:00) e Hubsoft (100%). Penalidade Pro-Rata sobre 20% quando Qtd Notas &lt; 50% da Meta de Chats.</p>
+          <p><strong class="text-orange-300">Teleoperadores (6 pilares × 16,67% • Seg–Sáb):</strong> Recebidas (8,3/dia), Efetuadas (25/dia), TMA Recebidas padrão PABX (≤ 00:05:00), Nota (4,5), Tabulação (100%) e Hubsoft (100%). Penalidade Pro-Rata sobre 16,67% quando % Avaliação &lt; 50%.</p>
           <p><strong class="text-amber-300">Meta Global:</strong> <strong>≥ 80,0%</strong>.</p>
         </div>
       </div>
@@ -924,6 +921,12 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
       }
 
       const targetPanel = state.panel;
+
+      if (selDayMode && selDayMode.options?.[0]) {
+        selDayMode.options[0].textContent = targetPanel === 'helpdesk'
+          ? 'Todos os Dias (Seg–Dom)'
+          : 'Dias Úteis (Seg–Sáb)';
+      }
 
       container.querySelectorAll('.ipc-tab-btn').forEach(b => {
         const act = b.dataset.panel === targetPanel;
