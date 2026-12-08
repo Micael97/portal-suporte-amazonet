@@ -1,5 +1,5 @@
 const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
-const CACHE_PREFIX = 'amz_rel_lid_v4_';
+const CACHE_PREFIX = 'amz_rel_lid_v5_';
 
 const SHEETS = {
   agentesBase: 'AGENTES BASE',
@@ -52,7 +52,7 @@ function addDaysISO(iso, delta) {
   return toISO(dt);
 }
 
-// Gera todos os dias do intervalo (Seg–Dom, incluindo domingos)
+// Todos os dias do intervalo (Seg–Dom)
 function buildDateKeys(startISO, endISO) {
   const keys = [];
   if (!startISO || !endISO || startISO > endISO) return keys;
@@ -92,17 +92,17 @@ function parseDate(cell) {
     }
   }
   const txt = String(cell.f || cell.v || '').trim();
-  const br = txt.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  const br = txt.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (br) {
     const y = br[3].length === 2 ? 2000 + +br[3] : +br[3];
     if (y < 2020 || y > 2100) return null;
-    return new Date(y, +br[2] - 1, +br[1]);
+    return new Date(y, +br[2] - 1, +br[1], +(br[4] || 0), +(br[5] || 0), +(br[6] || 0));
   }
-  const iso = txt.match(/(\d{4})-(\d{2})-(\d{2})/);
+  const iso = txt.match(/(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (iso) {
     const y = +iso[1];
     if (y < 2020 || y > 2100) return null;
-    return new Date(y, +iso[2] - 1, +iso[3]);
+    return new Date(y, +iso[2] - 1, +iso[3], +(iso[4] || 0), +(iso[5] || 0), +(iso[6] || 0));
   }
   return null;
 }
@@ -136,6 +136,11 @@ const cNum = (r, i) => {
   return Number.isNaN(n) ? null : n;
 };
 
+const topN = (obj, n = 10) => Object.entries(obj)
+  .filter(([k, v]) => k && v > 0)
+  .sort((a, b) => b[1] - a[1])
+  .slice(0, n);
+
 const findHeaderIdx = (cols, kws) => {
   const lb = (cols || []).map(c => norm(c.label));
   for (const kw of kws) {
@@ -145,11 +150,23 @@ const findHeaderIdx = (cols, kws) => {
   return -1;
 };
 
-// Plugin local de rótulos (não registrado globalmente — zero conflito com IPC/Relatório)
+function drawRoundedBg(ctx, x, y, w, h, r, fillStyle) {
+  ctx.fillStyle = fillStyle;
+  if (typeof ctx.roundRect === 'function') {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+  } else {
+    ctx.fillRect(x, y, w, h);
+  }
+}
+
+// Plugin local de rótulos (isolado por gráfico — sem conflito com IPC ou Relatório)
 const lidDataLabelsPlugin = {
   id: 'lidDataLabels',
   afterDatasetsDraw(chart) {
     const { ctx } = chart;
+    const chartType = chart.config.type;
     const isHorizontal = chart.options?.indexAxis === 'y';
     const isStacked = Boolean(chart.options?.scales?.x?.stacked || chart.options?.scales?.y?.stacked);
     const drawnBoxes = [];
@@ -158,6 +175,31 @@ const lidDataLabelsPlugin = {
     ctx.save();
     ctx.font = '700 10px system-ui, -apple-system, sans-serif';
 
+    // 1. Pizza / Rosca
+    if (chartType === 'pie' || chartType === 'doughnut') {
+      const ds = chart.data.datasets?.[0];
+      const meta = chart.getDatasetMeta(0);
+      if (ds && meta && !meta.hidden) {
+        const total = ds.data.reduce((a, b) => a + (Number(b) || 0), 0);
+        meta.data.forEach((el, i) => {
+          const raw = Number(ds.data[i]) || 0;
+          if (!raw || !total || (raw / total) < 0.04) return;
+          const pos = el.tooltipPosition();
+          const txt = `${raw.toLocaleString('pt-BR')} (${((raw / total) * 100).toFixed(1)}%)`;
+          const w = ctx.measureText(txt).width + 8;
+          const h = 15;
+          drawRoundedBg(ctx, pos.x - w / 2, pos.y - h / 2, w, h, 3, 'rgba(15, 23, 42, 0.78)');
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(txt, pos.x, pos.y);
+        });
+      }
+      ctx.restore();
+      return;
+    }
+
+    // 2. Barras horizontais empilhadas (Operadores × Status Hubsoft)
     if (isHorizontal && isStacked) {
       const dsList = chart.data.datasets || [];
       const rowCount = chart.data.labels?.length || 0;
@@ -180,7 +222,6 @@ const lidDataLabelsPlugin = {
         });
       });
 
-      // Total acumulado na ponta direita de cada barra empilhada
       for (let i = 0; i < rowCount; i++) {
         let sum = 0;
         let lastEl = null;
@@ -205,11 +246,29 @@ const lidDataLabelsPlugin = {
       return;
     }
 
-    // Barras agrupadas + Linha de TMA
+    // 3. Barras horizontais simples (Tabulações, Tipo Hubsoft, Motivo Hubsoft)
+    if (isHorizontal) {
+      chart.data.datasets.forEach((ds, dsIdx) => {
+        const meta = chart.getDatasetMeta(dsIdx);
+        if (meta.hidden) return;
+        meta.data.forEach((el, i) => {
+          const raw = Number(ds.data[i]);
+          if (!raw || Number.isNaN(raw)) return;
+          ctx.fillStyle = '#e2e8f0';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(raw.toLocaleString('pt-BR'), el.x + 6, el.y);
+        });
+      });
+      ctx.restore();
+      return;
+    }
+
+    // 4. Barras verticais (Diário / Horário) + Linha de TMA
     chart.data.datasets.forEach((ds, dsIdx) => {
       const meta = chart.getDatasetMeta(dsIdx);
       if (meta.hidden) return;
-      const type = meta.type || chart.config.type;
+      const type = meta.type || chartType;
 
       meta.data.forEach((el, i) => {
         const raw = Number(ds.data[i]);
@@ -228,14 +287,7 @@ const lidDataLabelsPlugin = {
         drawnBoxes.push(box);
 
         if (type === 'line') {
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-          if (typeof ctx.roundRect === 'function') {
-            ctx.beginPath();
-            ctx.roundRect(box.x1, box.y1, w, h, 3);
-            ctx.fill();
-          } else {
-            ctx.fillRect(box.x1, box.y1, w, h);
-          }
+          drawRoundedBg(ctx, box.x1, box.y1, w, h, 3, 'rgba(15, 23, 42, 0.85)');
         }
 
         ctx.fillStyle = color;
@@ -328,10 +380,48 @@ function classifyHubStatus(rawStatus) {
   return 'resolvido';
 }
 
+function processHubsoft(hubTable, keySet, findAgent) {
+  const cols = hubTable?.cols || [];
+  const idxStatusFound = findHeaderIdx(cols, ['status', 'situacao']);
+  const idxStatus = idxStatusFound >= 0 ? idxStatusFound : 14;
+  const idxTipo = findHeaderIdx(cols, ['tipo', 'assunto', 'categoria']);
+  const idxMotivo = findHeaderIdx(cols, ['motivo', 'fechamento', 'solucao']);
+
+  const tipoMap = {}, motivoMap = {};
+  let res = 0, pen = 0, agu = 0;
+
+  (hubTable?.rows || []).forEach(r => {
+    if (!keySet.has(toISO(parseDate(r.c?.[7])))) return;
+    const st = findAgent(cTxt(r, 0));
+    if (!st) return;
+
+    const bucket = classifyHubStatus(cTxt(r, idxStatus));
+    st[bucket]++;
+    if (bucket === 'resolvido') res++;
+    else if (bucket === 'pendente') pen++;
+    else agu++;
+
+    const tp = cTxt(r, idxTipo);
+    if (tp) tipoMap[tp] = (tipoMap[tp] || 0) + 1;
+
+    const mt = cTxt(r, idxMotivo);
+    if (mt) motivoMap[mt] = (motivoMap[mt] || 0) + 1;
+  });
+
+  return {
+    res, pen, agu,
+    total: res + pen + agu,
+    tipo: topN(tipoMap, 10),
+    motivo: topN(motivoMap, 10)
+  };
+}
+
 function buildHelpdeskDataset(tables, agents, startISO, endISO, modeLabel) {
   const keys = buildDateKeys(startISO, endISO);
   const keySet = new Set(keys);
   const byDay = Object.fromEntries(keys.map(k => [k, { liq: 0, tr: 0, tmaS: 0, tmaC: 0 }]));
+  const byHour = {};
+  for (let h = 7; h <= 22; h++) byHour[`${String(h).padStart(2, '0')}h`] = 0;
 
   const agentStats = {};
   agents.forEach(a => {
@@ -347,55 +437,56 @@ function buildHelpdeskDataset(tables, agents, startISO, endISO, modeLabel) {
     return k ? agentStats[k] : null;
   };
 
-  let totLiq = 0, totTr = 0, tmrS = 0, tmrC = 0, tmaS = 0, tmaC = 0, notaS = 0, notaC = 0;
+  const tabMap = {};
+  let totLiq = 0, totTr = 0, tmrS = 0, tmrC = 0, tmaS = 0, tmaC = 0;
 
   // CHAT: A(0), C(1), J(2), R(3), S(4)
   (tables.chat?.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[1]));
+    const dt = parseDate(r.c?.[1]);
+    const dk = toISO(dt);
     if (!keySet.has(dk)) return;
     const st = findAgent(cTxt(r, 0));
     if (!st) return;
 
-    const isTr = norm(cTxt(r, 2)).includes('transfer');
+    const tab = cTxt(r, 2);
+    const isTr = norm(tab).includes('transfer');
     const tmr = parseMins(r.c?.[3]);
     const tma = parseMins(r.c?.[4]);
 
     if (isTr) { byDay[dk].tr++; st.tr++; totTr++; }
     else { byDay[dk].liq++; st.liq++; totLiq++; }
 
+    if (tab) tabMap[tab] = (tabMap[tab] || 0) + 1;
+
+    const hr = dt ? dt.getHours() : null;
+    if (hr !== null && hr >= 7 && hr <= 22) byHour[`${String(hr).padStart(2, '0')}h`]++;
+
     if (tmr > 0) { st.tmrS += tmr; st.tmrC++; tmrS += tmr; tmrC++; }
     if (tma > 0) { byDay[dk].tmaS += tma; byDay[dk].tmaC++; st.tmaS += tma; st.tmaC++; tmaS += tma; tmaC++; }
   });
 
   // CHAT NOTA: A(0), C(1), U(2)
+  const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
+  let notaS = 0, notaC = 0;
   (tables.chatNota?.rows || []).forEach(r => {
     if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
     const st = findAgent(cTxt(r, 0));
     if (!st) return;
     let v = cNum(r, 2);
     if (v === null) { const m = cTxt(r, 2).match(/[1-5]/); if (m) v = +m[0]; }
-    if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; notaS += v; notaC++; }
+    if (v > 0 && v <= 5) {
+      const rd = Math.round(v);
+      stars[rd === 1 ? '1 Estrela' : `${rd} Estrelas`]++;
+      st.notaS += v; st.notaC++; notaS += v; notaC++;
+    }
   });
 
-  // HUBSOFT: A(0), H(1), O(2)
-  let hubRes = 0, hubPen = 0, hubAgu = 0;
-  (tables.hubsoft?.rows || []).forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
-    const st = findAgent(cTxt(r, 0));
-    if (!st) return;
-    const bucket = classifyHubStatus(cTxt(r, 2));
-    st[bucket]++;
-    if (bucket === 'resolvido') hubRes++;
-    else if (bucket === 'pendente') hubPen++;
-    else hubAgu++;
-  });
-
+  const hub = processHubsoft(tables.hubsoft, keySet, findAgent);
   const rows = Object.values(agentStats).sort((a, b) => (b.liq + b.tr) - (a.liq + a.tr));
   const hubAgents = [...rows]
     .filter(r => (r.resolvido + r.pendente + r.aguardando) > 0)
     .sort((a, b) => (b.resolvido + b.pendente + b.aguardando) - (a.resolvido + a.pendente + a.aguardando));
 
-  const hubTotal = hubRes + hubPen + hubAgu;
   const bruto = totLiq + totTr;
 
   return {
@@ -408,7 +499,7 @@ function buildHelpdeskDataset(tables, agents, startISO, endISO, modeLabel) {
       { label: 'Transferências', value: totTr.toLocaleString('pt-BR'), sub: bruto ? `${((totTr / bruto) * 100).toFixed(1)}% do bruto` : '—', accent: 'text-amber-300' },
       { label: 'TMA Médio', value: fmtHMS(tmaC ? tmaS / tmaC : 0), sub: `1º TMR: ${fmtHMS(tmrC ? tmrS / tmrC : 0)}`, accent: 'text-blue-300' },
       { label: 'Nota Média (CSAT)', value: notaC ? `${(notaS / notaC).toFixed(2)} ★` : '—', sub: `${notaC} avaliações`, accent: 'text-emerald-300' },
-      { label: 'Hubsoft Total', value: hubTotal.toLocaleString('pt-BR'), sub: `Res: ${hubRes} • Pen: ${hubPen} • Agu: ${hubAgu}`, accent: 'text-sky-300' }
+      { label: 'Hubsoft Total', value: hub.total.toLocaleString('pt-BR'), sub: `Res: ${hub.res} • Pen: ${hub.pen} • Agu: ${hub.agu}`, accent: 'text-sky-300' }
     ],
     daily: keys.map(k => ({
       label: dayBR(k).slice(0, 5),
@@ -416,6 +507,12 @@ function buildHelpdeskDataset(tables, agents, startISO, endISO, modeLabel) {
       bar2: byDay[k].tr,
       tma: byDay[k].tmaC ? +(byDay[k].tmaS / byDay[k].tmaC).toFixed(2) : 0
     })),
+    byHour,
+    stars,
+    starsTotal: notaC,
+    byTab: topN(tabMap, 10),
+    hubTipo: hub.tipo,
+    hubMotivo: hub.motivo,
     hubAgents,
     rows
   };
@@ -441,7 +538,7 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
     return k ? agentStats[k] : null;
   };
 
-  let totRec = 0, totEfe = 0, totRecM = 0, totEspM = 0, notaS = 0, notaC = 0, totTab = 0;
+  let totRec = 0, totEfe = 0, totRecM = 0, totEspM = 0, totTab = 0;
 
   // LIG. RECEBIDA: A(0), B(1), E(2), G(3), J(4)
   (tables.ligRecebida?.rows || []).forEach(r => {
@@ -468,43 +565,42 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
   });
 
   // LIG. NOTA: A(0), B(1), E(2)
+  const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
+  let notaS = 0, notaC = 0;
   (tables.ligNota?.rows || []).forEach(r => {
     if (!keySet.has(toISO(parseDate(r.c?.[0])))) return;
     const st = findAgent(cTxt(r, 1));
     if (!st) return;
     const v = cNum(r, 2);
-    if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; notaS += v; notaC++; }
+    if (v > 0 && v <= 5) {
+      const rd = Math.round(v);
+      stars[rd === 1 ? '1 Estrela' : `${rd} Estrelas`]++;
+      st.notaS += v; st.notaC++; notaS += v; notaC++;
+    }
   });
 
-  // LIG. TABULAÇÃO (detecção automática de Data e Agente)
+  // LIG. TABULAÇÃO (detecção automática de Data, Agente e Nome da Tabulação)
   const tabTbl = tables.ligTabulacao || { cols: [], rows: [] };
   const tDateIdx = findHeaderIdx(tabTbl.cols, ['data', 'dia', 'inicio']);
   const tAgIdx = findHeaderIdx(tabTbl.cols, ['agente', 'operador', 'atendente', 'usuario', 'nome']);
+  const tNameIdx = findHeaderIdx(tabTbl.cols, ['tabula', 'motivo', 'assunto', 'categoria']);
+  const tabMap = {};
   (tabTbl.rows || []).forEach(r => {
     if (!keySet.has(toISO(parseDate(r.c?.[tDateIdx >= 0 ? tDateIdx : 0])))) return;
     const st = findAgent(cTxt(r, tAgIdx >= 0 ? tAgIdx : 1));
-    if (st) { st.tab++; totTab++; }
-  });
-
-  // HUBSOFT: A(0), H(1), O(2)
-  let hubRes = 0, hubPen = 0, hubAgu = 0;
-  (tables.hubsoft?.rows || []).forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
-    const st = findAgent(cTxt(r, 0));
     if (!st) return;
-    const bucket = classifyHubStatus(cTxt(r, 2));
-    st[bucket]++;
-    if (bucket === 'resolvido') hubRes++;
-    else if (bucket === 'pendente') hubPen++;
-    else hubAgu++;
+    st.tab++;
+    totTab++;
+    const lb = cTxt(r, tNameIdx);
+    if (lb && !/^\d{2}\/\d{2}\/\d{4}/.test(lb)) tabMap[lb] = (tabMap[lb] || 0) + 1;
   });
 
+  const hub = processHubsoft(tables.hubsoft, keySet, findAgent);
   const rows = Object.values(agentStats).sort((a, b) => (b.rec + b.efe) - (a.rec + a.efe));
   const hubAgents = [...rows]
     .filter(r => (r.resolvido + r.pendente + r.aguardando) > 0)
     .sort((a, b) => (b.resolvido + b.pendente + b.aguardando) - (a.resolvido + a.pendente + a.aguardando));
 
-  const hubTotal = hubRes + hubPen + hubAgu;
   const totLig = totRec + totEfe;
   const tmaPabx = totRec > 0 ? totRecM / totRec : 0;
   const tmeMedio = totRec > 0 ? totEspM / totRec : 0;
@@ -519,7 +615,7 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
       { label: 'Lig. Efetuadas', value: totEfe.toLocaleString('pt-BR'), sub: `Total Ligações: ${totLig.toLocaleString('pt-BR')}`, accent: 'text-blue-300' },
       { label: 'TMA Médio (PABX)', value: fmtHMS(tmaPabx), sub: 'Apenas Ligações Recebidas', accent: 'text-rose-300' },
       { label: 'Nota / Tabulação', value: notaC ? `${(notaS / notaC).toFixed(2)} ★` : '—', sub: `${notaC} notas • ${totTab} tabul.`, accent: 'text-emerald-300' },
-      { label: 'Hubsoft Total', value: hubTotal.toLocaleString('pt-BR'), sub: `Res: ${hubRes} • Pen: ${hubPen} • Agu: ${hubAgu}`, accent: 'text-sky-300' }
+      { label: 'Hubsoft Total', value: hub.total.toLocaleString('pt-BR'), sub: `Res: ${hub.res} • Pen: ${hub.pen} • Agu: ${hub.agu}`, accent: 'text-sky-300' }
     ],
     daily: keys.map(k => ({
       label: dayBR(k).slice(0, 5),
@@ -527,6 +623,12 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
       bar2: byDay[k].efe,
       tma: byDay[k].rec > 0 ? +(byDay[k].tRecM / byDay[k].rec).toFixed(2) : 0
     })),
+    byHour: null,
+    stars,
+    starsTotal: notaC,
+    byTab: topN(tabMap, 10),
+    hubTipo: hub.tipo,
+    hubMotivo: hub.motivo,
     hubAgents,
     rows
   };
@@ -638,6 +740,30 @@ export function initRelatorioLideranca(arg) {
     }
   }
 
+  function renderHBar(Chart, canvasId, entries, color) {
+    const el = container.querySelector(`#${canvasId}`);
+    if (!el || !entries.length) return;
+    charts.push(new Chart(el, {
+      type: 'bar',
+      plugins: [lidDataLabelsPlugin],
+      data: {
+        labels: entries.map(e => e[0]),
+        datasets: [{ data: entries.map(e => e[1]), backgroundColor: color, borderRadius: 4, maxBarThickness: 22 }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: { padding: { right: 48 } },
+        plugins: { legend: { display: false }, datalabels: { display: false } },
+        scales: {
+          x: { grace: '12%', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+          y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 10 } } }
+        }
+      }
+    }));
+  }
+
   async function renderDashboard(ds) {
     const Chart = await ensureChartJS();
     clearCharts();
@@ -645,6 +771,7 @@ export function initRelatorioLideranca(arg) {
     const isHd = ds.sector === 'helpdesk';
     const hasDaily = ds.daily.some(d => d.bar1 > 0 || d.bar2 > 0);
     const hasHub = ds.hubAgents.length > 0;
+    const hasHour = Boolean(ds.byHour && Object.values(ds.byHour).some(v => v > 0));
     const hubHeight = Math.max(260, ds.hubAgents.length * 34 + 64);
 
     const kpiHtml = `
@@ -655,6 +782,19 @@ export function initRelatorioLideranca(arg) {
             <p class="text-lg font-extrabold ${k.accent} mt-1 truncate">${esc(k.value)}</p>
             <p class="text-[10px] text-slate-400 mt-0.5 truncate">${esc(k.sub)}</p>
           </div>`).join('')}
+      </div>
+    `;
+
+    const chartCard = (id, title, sub, hasData, emptyMsg = 'Sem registros para este filtro.', heightClass = 'h-64') => `
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2">
+        <div>
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">${esc(title)}</h3>
+          <p class="text-[11px] text-slate-400">${esc(sub)}</p>
+        </div>
+        ${hasData
+          ? `<div class="relative w-full ${heightClass}"><canvas id="${id}"></canvas></div>`
+          : `<div class="h-56 flex items-center justify-center rounded-lg bg-slate-950/60 border border-slate-800 text-xs text-slate-500 text-center px-4">${esc(emptyMsg)}</div>`
+        }
       </div>
     `;
 
@@ -737,12 +877,12 @@ export function initRelatorioLideranca(arg) {
     bodyEl.innerHTML = `
       ${kpiHtml}
 
-      <!-- Gráfico Superior: Atendimentos vs TMA -->
+      <!-- 1. Gráfico Superior: Atendimentos vs TMA -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2">
         <div>
           <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">Atendimentos vs TMA</h3>
           <p class="text-[11px] text-slate-400">
-            Modo: ${esc(ds.modeLabel)} • Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)} • ${isHd ? 'Helpdesk (Seg–Dom, inclui domingos)' : 'Teleoperadores (TMA padrão PABX — Recebidas)'}
+            Modo: ${esc(ds.modeLabel)} • Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)} • ${isHd ? 'Helpdesk (Seg–Dom)' : 'Teleoperadores (TMA padrão PABX — Recebidas)'}
           </p>
         </div>
         ${hasDaily
@@ -751,7 +891,7 @@ export function initRelatorioLideranca(arg) {
         }
       </div>
 
-      <!-- Gráfico Inferior: Operadores × Status Hubsoft -->
+      <!-- 2. Operadores × Status Hubsoft -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2">
         <div>
           <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">Operadores × Status Hubsoft</h3>
@@ -763,10 +903,25 @@ export function initRelatorioLideranca(arg) {
         }
       </div>
 
-      <!-- Tabela Consolidada -->
+      <!-- 3. Distribuição de Atendimento por Hora -->
+      ${isHd
+        ? chartCard('lid-ch-hour', 'Distribuição de Atendimento por Hora (07h às 22h)', `Volume horário — ${ds.modeLabel}`, hasHour, 'Sem registros horários neste período.', 'h-64')
+        : chartCard('lid-ch-hour', 'Distribuição de Atendimento por Hora', 'Indisponível para Teleoperadores', false, 'As abas LIG. RECEBIDA e LIG. EFETUADA consolidam apenas totais diários (sem horário por ligação).')
+      }
+
+      <!-- 4. Grade 2x2: Notas (Pizza), Tabulações, Tipo Hubsoft e Motivo Hubsoft -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        ${chartCard('lid-ch-stars', 'Avaliação (Notas)', `${isHd ? 'Aba CHAT NOTA' : 'Aba LIG. NOTA'} • Total: ${ds.starsTotal} avaliações`, ds.starsTotal > 0, 'Sem avaliações registradas neste período.', 'h-72')}
+        ${chartCard('lid-ch-tab', 'Tabulações (Top 10)', isHd ? 'Coluna J da aba CHAT' : 'Aba LIG. TABULAÇÃO', ds.byTab.length > 0, 'Sem tabulações registradas neste período.', 'h-72')}
+        ${chartCard('lid-ch-tipo', 'Tipo de Atendimento (Hubsoft — Top 10)', `Classificação dos chamados (${ds.modeLabel})`, ds.hubTipo.length > 0, 'Sem registros de tipo de atendimento no Hubsoft.', 'h-72')}
+        ${chartCard('lid-ch-motivo', 'Motivo de Fechamento (Hubsoft — Top 10)', `Causas de encerramento (${ds.modeLabel})`, ds.hubMotivo.length > 0, 'Sem registros de motivo de fechamento no Hubsoft.', 'h-72')}
+      </div>
+
+      <!-- 5. Tabela Consolidada -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-x-auto">${tableHtml}</div>
     `;
 
+    // Render: Atendimentos vs TMA
     if (hasDaily) {
       const lineColor = isHd ? '#38bdf8' : '#f43f5e';
       charts.push(new Chart(container.querySelector('#lid-ch-daily'), {
@@ -827,6 +982,7 @@ export function initRelatorioLideranca(arg) {
       }));
     }
 
+    // Render: Operadores × Status Hubsoft
     if (hasHub) {
       charts.push(new Chart(container.querySelector('#lid-ch-hub'), {
         type: 'bar',
@@ -855,6 +1011,68 @@ export function initRelatorioLideranca(arg) {
         }
       }));
     }
+
+    // Render: Distribuição por Hora (Helpdesk)
+    if (isHd && hasHour) {
+      charts.push(new Chart(container.querySelector('#lid-ch-hour'), {
+        type: 'bar',
+        plugins: [lidDataLabelsPlugin],
+        data: {
+          labels: Object.keys(ds.byHour),
+          datasets: [{ data: Object.values(ds.byHour), backgroundColor: '#06b6d4', borderRadius: 4 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 20 } },
+          plugins: { legend: { display: false }, datalabels: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+            y: { grace: '15%', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } }
+          }
+        }
+      }));
+    }
+
+    // Render: Pizza de Notas
+    if (ds.starsTotal > 0) {
+      const starEntries = Object.entries(ds.stars);
+      charts.push(new Chart(container.querySelector('#lid-ch-stars'), {
+        type: 'pie',
+        plugins: [lidDataLabelsPlugin],
+        data: {
+          labels: starEntries.map(([k, v]) => `${k}: ${v}`),
+          datasets: [{
+            data: starEntries.map(([, v]) => v),
+            backgroundColor: ['#22c55e', '#38bdf8', '#facc15', '#fb923c', '#ef4444'],
+            borderColor: '#0f172a',
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            datalabels: { display: false },
+            legend: { position: 'right', labels: { color: '#cbd5e1', font: { size: 11 }, boxWidth: 12 } },
+            tooltip: {
+              callbacks: {
+                label: ctx => {
+                  const val = Number(ctx.parsed) || 0;
+                  const pct = ds.starsTotal ? ((val / ds.starsTotal) * 100).toFixed(1) : '0.0';
+                  return `${ctx.label} (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      }));
+    }
+
+    // Render: Tabulações, Tipo Hubsoft e Motivo Hubsoft
+    renderHBar(Chart, 'lid-ch-tab', ds.byTab, isHd ? '#0891b2' : '#ea580c');
+    renderHBar(Chart, 'lid-ch-tipo', ds.hubTipo, isHd ? '#38bdf8' : '#fb923c');
+    renderHBar(Chart, 'lid-ch-motivo', ds.hubMotivo, isHd ? '#0e7490' : '#c2410c');
   }
 
   async function load(force = false) {
@@ -905,7 +1123,7 @@ export function initRelatorioLideranca(arg) {
         const [chat, chatNota, hubsoft] = await Promise.all([
           fetchSmart(SHEETS.chat, 'A, C, J, R, S', 'C', state.startISO, state.endISO, { force }),
           fetchSmart(SHEETS.chatNota, 'A, C, U', 'C', state.startISO, state.endISO, { force }),
-          fetchSmart(SHEETS.hubsoft, 'A, H, O', 'H', state.startISO, state.endISO, { force })
+          fetchSmart(SHEETS.hubsoft, '*', 'H', state.startISO, state.endISO, { force })
         ]);
         if (myReq !== requestId) return;
         ds = buildHelpdeskDataset({ chat, chatNota, hubsoft }, targetAgents, state.startISO, state.endISO, modeLabel);
@@ -915,7 +1133,7 @@ export function initRelatorioLideranca(arg) {
           fetchSmart(SHEETS.ligEfetuada, 'A, B, E', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
           fetchSmart(SHEETS.ligTabulacao, '*', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
           fetchSmart(SHEETS.ligNota, 'A, B, E', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
-          fetchSmart(SHEETS.hubsoft, 'A, H, O', 'H', state.startISO, state.endISO, { force })
+          fetchSmart(SHEETS.hubsoft, '*', 'H', state.startISO, state.endISO, { force })
         ]);
         if (myReq !== requestId) return;
         ds = buildTeleDataset({ ligRecebida, ligEfetuada, ligTabulacao, ligNota, hubsoft }, targetAgents, state.startISO, state.endISO, modeLabel);
