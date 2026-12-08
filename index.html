@@ -491,11 +491,13 @@
     const loginInfo = document.getElementById('login-info');
     const loginBtn = document.getElementById('login-btn');
     const googleBtn = document.getElementById('google-login-btn');
+    const logoutBtn = document.getElementById('logout-btn');
     const sidebar = document.getElementById('sidebar');
     const collapseBtn = document.getElementById('sidebar-collapse-btn');
 
     const cleanups = [];
     let currentIsLeader = false;
+    let currentUserUid = '';
     let currentUserName = '';
     let currentUserEmail = '';
     let anivIniciado = false;
@@ -509,6 +511,12 @@
     const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));
+
+    function runCleanups() {
+      while (cleanups.length) {
+        try { cleanups.pop()(); } catch (_) {}
+      }
+    }
 
     function showLoginError(msg) {
       loginInfo.classList.add('hidden');
@@ -640,12 +648,11 @@
     });
 
     onAuthStateChanged(auth, async (user) => {
-      while (cleanups.length) {
-        try { cleanups.pop()(); } catch (_) {}
-      }
+      runCleanups();
 
       if (!user) {
         currentIsLeader = false;
+        currentUserUid = '';
         currentUserName = '';
         currentUserEmail = '';
         anivIniciado = false;
@@ -657,7 +664,11 @@
         ticketsAvalIniciado = false;
         document.getElementById('nav-relatorio-lideranca')?.classList.add('hidden');
         document.getElementById('nav-tickets-avaliados')?.classList.add('hidden');
-        ['tab-gameficacao', 'tab-ipc', 'tab-relatorio-lideranca', 'tab-tickets-avaliados'].forEach(id => {
+        [
+          'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'tab-pops',
+          'tab-ferramentas', 'tab-gameficacao', 'tab-ipc', 'tab-relatorio',
+          'tab-relatorio-lideranca', 'tab-tickets-avaliados', 'tab-aniversario'
+        ].forEach(id => {
           const el = document.getElementById(id);
           if (el) el.innerHTML = '';
         });
@@ -695,6 +706,7 @@
 
       const isLeader = role === 'admin' || role === 'lideranca';
       currentIsLeader = isLeader;
+      currentUserUid = user.uid;
       currentUserName = nome;
       currentUserEmail = user.email || '';
 
@@ -707,7 +719,12 @@
         db, container: document.getElementById('tab-avisos'), isLeader
       });
       loadModule('escala-helpdesk.js', document.getElementById('subtab-helpdesk'), 'initEscalaHelpdesk', 'stopEscalaHelpdesk', {
-        db, container: document.getElementById('subtab-helpdesk'), isLeader
+        db,
+        container: document.getElementById('subtab-helpdesk'),
+        isLeader,
+        userUid: currentUserUid,
+        userName: currentUserName,
+        userEmail: currentUserEmail
       });
       loadModule('atividades.js', document.getElementById('subtab-atividades'), 'initAtividades', 'stopAtividades', {
         db, container: document.getElementById('subtab-atividades'), isLeader
@@ -763,7 +780,17 @@
       }
     });
 
-    document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
+    // Executa cleanups (como liberação de trava da escala) antes de encerrar o token de autenticação
+    logoutBtn.addEventListener('click', async () => {
+      logoutBtn.disabled = true;
+      try {
+        runCleanups();
+        await new Promise(resolve => setTimeout(resolve, 250));
+        await signOut(auth);
+      } finally {
+        logoutBtn.disabled = false;
+      }
+    });
   </script>
 </body>
 </html>
