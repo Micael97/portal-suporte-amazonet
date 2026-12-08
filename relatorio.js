@@ -104,14 +104,14 @@ const amzDataLabelsPlugin = {
 };
 
 async function ensureChartJS() {
-  if (window.Chart) return window.Chart;
-  await new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js';
-    s.onload = res; s.onerror = () => rej(new Error('Falha ao carregar Chart.js.'));
-    document.head.appendChild(s);
-  });
-  if (!window.Chart.registry.plugins.get('amzDataLabels')) window.Chart.register(amzDataLabelsPlugin);
+  if (!window.Chart) {
+    await new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js';
+      s.onload = res; s.onerror = () => rej(new Error('Falha ao carregar Chart.js.'));
+      document.head.appendChild(s);
+    });
+  }
   return window.Chart;
 }
 
@@ -567,7 +567,12 @@ export function initRelatorio(container) {
   const selLeader = container.querySelector('#rel-leader-select');
 
   const clearCharts = () => { charts.forEach(c => { try { c.destroy(); } catch {} }); charts = []; };
-  const addChart = (Chart, id, cfg) => { const el = container.querySelector(`#${id}`); if (el) charts.push(new Chart(el, cfg)); };
+  const addChart = (Chart, id, cfg) => {
+    const el = container.querySelector(`#${id}`);
+    if (!el) return;
+    const localPlugins = Array.isArray(cfg.plugins) ? [...cfg.plugins, amzDataLabelsPlugin] : [amzDataLabelsPlugin];
+    charts.push(new Chart(el, { ...cfg, plugins: localPlugins }));
+  };
 
   const card = (id, title, sub = '', full = false, empty = false) => `
     <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 flex flex-col gap-2 ${full ? 'lg:col-span-2' : ''}">
