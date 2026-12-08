@@ -22,7 +22,8 @@ const RULES = {
 
 const PANELS = [
   { id: 'teleoperadores', label: 'Gameficação Teleoperadores', title: '🏆 ARENA DE GAMEFICAÇÃO • TELEOPERADORES' },
-  { id: 'helpdesk', label: 'Gameficação Helpdesk', title: '🏆 ARENA DE GAMEFICAÇÃO • HELPDESK' }
+  { id: 'helpdesk', label: 'Gameficação Helpdesk', title: '🏆 ARENA DE GAMEFICAÇÃO • HELPDESK' },
+  { id: 'campeoes', label: 'Histórico de Campeões', title: '🏆 HISTÓRICO DE CAMPEÕES' }
 ];
 
 const MONTHS_2026 = [
@@ -101,6 +102,15 @@ function fmtHMS(mins) {
   const sec = Math.round(mins * 60);
   return [Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
+}
+
+function extractYearFromMonthLabel(mesLabel) {
+  const s = String(mesLabel || '').trim();
+  const m4 = s.match(/(20\d{2})/);
+  if (m4) return m4[1];
+  const m2 = s.match(/\/(\d{2})$/);
+  if (m2) return `20${m2[1]}`;
+  return '';
 }
 
 function parseGviz(text) {
@@ -238,6 +248,7 @@ async function fetchPodiumHistory(force = false) {
         if (!sector) return;
         list.push({
           mes,
+          year: extractYearFromMonthLabel(mes),
           sector,
           first: cTxt(r, 2),
           second: cTxt(r, 3),
@@ -252,11 +263,20 @@ async function fetchPodiumHistory(force = false) {
   return list;
 }
 
-function countAgentTrophies(agentName, sectorId, historyList) {
+// Conta troféus apenas da temporada anual (targetYear), zerando a cada ano
+function countAgentTrophies(agentName, sectorId, historyList, targetYear) {
   const target = norm(agentName);
+  const yearStr = String(targetYear || '');
+  const yearSuffix = yearStr ? `/${yearStr.slice(-2)}` : '';
   let gold = 0, silver = 0, bronze = 0;
+
   for (const row of (historyList || [])) {
     if (row.sector !== sectorId) continue;
+    if (yearStr) {
+      const mesStr = String(row.mes || '');
+      const matchesYear = row.year === yearStr || mesStr.includes(yearSuffix) || mesStr.includes(yearStr);
+      if (!matchesYear) continue;
+    }
     if (row.first && matchAgentName(row.first, target)) gold++;
     if (row.second && matchAgentName(row.second, target)) silver++;
     if (row.third && matchAgentName(row.third, target)) bronze++;
@@ -498,7 +518,7 @@ function computeTeleRanking(tables, agents, rangeKeys) {
   }).sort((a, b) => b.ipcNum - a.ipcNum);
 }
 
-function renderPodium(items, photosMap, podiumHistory, sectorId) {
+function renderPodium(items, photosMap, podiumHistory, sectorId, targetYear) {
   const top3 = items.slice(0, 3);
   if (!top3.length) return '';
   const styles = [
@@ -511,7 +531,7 @@ function renderPodium(items, photosMap, podiumHistory, sectorId) {
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
       ${top3.map((item, i) => {
         const st = styles[i];
-        const tr = countAgentTrophies(item.nome, sectorId, podiumHistory);
+        const tr = countAgentTrophies(item.nome, sectorId, podiumHistory, targetYear);
         return `
           <div class="rounded-xl border ${st.ring} p-4 flex flex-col justify-between gap-3 ${st.order}">
             <div class="flex items-center justify-between gap-2">
@@ -526,10 +546,11 @@ function renderPodium(items, photosMap, podiumHistory, sectorId) {
                   <span>IPC: <strong class="text-white">${item.ipcNum.toFixed(1).replace('.', ',')}%</strong></span>
                   <span class="truncate">• ${esc(item.lider)}</span>
                 </div>
-                <div class="flex items-center gap-1.5 mt-1.5">
-                  <span title="1º Lugar (Ouro): ${tr.gold}x" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-bold text-amber-300">🏆 ${tr.gold}</span>
-                  <span title="2º Lugar (Prata): ${tr.silver}x" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-400/15 border border-slate-400/40 text-[10px] font-bold text-slate-200">🥈 ${tr.silver}</span>
-                  <span title="3º Lugar (Bronze): ${tr.bronze}x" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-orange-500/15 border border-orange-400/40 text-[10px] font-bold text-orange-300">🥉 ${tr.bronze}</span>
+                <div class="flex items-center gap-1.5 mt-1.5" title="Conquistas na temporada ${esc(targetYear)} (meses fechados)">
+                  <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-bold text-amber-300">🏆 ${tr.gold}</span>
+                  <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-400/15 border border-slate-400/40 text-[10px] font-bold text-slate-200">🥈 ${tr.silver}</span>
+                  <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-orange-500/15 border border-orange-400/40 text-[10px] font-bold text-orange-300">🥉 ${tr.bronze}</span>
+                  <span class="text-[9px] text-slate-500 ml-0.5">${esc(targetYear)}</span>
                 </div>
               </div>
             </div>
@@ -611,6 +632,128 @@ function renderMobileCards(items, metricCols, photosMap) {
     </div>`;
 }
 
+function renderChampionsHistoryView(podiumHistory, photosMap, histSector, histYear) {
+  const years = [...new Set((podiumHistory || []).map(r => r.year).filter(Boolean))].sort().reverse();
+  const rows = (podiumHistory || []).filter(r => {
+    if (r.sector !== histSector) return false;
+    if (histYear !== 'TODOS' && r.year !== histYear) return false;
+    return true;
+  });
+
+  // Quadro de medalhas consolidado
+  const tally = {};
+  const addMedal = (name, type) => {
+    const clean = String(name || '').trim();
+    if (!clean) return;
+    const key = norm(clean);
+    if (!tally[key]) tally[key] = { nome: clean, gold: 0, silver: 0, bronze: 0 };
+    tally[key][type]++;
+  };
+  rows.forEach(r => {
+    addMedal(r.first, 'gold');
+    addMedal(r.second, 'silver');
+    addMedal(r.third, 'bronze');
+  });
+
+  const ranking = Object.values(tally).sort((a, b) =>
+    (b.gold - a.gold) || (b.silver - a.silver) || (b.bronze - a.bronze) || a.nome.localeCompare(b.nome, 'pt-BR')
+  );
+
+  return `
+    <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <button type="button" data-chsector="teleoperadores" class="ch-sector-btn px-3.5 py-1.5 rounded-lg text-xs transition ${
+            histSector === 'teleoperadores' ? 'font-bold bg-blue-600 text-white' : 'font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800'
+          }">Teleoperadores</button>
+          <button type="button" data-chsector="helpdesk" class="ch-sector-btn px-3.5 py-1.5 rounded-lg text-xs transition ${
+            histSector === 'helpdesk' ? 'font-bold bg-blue-600 text-white' : 'font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800'
+          }">Helpdesk</button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <span class="text-[10px] font-bold uppercase text-slate-400">Temporada:</span>
+          <button type="button" data-chyear="TODOS" class="ch-year-btn px-2.5 py-1 rounded-md text-[11px] transition ${
+            histYear === 'TODOS' ? 'font-bold bg-blue-600 text-white' : 'font-medium bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800'
+          }">Todos</button>
+          ${years.map(y => `
+            <button type="button" data-chyear="${esc(y)}" class="ch-year-btn px-2.5 py-1 rounded-md text-[11px] transition ${
+              histYear === y ? 'font-bold bg-blue-600 text-white' : 'font-medium bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800'
+            }">${esc(y)}</button>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+
+    ${!rows.length ? `
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">
+        Nenhum pódio fechado registrado na aba <strong>HISTORICO PODIO</strong> para este filtro.
+      </div>
+    ` : `
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
+          <div class="bg-slate-800/80 px-4 py-2.5 border-b border-slate-800">
+            <h3 class="text-xs font-extrabold uppercase text-white">Quadro de Medalhas (${histYear === 'TODOS' ? 'Geral' : esc(histYear)})</h3>
+          </div>
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-800 text-[10px] uppercase text-slate-400">
+                <th class="py-2 px-3">Colaborador</th>
+                <th class="py-2 px-2 text-center">🏆</th>
+                <th class="py-2 px-2 text-center">🥈</th>
+                <th class="py-2 px-2 text-center">🥉</th>
+                <th class="py-2 px-2 text-center">Total</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70">
+              ${ranking.map(r => `
+                <tr class="hover:bg-slate-800/40">
+                  <td class="py-2 px-3">
+                    <div class="flex items-center gap-2">
+                      ${renderAvatar(r.nome, photosMap, 'w-7 h-7 text-[10px]')}
+                      <span class="font-semibold text-slate-100 truncate">${esc(r.nome)}</span>
+                    </div>
+                  </td>
+                  <td class="py-2 px-2 text-center font-bold text-amber-300">${r.gold}</td>
+                  <td class="py-2 px-2 text-center font-bold text-slate-200">${r.silver}</td>
+                  <td class="py-2 px-2 text-center font-bold text-orange-300">${r.bronze}</td>
+                  <td class="py-2 px-2 text-center font-extrabold text-white">${r.gold + r.silver + r.bronze}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="lg:col-span-7 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
+          <div class="bg-slate-800/80 px-4 py-2.5 border-b border-slate-800">
+            <h3 class="text-xs font-extrabold uppercase text-white">Pódios por Mês Fechado</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-800 text-[10px] uppercase text-slate-400">
+                  <th class="py-2 px-3">Mês</th>
+                  <th class="py-2 px-3">🥇 1º Lugar</th>
+                  <th class="py-2 px-3">🥈 2º Lugar</th>
+                  <th class="py-2 px-3">🥉 3º Lugar</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/70">
+                ${[...rows].reverse().map(r => `
+                  <tr class="hover:bg-slate-800/40">
+                    <td class="py-2 px-3 font-bold text-blue-300 whitespace-nowrap">${esc(r.mes)}</td>
+                    <td class="py-2 px-3 font-semibold text-amber-200 whitespace-nowrap">${esc(r.first || '—')}</td>
+                    <td class="py-2 px-3 text-slate-200 whitespace-nowrap">${esc(r.second || '—')}</td>
+                    <td class="py-2 px-3 text-orange-200 whitespace-nowrap">${esc(r.third || '—')}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `}
+  `;
+}
+
 export function initGameficacao(arg) {
   const container = (arg && arg.nodeType === 1) ? arg : arg?.container;
   if (!container) return;
@@ -621,10 +764,13 @@ export function initGameficacao(arg) {
     panel: 'teleoperadores',
     activeMonth: '2026-12',
     startISO: '2026-12-01',
-    endISO: yesterdayISO
+    endISO: yesterdayISO,
+    histSector: 'teleoperadores',
+    histYear: 'TODOS'
   };
 
   let agentsBase = [];
+  let requestId = 0;
 
   container.innerHTML = `
     <div class="space-y-4">
@@ -636,7 +782,7 @@ export function initGameficacao(arg) {
             `).join('')}
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
+          <div id="gamef-date-controls" class="flex flex-wrap items-center gap-2">
             <input id="gamef-start" type="date" value="${state.startISO}" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
             <span class="text-xs text-slate-500">até</span>
             <input id="gamef-end" type="date" value="${state.endISO}" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
@@ -657,10 +803,16 @@ export function initGameficacao(arg) {
   `;
 
   const bodyEl = container.querySelector('#gamef-body');
+  const dateControlsEl = container.querySelector('#gamef-date-controls');
+  const monthsBarEl = container.querySelector('#gamef-months');
   const inpStart = container.querySelector('#gamef-start');
   const inpEnd = container.querySelector('#gamef-end');
 
   function syncButtons() {
+    const isChamp = state.panel === 'campeoes';
+    dateControlsEl.classList.toggle('hidden', isChamp);
+    monthsBarEl.classList.toggle('hidden', isChamp);
+
     container.querySelectorAll('.gamef-tab-btn').forEach(b => {
       const act = b.dataset.panel === state.panel;
       b.className = act
@@ -676,31 +828,52 @@ export function initGameficacao(arg) {
   }
 
   async function load(force = false) {
+    const myReq = ++requestId;
+    const targetPanel = state.panel;
     state.startISO = inpStart.value;
     state.endISO = inpEnd.value;
     syncButtons();
 
-    const panelCfg = PANELS.find(p => p.id === state.panel) || PANELS[0];
-    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Consultando ${esc(panelCfg.label)} (${dayBR(state.startISO)} a ${dayBR(state.endISO)})...</div>`;
+    const panelCfg = PANELS.find(p => p.id === targetPanel) || PANELS[0];
+    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando ${esc(panelCfg.label)}...</div>`;
 
     try {
+      if (targetPanel === 'campeoes') {
+        const [photosMap, podiumHistory] = await Promise.all([
+          loadPhotosMap(force),
+          fetchPodiumHistory(force)
+        ]);
+        if (myReq !== requestId) return;
+        bodyEl.innerHTML = renderChampionsHistoryView(podiumHistory, photosMap, state.histSector, state.histYear);
+        bodyEl.querySelectorAll('.ch-sector-btn').forEach(b => {
+          b.addEventListener('click', () => { state.histSector = b.dataset.chsector; load(false); });
+        });
+        bodyEl.querySelectorAll('.ch-year-btn').forEach(b => {
+          b.addEventListener('click', () => { state.histYear = b.dataset.chyear; load(false); });
+        });
+        return;
+      }
+
       const [agents, photosMap, podiumHistory] = await Promise.all([
         agentsBase.length && !force ? agentsBase : fetchAgentsBase(force),
         loadPhotosMap(force),
         fetchPodiumHistory(force)
       ]);
+      if (myReq !== requestId) return;
       agentsBase = agents;
 
       const rangeKeys = buildDateKeys(state.startISO, state.endISO);
+      const targetYear = (state.startISO || '').slice(0, 4) || String(new Date().getFullYear());
       let items = [], metricCols = [];
 
-      if (state.panel === 'helpdesk') {
+      if (targetPanel === 'helpdesk') {
         const hdAgents = agents.filter(a => a.normFuncao.includes('helpdesk'));
         const [chat, chatNota, hubsoft] = await Promise.all([
           fetchSmart(SHEETS.chat, 'A, C, J, R, S', 'C', state.startISO, state.endISO, { force }),
           fetchSmart(SHEETS.chatNota, 'A, C, U', 'C', state.startISO, state.endISO, { force }),
           fetchSmart(SHEETS.hubsoft, 'A, H', 'H', state.startISO, state.endISO, { force })
         ]);
+        if (myReq !== requestId) return;
         items = computeHelpdeskRanking({ chat, chatNota, hubsoft }, hdAgents, rangeKeys);
         metricCols = ['Chats', 'TMR', 'TMA', 'Nota', 'Hubsoft'];
       } else {
@@ -712,6 +885,7 @@ export function initGameficacao(arg) {
           fetchSmart(SHEETS.ligNota, 'A, B, E', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
           fetchSmart(SHEETS.hubsoft, 'A, H', 'H', state.startISO, state.endISO, { force })
         ]);
+        if (myReq !== requestId) return;
         items = computeTeleRanking({ ligRecebida, ligEfetuada, ligTabulacao, ligNota, hubsoft }, tpAgents, rangeKeys);
         metricCols = ['Rec.', 'Efe.', 'TMA', 'Nota', 'Tab.', 'Hub.'];
       }
@@ -726,11 +900,12 @@ export function initGameficacao(arg) {
             </div>
           </div>
         </div>
-        ${renderPodium(items, photosMap, podiumHistory, state.panel)}
+        ${renderPodium(items, photosMap, podiumHistory, targetPanel, targetYear)}
         ${renderDesktopTable(items, metricCols, photosMap)}
         ${renderMobileCards(items, metricCols, photosMap)}
       `;
     } catch (err) {
+      if (myReq !== requestId) return;
       bodyEl.innerHTML = `<div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200"><strong>Erro ao consultar Gameficação:</strong> ${esc(err.message)}</div>`;
     }
   }
