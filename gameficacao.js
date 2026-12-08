@@ -202,6 +202,57 @@ function getPatente(pctNum) {
   return PATENTES.find(p => pctNum >= p.min) || PATENTES[PATENTES.length - 1];
 }
 
+// Modal único no document.body para expandir imagem do colaborador sem recorte de overflow/z-index
+function getOrCreatePhotoModal() {
+  let modal = document.getElementById('gamef-photo-modal');
+  if (modal) return modal;
+
+  modal = document.createElement('div');
+  modal.id = 'gamef-photo-modal';
+  modal.className = 'hidden fixed inset-0 z-[90] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4';
+  modal.innerHTML = `
+    <div class="relative max-w-md w-full rounded-2xl border border-sky-400/25 bg-[#071022]/95 shadow-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between gap-3">
+        <h3 id="gamef-modal-name" class="text-sm font-extrabold text-white truncate"></h3>
+        <button id="gamef-modal-close" type="button" title="Fechar (Esc)"
+          class="w-8 h-8 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-200 flex items-center justify-center text-lg leading-none transition">×</button>
+      </div>
+      <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800 flex items-center justify-center max-h-[75vh] p-2">
+        <img id="gamef-modal-img" src="" alt="" referrerpolicy="no-referrer"
+          class="max-h-[72vh] w-auto max-w-full object-contain rounded-lg" />
+      </div>
+    </div>
+  `;
+
+  const closeModal = () => {
+    modal.classList.add('hidden');
+    const img = modal.querySelector('#gamef-modal-img');
+    if (img) img.src = '';
+  };
+
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal || e.target.closest('#gamef-modal-close')) closeModal();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeModal();
+  });
+
+  document.body.appendChild(modal);
+  return modal;
+}
+
+function openPhotoModal(src, name) {
+  if (!src) return;
+  const modal = getOrCreatePhotoModal();
+  const img = modal.querySelector('#gamef-modal-img');
+  const title = modal.querySelector('#gamef-modal-name');
+  title.textContent = name || 'Colaborador';
+  img.alt = name || 'Colaborador';
+  img.src = src;
+  modal.classList.remove('hidden');
+}
+
 let memoryPhotos = null;
 try { memoryPhotos = JSON.parse(localStorage.getItem(PHOTOS_CACHE_KEY) || 'null'); } catch {}
 
@@ -302,11 +353,13 @@ function renderAvatar(nome, photosMap, sizeClass = 'w-8 h-8 text-[11px]') {
   const url = resolvePhoto(nome, photosMap);
   if (url) {
     return `
-      <div class="${sizeClass} rounded-full overflow-hidden bg-slate-800 border border-slate-700 shrink-0 flex items-center justify-center font-bold text-blue-300">
-        <img src="${esc(url)}" alt="${esc(nome)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="w-full h-full object-cover"
-          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <button type="button" data-zoom-src="${esc(url)}" data-zoom-name="${esc(nome)}" title="Clique para ampliar a imagem de ${esc(nome)}"
+        class="gamef-avatar-zoom group relative ${sizeClass} rounded-full overflow-hidden bg-slate-800 border border-slate-700 hover:border-sky-400/80 shrink-0 flex items-center justify-center font-bold text-blue-300 cursor-zoom-in transition focus:outline-none">
+        <img src="${esc(url)}" alt="${esc(nome)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+          class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-150"
+          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'; const b=this.closest('button'); if(b){ b.removeAttribute('data-zoom-src'); b.classList.remove('cursor-zoom-in'); b.classList.add('cursor-default'); }" />
         <span style="display:none" class="w-full h-full items-center justify-center">${initials}</span>
-      </div>`;
+      </button>`;
   }
   return `
     <div class="${sizeClass} rounded-full bg-gradient-to-br from-blue-600/30 to-slate-800 border border-blue-500/30 shrink-0 flex items-center justify-center font-bold text-blue-300">
@@ -808,6 +861,13 @@ export function initGameficacao(arg) {
   const monthsBarEl = container.querySelector('#gamef-months');
   const inpStart = container.querySelector('#gamef-start');
   const inpEnd = container.querySelector('#gamef-end');
+
+  // Delegação única para expandir qualquer avatar clicável da Gameficação
+  bodyEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.gamef-avatar-zoom[data-zoom-src]');
+    if (!btn) return;
+    openPhotoModal(btn.dataset.zoomSrc, btn.dataset.zoomName);
+  });
 
   function syncButtons() {
     const isChamp = state.panel === 'campeoes';
