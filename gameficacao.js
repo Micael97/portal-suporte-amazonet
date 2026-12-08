@@ -88,6 +88,7 @@ function buildDateKeys(startISO, endISO) {
   return keys;
 }
 
+// Teleoperadores: Segunda a Sábado (exclui domingo)
 function countWorkdaysMonSat(keys) {
   let c = 0;
   for (const k of keys) {
@@ -263,7 +264,7 @@ async function fetchPodiumHistory(force = false) {
   return list;
 }
 
-// Conta troféus apenas da temporada anual (targetYear), zerando a cada ano
+// Conta troféus da temporada anual (targetYear), zerando a cada ano
 function countAgentTrophies(agentName, sectorId, historyList, targetYear) {
   const target = norm(agentName);
   const yearStr = String(targetYear || '');
@@ -357,9 +358,10 @@ async function fetchSmart(sheetName, selectCols, dateCol, startISO, endISO, { fu
   return table;
 }
 
+// Helpdesk conta todos os dias do período (Seg–Dom, incluindo domingo)
 function computeHelpdeskRanking(tables, agents, rangeKeys) {
   const keySet = new Set(rangeKeys);
-  const workdays = countWorkdaysMonSat(rangeKeys);
+  const periodAllDays = Math.max(rangeKeys.length, 1);
   const stats = {};
   agents.forEach(a => {
     stats[a.normNome] = {
@@ -399,7 +401,7 @@ function computeHelpdeskRanking(tables, agents, rangeKeys) {
   });
 
   const cfg = RULES.helpdesk;
-  const metaVol = cfg.metaDiaChats * workdays;
+  const metaVol = cfg.metaDiaChats * periodAllDays;
   const metaNotasPiso = metaVol * RULES.amostragemPiso;
 
   return Object.values(stats).map(s => {
@@ -427,6 +429,7 @@ function computeHelpdeskRanking(tables, agents, rangeKeys) {
   }).sort((a, b) => b.ipcNum - a.ipcNum);
 }
 
+// Teleoperadores conta Segunda a Sábado (exclui domingo), TMA padrão PABX = apenas Recebidas
 function computeTeleRanking(tables, agents, rangeKeys) {
   const keySet = new Set(rangeKeys);
   const workdays = countWorkdaysMonSat(rangeKeys);
@@ -490,7 +493,6 @@ function computeTeleRanking(tables, agents, rangeKeys) {
   const metaEfe = cfg.metaDiaEfe * workdays;
 
   return Object.values(stats).map(s => {
-    // TMA padrão PABX: apenas Ligações Recebidas
     const tma = s.rec > 0 ? s.tRecM / s.rec : 0;
     const nota = s.notaC ? s.notaS / s.notaC : 0;
     const pctAval = s.rec > 0 ? s.avalTotal / s.rec : 0;
@@ -640,7 +642,6 @@ function renderChampionsHistoryView(podiumHistory, photosMap, histSector, histYe
     return true;
   });
 
-  // Quadro de medalhas consolidado
   const tally = {};
   const addMedal = (name, type) => {
     const clean = String(name || '').trim();
