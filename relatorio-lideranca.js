@@ -150,7 +150,6 @@ const findHeaderIdx = (cols, kws) => {
   return -1;
 };
 
-// Localiza coluna pela letra exata do Google Sheets (ex.: 'O' -> Coluna O)
 const findColByLetter = (cols, letter, fallback) => {
   const target = String(letter || '').toUpperCase();
   const idx = (cols || []).findIndex(c => String(c?.id || '').toUpperCase() === target);
@@ -227,7 +226,6 @@ const lidDataLabelsPlugin = {
           }
         });
 
-        // Mostra rótulos internos apenas quando há 2+ status distintos (evita duplicar o total)
         if (activeSegs > 1) {
           dsList.forEach((ds, dsIdx) => {
             const meta = chart.getDatasetMeta(dsIdx);
@@ -397,7 +395,6 @@ function processHubsoft(hubTable, keySet, findAgent) {
   const cols = hubTable?.cols || [];
   const idxAg = findColByLetter(cols, 'A', 0);
   const idxDt = findColByLetter(cols, 'H', 7);
-  // Travado na Coluna O (Status Hubsoft) para não colidir com colunas anteriores
   const idxStatus = findColByLetter(cols, 'O', 14);
   const idxTipo = findHeaderIdx(cols, ['tipo', 'assunto', 'categoria']);
   const idxMotivo = findHeaderIdx(cols, ['motivo', 'fechamento', 'solucao']);
@@ -664,8 +661,7 @@ export function initRelatorioLideranca(arg) {
     startISO: addDaysISO(yesterdayISO, -6),
     endISO: yesterdayISO,
     leader: 'TODOS',
-    agent: '',
-    preset: 'semanal'
+    agent: ''
   };
 
   let agentsBase = [];
@@ -674,7 +670,7 @@ export function initRelatorioLideranca(arg) {
 
   container.innerHTML = `
     <div class="space-y-4">
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div id="lid-sector-tabs" class="flex flex-wrap items-center gap-2">
             ${SECTORS.map(s => `
@@ -687,42 +683,38 @@ export function initRelatorioLideranca(arg) {
           </button>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 items-end">
+        <div class="flex flex-wrap items-end gap-2">
           <div>
             <label for="lid-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Inicial</label>
-            <input id="lid-start" type="date" value="${state.startISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            <input id="lid-start" type="date" value="${state.startISO}" class="w-[138px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
           </div>
           <div>
             <label for="lid-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Final</label>
-            <input id="lid-end" type="date" value="${state.endISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            <input id="lid-end" type="date" value="${state.endISO}" class="w-[138px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
           </div>
+          <button id="lid-apply" type="button" class="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">
+            Aplicar
+          </button>
+
+          <div class="hidden sm:block h-7 w-px bg-slate-800 mx-1"></div>
+
           <div>
             <label for="lid-view-mode" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Exibição</label>
-            <select id="lid-view-mode" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+            <select id="lid-view-mode" class="w-[116px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
               <option value="equipe" selected>Equipe</option>
               <option value="individual">Individual</option>
             </select>
           </div>
           <div>
             <label for="lid-leader" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Liderança</label>
-            <select id="lid-leader" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+            <select id="lid-leader" class="w-[164px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
               ${LEADERS.map(l => `<option value="${l.id}">${esc(l.label)}</option>`).join('')}
             </select>
           </div>
           <div id="lid-agent-wrap" class="hidden">
             <label for="lid-agent" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Operador</label>
-            <select id="lid-agent" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"></select>
+            <select id="lid-agent" class="w-[186px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"></select>
           </div>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" data-preset="diario" class="lid-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition">Ontem</button>
-            <button type="button" data-preset="semanal" class="lid-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition">7 dias</button>
-            <button type="button" data-preset="mensal" class="lid-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition">31 dias</button>
-            <button type="button" data-preset="mes_atual" class="lid-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition">Mês Atual</button>
-          </div>
-          <button id="lid-apply" type="button" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Aplicar</button>
         </div>
       </div>
 
@@ -748,12 +740,6 @@ export function initRelatorioLideranca(arg) {
       b.className = act
         ? 'lid-sec-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
         : 'lid-sec-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
-    });
-    container.querySelectorAll('.lid-pre-btn').forEach(b => {
-      const act = b.dataset.preset === state.preset;
-      b.className = act
-        ? 'lid-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-800 text-blue-300 border border-blue-500/60 transition'
-        : 'lid-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
     });
   }
 
@@ -811,6 +797,9 @@ export function initRelatorioLideranca(arg) {
     const hasHub = ds.hubAgents.length > 0;
     const hasHour = Boolean(ds.byHour && Object.values(ds.byHour).some(v => v > 0));
     const hubHeight = Math.max(220, ds.hubAgents.length * 36 + 64);
+
+    // Cor unificada para todos os gráficos de barras de ranking (Tabulações, Tipo e Motivo Hubsoft)
+    const rankingBarColor = isHd ? '#06b6d4' : '#f97316';
 
     const kpiHtml = `
       <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -929,7 +918,7 @@ export function initRelatorioLideranca(arg) {
         }
       </div>
 
-      <!-- 2. Distribuição de Atendimento por Hora (07h às 22h) — acima de Operadores × Status Hubsoft -->
+      <!-- 2. Distribuição de Atendimento por Hora (07h às 22h) -->
       ${isHd
         ? chartCard('lid-ch-hour', 'Distribuição de Atendimento por Hora (07h às 22h)', `Volume horário — ${ds.modeLabel}`, hasHour, 'Sem registros horários neste período.', 'h-64')
         : chartCard('lid-ch-hour', 'Distribuição de Atendimento por Hora (07h às 22h)', 'Indisponível para Teleoperadores', false, 'As abas LIG. RECEBIDA e LIG. EFETUADA consolidam apenas totais diários (sem horário por ligação).')
@@ -1107,10 +1096,10 @@ export function initRelatorioLideranca(arg) {
       }));
     }
 
-    // Render: Tabulações, Tipo Hubsoft e Motivo Hubsoft
-    renderHBar(Chart, 'lid-ch-tab', ds.byTab, isHd ? '#0891b2' : '#ea580c');
-    renderHBar(Chart, 'lid-ch-tipo', ds.hubTipo, isHd ? '#38bdf8' : '#fb923c');
-    renderHBar(Chart, 'lid-ch-motivo', ds.hubMotivo, isHd ? '#0e7490' : '#c2410c');
+    // Render: Tabulações, Tipo Hubsoft e Motivo Hubsoft (mesma cor unificada)
+    renderHBar(Chart, 'lid-ch-tab', ds.byTab, rankingBarColor);
+    renderHBar(Chart, 'lid-ch-tipo', ds.hubTipo, rankingBarColor);
+    renderHBar(Chart, 'lid-ch-motivo', ds.hubMotivo, rankingBarColor);
   }
 
   async function load(force = false) {
@@ -1214,24 +1203,11 @@ export function initRelatorioLideranca(arg) {
     load(false);
   });
 
-  container.querySelectorAll('.lid-pre-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.preset = btn.dataset.preset;
-      if (state.preset === 'diario') { state.startISO = yesterdayISO; state.endISO = yesterdayISO; }
-      else if (state.preset === 'semanal') { state.startISO = addDaysISO(yesterdayISO, -6); state.endISO = yesterdayISO; }
-      else if (state.preset === 'mensal') { state.startISO = addDaysISO(yesterdayISO, -30); state.endISO = yesterdayISO; }
-      else if (state.preset === 'mes_atual') { state.startISO = `${todayISO.slice(0, 7)}-01`; state.endISO = yesterdayISO; }
-      inpStart.value = state.startISO;
-      inpEnd.value = state.endISO;
-      load(false);
-    });
-  });
+  const onDateKey = (e) => { if (e.key === 'Enter') load(false); };
+  inpStart.addEventListener('keydown', onDateKey);
+  inpEnd.addEventListener('keydown', onDateKey);
 
-  container.querySelector('#lid-apply').addEventListener('click', () => {
-    state.preset = 'custom';
-    load(false);
-  });
-
+  container.querySelector('#lid-apply').addEventListener('click', () => load(false));
   container.querySelector('#lid-refresh').addEventListener('click', () => load(true));
 
   load(false);
