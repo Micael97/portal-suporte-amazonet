@@ -211,9 +211,6 @@ async function ensureChartJS() {
       document.head.appendChild(s);
     });
   }
-  if (!window.Chart.registry.plugins.get('ipcBarLabels')) {
-    window.Chart.register(ipcBarLabelsPlugin);
-  }
   return window.Chart;
 }
 
@@ -852,6 +849,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
     if (isLeader) {
       charts.push(new Chart(container.querySelector('#ipc-ch-rank'), {
         type: 'bar',
+        plugins: [ipcBarLabelsPlugin],
         data: {
           labels: rows.map(r => r.nome),
           datasets: [{
@@ -864,7 +862,11 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
         options: {
           indexAxis: 'y', responsive: true, maintainAspectRatio: false,
           layout: { padding: { right: 48 } },
-          plugins: { legend: { display: false }, ipcBarLabels: { enabled: true } },
+          plugins: {
+            legend: { display: false },
+            datalabels: { display: false },
+            ipcBarLabels: { enabled: true }
+          },
           scales: {
             x: { min: 0, max: 105, grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 }, callback: v => `${v}%` } },
             y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 10 } } }
@@ -875,6 +877,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
 
     charts.push(new Chart(container.querySelector('#ipc-ch-pillars'), {
       type: 'bar',
+      plugins: [ipcBarLabelsPlugin],
       data: {
         labels: pillarLabels,
         datasets: [{
@@ -887,7 +890,11 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
       options: {
         responsive: true, maintainAspectRatio: false,
         layout: { padding: { top: 22 } },
-        plugins: { legend: { display: false }, ipcBarLabels: { enabled: true } },
+        plugins: {
+          legend: { display: false },
+          datalabels: { display: false },
+          ipcBarLabels: { enabled: true }
+        },
         scales: {
           x: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 11 } } },
           y: { min: 0, max: 110, grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 }, callback: v => `${v}%` } }
