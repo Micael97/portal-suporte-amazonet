@@ -154,7 +154,7 @@ function getFallbackUid() {
   }
 }
 
-function safeKey(uid) {
+function safeMapKey(uid) {
   return String(uid || '').replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
@@ -323,16 +323,28 @@ let activeStopper = null;
 
 export function stopEscalaHelpdesk() {
   if (typeof activeStopper === 'function') {
-    activeStopper();
+    const res = activeStopper();
     activeStopper = null;
+    return res;
   }
+  return Promise.resolve();
 }
 
-export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', userName = '', userEmail = '' }) {
+export function initEscalaHelpdesk({
+  db,
+  container,
+  isLeader = false,
+  isCreator = false,
+  userUid = '',
+  userName = '',
+  userEmail = ''
+}) {
   if (!container) return;
   stopEscalaHelpdesk();
 
-  const myUid = safeKey(userUid || getFallbackUid());
+  // Mantém myUid idêntico ao request.auth.uid para bater com as Regras do Firestore
+  const myUid = String(userUid || getFallbackUid()).trim();
+  const myObsKey = safeMapKey(myUid);
   const domName = document.getElementById('user-name')?.textContent?.trim();
   const myName = String(userName || domName || userEmail || 'Líder').trim();
 
@@ -553,7 +565,8 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
     if (!isSessionAlive(sess)) return 'idle';
     if (sess.holderUid === myUid) return 'holder';
     const invitedList = Array.isArray(sess.invited) ? sess.invited : [];
-    const explicitlyInvited = invitedList.some(i => i.uid === myUid);
+    const invitedUids = Array.isArray(sess.invitedUids) ? sess.invitedUids : [];
+    const explicitlyInvited = invitedUids.includes(myUid) || invitedList.some(i => i.uid === myUid);
     if (sess.inviteAllLeaders || explicitlyInvited) return 'coeditor';
     return 'observer';
   }
@@ -563,7 +576,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
     return r === 'holder' || r === 'coeditor';
   }
 
-  // Líderes veem o rascunho ao vivo enquanto existir; agentes sempre veem apenas a escala oficial aprovada
+  // Líderes veem o rascunho ao vivo enquanto existir; agentes veem apenas a escala oficial aprovada
   function getDisplayedGrid() {
     if (isLeader && state.draftGrid) return state.draftGrid;
     return state.officialGrid;
@@ -617,7 +630,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
     if (role !== 'observer' && role !== 'coeditor') return;
     try {
       await updateDoc(getDocRef(docKey), {
-        [`observers.${myUid}`]: { uid: myUid, name: myName, lastSeen: Date.now() }
+        [`observers.${myObsKey}`]: { uid: myUid, name: myName, lastSeen: Date.now() }
       });
     } catch (err) {
       console.warn('Falha ao registrar presença de observador:', err.message);
@@ -644,14 +657,31 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
   async function startEditSession(forceTakeover = false) {
     if (!db || !isLeader) return;
     const docKey = getDocKey();
-    if (!forceTakeover && isSessionAlive() && state.editSession.holderUid !== myUid) {
-      showFeedback('warn', `${state.editSession.holderName} já está editando esta escala.`);
-      return;
+    const activeForeign = isSessionAlive() && state.editSession.holderUid !== myUid;
+
+    if (activeForeign) {
+      if (!forceTakeover || !isCreator) {
+        showFeedback('warn', `${state.editSession.holderName} já está editando esta escala.`);
+        return;
+      }
+      if (!window.confirm(
+        `${state.editSession.holderName} está editando esta escala agora.\n\n` +
+        `Como O Criador, deseja assumir a titularidade imediatamente? O rascunho atual será mantido sem perda de dados.`
+      )) {
+        return;
+      }
     }
 
     const baseOfficial = cloneObj(state.officialGrid);
     const baseDraft = state.draftGrid ? cloneObj(state.draftGrid) : cloneObj(baseOfficial);
     const nowISO = new Date().toISOString();
+    const prevHolderName = state.editSession?.holderName || 'outro líder';
+
+    const actionMsg = activeForeign
+      ? `${myName} (O Criador) assumiu a edição em andamento de ${prevHolderName}.`
+      : forceTakeover
+        ? `${myName} assumiu a edição após inatividade.`
+        : `${myName} iniciou a edição da escala.`;
 
     const newSession = {
       active: true,
@@ -660,27 +690,43 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
       startedAt: nowISO,
       lastHeartbeat: Date.now(),
       invited: [],
+      invitedUids: [],
       inviteAllLeaders: false,
       requests: [],
-      lastAction: forceTakeover
-        ? `${myName} assumiu a edição após inatividade.`
-        : `${myName} iniciou a edição da escala.`,
+      lastAction: actionMsg,
       lastActionBy: myName,
       lastActionAt: nowISO,
       lastCell: null
     };
 
+    const payload = {
+      monthKey: state.monthKey,
+      sector: state.sector,
+      grid: baseOfficial,
+      draftGrid: baseDraft,
+      hasPendingDraft: state.hasPendingDraft || false,
+      editSession: newSession,
+      updatedAt: nowISO
+    };
+
+    if (activeForeign) {
+      payload.pendingHistory = arrayUnion({
+        id: `${Date.now()}_takeover`,
+        at: nowISO,
+        byUid: myUid,
+        byName: myName,
+        type: 'takeover',
+        staffName: 'Sessão de Edição',
+        dayLabel: getMonthCfg().label,
+        from: prevHolderName,
+        to: myName,
+        summary: actionMsg
+      });
+    }
+
     try {
       setStatusText('Abrindo edição...');
-      await setDoc(getDocRef(docKey), {
-        monthKey: state.monthKey,
-        sector: state.sector,
-        grid: baseOfficial,
-        draftGrid: baseDraft,
-        hasPendingDraft: state.hasPendingDraft || false,
-        editSession: newSession,
-        updatedAt: nowISO
-      }, { merge: true });
+      await setDoc(getDocRef(docKey), payload, { merge: true });
       state.docExists = true;
       startHeartbeat(docKey);
       setStatusText('Modo Edição ativo ✓', 2000);
@@ -713,10 +759,12 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
   async function leaveCoEditing() {
     if (!db || !isLeader || !isSessionAlive()) return;
     const invited = (state.editSession.invited || []).filter(i => i.uid !== myUid);
+    const invitedUids = invited.map(i => i.uid);
     try {
       await updateDoc(getDocRef(), {
         'editSession.invited': invited,
-        [`observers.${myUid}`]: deleteField()
+        'editSession.invitedUids': invitedUids,
+        [`observers.${myObsKey}`]: deleteField()
       });
       showFeedback('ok', 'Você saiu da coedição.');
     } catch (err) {
@@ -734,7 +782,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
     try {
       await updateDoc(getDocRef(), {
         'editSession.requests': arrayUnion({ uid: myUid, name: myName, at: new Date().toISOString() }),
-        [`observers.${myUid}`]: { uid: myUid, name: myName, lastSeen: Date.now() }
+        [`observers.${myObsKey}`]: { uid: myUid, name: myName, lastSeen: Date.now() }
       });
       showFeedback('ok', `Solicitação enviada para ${state.editSession.holderName}.`);
     } catch (err) {
@@ -748,10 +796,12 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
     if (!invited.some(i => i.uid === targetUid)) {
       invited.push({ uid: targetUid, name: targetName });
     }
+    const invitedUids = invited.map(i => i.uid);
     const requests = (state.editSession.requests || []).filter(r => r.uid !== targetUid);
     try {
       await updateDoc(getDocRef(), {
         'editSession.invited': invited,
+        'editSession.invitedUids': invitedUids,
         'editSession.requests': requests,
         'editSession.lastAction': `${myName} convidou ${targetName} para editar junto.`,
         'editSession.lastActionAt': new Date().toISOString()
@@ -765,9 +815,11 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
   async function revokeLeaderInvite(targetUid, targetName) {
     if (!db || !isLeader || getMyRoleInSession() !== 'holder') return;
     const invited = (state.editSession.invited || []).filter(i => i.uid !== targetUid);
+    const invitedUids = invited.map(i => i.uid);
     try {
       await updateDoc(getDocRef(), {
         'editSession.invited': invited,
+        'editSession.invitedUids': invitedUids,
         'editSession.lastAction': `${myName} removeu ${targetName} da coedição.`,
         'editSession.lastActionAt': new Date().toISOString()
       });
@@ -854,7 +906,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
   async function saveBulkDraft(newGrid, summaryText) {
     if (!db || !isLeader) return;
     if (isSessionAlive() && !canIEditNow()) {
-      showFeedback('warn', `${state.editSession.holderName} está editando esta escala. Aguarde ou solicite convite.`);
+      showFeedback('warn', `${state.editSession.holderName} está editando esta escala. ${isCreator ? 'Clique em "Sobrescrever e Assumir" antes de importar.' : 'Aguarde ou solicite convite.'}`);
       return;
     }
 
@@ -872,9 +924,12 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
       summary: summaryText
     };
 
+    const existingInvited = Array.isArray(state.editSession?.invited) ? state.editSession.invited : [];
     const sessionPayload = isSessionAlive()
       ? {
           ...state.editSession,
+          invited: existingInvited,
+          invitedUids: existingInvited.map(i => i.uid),
           lastHeartbeat: Date.now(),
           lastAction: `${myName}: ${summaryText}`,
           lastActionBy: myName,
@@ -888,6 +943,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
           startedAt: nowISO,
           lastHeartbeat: Date.now(),
           invited: [],
+          invitedUids: [],
           inviteAllLeaders: false,
           requests: [],
           lastAction: `${myName}: ${summaryText}`,
@@ -905,7 +961,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
         draftGrid: cloneObj(newGrid),
         hasPendingDraft: true,
         editSession: sessionPayload,
-        pendingHistory: [...(state.pendingHistory || []), logEntry],
+        pendingHistory: arrayUnion(logEntry),
         updatedAt: nowISO
       }, { merge: true });
       state.docExists = true;
@@ -920,7 +976,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
   async function approveAndPublish() {
     if (!db || !isLeader) return;
     const role = getMyRoleInSession();
-    if (isSessionAlive() && role !== 'holder') {
+    if (isSessionAlive() && role !== 'holder' && !isCreator) {
       showFeedback('warn', `Apenas ${state.editSession.holderName} (titular da edição) pode aprovar e publicar esta sessão.`);
       return;
     }
@@ -961,7 +1017,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
     const mergedHistory = [...(state.approvedHistory || []), ...stamped, approvalEntry]
       .slice(-MAX_APPROVED_HISTORY);
 
-    const affectedNames = [...new Set(pending.map(p => p.staffName).filter(Boolean))].slice(0, 6);
+    const affectedNames = [...new Set(pending.filter(p => p.type === 'cell').map(p => p.staffName).filter(Boolean))].slice(0, 6);
     const agentNotice = {
       id: `${Date.now()}`,
       approvedAt: nowISO,
@@ -983,6 +1039,10 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
         hasPendingDraft: false,
         editSession: {
           active: false,
+          invited: [],
+          invitedUids: [],
+          inviteAllLeaders: false,
+          requests: [],
           lastAction: `Aprovada e publicada por ${myName}`,
           lastActionAt: nowISO
         },
@@ -1005,7 +1065,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
   async function discardDraft() {
     if (!db || !isLeader) return;
     const role = getMyRoleInSession();
-    if (isSessionAlive() && role !== 'holder') {
+    if (isSessionAlive() && role !== 'holder' && !isCreator) {
       showFeedback('warn', `Apenas ${state.editSession.holderName} pode descartar este rascunho.`);
       return;
     }
@@ -1018,6 +1078,10 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
         hasPendingDraft: false,
         pendingHistory: [],
         'editSession.active': false,
+        'editSession.invited': [],
+        'editSession.invitedUids': [],
+        'editSession.inviteAllLeaders': false,
+        'editSession.requests': [],
         'editSession.lastAction': `Rascunho descartado por ${myName}`,
         'editSession.lastActionAt': new Date().toISOString(),
         'editSession.lastCell': null,
@@ -1168,9 +1232,15 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
         editBtn.textContent = 'Sair da Coedição';
         editBtn.className = 'px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition';
       } else if (role === 'observer') {
-        editBtn.disabled = true;
-        editBtn.textContent = 'Bloqueado (Em Edição)';
-        editBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-800/60 border border-slate-700 text-xs font-semibold text-slate-500 cursor-not-allowed';
+        if (isCreator) {
+          editBtn.disabled = false;
+          editBtn.textContent = 'Assumir (O Criador)';
+          editBtn.className = 'px-3 py-1.5 rounded-lg bg-amber-600/90 hover:bg-amber-500 text-xs font-bold text-white transition';
+        } else {
+          editBtn.disabled = true;
+          editBtn.textContent = 'Bloqueado (Em Edição)';
+          editBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-800/60 border border-slate-700 text-xs font-semibold text-slate-500 cursor-not-allowed';
+        }
       } else {
         editBtn.disabled = false;
         editBtn.textContent = state.hasPendingDraft ? 'Continuar Edição' : 'Editar Escala';
@@ -1205,7 +1275,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
               ✏️ Modo Edição Ao Vivo (Rascunho) — Clique nas células para alterar (Vazio → F → HE → FE → FER → Vazio)
             </p>
             <p class="text-[11px] text-slate-300">
-              Outros líderes estão acompanhando em tempo real (bloqueados até convite). Agentes só serão notificados após <strong>Aprovar e Publicar</strong>.
+              Outros líderes e supervisores acompanham em tempo real (bloqueados até convite). Agentes só serão notificados após <strong>Aprovar e Publicar</strong>.
               ${pendingCnt ? ` • <strong class="text-amber-300">${pendingCnt} movimentação(ões) pendente(s)</strong>` : ''}
             </p>
           </div>
@@ -1256,19 +1326,27 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
               ✅ Você foi convidado por ${esc(sess.holderName)} para editar esta escala ao vivo
             </p>
             <p class="text-[11px] text-slate-300">
-              Clique nas células para editar junto em tempo real. A publicação final e notificação aos agentes ficam sob controle de <strong>${esc(sess.holderName)}</strong>.
+              Clique nas células para editar junto em tempo real. A publicação final e notificação aos agentes ficam sob controle de <strong>${esc(sess.holderName)}</strong>${isCreator ? ' (ou O Criador)' : ''}.
             </p>
           </div>
-          <span class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-950/70 border border-emerald-700/60 text-emerald-200">
-            Última ação: ${esc(sess.lastAction || '—')}
-          </span>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-950/70 border border-emerald-700/60 text-emerald-200">
+              Última ação: ${esc(sess.lastAction || '—')}
+            </span>
+            ${isCreator ? `
+              <button id="esc-approve-btn" type="button"
+                class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
+                Aprovar e Publicar
+              </button>` : ''}
+          </div>
         </div>
       `;
       collabBarEl.classList.remove('hidden');
+      bindCollabEvents();
       return;
     }
 
-    // 3. Outro líder editando — Observador bloqueado ao vivo
+    // 3. Outro líder/supervisor editando — Observador bloqueado ao vivo (O Criador pode sobrescrever)
     if (role === 'observer') {
       const alreadyRequested = reqs.some(r => r.uid === myUid);
       collabBarEl.className = 'rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-3 text-xs text-rose-100 space-y-1.5';
@@ -1284,14 +1362,21 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
               ${sess.lastActionAt ? ` (${esc(fmtDateTimeBR(sess.lastActionAt))})` : ''}
             </p>
           </div>
-          <button id="esc-request-invite" type="button" ${alreadyRequested ? 'disabled' : ''}
-            class="px-3 py-1.5 rounded-lg text-[11px] font-bold transition ${
-              alreadyRequested
-                ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
-                : 'bg-sky-600 hover:bg-sky-500 text-white'
-            }">
-            ${alreadyRequested ? 'Convite Solicitado ✓' : 'Solicitar Participação na Edição'}
-          </button>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="esc-request-invite" type="button" ${alreadyRequested ? 'disabled' : ''}
+              class="px-3 py-1.5 rounded-lg text-[11px] font-bold transition ${
+                alreadyRequested
+                  ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
+                  : 'bg-sky-600 hover:bg-sky-500 text-white'
+              }">
+              ${alreadyRequested ? 'Convite Solicitado ✓' : 'Solicitar Participação na Edição'}
+            </button>
+            ${isCreator ? `
+              <button id="esc-creator-override" type="button"
+                class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-[11px] font-bold text-white transition">
+                Sobrescrever e Assumir (O Criador)
+              </button>` : ''}
+          </div>
         </div>
       `;
       collabBarEl.classList.remove('hidden');
@@ -1347,6 +1432,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
     collabBarEl.querySelector('#esc-approve-btn')?.addEventListener('click', () => approveAndPublish());
     collabBarEl.querySelector('#esc-discard-btn')?.addEventListener('click', () => discardDraft());
     collabBarEl.querySelector('#esc-takeover-btn')?.addEventListener('click', () => startEditSession(true));
+    collabBarEl.querySelector('#esc-creator-override')?.addEventListener('click', () => startEditSession(true));
     collabBarEl.querySelector('#esc-request-invite')?.addEventListener('click', () => requestEditInvite());
     collabBarEl.querySelector('#esc-restore-default')?.addEventListener('click', () => {
       const def = DEFAULT_SCHEDULES[getDocKey()];
@@ -1376,7 +1462,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
       <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3 flex items-center justify-between gap-3">
         <div>
           <p class="font-bold text-white">Liberar edição para todos os líderes</p>
-          <p class="text-[11px] text-slate-400">Permite que qualquer líder online edite esta sessão com você.</p>
+          <p class="text-[11px] text-slate-400">Permite que qualquer líder ou supervisor online edite esta sessão com você.</p>
         </div>
         <button id="esc-toggle-open-invite" type="button"
           class="px-3 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition ${
@@ -1478,7 +1564,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
               ${approvedRev.map(h => `
                 <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span class="font-bold ${h.type === 'approval' ? 'text-emerald-300' : 'text-sky-300'}">${esc(h.byName)}</span>
+                    <span class="font-bold ${h.type === 'approval' ? 'text-emerald-300' : (h.type === 'takeover' ? 'text-amber-300' : 'text-sky-300')}">${esc(h.byName)}</span>
                     <span class="text-slate-200">• ${esc(h.summary)}</span>
                     ${h.approvedBy && h.type !== 'approval' ? `<span class="text-[10px] text-emerald-400/90 ml-1">(Aprovado por ${esc(h.approvedBy)})</span>` : ''}
                   </div>
@@ -1823,6 +1909,7 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
       const role = getMyRoleInSession();
       if (role === 'holder') pauseEditSession();
       else if (role === 'coeditor') leaveCoEditing();
+      else if (role === 'observer' && isCreator) startEditSession(true);
       else if (role === 'idle') startEditSession(isSessionStale());
     });
   }
@@ -1901,7 +1988,6 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
   container.querySelector('#esc-modal-close').addEventListener('click', () => modalEl.classList.add('hidden'));
   modalEl.addEventListener('click', (e) => { if (e.target === modalEl) modalEl.classList.add('hidden'); });
 
-  // Verifica periodicamente se uma trava de outro líder expirou (> 90s sem heartbeat)
   clockCheckTimer = setInterval(() => {
     if (isLeader && state.editSession?.active) {
       renderCollabBar();
@@ -1921,8 +2007,9 @@ export function initEscalaHelpdesk({ db, container, isLeader, userUid = '', user
     if (clockCheckTimer) { clearInterval(clockCheckTimer); clockCheckTimer = null; }
     window.removeEventListener('beforeunload', onBeforeUnload);
     if (getMyRoleInSession() === 'holder') {
-      pauseEditSession(getDocKey());
+      return pauseEditSession(getDocKey());
     }
+    return Promise.resolve();
   };
 
   subscribeCurrentSchedule();
