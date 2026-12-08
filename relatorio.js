@@ -95,6 +95,17 @@ const amzDataLabelsPlugin = {
         if (overlaps(box)) return;
         drawnBoxes.push(box);
 
+        if (type === 'line') {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+          if (typeof ctx.roundRect === 'function') {
+            ctx.beginPath();
+            ctx.roundRect(x1, y1, w, h, 3);
+            ctx.fill();
+          } else {
+            ctx.fillRect(x1, y1, w, h);
+          }
+        }
+
         ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = baseline;
         ctx.fillText(text, x, y);
       });
@@ -638,6 +649,7 @@ export function initRelatorio(container) {
       </div>`;
 
       if (hasDaily) {
+        const maxTmr = Math.max(...ds.daily.map(d => d.tmr), 1);
         addChart(Chart, 'ch-main', {
           type: 'bar',
           data: {
@@ -645,8 +657,8 @@ export function initRelatorio(container) {
             datasets: [
               { label: 'Atendimento Líquido', data: ds.daily.map(d => d.liq), backgroundColor: '#06b6d4', borderRadius: 4, yAxisID: 'y' },
               { label: 'Transferência', data: ds.daily.map(d => d.tr), backgroundColor: '#f59e0b', borderRadius: 4, yAxisID: 'y' },
-              { label: 'TMA', data: ds.daily.map(d => d.tma), valueFormat: 'duration', labelPosition: 'top', type: 'line', borderColor: '#38bdf8', backgroundColor: '#38bdf8', tension: 0.3, yAxisID: 'y1', pointRadius: 3 },
-              { label: '1º TMR', data: ds.daily.map(d => d.tmr), valueFormat: 'duration', labelPosition: 'bottom', type: 'line', borderColor: '#10b981', backgroundColor: '#10b981', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
+              { label: 'TMA', data: ds.daily.map(d => d.tma), valueFormat: 'duration', labelPosition: 'top', type: 'line', borderColor: '#38bdf8', backgroundColor: '#38bdf8', borderWidth: 1.5, pointRadius: 2.5, tension: 0.3, yAxisID: 'y1' },
+              { label: '1º TMR', data: ds.daily.map(d => d.tmr), valueFormat: 'duration', labelPosition: 'top', type: 'line', borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 1.5, pointRadius: 2.5, tension: 0.3, yAxisID: 'y2' }
             ]
           },
           options: {
@@ -655,7 +667,8 @@ export function initRelatorio(container) {
             scales: {
               x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
               y: { position: 'left', grace: '20%', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
-              y1: { position: 'right', grace: '20%', grid: { display: false }, ticks: { color: '#38bdf8', font: { size: 10 }, callback: v => fmtHMS(v) } }
+              y1: { position: 'right', grace: '20%', grid: { display: false }, ticks: { color: '#38bdf8', font: { size: 10 }, callback: v => fmtHMS(v) } },
+              y2: { display: false, min: 0, suggestedMax: Math.max(5, Math.ceil(maxTmr * 2.8)) }
             }
           }
         });
@@ -702,7 +715,7 @@ export function initRelatorio(container) {
             datasets: [
               { label: 'Lig. Recebida', data: ds.daily.map(d => d.rec), backgroundColor: '#f97316', borderRadius: 4, yAxisID: 'y' },
               { label: 'Lig. Efetuada', data: ds.daily.map(d => d.efe), backgroundColor: '#2563eb', borderRadius: 4, yAxisID: 'y' },
-              { label: 'TMA', data: ds.daily.map(d => d.tma), valueFormat: 'duration', labelPosition: 'top', type: 'line', borderColor: '#f43f5e', backgroundColor: '#f43f5e', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
+              { label: 'TMA', data: ds.daily.map(d => d.tma), valueFormat: 'duration', labelPosition: 'top', type: 'line', borderColor: '#f43f5e', backgroundColor: '#f43f5e', borderWidth: 1.5, pointRadius: 2.5, tension: 0.3, yAxisID: 'y1' }
             ]
           },
           options: {
