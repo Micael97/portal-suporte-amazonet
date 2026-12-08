@@ -1,0 +1,129 @@
+<style id="amazonet-neon-glass-theme">
+  :root {
+    --amz-bg-base: #020611;
+    --amz-surface: rgba(9, 20, 39, 0.72);
+    --amz-surface-deep: rgba(4, 11, 24, 0.76);
+    --amz-surface-head: rgba(14, 34, 62, 0.72);
+    --amz-border: rgba(148, 197, 255, 0.14);
+    --amz-border-strong: rgba(56, 189, 248, 0.34);
+    --amz-accent: #38bdf8;
+    --amz-accent-glow: 0 0 18px rgba(56, 189, 248, 0.32);
+  }
+
+  /* Fundo profundo com halos radiais ciano (topo-direita) e azul royal (base-esquerda) */
+  html,
+  body {
+    background-color: var(--amz-bg-base) !important;
+    background-image:
+      radial-gradient(circle at 72% 8%, rgba(14, 155, 196, 0.36) 0%, rgba(8, 52, 92, 0.18) 32%, transparent 62%),
+      radial-gradient(circle at 16% 92%, rgba(29, 78, 216, 0.34) 0%, rgba(13, 33, 94, 0.16) 36%, transparent 66%),
+      linear-gradient(180deg, #020611 0%, #030a18 52%, #020510 100%) !important;
+    background-attachment: fixed !important;
+    color: #e2e8f0;
+  }
+
+  /* Containers e cards em efeito vidro escuro */
+  .bg-slate-900,
+  .bg-slate-900\/70,
+  .bg-slate-900\/80,
+  .bg-slate-900\/90,
+  header,
+  nav,
+  aside {
+    background-color: var(--amz-surface) !important;
+    background-image: linear-gradient(180deg, rgba(56, 189, 248, 0.05) 0%, rgba(9, 20, 39, 0) 42%);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  }
+
+  /* Sub-superfícies, inputs, selects e botões inativos */
+  .bg-slate-950,
+  .bg-slate-950\/80,
+  .bg-slate-950\/70,
+  .bg-slate-950\/60 {
+    background-color: var(--amz-surface-deep) !important;
+  }
+
+  /* Cabeçalhos de tabela e botões neutros */
+  .bg-slate-800,
+  .bg-slate-800\/80 {
+    background-color: var(--amz-surface-head) !important;
+  }
+
+  /* Bordas translúcidas finas no padrão do card de login */
+  .border-slate-800,
+  .border-slate-800\/80,
+  .border-slate-800\/70 {
+    border-color: var(--amz-border) !important;
+  }
+
+  .border-slate-700 {
+    border-color: rgba(148, 197, 255, 0.22) !important;
+  }
+
+  .divide-slate-800\/80 > :not([hidden]) ~ :not([hidden]),
+  .divide-slate-800\/70 > :not([hidden]) ~ :not([hidden]) {
+    border-color: rgba(148, 197, 255, 0.1) !important;
+  }
+
+  /* Botões principais e abas ativas em ciano/azul luminoso */
+  .bg-blue-600 {
+    background-color: #0284c7 !important;
+    background-image: linear-gradient(135deg, #22b8f5 0%, #0284c7 62%, #0369a1 100%) !important;
+    border: 1px solid rgba(125, 211, 252, 0.45) !important;
+    box-shadow: var(--amz-accent-glow);
+  }
+
+  .bg-blue-600:hover,
+  .hover\:bg-blue-500:hover {
+    background-image: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 60%, #0284c7 100%) !important;
+    box-shadow: 0 0 22px rgba(56, 189, 248, 0.48);
+  }
+
+  /* Foco nos campos de data, texto e menus suspensos */
+  input:focus,
+  select:focus {
+    outline: none !important;
+    border-color: var(--amz-border-strong) !important;
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18) !important;
+  }
+
+  /* Garante leitura das opções de <select> no Windows/Chrome */
+  select option {
+    background-color: #061226;
+    color: #e2e8f0;
+  }
+
+  /* Corrige o fundo branco do autopreenchimento no login (E-mail e Senha) */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #f1f5f9 !important;
+    -webkit-box-shadow: 0 0 0 1000px #081529 inset !important;
+    caret-color: #f1f5f9;
+    transition: background-color 5000s ease-in-out 0s;
+  }
+
+  /* Ícone do calendário nos inputs type="date" visível no tema escuro */
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.85) sepia(0.2) saturate(2) hue-rotate(175deg);
+    cursor: pointer;
+  }
+
+  /* Barra de rolagem discreta combinando com o tema */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #020611;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(56, 189, 248, 0.25);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.45);
+  }
+</style>
