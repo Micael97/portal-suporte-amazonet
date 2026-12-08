@@ -1,25 +1,39 @@
 const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
+const CACHE_PREFIX = 'amz_rel_lid_v3_';
 
 const SHEETS = {
   agentesBase: 'AGENTES BASE',
   chat: 'CHAT',
   chatNota: 'CHAT NOTA',
-  ligRecebida: 'LIG. RECEBIDA',
-  ligEfetuada: 'LIG. EFETUADA',
-  ligNota: 'LIG. NOTA',
   hubsoft: 'HUBSOFT'
 };
 
-const LEADERS = ['TODAS', 'MICAEL', 'LEONARDO', 'WILL', 'LUCAS GABRIEL'];
-const TEAMS = [
-  { id: 'TODAS', label: 'Todas as Equipes' },
-  { id: 'MICAEL', label: 'Equipe Micael / Equipe 2' },
-  { id: 'LEONARDO', label: 'Equipe Leonardo / Equipe 1' }
+const LEADERS = [
+  { id: 'TODOS', label: 'Todas as Lideranças' },
+  { id: 'MICAEL', label: 'Micael' },
+  { id: 'LEONARDO', label: 'Leonardo' },
+  { id: 'WILL', label: 'Will' },
+  { id: 'LUCAS GABRIEL', label: 'Lucas Gabriel' }
 ];
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-const toISO = (dt) => dt ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}` : '';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[m]));
+
+const norm = (s) => String(s ?? '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const readCache = (k) => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch { return null; } };
+const writeCache = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+const toISO = (dt) => dt
+  ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+  : '';
+
 const dayBR = (iso) => (iso && iso.includes('-')) ? iso.split('-').reverse().join('/') : '—';
 
 function addDaysISO(iso, delta) {
@@ -29,6 +43,7 @@ function addDaysISO(iso, delta) {
   return toISO(dt);
 }
 
+// Gera todos os dias do intervalo (Seg–Dom, incluindo domingos)
 function buildDateKeys(startISO, endISO) {
   const keys = [];
   if (!startISO || !endISO || startISO > endISO) return keys;
@@ -42,12 +57,11 @@ function buildDateKeys(startISO, endISO) {
   return keys;
 }
 
-function isSunday(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getDay() === 0; }
-
 function fmtHMS(mins) {
   if (!mins || mins <= 0 || Number.isNaN(mins)) return '00:00:00';
   const sec = Math.round(mins * 60);
-  return [Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60].map(n => String(n).padStart(2, '0')).join(':');
+  return [Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60]
+    .map(n => String(n).padStart(2, '0')).join(':');
 }
 
 function parseGviz(text) {
@@ -73,7 +87,9 @@ function parseDate(cell) {
 
 function parseMins(cell) {
   if (!cell) return null;
-  if (Array.isArray(cell.v) && cell.v.length >= 2) return (+cell.v[0] || 0) * 60 + (+cell.v[1] || 0) + (+cell.v[2] || 0) / 60;
+  if (Array.isArray(cell.v) && cell.v.length >= 2) {
+    return (+cell.v[0] || 0) * 60 + (+cell.v[1] || 0) + (+cell.v[2] || 0) / 60;
+  }
   if (typeof cell.v === 'string') {
     const g = cell.v.match(/Date\(\d+,\d+,\d+,(\d+),(\d+),(\d+)\)/);
     if (g) return +g[1] * 60 + +g[2] + +g[3] / 60;
@@ -98,78 +114,121 @@ const cNum = (r, i) => {
   return Number.isNaN(n) ? null : n;
 };
 
-function maxDateFromRows(rows, colIndex) {
-  let maxISO = '';
-  for (const r of (rows || [])) {
-    const dk = toISO(parseDate(r.c?.[colIndex]));
-    if (dk && dk > maxISO) maxISO = dk;
+// Plugin local de rótulos (não polui outros gráficos do portal)
+const lidDataLabelsPlugin = {
+  id: 'lidDataLabels',
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    const isHorizontal = chart.options?.indexAxis === 'y';
+    const isStacked = Boolean(chart.options?.scales?.x?.stacked || chart.options?.scales?.y?.stacked);
+    const drawnBoxes = [];
+    const overlaps = (b) => drawnBoxes.some(o => !(b.x2 < o.x1 || b.x1 > o.x2 || b.y2 < o.y1 || b.y1 > o.y2));
+
+    ctx.save();
+    ctx.font = '700 10px system-ui, -apple-system, sans-serif';
+
+    if (isHorizontal && isStacked) {
+      const dsList = chart.data.datasets || [];
+      const rowCount = chart.data.labels?.length || 0;
+
+      dsList.forEach((ds, dsIdx) => {
+        const meta = chart.getDatasetMeta(dsIdx);
+        if (meta.hidden) return;
+        meta.data.forEach((el, i) => {
+          const val = Number(ds.data[i]) || 0;
+          if (val <= 0) return;
+          const segWidth = Math.abs(el.x - el.base);
+          const txt = val.toLocaleString('pt-BR');
+          const tw = ctx.measureText(txt).width;
+          if (segWidth >= tw + 8) {
+            ctx.fillStyle = '#0f172a';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(txt, (el.base + el.x) / 2, el.y);
+          }
+        });
+      });
+
+      // Total acumulado na ponta direita de cada barra empilhada
+      for (let i = 0; i < rowCount; i++) {
+        let sum = 0;
+        let lastEl = null;
+        dsList.forEach((ds, dsIdx) => {
+          const meta = chart.getDatasetMeta(dsIdx);
+          if (meta.hidden) return;
+          const v = Number(ds.data[i]) || 0;
+          if (v > 0) {
+            sum += v;
+            lastEl = meta.data[i];
+          }
+        });
+        if (sum > 0 && lastEl) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(sum.toLocaleString('pt-BR'), lastEl.x + 7, lastEl.y);
+        }
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    // Barras agrupadas + Linha de TMA
+    chart.data.datasets.forEach((ds, dsIdx) => {
+      const meta = chart.getDatasetMeta(dsIdx);
+      if (meta.hidden) return;
+      const type = meta.type || chart.config.type;
+
+      meta.data.forEach((el, i) => {
+        const raw = Number(ds.data[i]);
+        if (!raw || Number.isNaN(raw)) return;
+
+        const isDur = ds.valueFormat === 'duration';
+        const text = isDur ? fmtHMS(raw) : raw.toLocaleString('pt-BR');
+        const x = el.x;
+        const y = type === 'line' ? el.y - 8 : el.y - 4;
+        const color = type === 'line' ? (ds.borderColor || '#38bdf8') : '#e2e8f0';
+
+        const w = ctx.measureText(text).width + 6;
+        const h = 13;
+        const box = { x1: x - w / 2, y1: y - h, x2: x + w / 2, y2: y };
+        if (overlaps(box)) return;
+        drawnBoxes.push(box);
+
+        if (type === 'line') {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          if (typeof ctx.roundRect === 'function') {
+            ctx.beginPath();
+            ctx.roundRect(box.x1, box.y1, w, h, 3);
+            ctx.fill();
+          } else {
+            ctx.fillRect(box.x1, box.y1, w, h);
+          }
+        }
+
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(text, x, y);
+      });
+    });
+
+    ctx.restore();
   }
-  return maxISO;
-}
+};
 
 async function ensureChartJS() {
-  if (window.Chart) return window.Chart;
-  await new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js';
-    s.onload = res; s.onerror = () => rej(new Error('Falha ao carregar Chart.js.'));
-    document.head.appendChild(s);
-  });
+  if (!window.Chart) {
+    await new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js';
+      s.onload = res;
+      s.onerror = () => rej(new Error('Falha ao carregar Chart.js.'));
+      document.head.appendChild(s);
+    });
+  }
   return window.Chart;
-}
-
-async function fetchAgentsBase(force = false) {
-  const bust = force ? `&_=${Date.now()}` : '';
-  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.agentesBase)}&tq=${encodeURIComponent('select B, C, D')}${bust}`;
-  const table = parseGviz(await (await fetch(url)).text());
-  const seen = new Set(), list = [];
-  (table.rows || []).forEach(r => {
-    const nome = cTxt(r, 0), lider = cTxt(r, 1), funcao = cTxt(r, 2), n = norm(nome);
-    if (!n || n === 'nome' || n === 'agente' || n === 'bot service account' || seen.has(n)) return;
-    seen.add(n);
-    list.push({ nome, normNome: n, lider: norm(lider), funcao: norm(funcao) });
-  });
-  return list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-}
-
-async function fetchSmart(sheetName, selectCols, dateCol, dateIdxInSelect, startISO, endISO, { fullLocal = false, force = false } = {}) {
-  const bust = force ? `&_=${Date.now()}` : '';
-  const base = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
-
-  if (fullLocal) {
-    const table = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(`select ${selectCols}`)}${bust}`)).text());
-    return { table, meta: { sheetName, rows: table.rows.length, server: false, lastDateISO: maxDateFromRows(table.rows, dateIdxInSelect) } };
-  }
-
-  const [metaRes, maxRes] = await Promise.all([
-    fetch(`${base}&tq=${encodeURIComponent(`select ${dateCol} limit 1`)}${bust}`),
-    fetch(`${base}&tq=${encodeURIComponent(`select max(${dateCol})`)}${bust}`).catch(() => null)
-  ]);
-  const dType = parseGviz(await metaRes.text()).cols?.[0]?.type || 'string';
-  let serverMaxISO = '';
-  if (maxRes && maxRes.ok) {
-    try { serverMaxISO = toISO(parseDate(parseGviz(await maxRes.text()).rows?.[0]?.c?.[0])); } catch {}
-  }
-
-  const endNextISO = addDaysISO(endISO, 1);
-  let q = `select ${selectCols} limit 15000`, server = false;
-  if (dType === 'date') { q = `select ${selectCols} where ${dateCol} >= date '${startISO}' and ${dateCol} <= date '${endISO}'`; server = true; }
-  else if (dType === 'datetime') { q = `select ${selectCols} where ${dateCol} >= datetime '${startISO} 00:00:00' and ${dateCol} < datetime '${endNextISO} 00:00:00'`; server = true; }
-
-  let table = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(q)}${bust}`)).text());
-  if (server && !table.rows.length) {
-    const fb = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(`select ${selectCols} limit 15000`)}${bust}`)).text());
-    if (fb.rows.length) { table = fb; server = false; }
-  }
-
-  const rowsMaxISO = maxDateFromRows(table.rows, dateIdxInSelect);
-  return { table, meta: { sheetName, rows: table.rows.length, server, lastDateISO: rowsMaxISO > serverMaxISO ? rowsMaxISO : serverMaxISO } };
-}
-
-function matchLeader(val, filter) {
-  if (!filter || filter === 'TODAS') return true;
-  const v = norm(val), f = norm(filter);
-  return f === 'will' ? (v.includes('will') || v.includes('wilkem')) : v.includes(f);
 }
 
 function matchAgentName(rawName, targetNorm) {
@@ -180,185 +239,175 @@ function matchAgentName(rawName, targetNorm) {
   return p.length >= 2 && n.includes(p[0]) && n.includes(p[p.length - 1]);
 }
 
-function filterAgents(agentsBase, funcaoKeyword, leaderFilter, teamFilter) {
-  const eff = teamFilter !== 'TODAS' ? teamFilter : leaderFilter;
-  return agentsBase.filter(a => (!funcaoKeyword || a.funcao.includes(norm(funcaoKeyword))) && matchLeader(a.lider, eff));
+function matchLeader(val, filter) {
+  if (!filter || filter === 'TODOS') return true;
+  const v = norm(val), f = norm(filter);
+  return f === 'will' ? (v.includes('will') || v.includes('wilkem')) : v.includes(f);
 }
 
-function renderLastDatesBar(lastDates, refEndISO) {
-  if (!lastDates || !lastDates.length) return '';
-  return `
-    <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
-      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Última data lançada:</span>
-      ${lastDates.map(item => {
-        const dt = item.lastDateISO;
-        const isBehind = !dt || (refEndISO && dt < refEndISO);
-        const cls = !dt ? 'bg-rose-950/60 border-rose-800 text-rose-300' : isBehind ? 'bg-amber-950/50 border-amber-700/80 text-amber-200' : 'bg-emerald-950/40 border-emerald-800/70 text-emerald-300';
-        return `<span class="px-2 py-0.5 rounded-md border text-[10px] font-semibold ${cls}">${esc(item.label)}: ${dt ? dayBR(dt) : 'Sem data'}${isBehind ? ' ⚠' : ''}</span>`;
-      }).join('')}
-    </div>`;
-}
-
-function buildHelpdeskModel(tables, agents, filters) {
-  const { startISO, endISO, agente, exibicao } = filters;
-  const seriesStart = startISO === endISO ? addDaysISO(endISO, -6) : startISO;
-  const rangeKeys = new Set(buildDateKeys(startISO, endISO));
-  const seriesKeys = buildDateKeys(seriesStart, endISO).filter(k => !isSunday(k));
-  const seriesSet = new Set(seriesKeys);
-  const indNorm = (agente && agente !== 'TODOS') ? norm(agente) : null;
-
-  const stats = {};
-  agents.forEach(a => {
-    stats[a.normNome] = { nome: a.nome, liq: 0, tr: 0, tot: 0, tm1rS: 0, tm1rC: 0, tmaS: 0, tmaC: 0, tmeS: 0, tmeC: 0, notaS: 0, notaC: 0, hub: 0, hubRes: 0, hubPen: 0, hubAgu: 0 };
+async function fetchAgentsBase(force = false) {
+  const bust = force ? `&_=${Date.now()}` : '';
+  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.agentesBase)}&tq=${encodeURIComponent('select B, C, D')}${bust}`;
+  const table = parseGviz(await (await fetch(url)).text());
+  const seen = new Set(), list = [];
+  (table.rows || []).forEach(r => {
+    const nome = cTxt(r, 0), lider = cTxt(r, 1), funcao = cTxt(r, 2);
+    const n = norm(nome);
+    if (!n || n === 'nome' || n === 'agente' || n === 'bot service account' || seen.has(n)) return;
+    seen.add(n);
+    list.push({ nome, normNome: n, lider: lider || '—', normLider: norm(lider), funcao, normFuncao: norm(funcao) });
   });
-  const findStat = (raw) => { const k = Object.keys(stats).find(sn => matchAgentName(raw, sn)); return k ? stats[k] : null; };
-  const daily = Object.fromEntries(seriesKeys.map(k => [k, { liq: 0, tr: 0, tmaS: 0, tmaC: 0 }]));
+  return list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
 
+async function fetchSmart(sheetName, selectCols, dateCol, startISO, endISO, force = false) {
+  const bust = force ? `&_=${Date.now()}` : '';
+  const base = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
+  const metaRes = await fetch(`${base}&tq=${encodeURIComponent(`select ${dateCol} limit 1`)}${bust}`);
+  const dType = parseGviz(await metaRes.text()).cols?.[0]?.type || 'string';
+  const endNextISO = addDaysISO(endISO, 1);
+
+  let q = `select ${selectCols} limit 15000`, server = false;
+  if (dType === 'date') {
+    q = `select ${selectCols} where ${dateCol} >= date '${startISO}' and ${dateCol} <= date '${endISO}'`;
+    server = true;
+  } else if (dType === 'datetime') {
+    q = `select ${selectCols} where ${dateCol} >= datetime '${startISO} 00:00:00' and ${dateCol} < datetime '${endNextISO} 00:00:00'`;
+    server = true;
+  }
+
+  let table = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(q)}${bust}`)).text());
+  if (server && !table.rows.length) {
+    const fb = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(`select ${selectCols} limit 15000`)}${bust}`)).text());
+    if (fb.rows.length) table = fb;
+  }
+  return table;
+}
+
+function classifyHubStatus(rawStatus) {
+  const s = norm(rawStatus);
+  if (!s) return 'resolvido';
+  if (s.includes('aguard')) return 'aguardando';
+  if (s.includes('pendent') || s.includes('andament') || s.includes('abert')) return 'pendente';
+  return 'resolvido';
+}
+
+function buildLeadershipDataset(tables, agents, startISO, endISO, modeLabel) {
+  const keys = buildDateKeys(startISO, endISO);
+  const keySet = new Set(keys);
+  const byDay = Object.fromEntries(keys.map(k => [k, { liq: 0, tr: 0, tmaS: 0, tmaC: 0 }]));
+
+  const agentStats = {};
+  agents.forEach(a => {
+    agentStats[a.normNome] = {
+      nome: a.nome,
+      lider: a.lider,
+      liq: 0,
+      tr: 0,
+      tmaS: 0,
+      tmaC: 0,
+      notaS: 0,
+      notaC: 0,
+      resolvido: 0,
+      pendente: 0,
+      aguardando: 0
+    };
+  });
+
+  const findAgent = (raw) => {
+    const k = Object.keys(agentStats).find(sn => matchAgentName(raw, sn));
+    return k ? agentStats[k] : null;
+  };
+
+  let totLiq = 0, totTr = 0, tmaS = 0, tmaC = 0, notaS = 0, notaC = 0;
+
+  // CHAT: A(0), C(1), J(2), S(3)
   (tables.chat?.rows || []).forEach(r => {
     const dk = toISO(parseDate(r.c?.[1]));
-    if (!dk || (!rangeKeys.has(dk) && !seriesSet.has(dk))) return;
-    const ag = cTxt(r, 0), st = findStat(ag);
+    if (!keySet.has(dk)) return;
+    const st = findAgent(cTxt(r, 0));
     if (!st) return;
-    const tab = cTxt(r, 2), isTr = norm(tab) === 'transferencia' || norm(tab).includes('transfer');
-    const tme = parseMins(r.c?.[3]), tm1r = parseMins(r.c?.[4]), tma = parseMins(r.c?.[5]);
 
-    if (rangeKeys.has(dk)) {
-      if (isTr) st.tr++; else st.liq++;
-      st.tot++;
-      if (tm1r > 0) { st.tm1rS += tm1r; st.tm1rC++; }
-      if (tma > 0) { st.tmaS += tma; st.tmaC++; }
-      if (tme > 0) { st.tmeS += tme; st.tmeC++; }
+    const isTr = norm(cTxt(r, 2)).includes('transfer');
+    const tma = parseMins(r.c?.[3]);
+
+    if (isTr) {
+      byDay[dk].tr++;
+      st.tr++;
+      totTr++;
+    } else {
+      byDay[dk].liq++;
+      st.liq++;
+      totLiq++;
     }
-    if (seriesSet.has(dk) && ((exibicao === 'INDIVIDUAL' && indNorm) ? matchAgentName(ag, indNorm) : true)) {
-      if (isTr) daily[dk].tr++; else daily[dk].liq++;
-      if (tma > 0) { daily[dk].tmaS += tma; daily[dk].tmaC++; }
+
+    if (tma > 0) {
+      byDay[dk].tmaS += tma;
+      byDay[dk].tmaC++;
+      st.tmaS += tma;
+      st.tmaC++;
+      tmaS += tma;
+      tmaC++;
     }
   });
 
+  // CHAT NOTA: A(0), C(1), U(2)
   (tables.chatNota?.rows || []).forEach(r => {
-    if (!rangeKeys.has(toISO(parseDate(r.c?.[1])))) return;
-    const st = findStat(cTxt(r, 0));
+    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
+    const st = findAgent(cTxt(r, 0));
     if (!st) return;
     let v = cNum(r, 2);
-    if (v === null) { const m = cTxt(r, 2).match(/[1-5]/); if (m) v = +m[0]; }
-    if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
-  });
-
-  (tables.hubsoft?.rows || []).forEach(r => {
-    if (!rangeKeys.has(toISO(parseDate(r.c?.[1])))) return;
-    const st = findStat(cTxt(r, 0));
-    if (!st) return;
-    st.hub++;
-    const status = norm(cTxt(r, 2));
-    if (status.includes('resolvid')) st.hubRes++;
-    else if (status.includes('pendent')) st.hubPen++;
-    else if (status.includes('aguardand')) st.hubAgu++;
-  });
-
-  const rows = Object.values(stats).map(s => ({
-    ...s, tm1r: s.tm1rC ? s.tm1rS / s.tm1rC : 0, tma: s.tmaC ? s.tmaS / s.tmaC : 0, tme: s.tmeC ? s.tmeS / s.tmeC : 0, nota: s.notaC ? s.notaS / s.notaC : 0
-  })).sort((a, b) => b.tot - a.tot);
-
-  const avgPos = (arr) => { const v = arr.filter(x => x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
-  const nAg = rows.length || 1;
-  const equipe = {
-    liq: rows.reduce((a, b) => a + b.liq, 0), tr: rows.reduce((a, b) => a + b.tr, 0), tot: rows.reduce((a, b) => a + b.tot, 0),
-    tm1r: avgPos(rows.map(r => r.tm1r)), tma: avgPos(rows.map(r => r.tma)), tme: avgPos(rows.map(r => r.tme)), nota: avgPos(rows.map(r => r.nota)),
-    hub: rows.reduce((a, b) => a + b.hub, 0)
-  };
-  const media = { liq: equipe.liq / nAg, tr: equipe.tr / nAg, tot: equipe.tot / nAg, tm1r: equipe.tm1r, tma: equipe.tma, tme: equipe.tme, nota: equipe.nota, hub: equipe.hub / nAg };
-  const indRow = indNorm ? rows.find(r => matchAgentName(r.nome, indNorm)) : null;
-
-  return {
-    rows: (exibicao === 'INDIVIDUAL' && indRow) ? [indRow] : rows,
-    equipe, media, individual: indRow || equipe,
-    series: seriesKeys.map(k => ({ label: dayBR(k).slice(0, 5), liq: daily[k].liq, tr: daily[k].tr, tma: daily[k].tmaC ? +(daily[k].tmaS / daily[k].tmaC).toFixed(2) : 0 }))
-  };
-}
-
-function buildTeleModel(tables, agents, filters) {
-  const { startISO, endISO, lideranca, equipe: teamFilter, agente, exibicao } = filters;
-  const effectiveLeader = teamFilter !== 'TODAS' ? teamFilter : lideranca;
-  const seriesStart = startISO === endISO ? addDaysISO(endISO, -6) : startISO;
-  const rangeKeys = new Set(buildDateKeys(startISO, endISO));
-  const seriesKeys = buildDateKeys(seriesStart, endISO);
-  const seriesSet = new Set(seriesKeys);
-  const indNorm = (agente && agente !== 'TODOS') ? norm(agente) : null;
-
-  const stats = {};
-  const createStat = (nome) => ({ nome, rec: 0, efe: 0, tot: 0, tRecM: 0, tEfeM: 0, tEspM: 0, notaS: 0, notaC: 0, hub: 0 });
-  agents.forEach(a => { stats[a.normNome] = createStat(a.nome); });
-
-  const getOrAddStat = (rawName, rowLeader) => {
-    const n = norm(rawName);
-    if (!n || n === 'bot service account') return null;
-    const key = Object.keys(stats).find(sn => matchAgentName(rawName, sn));
-    if (key) return stats[key];
-    if (matchLeader(rowLeader, effectiveLeader)) { stats[n] = createStat(rawName); return stats[n]; }
-    return null;
-  };
-
-  const daily = Object.fromEntries(seriesKeys.map(k => [k, { recS: 0, efeS: 0, recD: 0, efeD: 0, tmaSecS: 0, tmaSecC: 0 }]));
-
-  (tables.ligRecebida?.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[0]));
-    if (!dk || (!rangeKeys.has(dk) && !seriesSet.has(dk))) return;
-    const ag = cTxt(r, 1), st = getOrAddStat(ag, cTxt(r, 2));
-    if (!st) return;
-    const qty = cNum(r, 3) ?? 0, tTot = parseMins(r.c?.[4]) || 0, tEsp = parseMins(r.c?.[5]) || 0, tmaSec = cNum(r, 6) || 0;
-    if (rangeKeys.has(dk) && qty > 0) { st.rec += qty; st.tot += qty; st.tRecM += tTot; st.tEspM += tEsp; }
-    if (seriesSet.has(dk) && qty > 0 && ((exibicao === 'INDIVIDUAL' && indNorm) ? matchAgentName(ag, indNorm) : true)) {
-      if (isSunday(dk)) daily[dk].recD += qty; else daily[dk].recS += qty;
-      if (tmaSec > 0) { daily[dk].tmaSecS += tmaSec; daily[dk].tmaSecC++; }
+    if (v === null) {
+      const m = cTxt(r, 2).match(/[1-5]/);
+      if (m) v = +m[0];
+    }
+    if (v > 0 && v <= 5) {
+      st.notaS += v;
+      st.notaC++;
+      notaS += v;
+      notaC++;
     }
   });
 
-  (tables.ligEfetuada?.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[0]));
-    if (!dk || (!rangeKeys.has(dk) && !seriesSet.has(dk))) return;
-    const ag = cTxt(r, 1), st = getOrAddStat(ag, cTxt(r, 2));
-    if (!st) return;
-    const qty = cNum(r, 3) ?? 0, tTot = parseMins(r.c?.[4]) || 0;
-    if (rangeKeys.has(dk) && qty > 0) { st.efe += qty; st.tot += qty; st.tEfeM += tTot; }
-    if (seriesSet.has(dk) && qty > 0 && ((exibicao === 'INDIVIDUAL' && indNorm) ? matchAgentName(ag, indNorm) : true)) {
-      if (isSunday(dk)) daily[dk].efeD += qty; else daily[dk].efeS += qty;
-    }
-  });
-
-  (tables.ligNota?.rows || []).forEach(r => {
-    if (!rangeKeys.has(toISO(parseDate(r.c?.[0])))) return;
-    const st = getOrAddStat(cTxt(r, 1), cTxt(r, 2));
-    if (!st) return;
-    const v = cNum(r, 3);
-    if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
-  });
-
+  // HUBSOFT: A(0), H(1), O(2)
+  let hubRes = 0, hubPen = 0, hubAgu = 0;
   (tables.hubsoft?.rows || []).forEach(r => {
-    if (!rangeKeys.has(toISO(parseDate(r.c?.[1])))) return;
-    const key = Object.keys(stats).find(sn => matchAgentName(cTxt(r, 0), sn));
-    if (key) stats[key].hub++;
+    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
+    const st = findAgent(cTxt(r, 0));
+    if (!st) return;
+    const bucket = classifyHubStatus(cTxt(r, 2));
+    st[bucket]++;
+    if (bucket === 'resolvido') hubRes++;
+    else if (bucket === 'pendente') hubPen++;
+    else hubAgu++;
   });
 
-  const rows = Object.values(stats).map(s => ({
-    ...s, tma: s.tot > 0 ? (s.tRecM + s.tEfeM) / s.tot : 0, tme: s.rec > 0 ? s.tEspM / s.rec : 0, nota: s.notaC > 0 ? s.notaS / s.notaC : 0
-  })).sort((a, b) => b.tot - a.tot);
+  const rows = Object.values(agentStats).sort((a, b) => (b.liq + b.tr) - (a.liq + a.tr));
+  const hubAgents = [...rows]
+    .filter(r => (r.resolvido + r.pendente + r.aguardando) > 0)
+    .sort((a, b) => (b.resolvido + b.pendente + b.aguardando) - (a.resolvido + a.pendente + a.aguardando));
 
-  const nAg = rows.length || 1;
-  const totRec = rows.reduce((a, b) => a + b.rec, 0), totEfe = rows.reduce((a, b) => a + b.efe, 0), totLig = totRec + totEfe;
-  const totTRec = rows.reduce((a, b) => a + b.tRecM, 0), totTEfe = rows.reduce((a, b) => a + b.tEfeM, 0), totTEsp = rows.reduce((a, b) => a + b.tEspM, 0);
-  const totNotaS = rows.reduce((a, b) => a + b.notaS, 0), totNotaC = rows.reduce((a, b) => a + b.notaC, 0), totHub = rows.reduce((a, b) => a + b.hub, 0);
-
-  const equipe = { rec: totRec, efe: totEfe, tot: totLig, tma: totLig > 0 ? (totTRec + totTEfe) / totLig : 0, tme: totRec > 0 ? totTEsp / totRec : 0, nota: totNotaC > 0 ? totNotaS / totNotaC : 0, hub: totHub };
-  const media = { rec: totRec / nAg, efe: totEfe / nAg, tot: totLig / nAg, tma: equipe.tma, tme: equipe.tme, nota: equipe.nota, hub: totHub / nAg };
-  const indRow = indNorm ? rows.find(r => matchAgentName(r.nome, indNorm)) : null;
+  const hubTotal = hubRes + hubPen + hubAgu;
 
   return {
-    rows: (exibicao === 'INDIVIDUAL' && indRow) ? [indRow] : rows,
-    equipe, media, individual: indRow || equipe,
-    series: seriesKeys.map(k => ({
-      label: dayBR(k).slice(0, 5), recS: daily[k].recS, efeS: daily[k].efeS, recD: daily[k].recD, efeD: daily[k].efeD,
-      tma: daily[k].tmaSecC ? +((daily[k].tmaSecS / daily[k].tmaSecC) / 60).toFixed(2) : 0
-    }))
+    startISO,
+    endISO,
+    modeLabel,
+    kpis: [
+      { label: 'Atendimento Líquido', value: totLiq.toLocaleString('pt-BR'), sub: `Bruto: ${(totLiq + totTr).toLocaleString('pt-BR')}`, accent: 'text-cyan-300' },
+      { label: 'Transferências', value: totTr.toLocaleString('pt-BR'), sub: (totLiq + totTr) ? `${((totTr / (totLiq + totTr)) * 100).toFixed(1)}% do bruto` : '—', accent: 'text-amber-300' },
+      { label: 'TMA Médio', value: fmtHMS(tmaC ? tmaS / tmaC : 0), sub: 'Seg–Dom (todos os dias)', accent: 'text-blue-300' },
+      { label: 'Nota Média (CSAT)', value: notaC ? `${(notaS / notaC).toFixed(2)} ★` : '—', sub: `${notaC} avaliações`, accent: 'text-emerald-300' },
+      { label: 'Hubsoft Total', value: hubTotal.toLocaleString('pt-BR'), sub: `Res: ${hubRes} • Pen: ${hubPen} • Agu: ${hubAgu}`, accent: 'text-sky-300' }
+    ],
+    daily: keys.map(k => ({
+      label: dayBR(k).slice(0, 5),
+      liq: byDay[k].liq,
+      tr: byDay[k].tr,
+      tma: byDay[k].tmaC ? +(byDay[k].tmaS / byDay[k].tmaC).toFixed(2) : 0
+    })),
+    hubAgents,
+    rows
   };
 }
 
@@ -369,279 +418,334 @@ export function initRelatorioLideranca(container) {
   const yesterdayISO = addDaysISO(todayISO, -1);
 
   const state = {
-    panel: 'helpdesk',
     startISO: addDaysISO(yesterdayISO, -6),
     endISO: yesterdayISO,
-    lideranca: 'TODAS',
-    equipe: 'TODAS',
-    agente: 'TODOS',
-    exibicao: 'EQUIPE'
+    leader: 'TODOS',
+    agent: 'TODOS',
+    preset: 'semanal'
   };
 
-  let agentsBase = [], charts = [];
+  let agentsBase = [];
+  let charts = [];
+  let requestId = 0;
 
   container.innerHTML = `
     <div class="space-y-4">
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-          <div id="rl-panel-tabs" class="flex items-center gap-2">
-            <button type="button" data-panel="helpdesk" class="rl-tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition">Gráficos Helpdesk</button>
-            <button type="button" data-panel="teleoperador" class="rl-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition">Gráfico Teleoperador</button>
+          <div>
+            <h2 class="text-sm font-extrabold uppercase tracking-wide text-white">Relatório Executivo da Liderança — Helpdesk</h2>
+            <p class="text-[11px] text-slate-400">Acompanhamento consolidado de atendimentos diários (Seg–Dom), TMA e status Hubsoft por operador.</p>
           </div>
-          <div class="flex items-center gap-2">
-            <button id="rl-diag-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">Status da Planilha</button>
-            <button id="rl-refresh" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">Atualizar Bases</button>
-          </div>
+          <button id="lid-refresh" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+            Atualizar
+          </button>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 items-end">
           <div>
-            <label for="rl-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Inicial</label>
-            <input id="rl-start" type="date" value="${state.startISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            <label for="lid-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Inicial</label>
+            <input id="lid-start" type="date" value="${state.startISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
           </div>
           <div>
-            <label for="rl-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Final</label>
-            <input id="rl-end" type="date" value="${state.endISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            <label for="lid-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Final</label>
+            <input id="lid-end" type="date" value="${state.endISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
           </div>
           <div>
-            <label for="rl-lider" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Liderança</label>
-            <select id="rl-lider" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
-              ${LEADERS.map(l => `<option value="${l}">${esc(l)}</option>`).join('')}
+            <label for="lid-leader" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Liderança</label>
+            <select id="lid-leader" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+              ${LEADERS.map(l => `<option value="${l.id}">${esc(l.label)}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label for="rl-equipe" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Equipe</label>
-            <select id="rl-equipe" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
-              ${TEAMS.map(t => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}
+            <label for="lid-agent" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Operador</label>
+            <select id="lid-agent" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+              <option value="TODOS">Equipe Completa</option>
             </select>
           </div>
-          <div>
-            <label for="rl-agente" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Agente Individual</label>
-            <select id="rl-agente" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"><option value="TODOS">TODOS</option></select>
-          </div>
-          <div>
-            <label for="rl-exib" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Exibição</label>
-            <div class="flex gap-1.5">
-              <select id="rl-exib" class="flex-1 px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
-                <option value="EQUIPE">EQUIPE</option>
-                <option value="INDIVIDUAL">INDIVIDUAL</option>
-              </select>
-              <button id="rl-apply" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Aplicar</button>
-            </div>
+          <div class="col-span-2 flex flex-wrap items-center gap-1.5 justify-end">
+            <button type="button" data-preset="diario" class="lid-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition">Ontem</button>
+            <button type="button" data-preset="semanal" class="lid-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-800 text-blue-300 border border-blue-500/60 transition">7 dias</button>
+            <button type="button" data-preset="mensal" class="lid-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition">31 dias</button>
+            <button id="lid-apply" type="button" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Aplicar</button>
           </div>
         </div>
-
-        <div id="rl-last-dates"></div>
-        <div id="rl-diag" class="hidden rounded-lg bg-slate-950 border border-slate-800 p-3 text-[11px] text-slate-300 space-y-1"></div>
       </div>
 
-      <div id="rl-body" class="space-y-4"></div>
-    </div>`;
+      <div id="lid-body" class="space-y-4"></div>
+    </div>
+  `;
 
-  const bodyEl = container.querySelector('#rl-body');
-  const diagEl = container.querySelector('#rl-diag');
-  const lastDatesEl = container.querySelector('#rl-last-dates');
-  const inpStart = container.querySelector('#rl-start');
-  const inpEnd = container.querySelector('#rl-end');
-  const selLider = container.querySelector('#rl-lider');
-  const selEquipe = container.querySelector('#rl-equipe');
-  const selAgente = container.querySelector('#rl-agente');
-  const selExib = container.querySelector('#rl-exib');
+  const bodyEl = container.querySelector('#lid-body');
+  const inpStart = container.querySelector('#lid-start');
+  const inpEnd = container.querySelector('#lid-end');
+  const selLeader = container.querySelector('#lid-leader');
+  const selAgent = container.querySelector('#lid-agent');
 
   const clearCharts = () => { charts.forEach(c => { try { c.destroy(); } catch {} }); charts = []; };
 
-  function populateAgentsSelect() {
-    const fnKey = state.panel === 'helpdesk' ? 'helpdesk' : 'teleoperador';
-    const filtered = filterAgents(agentsBase, fnKey, state.lideranca, state.equipe);
-    const prev = state.agente;
-    selAgente.innerHTML = `<option value="TODOS">TODOS (${filtered.length})</option>` + filtered.map(a => `<option value="${esc(a.nome)}">${esc(a.nome)}</option>`).join('');
-    if (filtered.some(a => a.nome === prev)) selAgente.value = prev;
-    else { state.agente = 'TODOS'; selAgente.value = 'TODOS'; }
-    return filtered;
-  }
-
-  function compCard(title, eqVal, medVal, indVal, accent = 'text-white') {
-    return `
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-2">
-        <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 truncate">${esc(title)}</p>
-        <div class="grid grid-cols-3 gap-1.5 text-center">
-          <div class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><p class="text-[9px] text-slate-500 uppercase">Equipe</p><p class="text-xs font-extrabold ${accent}">${esc(eqVal)}</p></div>
-          <div class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><p class="text-[9px] text-slate-500 uppercase">Média</p><p class="text-xs font-bold text-slate-200">${esc(medVal)}</p></div>
-          <div class="rounded-lg bg-blue-950/30 p-1.5 border border-blue-900/50"><p class="text-[9px] text-blue-300 uppercase">Indiv.</p><p class="text-xs font-extrabold text-blue-200">${esc(indVal)}</p></div>
-        </div>
-      </div>`;
-  }
-
-  async function renderHelpdesk(model) {
-    const Chart = await ensureChartJS();
-    clearCharts();
-    const { equipe: e, media: m, individual: i, rows, series } = model;
-
-    bodyEl.innerHTML = `
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        ${compCard('Vol. Atendimento (Líquido)', e.liq.toLocaleString('pt-BR'), m.liq.toFixed(1), i.liq.toLocaleString('pt-BR'), 'text-cyan-300')}
-        ${compCard('Vol. Transferido', e.tr.toLocaleString('pt-BR'), m.tr.toFixed(1), i.tr.toLocaleString('pt-BR'), 'text-amber-300')}
-        ${compCard('Vol. Total Chat', e.tot.toLocaleString('pt-BR'), m.tot.toFixed(1), i.tot.toLocaleString('pt-BR'), 'text-white')}
-        ${compCard('Registros Hubsoft', e.hub.toLocaleString('pt-BR'), m.hub.toFixed(1), i.hub.toLocaleString('pt-BR'), 'text-sky-300')}
-        ${compCard('1º TMR Médio', fmtHMS(e.tm1r), fmtHMS(m.tm1r), fmtHMS(i.tm1r), 'text-emerald-300')}
-        ${compCard('TMA Médio', fmtHMS(e.tma), fmtHMS(m.tma), fmtHMS(i.tma), 'text-blue-300')}
-        ${compCard('TME Médio', fmtHMS(e.tme), fmtHMS(m.tme), fmtHMS(i.tme), 'text-indigo-300')}
-        ${compCard('Nota Média', e.nota ? e.nota.toFixed(2) : '—', m.nota ? m.nota.toFixed(2) : '—', i.nota ? i.nota.toFixed(2) : '—', 'text-amber-300')}
-      </div>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="rounded-xl border border-slate-800 bg-slate-900 p-4">
-          <h3 class="text-xs font-extrabold uppercase text-white mb-1">Atendimentos vs TMA (Seg–Sáb)</h3>
-          <p class="text-[11px] text-slate-400 mb-2">Modo: ${esc(state.exibicao)}${state.agente !== 'TODOS' ? ` • ${esc(state.agente)}` : ''}</p>
-          <div class="relative h-72"><canvas id="rl-hd-combo"></canvas></div>
-        </div>
-        <div class="rounded-xl border border-slate-800 bg-slate-900 p-4">
-          <h3 class="text-xs font-extrabold uppercase text-white mb-1">Operadores × Status Hubsoft</h3>
-          <p class="text-[11px] text-slate-400 mb-2">Resolvido, Pendente e Aguardando (${esc(state.exibicao)}${state.agente !== 'TODOS' ? ` • ${esc(state.agente)}` : ''})</p>
-          <div class="relative h-72"><canvas id="rl-hd-hub"></canvas></div>
-        </div>
-      </div>
-      <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead><tr class="bg-slate-800/80 text-slate-300 text-[10px] uppercase"><th class="py-2.5 px-3">Agente</th><th class="py-2.5 px-2 text-right">Líquido</th><th class="py-2.5 px-2 text-right">Transf.</th><th class="py-2.5 px-2 text-right">Total</th><th class="py-2.5 px-2 text-center">1º TMR</th><th class="py-2.5 px-2 text-center">TMA</th><th class="py-2.5 px-2 text-center">TME</th><th class="py-2.5 px-2 text-center">Nota (Qtd)</th><th class="py-2.5 px-3 text-right">Hubsoft</th></tr></thead>
-          <tbody class="divide-y divide-slate-800/80">${rows.map(r => `<tr class="hover:bg-slate-800/40"><td class="py-2 px-3 font-semibold text-white whitespace-nowrap">${esc(r.nome)}</td><td class="py-2 px-2 text-right text-cyan-300 font-bold">${r.liq}</td><td class="py-2 px-2 text-right text-amber-300">${r.tr}</td><td class="py-2 px-2 text-right text-white font-bold">${r.tot}</td><td class="py-2 px-2 text-center text-slate-300">${fmtHMS(r.tm1r)}</td><td class="py-2 px-2 text-center text-blue-300">${fmtHMS(r.tma)}</td><td class="py-2 px-2 text-center text-slate-300">${fmtHMS(r.tme)}</td><td class="py-2 px-2 text-center text-emerald-300">${r.notaC ? `${r.nota.toFixed(2)} (${r.notaC})` : '—'}</td><td class="py-2 px-3 text-right text-sky-300 font-bold">${r.hub}</td></tr>`).join('')}</tbody>
-        </table>
-      </div>`;
-
-    charts.push(new Chart(container.querySelector('#rl-hd-combo'), {
-      type: 'bar',
-      data: {
-        labels: series.map(s => s.label),
-        datasets: [
-          { label: 'Líquido', data: series.map(s => s.liq), backgroundColor: '#06b6d4', borderRadius: 4, yAxisID: 'y' },
-          { label: 'Transferência', data: series.map(s => s.tr), backgroundColor: '#f59e0b', borderRadius: 4, yAxisID: 'y' },
-          { label: 'TMA', data: series.map(s => s.tma), type: 'line', borderColor: '#38bdf8', backgroundColor: '#38bdf8', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
-        ]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }, tooltip: { callbacks: { label: ctx => ctx.dataset.label === 'TMA' ? `TMA: ${fmtHMS(ctx.parsed.y)}` : `${ctx.dataset.label}: ${ctx.parsed.y}` } } },
-        scales: { x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } }, y: { position: 'left', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } }, y1: { position: 'right', grid: { display: false }, ticks: { color: '#38bdf8', font: { size: 10 }, callback: v => fmtHMS(v) } } }
-      }
-    }));
-
-    const hubRows = state.exibicao === 'INDIVIDUAL' ? rows : rows.filter(r => r.hub > 0);
-    charts.push(new Chart(container.querySelector('#rl-hd-hub'), {
-      type: 'bar',
-      data: { labels: hubRows.map(r => r.nome), datasets: [{ label: 'Resolvido', data: hubRows.map(r => r.hubRes), backgroundColor: '#22c55e', borderRadius: 3 }, { label: 'Pendente', data: hubRows.map(r => r.hubPen), backgroundColor: '#f59e0b', borderRadius: 3 }, { label: 'Aguardando', data: hubRows.map(r => r.hubAgu), backgroundColor: '#38bdf8', borderRadius: 3 }] },
-      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 10 } } } }, scales: { x: { stacked: true, grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } }, y: { stacked: true, grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 10 } } } } }
-    }));
-  }
-
-  async function renderTele(model) {
-    const Chart = await ensureChartJS();
-    clearCharts();
-    const { equipe: e, media: m, individual: i, rows, series } = model;
-
-    bodyEl.innerHTML = `
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        ${compCard('Lig. Recebidas', e.rec.toLocaleString('pt-BR'), m.rec.toFixed(1), i.rec.toLocaleString('pt-BR'), 'text-orange-300')}
-        ${compCard('Lig. Efetuadas', e.efe.toLocaleString('pt-BR'), m.efe.toFixed(1), i.efe.toLocaleString('pt-BR'), 'text-blue-300')}
-        ${compCard('Total Ligações', e.tot.toLocaleString('pt-BR'), m.tot.toFixed(1), i.tot.toLocaleString('pt-BR'), 'text-white')}
-        ${compCard('Registros Hubsoft', e.hub.toLocaleString('pt-BR'), m.hub.toFixed(1), i.hub.toLocaleString('pt-BR'), 'text-sky-300')}
-        ${compCard('TMA Médio', fmtHMS(e.tma), fmtHMS(m.tma), fmtHMS(i.tma), 'text-rose-300')}
-        ${compCard('TME Médio', fmtHMS(e.tme), fmtHMS(m.tme), fmtHMS(i.tme), 'text-amber-300')}
-        ${compCard('Nota Média', e.nota ? e.nota.toFixed(2) : '—', m.nota ? m.nota.toFixed(2) : '—', i.nota ? i.nota.toFixed(2) : '—', 'text-emerald-300')}
-      </div>
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-4">
-        <h3 class="text-xs font-extrabold uppercase text-white mb-1">Recebidas e Efetuadas (Seg–Sáb vs. Domingo) + TMA Médio</h3>
-        <p class="text-[11px] text-slate-400 mb-2">Modo: ${esc(state.exibicao)}${state.agente !== 'TODOS' ? ` • ${esc(state.agente)}` : ''}</p>
-        <div class="relative h-80"><canvas id="rl-tp-combo"></canvas></div>
-      </div>
-      <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead><tr class="bg-slate-800/80 text-slate-300 text-[10px] uppercase"><th class="py-2.5 px-3">Teleoperador</th><th class="py-2.5 px-2 text-right">Recebidas</th><th class="py-2.5 px-2 text-right">Efetuadas</th><th class="py-2.5 px-2 text-right">Total</th><th class="py-2.5 px-2 text-center">TMA</th><th class="py-2.5 px-2 text-center">TME</th><th class="py-2.5 px-2 text-center">Nota (Qtd)</th><th class="py-2.5 px-3 text-right">Hubsoft</th></tr></thead>
-          <tbody class="divide-y divide-slate-800/80">${rows.map(r => `<tr class="hover:bg-slate-800/40"><td class="py-2 px-3 font-semibold text-white whitespace-nowrap">${esc(r.nome)}</td><td class="py-2 px-2 text-right text-orange-300 font-bold">${r.rec}</td><td class="py-2 px-2 text-right text-blue-300 font-bold">${r.efe}</td><td class="py-2 px-2 text-right text-white font-bold">${r.tot}</td><td class="py-2 px-2 text-center text-rose-300">${fmtHMS(r.tma)}</td><td class="py-2 px-2 text-center text-amber-300">${fmtHMS(r.tme)}</td><td class="py-2 px-2 text-center text-emerald-300">${r.notaC ? `${r.nota.toFixed(2)} (${r.notaC})` : '—'}</td><td class="py-2 px-3 text-right text-sky-300 font-bold">${r.hub}</td></tr>`).join('')}</tbody>
-        </table>
-      </div>`;
-
-    charts.push(new Chart(container.querySelector('#rl-tp-combo'), {
-      type: 'bar',
-      data: {
-        labels: series.map(s => s.label),
-        datasets: [
-          { label: 'Rec. (Seg–Sáb)', data: series.map(s => s.recS), backgroundColor: '#f97316', borderRadius: 4, yAxisID: 'y' },
-          { label: 'Efe. (Seg–Sáb)', data: series.map(s => s.efeS), backgroundColor: '#2563eb', borderRadius: 4, yAxisID: 'y' },
-          { label: 'Rec. (Dom)', data: series.map(s => s.recD), backgroundColor: '#fb923c', borderRadius: 4, yAxisID: 'y' },
-          { label: 'Efe. (Dom)', data: series.map(s => s.efeD), backgroundColor: '#60a5fa', borderRadius: 4, yAxisID: 'y' },
-          { label: 'TMA Médio', data: series.map(s => s.tma), type: 'line', borderColor: '#f43f5e', backgroundColor: '#f43f5e', tension: 0.3, yAxisID: 'y1', pointRadius: 3 }
-        ]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }, tooltip: { callbacks: { label: ctx => ctx.dataset.label === 'TMA Médio' ? `TMA: ${fmtHMS(ctx.parsed.y)}` : `${ctx.dataset.label}: ${ctx.parsed.y}` } } },
-        scales: { x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } }, y: { position: 'left', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } }, y1: { position: 'right', grid: { display: false }, ticks: { color: '#f43f5e', font: { size: 10 }, callback: v => fmtHMS(v) } } }
-      }
-    }));
-  }
-
-  async function load(force = false) {
-    state.startISO = inpStart.value; state.endISO = inpEnd.value;
-    state.lideranca = selLider.value; state.equipe = selEquipe.value;
-    state.agente = selAgente.value; state.exibicao = selExib.value;
-
-    container.querySelectorAll('.rl-tab-btn').forEach(b => {
-      const act = b.dataset.panel === state.panel;
-      b.className = act ? 'rl-tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition' : 'rl-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
+  function syncPresetButtons() {
+    container.querySelectorAll('.lid-pre-btn').forEach(b => {
+      const act = b.dataset.preset === state.preset;
+      b.className = act
+        ? 'lid-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-800 text-blue-300 border border-blue-500/60 transition'
+        : 'lid-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
     });
+  }
 
-    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando painel de liderança (${dayBR(state.startISO)} a ${dayBR(state.endISO)})...</div>`;
-
-    try {
-      if (!agentsBase.length || force) agentsBase = await fetchAgentsBase(force);
-      const filteredAgents = populateAgentsSelect();
-      const queryStart = state.startISO === state.endISO ? addDaysISO(state.endISO, -6) : state.startISO;
-      const diagLines = [`<div><strong class="text-emerald-300">AGENTES BASE:</strong> ${agentsBase.length} total (${filteredAgents.length} filtrados)</div>`];
-      const lastDates = [];
-
-      if (state.panel === 'helpdesk') {
-        const [chat, chatNota, hubsoft] = await Promise.all([
-          fetchSmart(SHEETS.chat, 'A, C, J, P, R, S', 'C', 1, queryStart, state.endISO, { force }),
-          fetchSmart(SHEETS.chatNota, 'A, C, U', 'C', 1, state.startISO, state.endISO, { force }),
-          fetchSmart(SHEETS.hubsoft, 'A, H, O', 'H', 1, state.startISO, state.endISO, { force })
-        ]);
-        [['Chat', chat], ['Chat Nota', chatNota], ['Hubsoft', hubsoft]].forEach(([lb, r]) => {
-          lastDates.push({ label: lb, lastDateISO: r.meta.lastDateISO });
-          diagLines.push(`<div><strong class="text-blue-300">${esc(r.meta.sheetName)}:</strong> ${r.meta.rows} linhas • Última data: ${dayBR(r.meta.lastDateISO)} • Modo: ${r.meta.server ? 'Servidor' : 'Local'}</div>`);
-        });
-        lastDatesEl.innerHTML = renderLastDatesBar(lastDates, state.endISO);
-        diagEl.innerHTML = diagLines.join('');
-        await renderHelpdesk(buildHelpdeskModel({ chat: chat.table, chatNota: chatNota.table, hubsoft: hubsoft.table }, filteredAgents, state));
-      } else {
-        const [ligRecebida, ligEfetuada, ligNota, hubsoft] = await Promise.all([
-          fetchSmart(SHEETS.ligRecebida, 'A, B, C, E, G, J, P', 'A', 0, queryStart, state.endISO, { fullLocal: true, force }),
-          fetchSmart(SHEETS.ligEfetuada, 'A, B, C, E, G', 'A', 0, queryStart, state.endISO, { fullLocal: true, force }),
-          fetchSmart(SHEETS.ligNota, 'A, B, C, E', 'A', 0, state.startISO, state.endISO, { force }),
-          fetchSmart(SHEETS.hubsoft, 'A, H', 'H', 1, state.startISO, state.endISO, { force })
-        ]);
-        [['Lig. Recebida', ligRecebida], ['Lig. Efetuada', ligEfetuada], ['Lig. Nota', ligNota], ['Hubsoft', hubsoft]].forEach(([lb, r]) => {
-          lastDates.push({ label: lb, lastDateISO: r.meta.lastDateISO });
-          diagLines.push(`<div><strong class="text-blue-300">${esc(r.meta.sheetName)}:</strong> ${r.meta.rows} linhas • Última data: ${dayBR(r.meta.lastDateISO)} • Modo: ${r.meta.server ? 'Servidor' : 'Local'}</div>`);
-        });
-        lastDatesEl.innerHTML = renderLastDatesBar(lastDates, state.endISO);
-        diagEl.innerHTML = diagLines.join('');
-        await renderTele(buildTeleModel({ ligRecebida: ligRecebida.table, ligEfetuada: ligEfetuada.table, ligNota: ligNota.table, hubsoft: hubsoft.table }, filteredAgents, state));
-      }
-    } catch (err) {
-      bodyEl.innerHTML = `<div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200"><strong>Erro ao carregar Relatório Liderança:</strong> ${esc(err.message)}</div>`;
+  function populateAgentSelect(hdAgents) {
+    const filtered = hdAgents.filter(a => matchLeader(a.normLider, state.leader));
+    const prev = selAgent.value;
+    selAgent.innerHTML = `<option value="TODOS">Equipe Completa (${filtered.length})</option>` +
+      filtered.map(a => `<option value="${esc(a.normNome)}">${esc(a.nome)}</option>`).join('');
+    if (filtered.some(a => a.normNome === prev)) {
+      selAgent.value = prev;
+    } else {
+      selAgent.value = 'TODOS';
+      state.agent = 'TODOS';
     }
   }
 
-  container.querySelector('#rl-panel-tabs').addEventListener('click', e => {
-    const b = e.target.closest('.rl-tab-btn');
-    if (b && b.dataset.panel !== state.panel) { state.panel = b.dataset.panel; state.agente = 'TODOS'; selExib.value = 'EQUIPE'; load(false); }
+  async function renderDashboard(ds) {
+    const Chart = await ensureChartJS();
+    clearCharts();
+
+    const kpiHtml = `
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+        ${ds.kpis.map(k => `
+          <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">${esc(k.label)}</p>
+            <p class="text-lg font-extrabold ${k.accent} mt-1 truncate">${esc(k.value)}</p>
+            <p class="text-[10px] text-slate-400 mt-0.5 truncate">${esc(k.sub)}</p>
+          </div>`).join('')}
+      </div>
+    `;
+
+    const hasDaily = ds.daily.some(d => d.liq > 0 || d.tr > 0);
+    const hasHub = ds.hubAgents.length > 0;
+    const hubHeight = Math.max(280, ds.hubAgents.length * 34 + 64);
+
+    bodyEl.innerHTML = `
+      ${kpiHtml}
+
+      <!-- Gráfico Superior: Atendimentos vs TMA (Seg–Dom) -->
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2">
+        <div>
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">Atendimentos vs TMA</h3>
+          <p class="text-[11px] text-slate-400">Modo: ${esc(ds.modeLabel)} • Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)} (inclui domingos)</p>
+        </div>
+        ${hasDaily
+          ? `<div class="relative w-full h-80"><canvas id="lid-ch-daily"></canvas></div>`
+          : `<div class="h-56 flex items-center justify-center rounded-lg bg-slate-950/60 border border-slate-800 text-xs text-slate-500">Sem atendimentos registrados neste período.</div>`
+        }
+      </div>
+
+      <!-- Gráfico Inferior: Operadores × Status Hubsoft -->
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2">
+        <div>
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">Operadores × Status Hubsoft</h3>
+          <p class="text-[11px] text-slate-400">Resolvido, Pendente e Aguardando (${esc(ds.modeLabel)})</p>
+        </div>
+        ${hasHub
+          ? `<div class="relative w-full" style="height:${hubHeight}px"><canvas id="lid-ch-hub"></canvas></div>`
+          : `<div class="h-56 flex items-center justify-center rounded-lg bg-slate-950/60 border border-slate-800 text-xs text-slate-500">Sem registros Hubsoft para este filtro.</div>`
+        }
+      </div>
+
+      <!-- Tabela Consolidada por Operador -->
+      <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-800/80 text-slate-300 text-[10px] uppercase">
+              <th class="py-2.5 px-3">Operador</th>
+              <th class="py-2.5 px-2">Liderança</th>
+              <th class="py-2.5 px-2 text-right">Líquido</th>
+              <th class="py-2.5 px-2 text-right">Transf.</th>
+              <th class="py-2.5 px-2 text-center">TMA Médio</th>
+              <th class="py-2.5 px-2 text-center">Nota (CSAT)</th>
+              <th class="py-2.5 px-2 text-right text-emerald-300">Resolvido</th>
+              <th class="py-2.5 px-2 text-right text-amber-300">Pendente</th>
+              <th class="py-2.5 px-2 text-right text-sky-300">Aguardando</th>
+              <th class="py-2.5 px-3 text-right">Total Hubsoft</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/80">
+            ${ds.rows.map(r => {
+              const hubTot = r.resolvido + r.pendente + r.aguardando;
+              return `
+                <tr class="hover:bg-slate-800/40">
+                  <td class="py-2 px-3 font-semibold text-white whitespace-nowrap">${esc(r.nome)}</td>
+                  <td class="py-2 px-2 text-slate-400 whitespace-nowrap">${esc(r.lider)}</td>
+                  <td class="py-2 px-2 text-right font-bold text-cyan-300">${r.liq}</td>
+                  <td class="py-2 px-2 text-right text-amber-300">${r.tr}</td>
+                  <td class="py-2 px-2 text-center text-blue-300">${fmtHMS(r.tmaC ? r.tmaS / r.tmaC : 0)}</td>
+                  <td class="py-2 px-2 text-center text-emerald-300">${r.notaC ? `${(r.notaS / r.notaC).toFixed(2)} (${r.notaC})` : '—'}</td>
+                  <td class="py-2 px-2 text-right text-emerald-300">${r.resolvido}</td>
+                  <td class="py-2 px-2 text-right text-amber-300">${r.pendente}</td>
+                  <td class="py-2 px-2 text-right text-sky-300">${r.aguardando}</td>
+                  <td class="py-2 px-3 text-right font-extrabold text-white">${hubTot}</td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    if (hasDaily) {
+      charts.push(new Chart(container.querySelector('#lid-ch-daily'), {
+        type: 'bar',
+        plugins: [lidDataLabelsPlugin],
+        data: {
+          labels: ds.daily.map(d => d.label),
+          datasets: [
+            { label: 'Líquido', data: ds.daily.map(d => d.liq), backgroundColor: '#06b6d4', borderRadius: 4, yAxisID: 'y' },
+            { label: 'Transferência', data: ds.daily.map(d => d.tr), backgroundColor: '#f59e0b', borderRadius: 4, yAxisID: 'y' },
+            {
+              label: 'TMA',
+              data: ds.daily.map(d => d.tma),
+              valueFormat: 'duration',
+              type: 'line',
+              borderColor: '#38bdf8',
+              backgroundColor: '#38bdf8',
+              borderWidth: 1.5,
+              pointRadius: 2.5,
+              tension: 0.3,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 24 } },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
+            datalabels: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => ctx.dataset.valueFormat === 'duration'
+                  ? `${ctx.dataset.label}: ${fmtHMS(ctx.parsed.y)}`
+                  : `${ctx.dataset.label}: ${Number(ctx.parsed.y).toLocaleString('pt-BR')}`
+              }
+            }
+          },
+          scales: {
+            x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+            y: { position: 'left', grace: '20%', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+            y1: { position: 'right', grace: '20%', grid: { display: false }, ticks: { color: '#38bdf8', font: { size: 10 }, callback: v => fmtHMS(v) } }
+          }
+        }
+      }));
+    }
+
+    if (hasHub) {
+      charts.push(new Chart(container.querySelector('#lid-ch-hub'), {
+        type: 'bar',
+        plugins: [lidDataLabelsPlugin],
+        data: {
+          labels: ds.hubAgents.map(a => a.nome),
+          datasets: [
+            { label: 'Resolvido', data: ds.hubAgents.map(a => a.resolvido), backgroundColor: '#22c55e', borderRadius: 3, maxBarThickness: 22 },
+            { label: 'Pendente', data: ds.hubAgents.map(a => a.pendente), backgroundColor: '#f59e0b', borderRadius: 3, maxBarThickness: 22 },
+            { label: 'Aguardando', data: ds.hubAgents.map(a => a.aguardando), backgroundColor: '#38bdf8', borderRadius: 3, maxBarThickness: 22 }
+          ]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { right: 54 } },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
+            datalabels: { display: false }
+          },
+          scales: {
+            x: { stacked: true, grace: '12%', grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+            y: { stacked: true, grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 10 } } }
+          }
+        }
+      }));
+    }
+  }
+
+  async function load(force = false) {
+    const myReq = ++requestId;
+    state.startISO = inpStart.value;
+    state.endISO = inpEnd.value;
+    state.leader = selLeader.value;
+    syncPresetButtons();
+
+    const cKey = `${CACHE_PREFIX}${state.leader}_${state.agent}_${state.startISO}_${state.endISO}`;
+    const cached = !force ? readCache(cKey) : null;
+    if (cached) {
+      await renderDashboard(cached);
+    } else {
+      clearCharts();
+      bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando Relatório Liderança (${dayBR(state.startISO)} a ${dayBR(state.endISO)})...</div>`;
+    }
+
+    try {
+      if (!agentsBase.length || force) {
+        agentsBase = await fetchAgentsBase(force);
+      }
+      if (myReq !== requestId) return;
+
+      const hdAll = agentsBase.filter(a => a.normFuncao.includes('helpdesk'));
+      populateAgentSelect(hdAll);
+      state.agent = selAgent.value;
+
+      let targetAgents = hdAll.filter(a => matchLeader(a.normLider, state.leader));
+      if (state.agent !== 'TODOS') {
+        targetAgents = targetAgents.filter(a => a.normNome === state.agent);
+      }
+
+      const modeLabel = state.agent !== 'TODOS'
+        ? (targetAgents[0]?.nome || 'INDIVIDUAL')
+        : (state.leader !== 'TODOS' ? `EQUIPE ${state.leader}` : 'EQUIPE');
+
+      const [chat, chatNota, hubsoft] = await Promise.all([
+        fetchSmart(SHEETS.chat, 'A, C, J, S', 'C', state.startISO, state.endISO, force),
+        fetchSmart(SHEETS.chatNota, 'A, C, U', 'C', state.startISO, state.endISO, force),
+        fetchSmart(SHEETS.hubsoft, 'A, H, O', 'H', state.startISO, state.endISO, force)
+      ]);
+      if (myReq !== requestId) return;
+
+      const ds = buildLeadershipDataset({ chat, chatNota, hubsoft }, targetAgents, state.startISO, state.endISO, modeLabel);
+      writeCache(cKey, ds);
+      await renderDashboard(ds);
+    } catch (err) {
+      if (myReq !== requestId) return;
+      if (!cached) {
+        bodyEl.innerHTML = `<div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200"><strong>Erro ao carregar Relatório Liderança:</strong> ${esc(err.message)}</div>`;
+      }
+    }
+  }
+
+  selLeader.addEventListener('change', () => {
+    state.leader = selLeader.value;
+    state.agent = 'TODOS';
+    load(false);
   });
-  container.querySelector('#rl-apply').addEventListener('click', () => load(false));
-  container.querySelector('#rl-refresh').addEventListener('click', () => load(true));
-  container.querySelector('#rl-diag-btn').addEventListener('click', () => diagEl.classList.toggle('hidden'));
-  selLider.addEventListener('change', () => { state.lideranca = selLider.value; populateAgentsSelect(); load(false); });
-  selEquipe.addEventListener('change', () => { state.equipe = selEquipe.value; populateAgentsSelect(); load(false); });
-  selAgente.addEventListener('change', () => { selExib.value = selAgente.value !== 'TODOS' ? 'INDIVIDUAL' : 'EQUIPE'; load(false); });
-  selExib.addEventListener('change', () => load(false));
+  selAgent.addEventListener('change', () => {
+    state.agent = selAgent.value;
+    load(false);
+  });
+  container.querySelectorAll('.lid-pre-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.preset = btn.dataset.preset;
+      if (state.preset === 'diario') { state.startISO = yesterdayISO; state.endISO = yesterdayISO; }
+      else if (state.preset === 'semanal') { state.startISO = addDaysISO(yesterdayISO, -6); state.endISO = yesterdayISO; }
+      else if (state.preset === 'mensal') { state.startISO = addDaysISO(yesterdayISO, -30); state.endISO = yesterdayISO; }
+      inpStart.value = state.startISO;
+      inpEnd.value = state.endISO;
+      load(false);
+    });
+  });
+  container.querySelector('#lid-apply').addEventListener('click', () => {
+    state.preset = 'custom';
+    load(false);
+  });
+  container.querySelector('#lid-refresh').addEventListener('click', () => load(true));
 
   load(false);
 }
