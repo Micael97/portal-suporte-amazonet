@@ -438,7 +438,7 @@
 
         <div id="tab-escalas" class="tab-content hidden space-y-4">
           <div class="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
-            <button data-subtab="helpdesk" class="subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white">Escala Helpdesk</button>
+            <button data-subtab="helpdesk" class="subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white">Escalas da Equipe</button>
             <button data-subtab="atividades" class="subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">Atividades Teleoperadores</button>
           </div>
           <div id="subtab-helpdesk"></div>
@@ -506,6 +506,7 @@
     const cleanups = [];
     let currentIsCreator = false;
     let currentIsLeader = false;
+    let currentUserRole = '';
     let currentUserUid = '';
     let currentUserName = '';
     let currentUserEmail = '';
@@ -678,6 +679,7 @@
       if (!user) {
         currentIsCreator = false;
         currentIsLeader = false;
+        currentUserRole = '';
         currentUserUid = '';
         currentUserName = '';
         currentUserEmail = '';
@@ -745,6 +747,7 @@
 
       currentIsCreator = isCreator;
       currentIsLeader = isLeader;
+      currentUserRole = role;
       currentUserUid = user.uid;
       currentUserName = nome;
       currentUserEmail = user.email || '';
@@ -771,6 +774,8 @@
         container: document.getElementById('subtab-helpdesk'),
         isLeader,
         isCreator,
+        userRole: currentUserRole,
+        userSector: currentUserSector,
         userUid: currentUserUid,
         userName: currentUserName,
         userEmail: currentUserEmail,
