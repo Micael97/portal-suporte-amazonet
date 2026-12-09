@@ -31,7 +31,8 @@ const SHIFT_HOURS = {
   Inter1: '12:00 às 18:00',
   Inter2: '13:00 às 19:00',
   N1: '14:00 às 20:00',
-  Madrugada: '00:00 às 06:00'
+  Madrugada: '00:00 às 06:00',
+  Comercial: '08:00 às 18:00'
 };
 
 const CODE_LABELS = {
@@ -45,6 +46,8 @@ const CODE_LABELS = {
 const SECTORS = {
   helpdesk: {
     label: 'Helpdesk',
+    headerTitle: 'RELACIONAMENTO AO CLIENTE — SANTARÉM PA',
+    regime: 'BASE 5x2',
     shifts: ['M', 'Inter', 'N'],
     hasTeam: true,
     staff: [
@@ -62,6 +65,8 @@ const SECTORS = {
   },
   teleoperadores: {
     label: 'Teleoperadores',
+    headerTitle: 'RELACIONAMENTO AO CLIENTE — SANTARÉM PA',
+    regime: 'BASE 5x2',
     shifts: ['M1', 'M2', 'Inter1', 'Inter2', 'N1', 'Madrugada'],
     hasTeam: false,
     staff: [
@@ -73,13 +78,32 @@ const SECTORS = {
       { id: 'tp6', turno: 'N1', name: 'Vitoria Nogueira da Silva' }
     ]
   },
+  sucesso_cliente: {
+    label: 'Sucesso do Cliente',
+    headerTitle: 'SUCESSO DO CLIENTE — SANTARÉM PA',
+    regime: 'HORÁRIO COMERCIAL (08:00–18:00)',
+    shifts: ['Comercial'],
+    hasTeam: false,
+    staff: [
+      { id: 'cs1', turno: 'Comercial', name: 'Adria Tamiles Lima Paulo' },
+      { id: 'cs2', turno: 'Comercial', name: 'Geraldo Figueira dos Santos' },
+      { id: 'cs3', turno: 'Comercial', name: 'Gisele Paz Alves' },
+      { id: 'cs4', turno: 'Comercial', name: 'José Neto Lemos Nascimento' },
+      { id: 'cs5', turno: 'Comercial', name: 'Phelipe Cunha Moreira' },
+      { id: 'cs6', turno: 'Comercial', name: 'Raíssa Victória Palheta de Freitas' },
+      { id: 'cs7', turno: 'Comercial', name: 'Rosenilda Vieira Lima' }
+    ]
+  },
   lideranca: {
     label: 'Liderança',
-    shifts: ['M', 'N'],
+    headerTitle: 'LIDERANÇA — SANTARÉM PA',
+    regime: 'BASE 5x2',
+    shifts: ['M', 'N', 'Comercial'],
     hasTeam: false,
     staff: [
       { id: 'ld1', turno: 'M', name: 'Micael Alexander' },
-      { id: 'ld2', turno: 'N', name: 'Leonardo Sarmento' }
+      { id: 'ld2', turno: 'N', name: 'Leonardo Sarmento' },
+      { id: 'ld3', turno: 'Comercial', name: 'Lucas Gabriel Vieira Batisa' }
     ]
   }
 };
@@ -335,6 +359,8 @@ export function initEscalaHelpdesk({
   container,
   isLeader = false,
   isCreator = false,
+  userRole = '',
+  userSector = '',
   userUid = '',
   userName = '',
   userEmail = ''
@@ -346,6 +372,14 @@ export function initEscalaHelpdesk({
   const myObsKey = safeMapKey(myUid);
   const domName = document.getElementById('user-name')?.textContent?.trim();
   const myName = String(userName || domName || userEmail || 'Líder').trim();
+  const normalizedRole = String(userRole || '').trim().toLowerCase();
+  const normalizedSector = String(userSector || '').trim().toLowerCase();
+  const isSupervisor = normalizedRole === 'supervisor';
+
+  // Abre automaticamente no setor do usuário (operadores e líder de CS caem direto no próprio setor)
+  const initialSector = (normalizedSector && SECTORS[normalizedSector] && normalizedSector !== 'lideranca')
+    ? normalizedSector
+    : 'helpdesk';
 
   let unsubSnapshot = null;
   let heartbeatTimer = null;
@@ -354,7 +388,7 @@ export function initEscalaHelpdesk({
   let lastOpBlockedState = false;
 
   const state = {
-    sector: 'helpdesk',
+    sector: initialSector,
     monthKey: '2026-12',
     periodFilter: 'all',
     search: '',
@@ -439,9 +473,7 @@ export function initEscalaHelpdesk({
 
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-xs sm:text-sm font-extrabold text-white tracking-wide uppercase">
-              RELACIONAMENTO AO CLIENTE — SANTARÉM PA
-            </h2>
+            <h2 id="esc-header-title" class="text-xs sm:text-sm font-extrabold text-white tracking-wide uppercase"></h2>
             <p id="esc-subtitle" class="text-[11px] text-slate-400"></p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -517,7 +549,7 @@ export function initEscalaHelpdesk({
         </div>
       </div>
 
-      <!-- Painel de Histórico de Movimentação (somente Líderes) -->
+      <!-- Painel de Histórico de Movimentação (somente gestores autorizados do setor) -->
       ${isLeader ? `<div id="esc-history-panel" class="hidden rounded-xl border border-slate-800 bg-slate-900 overflow-hidden"></div>` : ''}
     </div>
 
@@ -551,6 +583,7 @@ export function initEscalaHelpdesk({
   const periodSelect = container.querySelector('#esc-period-select');
   const shiftsListEl = container.querySelector('#esc-shifts-list');
   const shiftsTitleEl = container.querySelector('#esc-shifts-title');
+  const headerTitleEl = container.querySelector('#esc-header-title');
   const subtitleEl = container.querySelector('#esc-subtitle');
   const feedbackEl = container.querySelector('#esc-upload-feedback');
   const saveStatusEl = container.querySelector('#esc-save-status');
@@ -579,6 +612,19 @@ export function initEscalaHelpdesk({
   const getMonthCfg = () => MONTHS_CONFIG.find(m => m.key === state.monthKey) || MONTHS_CONFIG[0];
   const getSectorCfg = () => SECTORS[state.sector] || SECTORS.helpdesk;
 
+  // Regra de governança por setor (espelhada nas Regras do Firestore):
+  // - O Criador e Supervisor editam qualquer setor
+  // - Líder de CS (sector: 'sucesso_cliente') edita SOMENTE 'sucesso_cliente'
+  // - Líderes de Relacionamento editam Helpdesk, Teleoperadores e Liderança (NÃO editam CS)
+  function canManageSector(sectorKey = state.sector) {
+    if (!isLeader) return false;
+    if (isCreator || isSupervisor) return true;
+    if (sectorKey === 'sucesso_cliente') {
+      return normalizedSector === 'sucesso_cliente';
+    }
+    return normalizedSector !== 'sucesso_cliente';
+  }
+
   function isSessionAlive(sess = state.editSession) {
     if (!sess || !sess.active || !sess.holderUid) return false;
     const hb = Number(sess.lastHeartbeat) || 0;
@@ -597,6 +643,7 @@ export function initEscalaHelpdesk({
 
   function getMyRoleInSession() {
     if (!isLeader) return 'agent';
+    if (!canManageSector()) return 'readonly_leader';
     const sess = state.editSession;
     if (!isSessionAlive(sess)) return 'idle';
     if (sess.holderUid === myUid) return 'holder';
@@ -613,14 +660,14 @@ export function initEscalaHelpdesk({
   }
 
   function canToggleMaintenance() {
-    if (!isLeader) return false;
+    if (!canManageSector()) return false;
     if (isCreator) return true;
     return getMyRoleInSession() !== 'observer';
   }
 
-  // Líderes veem o rascunho ao vivo enquanto existir; agentes veem apenas a escala oficial aprovada
+  // Gestores autorizados do setor veem o rascunho ao vivo; demais veem apenas a escala oficial aprovada
   function getDisplayedGrid() {
-    if (isLeader && state.draftGrid) return state.draftGrid;
+    if (canManageSector() && state.draftGrid) return state.draftGrid;
     return state.officialGrid;
   }
 
@@ -652,7 +699,7 @@ export function initEscalaHelpdesk({
 
   function startHeartbeat(docKey) {
     stopTimers();
-    if (!db || !isLeader) return;
+    if (!db || !canManageSector()) return;
     heartbeatTimer = setInterval(async () => {
       if (getDocKey() !== docKey || getMyRoleInSession() !== 'holder') {
         stopTimers();
@@ -667,7 +714,7 @@ export function initEscalaHelpdesk({
   }
 
   async function pingObserverPresence(docKey) {
-    if (!db || !isLeader || !state.docExists) return;
+    if (!db || !canManageSector() || !state.docExists) return;
     const role = getMyRoleInSession();
     if (role !== 'observer' && role !== 'coeditor') return;
     try {
@@ -697,7 +744,7 @@ export function initEscalaHelpdesk({
   }
 
   async function toggleMaintenanceMode() {
-    if (!db || !isLeader) return;
+    if (!db || !canManageSector()) return;
     if (!canToggleMaintenance()) {
       showFeedback('warn', `${state.editSession?.holderName || 'Outro líder'} está editando esta escala. Aguarde ou solicite convite.`);
       return;
@@ -756,7 +803,7 @@ export function initEscalaHelpdesk({
   }
 
   async function startEditSession(forceTakeover = false) {
-    if (!db || !isLeader) return;
+    if (!db || !canManageSector()) return;
     const docKey = getDocKey();
     const activeForeign = isSessionAlive() && state.editSession.holderUid !== myUid;
 
@@ -858,7 +905,7 @@ export function initEscalaHelpdesk({
   }
 
   async function leaveCoEditing() {
-    if (!db || !isLeader || !isSessionAlive()) return;
+    if (!db || !canManageSector() || !isSessionAlive()) return;
     const invited = (state.editSession.invited || []).filter(i => i.uid !== myUid);
     const invitedUids = invited.map(i => i.uid);
     try {
@@ -874,7 +921,7 @@ export function initEscalaHelpdesk({
   }
 
   async function requestEditInvite() {
-    if (!db || !isLeader || !isSessionAlive()) return;
+    if (!db || !canManageSector() || !isSessionAlive()) return;
     const currentReqs = Array.isArray(state.editSession.requests) ? state.editSession.requests : [];
     if (currentReqs.some(r => r.uid === myUid)) {
       showFeedback('warn', 'Sua solicitação já foi enviada. Aguarde o líder titular aprovar.');
@@ -892,7 +939,7 @@ export function initEscalaHelpdesk({
   }
 
   async function inviteLeaderToEdit(targetUid, targetName) {
-    if (!db || !isLeader || getMyRoleInSession() !== 'holder') return;
+    if (!db || !canManageSector() || getMyRoleInSession() !== 'holder') return;
     const invited = Array.isArray(state.editSession.invited) ? [...state.editSession.invited] : [];
     if (!invited.some(i => i.uid === targetUid)) {
       invited.push({ uid: targetUid, name: targetName });
@@ -914,7 +961,7 @@ export function initEscalaHelpdesk({
   }
 
   async function revokeLeaderInvite(targetUid, targetName) {
-    if (!db || !isLeader || getMyRoleInSession() !== 'holder') return;
+    if (!db || !canManageSector() || getMyRoleInSession() !== 'holder') return;
     const invited = (state.editSession.invited || []).filter(i => i.uid !== targetUid);
     const invitedUids = invited.map(i => i.uid);
     try {
@@ -930,13 +977,13 @@ export function initEscalaHelpdesk({
   }
 
   async function toggleInviteAllLeaders() {
-    if (!db || !isLeader || getMyRoleInSession() !== 'holder') return;
+    if (!db || !canManageSector() || getMyRoleInSession() !== 'holder') return;
     const nextVal = !state.editSession.inviteAllLeaders;
     try {
       await updateDoc(getDocRef(), {
         'editSession.inviteAllLeaders': nextVal,
         'editSession.lastAction': nextVal
-          ? `${myName} liberou a coedição para todos os líderes.`
+          ? `${myName} liberou a coedição para os gestores autorizados deste setor.`
           : `${myName} fechou a coedição aberta.`,
         'editSession.lastActionAt': new Date().toISOString()
       });
@@ -1004,7 +1051,7 @@ export function initEscalaHelpdesk({
   }
 
   async function saveBulkDraft(newGrid, summaryText) {
-    if (!db || !isLeader) return;
+    if (!db || !canManageSector()) return;
     if (isSessionAlive() && !canIEditNow()) {
       showFeedback('warn', `${state.editSession.holderName} está editando esta escala. ${isCreator ? 'Clique em "Sobrescrever e Assumir" antes de importar.' : 'Aguarde ou solicite convite.'}`);
       return;
@@ -1074,7 +1121,7 @@ export function initEscalaHelpdesk({
   }
 
   async function approveAndPublish() {
-    if (!db || !isLeader) return;
+    if (!db || !canManageSector()) return;
     const role = getMyRoleInSession();
     if (isSessionAlive() && role !== 'holder' && !isCreator) {
       showFeedback('warn', `Apenas ${state.editSession.holderName} (titular da edição) pode aprovar e publicar esta sessão.`);
@@ -1167,7 +1214,7 @@ export function initEscalaHelpdesk({
   }
 
   async function discardDraft() {
-    if (!db || !isLeader) return;
+    if (!db || !canManageSector()) return;
     const role = getMyRoleInSession();
     if (isSessionAlive() && role !== 'holder' && !isCreator) {
       showFeedback('warn', `Apenas ${state.editSession.holderName} pode descartar este rascunho.`);
@@ -1236,6 +1283,7 @@ export function initEscalaHelpdesk({
     state.maintenanceMode = false;
     state.maintenanceBy = '';
     state.maintenanceAt = '';
+    if (!canManageSector()) state.showHistoryPanel = false;
     render();
 
     if (!db) return;
@@ -1376,6 +1424,32 @@ export function initEscalaHelpdesk({
   function renderCollabBar() {
     if (!isLeader) {
       collabBarEl.classList.add('hidden');
+      return;
+    }
+
+    const canManage = canManageSector();
+    [editBtn, maintBtn, uploadBtn, historyBtn].forEach(btn => {
+      if (btn) btn.classList.toggle('hidden', !canManage);
+    });
+
+    // Líder de outro setor visualizando em modo somente leitura
+    if (!canManage) {
+      const ownerDesc = state.sector === 'sucesso_cliente'
+        ? 'Liderança de Sucesso do Cliente, Supervisão e O Criador'
+        : 'Liderança de Relacionamento, Supervisão e O Criador';
+      const extraStatus = state.maintenanceMode
+        ? ' • <span class="text-rose-300 font-bold">Em manutenção para operadores</span>'
+        : (isSessionAlive() ? ` • <span class="text-amber-300 font-bold">${esc(state.editSession.holderName)} está editando</span>` : '');
+
+      collabBarEl.className = 'rounded-xl border border-slate-700/80 bg-slate-900/90 px-4 py-2.5 text-xs text-slate-300';
+      collabBarEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p>
+            <strong class="text-sky-300">Modo somente leitura</strong> — Edição da aba <strong>${esc(getSectorCfg().label)}</strong> restrita a: ${esc(ownerDesc)}.${extraStatus}
+          </p>
+        </div>
+      `;
+      collabBarEl.classList.remove('hidden');
       return;
     }
 
@@ -1531,7 +1605,7 @@ export function initEscalaHelpdesk({
       return;
     }
 
-    // 3. Outro líder/supervisor editando — Observador bloqueado ao vivo
+    // 3. Outro gestor autorizado editando — Observador bloqueado ao vivo
     if (role === 'observer') {
       const alreadyRequested = reqs.some(r => r.uid === myUid);
       collabBarEl.className = 'rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-3 text-xs text-rose-100 space-y-1.5';
@@ -1661,8 +1735,8 @@ export function initEscalaHelpdesk({
     inviteBodyEl.innerHTML = `
       <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3 flex items-center justify-between gap-3">
         <div>
-          <p class="font-bold text-white">Liberar edição para todos os líderes</p>
-          <p class="text-[11px] text-slate-400">Permite que qualquer líder ou supervisor online edite esta sessão com você.</p>
+          <p class="font-bold text-white">Liberar edição para gestores deste setor</p>
+          <p class="text-[11px] text-slate-400">Permite que gestores autorizados nesta aba editem esta sessão com você.</p>
         </div>
         <button id="esc-toggle-open-invite" type="button"
           class="px-3 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition ${
@@ -1688,7 +1762,7 @@ export function initEscalaHelpdesk({
         </div>` : ''}
 
       <div class="space-y-1.5">
-        <p class="text-[10px] font-bold uppercase text-slate-400">Líderes observando agora (${activeObservers.length})</p>
+        <p class="text-[10px] font-bold uppercase text-slate-400">Gestores observando agora (${activeObservers.length})</p>
         ${activeObservers.length ? activeObservers.map(o => {
           const isAlready = invited.some(i => i.uid === o.uid);
           return `
@@ -1699,7 +1773,7 @@ export function initEscalaHelpdesk({
                 : `<button type="button" data-inv-uid="${esc(o.uid)}" data-inv-name="${esc(o.name)}" class="esc-do-invite px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white">Convidar</button>`
               }
             </div>`;
-        }).join('') : '<p class="text-slate-500 italic">Nenhum outro líder está com esta escala aberta no momento. Você pode usar a opção "Liberar" acima.</p>'}
+        }).join('') : '<p class="text-slate-500 italic">Nenhum outro gestor autorizado está com esta escala aberta no momento. Você pode usar a opção "Liberar" acima.</p>'}
       </div>
 
       ${invited.length ? `
@@ -1725,7 +1799,7 @@ export function initEscalaHelpdesk({
 
   function renderHistoryPanel() {
     if (!isLeader || !historyPanelEl) return;
-    if (!state.showHistoryPanel) {
+    if (!canManageSector() || !state.showHistoryPanel) {
       historyPanelEl.classList.add('hidden');
       return;
     }
@@ -1736,7 +1810,7 @@ export function initEscalaHelpdesk({
     historyPanelEl.innerHTML = `
       <div class="bg-slate-800/80 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
         <div>
-          <h3 class="text-xs font-extrabold uppercase text-white">Histórico de Movimentação da Escala (Visível apenas para Liderança)</h3>
+          <h3 class="text-xs font-extrabold uppercase text-white">Histórico de Movimentação da Escala — ${esc(getSectorCfg().label)}</h3>
           <p class="text-[10px] text-slate-400">Registra quem editou, ativações de manutenção e quando foi aprovado para os agentes.</p>
         </div>
         <button id="esc-close-history" type="button" class="text-xs text-slate-400 hover:text-white font-bold">Fechar ✕</button>
@@ -1805,7 +1879,7 @@ export function initEscalaHelpdesk({
     const sectorCfg = getSectorCfg();
     const visibleDays = getVisibleDays();
     const activeGrid = getDisplayedGrid();
-    const liveCell = (isLeader && isSessionAlive() && state.editSession?.lastCell) ? state.editSession.lastCell : null;
+    const liveCell = (canManageSector() && isSessionAlive() && state.editSession?.lastCell) ? state.editSession.lastCell : null;
 
     if (!visibleDays.some(d => d.key === state.selectedDayKey)) {
       state.selectedDayKey = visibleDays[0].key;
@@ -1818,10 +1892,11 @@ export function initEscalaHelpdesk({
         : 'esc-sector-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
     });
 
+    headerTitleEl.textContent = sectorCfg.headerTitle || 'RELACIONAMENTO AO CLIENTE — SANTARÉM PA';
     const statusTag = blockedOp
       ? ' • EM PRODUÇÃO / MANUTENÇÃO'
-      : ((isLeader && state.draftGrid) ? ' • VISUALIZANDO RASCUNHO (NÃO APROVADO)' : '');
-    subtitleEl.textContent = `ESCALA ${sectorCfg.label.toUpperCase()} — ${MONTH_FULL[monthCfg.month].toUpperCase()} DE ${monthCfg.year} | BASE 5x2${statusTag}`;
+      : ((canManageSector() && state.draftGrid) ? ' • VISUALIZANDO RASCUNHO (NÃO APROVADO)' : '');
+    subtitleEl.textContent = `ESCALA ${sectorCfg.label.toUpperCase()} — ${MONTH_FULL[monthCfg.month].toUpperCase()} DE ${monthCfg.year} | ${sectorCfg.regime || 'BASE 5x2'}${statusTag}`;
     shiftsTitleEl.textContent = `Turnos ${sectorCfg.label}`;
 
     shiftsListEl.innerHTML = sectorCfg.shifts.map(sh => {
@@ -1838,12 +1913,15 @@ export function initEscalaHelpdesk({
     const counts = { F: 0, HE: 0, FE: 0, FER: 0 };
     const isCompactMonth = visibleDays.length > 15;
 
+    const turnoColPct = sectorCfg.hasTeam ? 6 : 9;
+    const nomeColPct = isCompactMonth ? 15.5 : (sectorCfg.hasTeam ? 22 : 21);
+    const fixedPct = (sectorCfg.hasTeam ? 4.5 : 0) + turnoColPct + nomeColPct;
+
     let colgroup = '<colgroup>';
     if (sectorCfg.hasTeam) colgroup += '<col style="width: 4.5%;" />';
-    colgroup += `<col style="width: ${sectorCfg.hasTeam ? '6%' : '8%'};" />`;
-    colgroup += `<col style="width: ${isCompactMonth ? '15.5%' : '22%'};" />`;
-    const remainPct = 100 - (sectorCfg.hasTeam ? 4.5 + 6 : 8) - (isCompactMonth ? 15.5 : 22);
-    const dayPct = (remainPct / visibleDays.length).toFixed(3);
+    colgroup += `<col style="width: ${turnoColPct}%;" />`;
+    colgroup += `<col style="width: ${nomeColPct}%;" />`;
+    const dayPct = ((100 - fixedPct) / visibleDays.length).toFixed(3);
     visibleDays.forEach(() => { colgroup += `<col style="width: ${dayPct}%;" />`; });
     colgroup += '</colgroup>';
 
@@ -2126,6 +2204,7 @@ export function initEscalaHelpdesk({
 
   if (editBtn) {
     editBtn.addEventListener('click', () => {
+      if (!canManageSector()) return;
       const role = getMyRoleInSession();
       if (role === 'holder') pauseEditSession();
       else if (role === 'coeditor') leaveCoEditing();
@@ -2140,6 +2219,7 @@ export function initEscalaHelpdesk({
 
   if (historyBtn) {
     historyBtn.addEventListener('click', () => {
+      if (!canManageSector()) return;
       state.showHistoryPanel = !state.showHistoryPanel;
       renderHistoryPanel();
     });
@@ -2160,13 +2240,13 @@ export function initEscalaHelpdesk({
 
   if (uploadBtn && uploadInput) {
     uploadBtn.addEventListener('click', () => {
-      if (getMyRoleInSession() === 'observer') return;
+      if (!canManageSector() || getMyRoleInSession() === 'observer') return;
       uploadInput.click();
     });
     uploadInput.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       uploadInput.value = '';
-      if (!file) return;
+      if (!file || !canManageSector()) return;
 
       const ext = (file.name.split('.').pop() || '').toLowerCase();
       if (['pdf', 'png', 'jpg', 'jpeg', 'webp', 'doc', 'docx'].includes(ext)) {
@@ -2212,9 +2292,9 @@ export function initEscalaHelpdesk({
   container.querySelector('#esc-modal-close').addEventListener('click', () => modalEl.classList.add('hidden'));
   modalEl.addEventListener('click', (e) => { if (e.target === modalEl) modalEl.classList.add('hidden'); });
 
-  // Reavalia trava expirada (> 90s sem heartbeat) tanto para líderes quanto para operadores
+  // Reavalia trava expirada (> 90s sem heartbeat) tanto para gestores quanto para operadores
   clockCheckTimer = setInterval(() => {
-    if (isLeader && state.editSession?.active) {
+    if (canManageSector() && state.editSession?.active) {
       renderCollabBar();
     } else if (!isLeader && lastOpBlockedState !== isOperatorBlocked()) {
       render();
