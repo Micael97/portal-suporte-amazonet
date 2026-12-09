@@ -342,7 +342,6 @@ export function initEscalaHelpdesk({
   if (!container) return;
   stopEscalaHelpdesk();
 
-  // Mantém myUid idêntico ao request.auth.uid para bater com as Regras do Firestore
   const myUid = String(userUid || getFallbackUid()).trim();
   const myObsKey = safeMapKey(myUid);
   const domName = document.getElementById('user-name')?.textContent?.trim();
@@ -352,6 +351,7 @@ export function initEscalaHelpdesk({
   let heartbeatTimer = null;
   let clockCheckTimer = null;
   let observerTimer = null;
+  let lastOpBlockedState = false;
 
   const state = {
     sector: 'helpdesk',
@@ -370,6 +370,9 @@ export function initEscalaHelpdesk({
     pendingHistory: [],
     approvedHistory: [],
     agentNotice: null,
+    maintenanceMode: false,
+    maintenanceBy: '',
+    maintenanceAt: '',
     showInviteModal: false,
     showHistoryPanel: false,
     lastPingDocKey: ''
@@ -377,10 +380,13 @@ export function initEscalaHelpdesk({
 
   container.innerHTML = `
     <div class="space-y-3 w-full max-w-full overflow-x-hidden">
+      <!-- Banner de Em Produção / Manutenção (somente Operadores) -->
+      <div id="esc-prod-banner" class="hidden rounded-xl border border-amber-400/50 bg-amber-950/50 px-4 py-3 text-xs text-amber-100"></div>
+
       <!-- Notificação para Agentes após aprovação -->
       <div id="esc-agent-notice" class="hidden rounded-xl border border-sky-500/45 bg-sky-950/50 px-4 py-3 text-xs text-sky-100 flex flex-wrap items-center justify-between gap-3"></div>
 
-      <!-- Notificação ao vivo de edição / trava / convite (somente Líderes) -->
+      <!-- Notificação ao vivo de edição / trava / convite / manutenção (somente Líderes) -->
       <div id="esc-collab-bar" class="hidden rounded-xl border px-4 py-3 text-xs space-y-2"></div>
 
       <!-- Barra principal -->
@@ -412,6 +418,11 @@ export function initEscalaHelpdesk({
               <button id="esc-toggle-edit" type="button"
                 class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
                 Editar Escala
+              </button>
+              <button id="esc-maintenance-btn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition"
+                title="Clique único para ativar ou desativar o modo manutenção (borrado) para operadores neste mês/setor">
+                Manutenção
               </button>
               <button id="esc-upload-btn" type="button"
                 class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition">
@@ -447,49 +458,63 @@ export function initEscalaHelpdesk({
         <div id="esc-upload-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
 
-      <!-- Grade + Legenda -->
-      <div class="flex flex-col xl:flex-row gap-3 items-start w-full">
-        <div class="w-full xl:flex-1 min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
-          <div class="hidden md:block w-full overflow-hidden">
-            <table id="esc-table" class="w-full table-fixed border-collapse"></table>
+      <!-- Grade + Legenda (com camada de bloqueio/blur para operadores quando em produção ou manutenção) -->
+      <div class="relative w-full">
+        <div id="esc-content-blur-target" class="flex flex-col xl:flex-row gap-3 items-start w-full transition duration-200">
+          <div class="w-full xl:flex-1 min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
+            <div class="hidden md:block w-full overflow-hidden">
+              <table id="esc-table" class="w-full table-fixed border-collapse"></table>
+            </div>
+            <div id="esc-mobile-cards" class="md:hidden p-3 space-y-3"></div>
           </div>
-          <div id="esc-mobile-cards" class="md:hidden p-3 space-y-3"></div>
+
+          <aside class="w-full xl:w-48 shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3">
+            <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
+              <div class="bg-slate-800/90 text-white text-center font-extrabold text-xs py-1.5 uppercase tracking-wider">Legenda</div>
+              <div class="bg-blue-600/20 border-b border-slate-800 text-blue-300 text-center font-semibold text-[10px] py-1">Clique para filtrar</div>
+              <div class="p-2 space-y-1.5">
+                <button data-code="F" class="esc-code-btn w-full flex items-center justify-between px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:bg-slate-800 text-xs transition">
+                  <span class="font-extrabold text-rose-400 w-8 text-center bg-rose-500/15 rounded border border-rose-500/30">F</span>
+                  <span class="text-slate-300 flex-1 text-left pl-2">Folga</span>
+                  <span id="esc-cnt-F" class="text-[11px] font-bold text-slate-400">0</span>
+                </button>
+                <button data-code="HE" class="esc-code-btn w-full flex items-center justify-between px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:bg-slate-800 text-xs transition">
+                  <span class="font-extrabold text-amber-300 w-8 text-center bg-amber-500/15 rounded border border-amber-500/30">HE</span>
+                  <span class="text-slate-300 flex-1 text-left pl-2">Hora Extra</span>
+                  <span id="esc-cnt-HE" class="text-[11px] font-bold text-slate-400">0</span>
+                </button>
+                <button data-code="FE" class="esc-code-btn w-full flex items-center justify-between px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:bg-slate-800 text-xs transition">
+                  <span class="font-extrabold text-blue-300 w-8 text-center bg-blue-500/15 rounded border border-blue-500/30">FE</span>
+                  <span class="text-slate-300 flex-1 text-left pl-2">Folga Feriado</span>
+                  <span id="esc-cnt-FE" class="text-[11px] font-bold text-slate-400">0</span>
+                </button>
+                <button data-code="FER" class="esc-code-btn w-full flex items-center justify-between px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:bg-slate-800 text-xs transition">
+                  <span class="font-extrabold text-purple-300 w-8 text-center bg-purple-500/15 rounded border border-purple-500/30">FER</span>
+                  <span class="text-slate-300 flex-1 text-left pl-2">Férias</span>
+                  <span id="esc-cnt-FER" class="text-[11px] font-bold text-slate-400">0</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
+              <div id="esc-shifts-title" class="bg-slate-800/90 text-white text-center font-extrabold text-xs py-1.5 uppercase tracking-wider">Turnos</div>
+              <div class="bg-blue-600/20 border-b border-slate-800 text-blue-300 text-center font-semibold text-[10px] py-1">Clique para filtrar</div>
+              <div id="esc-shifts-list" class="p-2 space-y-1.5"></div>
+            </div>
+          </aside>
         </div>
 
-        <aside class="w-full xl:w-48 shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3">
-          <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
-            <div class="bg-slate-800/90 text-white text-center font-extrabold text-xs py-1.5 uppercase tracking-wider">Legenda</div>
-            <div class="bg-blue-600/20 border-b border-slate-800 text-blue-300 text-center font-semibold text-[10px] py-1">Clique para filtrar</div>
-            <div class="p-2 space-y-1.5">
-              <button data-code="F" class="esc-code-btn w-full flex items-center justify-between px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:bg-slate-800 text-xs transition">
-                <span class="font-extrabold text-rose-400 w-8 text-center bg-rose-500/15 rounded border border-rose-500/30">F</span>
-                <span class="text-slate-300 flex-1 text-left pl-2">Folga</span>
-                <span id="esc-cnt-F" class="text-[11px] font-bold text-slate-400">0</span>
-              </button>
-              <button data-code="HE" class="esc-code-btn w-full flex items-center justify-between px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:bg-slate-800 text-xs transition">
-                <span class="font-extrabold text-amber-300 w-8 text-center bg-amber-500/15 rounded border border-amber-500/30">HE</span>
-                <span class="text-slate-300 flex-1 text-left pl-2">Hora Extra</span>
-                <span id="esc-cnt-HE" class="text-[11px] font-bold text-slate-400">0</span>
-              </button>
-              <button data-code="FE" class="esc-code-btn w-full flex items-center justify-between px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:bg-slate-800 text-xs transition">
-                <span class="font-extrabold text-blue-300 w-8 text-center bg-blue-500/15 rounded border border-blue-500/30">FE</span>
-                <span class="text-slate-300 flex-1 text-left pl-2">Folga Feriado</span>
-                <span id="esc-cnt-FE" class="text-[11px] font-bold text-slate-400">0</span>
-              </button>
-              <button data-code="FER" class="esc-code-btn w-full flex items-center justify-between px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:bg-slate-800 text-xs transition">
-                <span class="font-extrabold text-purple-300 w-8 text-center bg-purple-500/15 rounded border border-purple-500/30">FER</span>
-                <span class="text-slate-300 flex-1 text-left pl-2">Férias</span>
-                <span id="esc-cnt-FER" class="text-[11px] font-bold text-slate-400">0</span>
-              </button>
-            </div>
+        <!-- Overlay exibido sobre a escala borrada para operadores -->
+        <div id="esc-content-overlay" class="hidden absolute inset-0 z-10 flex items-center justify-center p-4">
+          <div class="max-w-md w-full rounded-2xl border border-amber-400/45 bg-[#061024]/92 backdrop-blur-md shadow-2xl p-6 text-center space-y-2.5">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+              <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+              Em Produção
+            </span>
+            <h3 id="esc-overlay-title" class="text-base font-extrabold text-white">Escala em Produção / Manutenção</h3>
+            <p id="esc-overlay-desc" class="text-xs text-slate-300 leading-relaxed"></p>
           </div>
-
-          <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
-            <div id="esc-shifts-title" class="bg-slate-800/90 text-white text-center font-extrabold text-xs py-1.5 uppercase tracking-wider">Turnos</div>
-            <div class="bg-blue-600/20 border-b border-slate-800 text-blue-300 text-center font-semibold text-[10px] py-1">Clique para filtrar</div>
-            <div id="esc-shifts-list" class="p-2 space-y-1.5"></div>
-          </div>
-        </aside>
+        </div>
       </div>
 
       <!-- Painel de Histórico de Movimentação (somente Líderes) -->
@@ -529,11 +554,18 @@ export function initEscalaHelpdesk({
   const subtitleEl = container.querySelector('#esc-subtitle');
   const feedbackEl = container.querySelector('#esc-upload-feedback');
   const saveStatusEl = container.querySelector('#esc-save-status');
+  const prodBannerEl = container.querySelector('#esc-prod-banner');
   const collabBarEl = container.querySelector('#esc-collab-bar');
   const agentNoticeEl = container.querySelector('#esc-agent-notice');
+  const blurTargetEl = container.querySelector('#esc-content-blur-target');
+  const overlayEl = container.querySelector('#esc-content-overlay');
+  const overlayTitleEl = container.querySelector('#esc-overlay-title');
+  const overlayDescEl = container.querySelector('#esc-overlay-desc');
+  const openDayBtn = container.querySelector('#esc-open-day-btn');
   const historyPanelEl = container.querySelector('#esc-history-panel');
   const historyBtn = container.querySelector('#esc-history-btn');
   const editBtn = container.querySelector('#esc-toggle-edit');
+  const maintBtn = container.querySelector('#esc-maintenance-btn');
   const uploadBtn = container.querySelector('#esc-upload-btn');
   const uploadInput = container.querySelector('#esc-upload-input');
   const modalEl = container.querySelector('#esc-modal');
@@ -559,6 +591,10 @@ export function initEscalaHelpdesk({
     return (Date.now() - hb) >= LOCK_TIMEOUT_MS;
   }
 
+  function isOperatorBlocked() {
+    return !isLeader && (state.maintenanceMode || isSessionAlive());
+  }
+
   function getMyRoleInSession() {
     if (!isLeader) return 'agent';
     const sess = state.editSession;
@@ -574,6 +610,12 @@ export function initEscalaHelpdesk({
   function canIEditNow() {
     const r = getMyRoleInSession();
     return r === 'holder' || r === 'coeditor';
+  }
+
+  function canToggleMaintenance() {
+    if (!isLeader) return false;
+    if (isCreator) return true;
+    return getMyRoleInSession() !== 'observer';
   }
 
   // Líderes veem o rascunho ao vivo enquanto existir; agentes veem apenas a escala oficial aprovada
@@ -651,6 +693,65 @@ export function initEscalaHelpdesk({
       clearInterval(observerTimer);
       observerTimer = null;
       state.lastPingDocKey = '';
+    }
+  }
+
+  async function toggleMaintenanceMode() {
+    if (!db || !isLeader) return;
+    if (!canToggleMaintenance()) {
+      showFeedback('warn', `${state.editSession?.holderName || 'Outro líder'} está editando esta escala. Aguarde ou solicite convite.`);
+      return;
+    }
+
+    const nextVal = !state.maintenanceMode;
+    const nowISO = new Date().toISOString();
+    const logEntry = {
+      id: `${Date.now()}_maint`,
+      at: nowISO,
+      byUid: myUid,
+      byName: myName,
+      type: 'maintenance',
+      staffName: 'Modo Manutenção',
+      dayLabel: getMonthCfg().label,
+      from: state.maintenanceMode ? 'Ativo' : 'Desativado',
+      to: nextVal ? 'Ativo' : 'Desativado',
+      summary: nextVal
+        ? `Ativou o modo manutenção (visualização borrada para operadores em ${getSectorCfg().label} — ${getMonthCfg().label}).`
+        : `Desativou o modo manutenção e liberou a visualização para operadores.`
+    };
+
+    const mergedHistory = [...(state.approvedHistory || []), logEntry].slice(-MAX_APPROVED_HISTORY);
+    const payload = {
+      monthKey: state.monthKey,
+      sector: state.sector,
+      grid: cloneObj(state.officialGrid),
+      maintenanceMode: nextVal,
+      history: mergedHistory,
+      updatedAt: nowISO
+    };
+
+    if (nextVal) {
+      payload.maintenanceBy = myName;
+      payload.maintenanceAt = nowISO;
+    } else {
+      payload.maintenanceBy = deleteField();
+      payload.maintenanceAt = deleteField();
+    }
+
+    try {
+      setStatusText(nextVal ? 'Ativando manutenção...' : 'Desativando manutenção...');
+      await setDoc(getDocRef(), payload, { merge: true });
+      state.docExists = true;
+      setStatusText(nextVal ? 'Manutenção ativa ✓' : 'Visualização liberada ✓', 2200);
+      showFeedback(
+        nextVal ? 'warn' : 'ok',
+        nextVal
+          ? 'Modo Manutenção ativado: operadores veem a escala borrada e em produção neste mês/setor.'
+          : 'Modo Manutenção desativado: visualização liberada para os operadores.'
+      );
+    } catch (err) {
+      showFeedback('err', `Erro ao alterar modo manutenção: ${err.message}`);
+      setStatusText('');
     }
   }
 
@@ -860,7 +961,6 @@ export function initEscalaHelpdesk({
     if (nextCode) baseDraft[staffId][dayKey] = nextCode;
     else delete baseDraft[staffId][dayKey];
 
-    // Atualização otimista local
     state.draftGrid = baseDraft;
     state.hasPendingDraft = true;
     render();
@@ -983,10 +1083,11 @@ export function initEscalaHelpdesk({
 
     const finalGrid = state.draftGrid ? cloneObj(state.draftGrid) : cloneObj(state.officialGrid);
     const pending = Array.isArray(state.pendingHistory) ? state.pendingHistory : [];
+    const maintNote = state.maintenanceMode ? '\nO modo Manutenção será desativado automaticamente.' : '';
 
     if (!window.confirm(
       `Aprovar e publicar esta escala para todos os agentes?\n\n` +
-      `Alterações registradas neste lote: ${pending.length}.\n` +
+      `Alterações registradas neste lote: ${pending.length}.${maintNote}\n` +
       `Os agentes receberão uma notificação de atualização na aba Escalas.`
     )) {
       return;
@@ -1009,7 +1110,7 @@ export function initEscalaHelpdesk({
       dayLabel: getMonthCfg().label,
       from: 'Rascunho',
       to: 'Aprovado',
-      summary: `Escala aprovada e publicada por ${myName} (${pending.length} movimentação(ões)).`,
+      summary: `Escala aprovada e publicada por ${myName} (${pending.length} movimentação(ões))${state.maintenanceMode ? ' • Manutenção encerrada' : ''}.`,
       approvedBy: myName,
       approvedAt: nowISO
     };
@@ -1037,6 +1138,9 @@ export function initEscalaHelpdesk({
         grid: finalGrid,
         draftGrid: deleteField(),
         hasPendingDraft: false,
+        maintenanceMode: false,
+        maintenanceBy: deleteField(),
+        maintenanceAt: deleteField(),
         editSession: {
           active: false,
           invited: [],
@@ -1055,7 +1159,7 @@ export function initEscalaHelpdesk({
       state.showInviteModal = false;
       if (inviteModalEl) inviteModalEl.classList.add('hidden');
       setStatusText('Aprovado e publicado ✓', 3000);
-      showFeedback('ok', 'Escala aprovada com sucesso! A equipe já foi notificada.');
+      showFeedback('ok', 'Escala aprovada com sucesso! Visualização liberada e equipe notificada.');
     } catch (err) {
       showFeedback('err', `Erro ao aprovar e publicar: ${err.message}`);
       setStatusText('');
@@ -1129,6 +1233,9 @@ export function initEscalaHelpdesk({
     state.pendingHistory = [];
     state.approvedHistory = [];
     state.agentNotice = null;
+    state.maintenanceMode = false;
+    state.maintenanceBy = '';
+    state.maintenanceAt = '';
     render();
 
     if (!db) return;
@@ -1145,6 +1252,9 @@ export function initEscalaHelpdesk({
           state.pendingHistory = Array.isArray(data.pendingHistory) ? data.pendingHistory : [];
           state.approvedHistory = Array.isArray(data.history) ? data.history : [];
           state.agentNotice = data.agentNotice || null;
+          state.maintenanceMode = Boolean(data.maintenanceMode);
+          state.maintenanceBy = String(data.maintenanceBy || '');
+          state.maintenanceAt = String(data.maintenanceAt || '');
         } else {
           state.docExists = false;
           state.officialGrid = cloneObj(DEFAULT_SCHEDULES[docKey] || {});
@@ -1155,6 +1265,9 @@ export function initEscalaHelpdesk({
           state.pendingHistory = [];
           state.approvedHistory = [];
           state.agentNotice = null;
+          state.maintenanceMode = false;
+          state.maintenanceBy = '';
+          state.maintenanceAt = '';
         }
 
         if (getMyRoleInSession() === 'holder' && !heartbeatTimer) {
@@ -1170,8 +1283,60 @@ export function initEscalaHelpdesk({
     }
   }
 
+  function renderOperatorProductionState() {
+    const blocked = isOperatorBlocked();
+    lastOpBlockedState = blocked;
+
+    if (!blocked) {
+      prodBannerEl.classList.add('hidden');
+      blurTargetEl.classList.remove('blur-md', 'pointer-events-none', 'select-none', 'opacity-40');
+      overlayEl.classList.add('hidden');
+      if (openDayBtn) {
+        openDayBtn.disabled = false;
+        openDayBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      }
+      return;
+    }
+
+    const isManualMaint = state.maintenanceMode;
+    const sectorLbl = getSectorCfg().label;
+    const monthLbl = getMonthCfg().label;
+    const descMsg = isManualMaint
+      ? `A escala de ${sectorLbl} (${monthLbl}) está em manutenção pela liderança para correção de ajustes. A visualização será liberada automaticamente assim que for aprovada.`
+      : `A escala de ${sectorLbl} (${monthLbl}) está sendo editada pela liderança neste momento. Aguarde a publicação oficial para visualizar.`;
+
+    prodBannerEl.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/60 text-[10px] font-extrabold uppercase tracking-wider text-amber-200 shrink-0">
+            <span class="w-2 h-2 rounded-full bg-amber-300 animate-pulse"></span>
+            Em Produção
+          </span>
+          <p class="text-xs font-semibold text-amber-100">
+            ${isManualMaint ? 'Escala temporariamente em manutenção para correção.' : 'Escala em atualização pela liderança.'}
+          </p>
+        </div>
+        <span class="text-[11px] text-amber-200/80 shrink-0">Visualização bloqueada até liberação</span>
+      </div>
+    `;
+    prodBannerEl.classList.remove('hidden');
+
+    overlayTitleEl.textContent = isManualMaint ? 'Escala em Manutenção' : 'Escala em Produção';
+    overlayDescEl.textContent = descMsg;
+    blurTargetEl.classList.add('blur-md', 'pointer-events-none', 'select-none', 'opacity-40');
+    overlayEl.classList.remove('hidden');
+
+    if (openDayBtn) {
+      openDayBtn.disabled = true;
+      openDayBtn.classList.add('opacity-50', 'cursor-not-allowed');
+    }
+    if (modalEl && !modalEl.classList.contains('hidden')) {
+      modalEl.classList.add('hidden');
+    }
+  }
+
   function renderAgentNotice() {
-    if (isLeader || !state.agentNotice || !state.agentNotice.id) {
+    if (isLeader || isOperatorBlocked() || !state.agentNotice || !state.agentNotice.id) {
       agentNoticeEl.classList.add('hidden');
       return;
     }
@@ -1220,8 +1385,9 @@ export function initEscalaHelpdesk({
     const reqs = Array.isArray(sess.requests) ? sess.requests : [];
     const invited = Array.isArray(sess.invited) ? sess.invited : [];
     const stale = isSessionStale(sess);
+    const maintAllowed = canToggleMaintenance();
 
-    // Atualiza estado dos botões da barra superior
+    // Atualiza botão de edição
     if (editBtn) {
       if (role === 'holder') {
         editBtn.disabled = false;
@@ -1248,6 +1414,21 @@ export function initEscalaHelpdesk({
       }
     }
 
+    // Atualiza botão clique único de Manutenção
+    if (maintBtn) {
+      maintBtn.disabled = !maintAllowed;
+      if (!maintAllowed) {
+        maintBtn.textContent = state.maintenanceMode ? 'Manutenção: ON' : 'Manutenção';
+        maintBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-800/60 border border-slate-700 text-xs font-semibold text-slate-500 cursor-not-allowed';
+      } else if (state.maintenanceMode) {
+        maintBtn.textContent = 'Manutenção: ON';
+        maintBtn.className = 'px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 border border-rose-400/60 text-xs font-bold text-white transition';
+      } else {
+        maintBtn.textContent = 'Manutenção';
+        maintBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition';
+      }
+    }
+
     if (uploadBtn) {
       const blocked = role === 'observer';
       uploadBtn.disabled = blocked;
@@ -1261,6 +1442,10 @@ export function initEscalaHelpdesk({
       historyBtn.textContent = `Histórico (${totalLogs})`;
     }
 
+    const maintTagHtml = state.maintenanceMode
+      ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-[10px] font-bold text-rose-200 ml-1">🚧 Manutenção ativa p/ operadores</span>`
+      : '';
+
     // 1. Titular da edição ao vivo
     if (role === 'holder') {
       const inviteBadge = reqs.length
@@ -1272,10 +1457,10 @@ export function initEscalaHelpdesk({
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="space-y-0.5">
             <p class="font-extrabold text-amber-200">
-              ✏️ Modo Edição Ao Vivo (Rascunho) — Clique nas células para alterar (Vazio → F → HE → FE → FER → Vazio)
+              ✏️ Modo Edição Ao Vivo (Rascunho) — Clique nas células para alterar (Vazio → F → HE → FE → FER → Vazio) ${maintTagHtml}
             </p>
             <p class="text-[11px] text-slate-300">
-              Outros líderes e supervisores acompanham em tempo real (bloqueados até convite). Agentes só serão notificados após <strong>Aprovar e Publicar</strong>.
+              Operadores veem a escala borrada como <strong>Em Produção</strong> enquanto você edita. Ao clicar em <strong>Aprovar e Publicar</strong>, a escala é liberada e a manutenção encerrada.
               ${pendingCnt ? ` • <strong class="text-amber-300">${pendingCnt} movimentação(ões) pendente(s)</strong>` : ''}
             </p>
           </div>
@@ -1323,10 +1508,10 @@ export function initEscalaHelpdesk({
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p class="font-extrabold text-emerald-300">
-              ✅ Você foi convidado por ${esc(sess.holderName)} para editar esta escala ao vivo
+              ✅ Você foi convidado por ${esc(sess.holderName)} para editar esta escala ao vivo ${maintTagHtml}
             </p>
             <p class="text-[11px] text-slate-300">
-              Clique nas células para editar junto em tempo real. A publicação final e notificação aos agentes ficam sob controle de <strong>${esc(sess.holderName)}</strong>${isCreator ? ' (ou O Criador)' : ''}.
+              Operadores veem a escala borrada como <strong>Em Produção</strong>. A publicação final fica sob controle de <strong>${esc(sess.holderName)}</strong>${isCreator ? ' (ou O Criador)' : ''}.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -1346,16 +1531,16 @@ export function initEscalaHelpdesk({
       return;
     }
 
-    // 3. Outro líder/supervisor editando — Observador bloqueado ao vivo (O Criador pode sobrescrever)
+    // 3. Outro líder/supervisor editando — Observador bloqueado ao vivo
     if (role === 'observer') {
       const alreadyRequested = reqs.some(r => r.uid === myUid);
       collabBarEl.className = 'rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-3 text-xs text-rose-100 space-y-1.5';
       collabBarEl.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="space-y-0.5">
-            <p class="font-extrabold text-rose-200 flex items-center gap-2">
+            <p class="font-extrabold text-rose-200 flex items-center flex-wrap gap-2">
               <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-400 animate-pulse"></span>
-              ${esc(sess.holderName)} está editando esta escala agora (acompanhando ao vivo)
+              ${esc(sess.holderName)} está editando esta escala agora (acompanhando ao vivo) ${maintTagHtml}
             </p>
             <p class="text-[11px] text-slate-300">
               <strong>Última movimentação:</strong> ${esc(sess.lastAction || 'Em edição...')}
@@ -1384,34 +1569,48 @@ export function initEscalaHelpdesk({
       return;
     }
 
-    // 4. Sessão expirada (queda de conexão do titular) ou Rascunho pendente aguardando aprovação
-    if (stale || state.hasPendingDraft) {
-      collabBarEl.className = 'rounded-xl border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-xs text-sky-100';
+    // 4. Sessão expirada, Rascunho pendente ou Manutenção manual ativa com sessão ociosa
+    if (stale || state.hasPendingDraft || state.maintenanceMode) {
+      const isOnlyMaint = state.maintenanceMode && !stale && !state.hasPendingDraft;
+      collabBarEl.className = isOnlyMaint
+        ? 'rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-3 text-xs text-rose-100'
+        : 'rounded-xl border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-xs text-sky-100';
+
+      const headline = isOnlyMaint
+        ? `🚧 Modo Manutenção ATIVO para operadores (${esc(getSectorCfg().label)} — ${esc(getMonthCfg().label)})`
+        : stale
+          ? `⚠️ A sessão de edição de ${esc(sess.holderName)} ficou inativa (sem sinal há mais de 90s). ${maintTagHtml}`
+          : `📝 Rascunho salvo aguardando aprovação (${pendingCnt} movimentação(ões) pendente(s)). ${maintTagHtml}`;
+
+      const subtext = isOnlyMaint
+        ? `Ativado por <strong>${esc(state.maintenanceBy || 'Liderança')}</strong>${state.maintenanceAt ? ` em ${esc(fmtDateTimeBR(state.maintenanceAt))}` : ''}. Os operadores estão vendo a tela borrada como <strong>Em Produção</strong>.`
+        : 'Os agentes ainda visualizam a escala oficial anterior (ou tela borrada se a manutenção estiver ligada) até clicar em <strong>Aprovar e Publicar</strong>.';
+
       collabBarEl.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="space-y-0.5">
-            <p class="font-extrabold text-sky-200">
-              ${stale
-                ? `⚠️ A sessão de edição de ${esc(sess.holderName)} ficou inativa (sem sinal há mais de 90s).`
-                : `📝 Rascunho salvo aguardando aprovação (${pendingCnt} movimentação(ões) pendente(s)).`}
-            </p>
-            <p class="text-[11px] text-slate-300">
-              Os agentes ainda visualizam a escala oficial anterior até que um líder clique em <strong>Aprovar e Publicar</strong>.
-            </p>
+            <p class="font-extrabold ${isOnlyMaint ? 'text-rose-200' : 'text-sky-200'}">${headline}</p>
+            <p class="text-[11px] text-slate-300">${subtext}</p>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button id="esc-takeover-btn" type="button"
-              class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-[11px] font-bold text-white transition">
-              ${stale ? 'Assumir Edição' : 'Continuar Editando'}
-            </button>
-            <button id="esc-approve-btn" type="button"
-              class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
-              Aprovar e Publicar
-            </button>
-            <button id="esc-discard-btn" type="button"
-              class="px-2.5 py-1.5 rounded-lg bg-rose-900/70 hover:bg-rose-800 border border-rose-700 text-[11px] font-bold text-rose-200 transition">
-              Descartar Rascunho
-            </button>
+            ${state.maintenanceMode ? `
+              <button id="esc-quick-disable-maint" type="button"
+                class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-[11px] font-bold text-white transition">
+                Desativar Manutenção
+              </button>` : ''}
+            ${(stale || state.hasPendingDraft) ? `
+              <button id="esc-takeover-btn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-[11px] font-bold text-white transition">
+                ${stale ? 'Assumir Edição' : 'Continuar Editando'}
+              </button>
+              <button id="esc-approve-btn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
+                Aprovar e Publicar
+              </button>
+              <button id="esc-discard-btn" type="button"
+                class="px-2.5 py-1.5 rounded-lg bg-rose-900/70 hover:bg-rose-800 border border-rose-700 text-[11px] font-bold text-rose-200 transition">
+                Descartar Rascunho
+              </button>` : ''}
           </div>
         </div>
       `;
@@ -1434,6 +1633,7 @@ export function initEscalaHelpdesk({
     collabBarEl.querySelector('#esc-takeover-btn')?.addEventListener('click', () => startEditSession(true));
     collabBarEl.querySelector('#esc-creator-override')?.addEventListener('click', () => startEditSession(true));
     collabBarEl.querySelector('#esc-request-invite')?.addEventListener('click', () => requestEditInvite());
+    collabBarEl.querySelector('#esc-quick-disable-maint')?.addEventListener('click', () => toggleMaintenanceMode());
     collabBarEl.querySelector('#esc-restore-default')?.addEventListener('click', () => {
       const def = DEFAULT_SCHEDULES[getDocKey()];
       if (!def) {
@@ -1537,7 +1737,7 @@ export function initEscalaHelpdesk({
       <div class="bg-slate-800/80 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
         <div>
           <h3 class="text-xs font-extrabold uppercase text-white">Histórico de Movimentação da Escala (Visível apenas para Liderança)</h3>
-          <p class="text-[10px] text-slate-400">Registra quem editou, o que mudou e quando foi aprovado para os agentes.</p>
+          <p class="text-[10px] text-slate-400">Registra quem editou, ativações de manutenção e quando foi aprovado para os agentes.</p>
         </div>
         <button id="esc-close-history" type="button" class="text-xs text-slate-400 hover:text-white font-bold">Fechar ✕</button>
       </div>
@@ -1558,18 +1758,23 @@ export function initEscalaHelpdesk({
           </div>` : ''}
 
         <div class="space-y-1.5">
-          <p class="text-[10px] font-extrabold uppercase text-emerald-300">Histórico Aprovado (${approvedRev.length})</p>
+          <p class="text-[10px] font-extrabold uppercase text-emerald-300">Histórico Aprovado e Eventos (${approvedRev.length})</p>
           ${approvedRev.length ? `
             <div class="divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/50">
-              ${approvedRev.map(h => `
-                <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span class="font-bold ${h.type === 'approval' ? 'text-emerald-300' : (h.type === 'takeover' ? 'text-amber-300' : 'text-sky-300')}">${esc(h.byName)}</span>
-                    <span class="text-slate-200">• ${esc(h.summary)}</span>
-                    ${h.approvedBy && h.type !== 'approval' ? `<span class="text-[10px] text-emerald-400/90 ml-1">(Aprovado por ${esc(h.approvedBy)})</span>` : ''}
-                  </div>
-                  <span class="text-[10px] text-slate-400">${esc(fmtDateTimeBR(h.at))}</span>
-                </div>`).join('')}
+              ${approvedRev.map(h => {
+                const nameCls = h.type === 'approval'
+                  ? 'text-emerald-300'
+                  : (h.type === 'maintenance' ? 'text-rose-300' : (h.type === 'takeover' ? 'text-amber-300' : 'text-sky-300'));
+                return `
+                  <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span class="font-bold ${nameCls}">${esc(h.byName)}</span>
+                      <span class="text-slate-200">• ${esc(h.summary)}</span>
+                      ${h.approvedBy && h.type !== 'approval' && h.type !== 'maintenance' ? `<span class="text-[10px] text-emerald-400/90 ml-1">(Aprovado por ${esc(h.approvedBy)})</span>` : ''}
+                    </div>
+                    <span class="text-[10px] text-slate-400">${esc(fmtDateTimeBR(h.at))}</span>
+                  </div>`;
+              }).join('')}
             </div>` : '<p class="text-slate-500 italic">Nenhuma movimentação aprovada registrada ainda para este mês/setor.</p>'}
         </div>
       </div>
@@ -1590,10 +1795,12 @@ export function initEscalaHelpdesk({
   }
 
   function render() {
+    renderOperatorProductionState();
     renderAgentNotice();
     renderCollabBar();
     renderHistoryPanel();
 
+    const blockedOp = isOperatorBlocked();
     const monthCfg = getMonthCfg();
     const sectorCfg = getSectorCfg();
     const visibleDays = getVisibleDays();
@@ -1611,8 +1818,10 @@ export function initEscalaHelpdesk({
         : 'esc-sector-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
     });
 
-    const draftTag = (isLeader && state.draftGrid) ? ' • VISUALIZANDO RASCUNHO (NÃO APROVADO)' : '';
-    subtitleEl.textContent = `ESCALA ${sectorCfg.label.toUpperCase()} — ${MONTH_FULL[monthCfg.month].toUpperCase()} DE ${monthCfg.year} | BASE 5x2${draftTag}`;
+    const statusTag = blockedOp
+      ? ' • EM PRODUÇÃO / MANUTENÇÃO'
+      : ((isLeader && state.draftGrid) ? ' • VISUALIZANDO RASCUNHO (NÃO APROVADO)' : '');
+    subtitleEl.textContent = `ESCALA ${sectorCfg.label.toUpperCase()} — ${MONTH_FULL[monthCfg.month].toUpperCase()} DE ${monthCfg.year} | BASE 5x2${statusTag}`;
     shiftsTitleEl.textContent = `Turnos ${sectorCfg.label}`;
 
     shiftsListEl.innerHTML = sectorCfg.shifts.map(sh => {
@@ -1644,7 +1853,7 @@ export function initEscalaHelpdesk({
     html += '<th rowspan="2" class="border border-slate-700 py-1 px-2 text-left text-[10px] font-bold">Colaborador</th>';
     visibleDays.forEach(d => {
       const bg = d.red ? 'bg-rose-900/70 text-rose-200' : 'bg-slate-800 text-slate-200';
-      const sel = state.selectedDayKey === d.key ? 'ring-1 ring-inset ring-amber-400' : '';
+      const sel = (!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-inset ring-amber-400' : '';
       html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-1 ${bg} ${sel} cursor-pointer hover:brightness-125 text-[10px] font-bold" title="Ver plantão ${d.d}/${d.m}">${d.d}</th>`;
     });
     html += '</tr><tr class="bg-slate-800/80 text-slate-400">';
@@ -1657,17 +1866,19 @@ export function initEscalaHelpdesk({
     const mobileCards = [];
 
     sectorCfg.staff.forEach((person) => {
-      const pSched = activeGrid[person.id] || {};
-      visibleDays.forEach(d => {
-        const c = pSched[d.key];
-        if (counts[c] !== undefined) counts[c]++;
-      });
+      const pSched = blockedOp ? {} : (activeGrid[person.id] || {});
+      if (!blockedOp) {
+        visibleDays.forEach(d => {
+          const c = pSched[d.key];
+          if (counts[c] !== undefined) counts[c]++;
+        });
+      }
 
       const matchSearch = !state.search ||
         norm(person.name).includes(norm(state.search)) ||
         norm(person.turno).includes(norm(state.search));
       const matchShift = !state.shiftFilter || person.turno.includes(state.shiftFilter);
-      const matchCode = !state.codeFilter || visibleDays.some(d => pSched[d.key] === state.codeFilter);
+      const matchCode = blockedOp || !state.codeFilter || visibleDays.some(d => pSched[d.key] === state.codeFilter);
       const isVisible = matchSearch && matchShift && matchCode;
       const dimmed = isVisible ? '' : 'dimmed-row';
 
@@ -1679,15 +1890,16 @@ export function initEscalaHelpdesk({
       html += `<td data-staffid="${person.id}" class="esc-staff-cell border border-slate-800 bg-slate-900 hover:bg-slate-800 text-left px-2 py-1.5 font-semibold text-slate-100 text-[11px] truncate cursor-pointer" title="${esc(person.name)}">${esc(person.name)}</td>`;
 
       visibleDays.forEach(d => {
-        const code = pSched[d.key] || '';
+        const code = blockedOp ? '' : (pSched[d.key] || '');
         const cls = getCellBadgeClasses(code);
         const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
         const sel = isLiveFocus
           ? 'ring-2 ring-inset ring-sky-400 animate-pulse'
-          : (state.selectedDayKey === d.key ? 'ring-1 ring-inset ring-amber-400' : '');
-        const hi = (state.codeFilter && code === state.codeFilter) ? 'ring-1 ring-blue-400' : '';
-        const disp = isCompactMonth && code === 'FER' ? 'FR' : code;
-        html += `<td data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(person.name)} • ${d.d}/${d.m}: ${code || 'Escalado'}" class="esc-cell border border-slate-800 text-center py-1 ${cls} ${sel} ${hi} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer hover:brightness-125 select-none">${esc(disp)}</td>`;
+          : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-inset ring-amber-400' : '');
+        const hi = (!blockedOp && state.codeFilter && code === state.codeFilter) ? 'ring-1 ring-blue-400' : '';
+        const disp = blockedOp ? '·' : (isCompactMonth && code === 'FER' ? 'FR' : code);
+        const titleTxt = blockedOp ? 'Em produção / manutenção' : `${person.name} • ${d.d}/${d.m}: ${code || 'Escalado'}`;
+        html += `<td data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(titleTxt)}" class="esc-cell border border-slate-800 text-center py-1 ${cls} ${sel} ${hi} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer hover:brightness-125 select-none">${esc(disp)}</td>`;
       });
       html += '</tr>';
 
@@ -1700,17 +1912,17 @@ export function initEscalaHelpdesk({
                 <p class="text-[10px] text-slate-400">${person.team ? `Eq. ${esc(person.team)} • ` : ''}Turno <strong class="text-blue-300">${esc(person.turno)}</strong></p>
               </button>
               <span class="text-[10px] px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 shrink-0">
-                ${visibleDays.filter(d => ['F', 'FE', 'FER'].includes(pSched[d.key])).length} ausências
+                ${blockedOp ? '—' : `${visibleDays.filter(d => ['F', 'FE', 'FER'].includes(pSched[d.key])).length} ausências`}
               </span>
             </div>
             <div class="grid grid-cols-7 gap-1">
               ${visibleDays.map(d => {
-                const code = pSched[d.key] || '';
+                const code = blockedOp ? '' : (pSched[d.key] || '');
                 const cls = code ? getCellBadgeClasses(code) : 'bg-slate-900 text-slate-400';
                 const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
                 const sel = isLiveFocus
                   ? 'ring-2 ring-sky-400 animate-pulse'
-                  : (state.selectedDayKey === d.key ? 'ring-1 ring-amber-400' : '');
+                  : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-amber-400' : '');
                 return `
                   <button type="button" data-daykey="${d.key}" data-staffid="${person.id}"
                     class="esc-cell rounded-md border ${d.red ? 'border-rose-900/70' : 'border-slate-800'} ${cls} ${sel} py-1 flex flex-col items-center justify-center leading-tight">
@@ -1732,30 +1944,35 @@ export function initEscalaHelpdesk({
 
     ['F', 'HE', 'FE', 'FER'].forEach(c => {
       const el = container.querySelector(`#esc-cnt-${c}`);
-      if (el) el.textContent = counts[c];
+      if (el) el.textContent = blockedOp ? '—' : counts[c];
     });
 
     container.querySelectorAll('.esc-code-btn').forEach(btn => {
-      const act = state.codeFilter === btn.dataset.code;
+      const act = !blockedOp && state.codeFilter === btn.dataset.code;
       btn.classList.toggle('border-blue-500', act);
       btn.classList.toggle('bg-blue-600/20', act);
     });
 
     const dObj = visibleDays.find(d => d.key === state.selectedDayKey) || visibleDays[0];
-    let work = 0, off = 0;
-    sectorCfg.staff.forEach(p => {
-      const c = (activeGrid[p.id] || {})[dObj.key] || '';
-      if (c === 'F' || c === 'FE' || c === 'FER') off++;
-      else work++;
-    });
     container.querySelector('#esc-selected-day-lbl').textContent = `${dObj.d}/${dObj.m} (${dObj.dow})`;
-    container.querySelector('#esc-day-stats').textContent = `${work} Escalados • ${off} Ausentes`;
+    if (blockedOp) {
+      container.querySelector('#esc-day-stats').textContent = 'Em Produção';
+    } else {
+      let work = 0, off = 0;
+      sectorCfg.staff.forEach(p => {
+        const c = (activeGrid[p.id] || {})[dObj.key] || '';
+        if (c === 'F' || c === 'FE' || c === 'FER') off++;
+        else work++;
+      });
+      container.querySelector('#esc-day-stats').textContent = `${work} Escalados • ${off} Ausentes`;
+    }
 
     const hasFilters = Boolean(state.search || state.codeFilter || state.shiftFilter);
     container.querySelector('#esc-clear-filters').classList.toggle('hidden', !hasFilters);
   }
 
   function openDayModal(dayKey) {
+    if (isOperatorBlocked()) return;
     const monthCfg = getMonthCfg();
     const sectorCfg = getSectorCfg();
     const activeGrid = getDisplayedGrid();
@@ -1792,6 +2009,7 @@ export function initEscalaHelpdesk({
   }
 
   function openStaffModal(staffId) {
+    if (isOperatorBlocked()) return;
     const monthCfg = getMonthCfg();
     const sectorCfg = getSectorCfg();
     const activeGrid = getDisplayedGrid();
@@ -1824,6 +2042,7 @@ export function initEscalaHelpdesk({
   }
 
   function handleCellClick(target) {
+    if (isOperatorBlocked()) return;
     const dayHdr = target.closest('.esc-day-hdr');
     if (dayHdr) {
       state.selectedDayKey = dayHdr.dataset.daykey;
@@ -1848,7 +2067,6 @@ export function initEscalaHelpdesk({
     }
   }
 
-  // Troca de setor / mês libera trava se usuário for o titular atual
   container.querySelector('#esc-sector-tabs').addEventListener('click', async (e) => {
     const btn = e.target.closest('.esc-sector-btn');
     if (btn && btn.dataset.sector !== state.sector) {
@@ -1888,12 +2106,14 @@ export function initEscalaHelpdesk({
 
   container.querySelectorAll('.esc-code-btn').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (isOperatorBlocked()) return;
       state.codeFilter = state.codeFilter === btn.dataset.code ? null : btn.dataset.code;
       render();
     });
   });
 
   shiftsListEl.addEventListener('click', (e) => {
+    if (isOperatorBlocked()) return;
     const btn = e.target.closest('.esc-shift-btn');
     if (btn) {
       state.shiftFilter = state.shiftFilter === btn.dataset.shift ? null : btn.dataset.shift;
@@ -1912,6 +2132,10 @@ export function initEscalaHelpdesk({
       else if (role === 'observer' && isCreator) startEditSession(true);
       else if (role === 'idle') startEditSession(isSessionStale());
     });
+  }
+
+  if (maintBtn) {
+    maintBtn.addEventListener('click', () => toggleMaintenanceMode());
   }
 
   if (historyBtn) {
@@ -1984,13 +2208,16 @@ export function initEscalaHelpdesk({
     });
   }
 
-  container.querySelector('#esc-open-day-btn').addEventListener('click', () => openDayModal(state.selectedDayKey));
+  openDayBtn.addEventListener('click', () => openDayModal(state.selectedDayKey));
   container.querySelector('#esc-modal-close').addEventListener('click', () => modalEl.classList.add('hidden'));
   modalEl.addEventListener('click', (e) => { if (e.target === modalEl) modalEl.classList.add('hidden'); });
 
+  // Reavalia trava expirada (> 90s sem heartbeat) tanto para líderes quanto para operadores
   clockCheckTimer = setInterval(() => {
     if (isLeader && state.editSession?.active) {
       renderCollabBar();
+    } else if (!isLeader && lastOpBlockedState !== isOperatorBlocked()) {
+      render();
     }
   }, 15000);
 
