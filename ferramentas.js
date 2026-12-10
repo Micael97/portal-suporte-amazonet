@@ -1,15 +1,21 @@
-const SIMULATORS = [
+const TOOLS = [
   {
     id: 'roteadores',
-    label: 'Simulador 23 Roteadores',
+    label: 'Simulador de Roteadores',
     file: 'roteadores.html',
-    desc: 'Réplica interativa de ONUs e roteadores (Huawei, ZTE, Intelbras, Sumec, KEO e Bridge).'
+    desc: ''
   },
   {
     id: 'terminal',
-    label: 'Terminal PuTTY & OLT',
+    label: 'Terminal',
     file: 'terminal.html',
     desc: 'Simulador de terminal PuTTY, acesso à OLT e os 13 comandos padrão passo a passo.'
+  },
+  {
+    id: 'compatibilidade_planos',
+    label: 'Compatibilidade de Planos',
+    file: 'compatibilidade-planos.html',
+    desc: ''
   }
 ];
 
@@ -20,24 +26,24 @@ const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
 export function initFerramentas(container) {
   if (!container) return;
 
-  let activeToolId = SIMULATORS[0].id;
+  let activeToolId = TOOLS[0].id;
   let loadedFile = '';
 
   container.innerHTML = `
     <div class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
         <div id="tools-tabs" class="flex flex-wrap items-center gap-2"></div>
-        <a id="tool-open-external" href="./${esc(SIMULATORS[0].file)}" target="_blank" rel="noopener noreferrer"
+        <a id="tool-open-external" href="./${esc(TOOLS[0].file)}" target="_blank" rel="noopener noreferrer"
           class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
           Abrir em Tela Cheia ↗
         </a>
       </div>
 
-      <p id="tool-desc" class="text-xs text-slate-400"></p>
+      <p id="tool-desc" class="hidden text-xs text-slate-400"></p>
 
       <div class="w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shadow-xl">
         <iframe id="tool-iframe"
-          title="Simulador Técnico"
+          title="Ferramenta Técnica"
           class="w-full h-[78vh] min-h-[580px] bg-white border-0"
           loading="lazy"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
@@ -53,10 +59,10 @@ export function initFerramentas(container) {
   const extLinkEl = container.querySelector('#tool-open-external');
 
   function selectTool(id) {
-    const tool = SIMULATORS.find(t => t.id === id) || SIMULATORS[0];
+    const tool = TOOLS.find(t => t.id === id) || TOOLS[0];
     activeToolId = tool.id;
 
-    tabsEl.innerHTML = SIMULATORS.map(t => `
+    tabsEl.innerHTML = TOOLS.map(t => `
       <button type="button" data-tool="${esc(t.id)}" class="tool-tab-btn px-4 py-2 rounded-lg text-xs transition ${
         t.id === activeToolId
           ? 'font-bold bg-blue-600 text-white'
@@ -66,7 +72,8 @@ export function initFerramentas(container) {
       </button>
     `).join('');
 
-    descEl.textContent = tool.desc;
+    descEl.textContent = tool.desc || '';
+    descEl.classList.toggle('hidden', !tool.desc);
     extLinkEl.href = `./${tool.file}`;
 
     if (loadedFile !== tool.file) {
