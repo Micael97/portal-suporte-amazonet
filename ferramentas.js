@@ -2,20 +2,17 @@ const TOOLS = [
   {
     id: 'roteadores',
     label: 'Simulador de Roteadores',
-    file: 'roteadores.html',
-    desc: ''
+    file: 'roteadores.html'
   },
   {
     id: 'terminal',
     label: 'Terminal',
-    file: 'terminal.html',
-    desc: ''
+    file: 'terminal.html'
   },
   {
     id: 'compatibilidade_planos',
     label: 'Compatibilidade de Planos',
-    file: 'compatibilidade-planos.html',
-    desc: ''
+    file: 'compatibilidade-planos.html'
   }
 ];
 
@@ -27,7 +24,7 @@ export function initFerramentas(container) {
   if (!container) return;
 
   let activeToolId = TOOLS[0].id;
-  let loadedFile = '';
+  let loadedToolId = '';
 
   container.innerHTML = `
     <div class="space-y-3">
@@ -71,9 +68,9 @@ export function initFerramentas(container) {
 
     extLinkEl.href = `./${tool.file}`;
 
-    if (loadedFile !== tool.file) {
-      loadedFile = tool.file;
-      iframeEl.src = `./${tool.file}`;
+    if (loadedToolId !== tool.id) {
+      loadedToolId = tool.id;
+      iframeEl.src = `./${tool.file}?v=${Date.now()}`;
     }
   }
 
