@@ -280,39 +280,114 @@ function normalizeScheduleCode(raw) {
   return '';
 }
 
-function mapRowsToSchedule(rows, staffList, daysCount) {
-  let headerIdx = -1;
-  let dayColMap = {};
+function extractVacationDays(raw) {
+  const v = norm(raw);
+  if (!v.includes('feria')) return 0;
+  const m = v.match(/(\d{1,2})\s*dia/);
+  return m ? parseInt(m[1], 10) : 1;
+}
 
-  for (let i = 0; i < Math.min(rows.length, 15); i++) {
-    const r = rows[i];
-    const tempMap = {};
-    let hits = 0;
-    r.forEach((cell, cIdx) => {
-      const m = String(cell ?? '').trim().match(/^0?([1-9]|[12]\d|3[01])$/);
-      if (m) {
-        const dayNum = parseInt(m[1], 10);
-        if (dayNum <= daysCount && !tempMap[dayNum]) {
-          tempMap[dayNum] = cIdx;
-          hits++;
-        }
+function selectBestMonthSegment(headerRow, dowRow, titleRow, monthCfg) {
+  const cells = [];
+  (headerRow || []).forEach((cell, cIdx) => {
+    const m = String(cell ?? '').trim().match(/^0?([1-9]|[12]\d|3[01])$/);
+    if (m) cells.push({ cIdx, dayNum: parseInt(m[1], 10) });
+  });
+  if (cells.length < 5) return null;
+
+  // Divide em blocos contínuos de mês sempre que a numeração reinicia (ex.: 30 -> 1 ou 31 -> 1)
+  const segments = [];
+  let cur = [];
+  cells.forEach(item => {
+    if (cur.length && item.dayNum <= cur[cur.length - 1].dayNum) {
+      segments.push(cur);
+      cur = [];
+    }
+    cur.push(item);
+  });
+  if (cur.length) segments.push(cur);
+
+  const targetMonthName = norm(MONTH_FULL[monthCfg.month] || '');
+  let bestSeg = null;
+  let bestScore = -Infinity;
+
+  segments.forEach(seg => {
+    if (seg.some(item => item.dayNum > monthCfg.daysCount)) return;
+
+    let dowMatches = 0;
+    let dowTotal = 0;
+    seg.forEach(({ cIdx, dayNum }) => {
+      const lbl = dowRow && cIdx < dowRow.length ? norm(dowRow[cIdx]).toUpperCase() : '';
+      if (['D', 'S', 'T', 'Q'].includes(lbl)) {
+        dowTotal++;
+        const expected = DOW_LETTERS[new Date(monthCfg.year, monthCfg.month, dayNum).getDay()];
+        if (lbl === expected) dowMatches++;
       }
     });
-    if (hits >= 5) {
-      headerIdx = i;
-      dayColMap = tempMap;
-      break;
+
+    let score = seg.length * 2;
+    if (dowTotal > 0) {
+      if (dowMatches === dowTotal) {
+        score += 100 + dowMatches * 5;
+      } else {
+        score -= (dowTotal - dowMatches) * 30;
+      }
+    } else if (titleRow && targetMonthName) {
+      // Desempate por nome do mês no título somente quando não há linha de dia da semana
+      const minCol = seg[0].cIdx;
+      const maxCol = seg[seg.length - 1].cIdx;
+      const hasTitleMatch = titleRow.some((txt, idx) =>
+        idx >= Math.max(0, minCol - 2) && idx <= maxCol && norm(txt).includes(targetMonthName)
+      );
+      if (hasTitleMatch) score += 50;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestSeg = seg;
+    }
+  });
+
+  if (!bestSeg || bestScore < 0) return null;
+
+  const dayColMap = {};
+  bestSeg.forEach(({ cIdx, dayNum }) => {
+    dayColMap[dayNum] = cIdx;
+  });
+  return dayColMap;
+}
+
+function mapRowsToSchedule(rows, staffList, monthCfg) {
+  const headerMaps = new Map();
+
+  for (let i = 0; i < rows.length; i++) {
+    const dowRow = i + 1 < rows.length ? rows[i + 1] : null;
+    const titleRow = i > 0 ? rows[i - 1] : null;
+    const dayColMap = selectBestMonthSegment(rows[i], dowRow, titleRow, monthCfg);
+    if (dayColMap) {
+      headerMaps.set(i, dayColMap);
     }
   }
 
-  if (headerIdx === -1) {
-    throw new Error('Não encontrei uma linha de cabeçalho com os dias do mês (1 a 31).');
+  if (!headerMaps.size) {
+    throw new Error(
+      `Não encontrei no arquivo colunas compatíveis com o calendário de ${MONTH_FULL[monthCfg.month]} de ${monthCfg.year}.`
+    );
   }
 
   const newGrid = {};
-  let matchedStaff = 0;
+  const matchedIds = new Set();
+  let activeDayMap = null;
+  let minDaySeen = Infinity;
+  let maxDaySeen = 0;
 
-  for (let i = headerIdx + 1; i < rows.length; i++) {
+  for (let i = 0; i < rows.length; i++) {
+    if (headerMaps.has(i)) {
+      activeDayMap = headerMaps.get(i);
+      continue;
+    }
+    if (!activeDayMap) continue;
+
     const r = rows[i];
     const rowNormCells = r.map(norm);
     const person = staffList.find(p => {
@@ -326,21 +401,51 @@ function mapRowsToSchedule(rows, staffList, daysCount) {
     });
     if (!person) continue;
 
-    matchedStaff++;
+    matchedIds.add(person.id);
     if (!newGrid[person.id]) newGrid[person.id] = {};
-    Object.entries(dayColMap).forEach(([dayNum, colIdx]) => {
-      const code = normalizeScheduleCode(r[colIdx]);
-      if (code) {
-        newGrid[person.id][String(dayNum).padStart(2, '0')] = code;
+
+    const sortedDays = Object.entries(activeDayMap)
+      .map(([d, cIdx]) => [parseInt(d, 10), cIdx])
+      .sort((a, b) => a[0] - b[0]);
+
+    if (sortedDays.length) {
+      minDaySeen = Math.min(minDaySeen, sortedDays[0][0]);
+      maxDaySeen = Math.max(maxDaySeen, sortedDays[sortedDays.length - 1][0]);
+    }
+
+    let vacRemain = 0;
+    sortedDays.forEach(([dayNum, colIdx]) => {
+      const rawVal = colIdx < r.length ? r[colIdx] : '';
+      const code = normalizeScheduleCode(rawVal);
+      const dk = String(dayNum).padStart(2, '0');
+
+      if (code === 'FER') {
+        newGrid[person.id][dk] = 'FER';
+        const vDays = extractVacationDays(rawVal);
+        if (vDays > 1) vacRemain = vDays - 1;
+      } else if (code) {
+        newGrid[person.id][dk] = code;
+        vacRemain = 0;
+      } else if (vacRemain > 0) {
+        if (!String(rawVal ?? '').trim()) {
+          newGrid[person.id][dk] = 'FER';
+          vacRemain--;
+        } else {
+          vacRemain = 0;
+        }
       }
     });
   }
 
-  if (!matchedStaff) {
+  if (!matchedIds.size) {
     throw new Error('Nenhum colaborador deste setor foi identificado no arquivo enviado.');
   }
 
-  return { grid: newGrid, matchedStaff };
+  const dayRangeLabel = minDaySeen <= maxDaySeen
+    ? `dias ${String(minDaySeen).padStart(2, '0')} a ${String(maxDaySeen).padStart(2, '0')}`
+    : '';
+
+  return { grid: newGrid, matchedStaff: matchedIds.size, dayRangeLabel };
 }
 
 let activeStopper = null;
@@ -768,27 +873,33 @@ export function initEscalaHelpdesk({
     };
 
     const mergedHistory = [...(state.approvedHistory || []), logEntry].slice(-MAX_APPROVED_HISTORY);
-    const payload = {
-      monthKey: state.monthKey,
-      sector: state.sector,
-      grid: cloneObj(state.officialGrid),
-      maintenanceMode: nextVal,
-      history: mergedHistory,
-      updatedAt: nowISO
-    };
-
-    if (nextVal) {
-      payload.maintenanceBy = myName;
-      payload.maintenanceAt = nowISO;
-    } else {
-      payload.maintenanceBy = deleteField();
-      payload.maintenanceAt = deleteField();
-    }
-
     try {
       setStatusText(nextVal ? 'Ativando manutenção...' : 'Desativando manutenção...');
-      await setDoc(getDocRef(), payload, { merge: true });
-      state.docExists = true;
+      if (state.docExists) {
+        const updatePayload = {
+          maintenanceMode: nextVal,
+          history: mergedHistory,
+          updatedAt: nowISO,
+          maintenanceBy: nextVal ? myName : deleteField(),
+          maintenanceAt: nextVal ? nowISO : deleteField()
+        };
+        await updateDoc(getDocRef(), updatePayload);
+      } else {
+        const createPayload = {
+          monthKey: state.monthKey,
+          sector: state.sector,
+          grid: cloneObj(state.officialGrid),
+          maintenanceMode: nextVal,
+          history: mergedHistory,
+          updatedAt: nowISO
+        };
+        if (nextVal) {
+          createPayload.maintenanceBy = myName;
+          createPayload.maintenanceAt = nowISO;
+        }
+        await setDoc(getDocRef(), createPayload);
+        state.docExists = true;
+      }
       setStatusText(nextVal ? 'Manutenção ativa ✓' : 'Visualização liberada ✓', 2200);
       showFeedback(
         nextVal ? 'warn' : 'ok',
@@ -847,35 +958,44 @@ export function initEscalaHelpdesk({
       lastCell: null
     };
 
-    const payload = {
-      monthKey: state.monthKey,
-      sector: state.sector,
-      grid: baseOfficial,
-      draftGrid: baseDraft,
-      hasPendingDraft: state.hasPendingDraft || false,
-      editSession: newSession,
-      updatedAt: nowISO
-    };
-
-    if (activeForeign) {
-      payload.pendingHistory = arrayUnion({
-        id: `${Date.now()}_takeover`,
-        at: nowISO,
-        byUid: myUid,
-        byName: myName,
-        type: 'takeover',
-        staffName: 'Sessão de Edição',
-        dayLabel: getMonthCfg().label,
-        from: prevHolderName,
-        to: myName,
-        summary: actionMsg
-      });
-    }
-
     try {
       setStatusText('Abrindo edição...');
-      await setDoc(getDocRef(docKey), payload, { merge: true });
-      state.docExists = true;
+      if (state.docExists) {
+        const updatePayload = {
+          draftGrid: baseDraft,
+          hasPendingDraft: state.hasPendingDraft || false,
+          editSession: newSession,
+          updatedAt: nowISO
+        };
+        if (activeForeign) {
+          updatePayload.pendingHistory = arrayUnion({
+            id: `${Date.now()}_takeover`,
+            at: nowISO,
+            byUid: myUid,
+            byName: myName,
+            type: 'takeover',
+            staffName: 'Sessão de Edição',
+            dayLabel: getMonthCfg().label,
+            from: prevHolderName,
+            to: myName,
+            summary: actionMsg
+          });
+        }
+        await updateDoc(getDocRef(docKey), updatePayload);
+      } else {
+        await setDoc(getDocRef(docKey), {
+          monthKey: state.monthKey,
+          sector: state.sector,
+          grid: baseOfficial,
+          draftGrid: baseDraft,
+          hasPendingDraft: false,
+          editSession: newSession,
+          pendingHistory: [],
+          history: [],
+          updatedAt: nowISO
+        });
+        state.docExists = true;
+      }
       startHeartbeat(docKey);
       setStatusText('Modo Edição ativo ✓', 2000);
     } catch (err) {
@@ -1050,6 +1170,7 @@ export function initEscalaHelpdesk({
     }
   }
 
+  // Substitui integralmente o draftGrid (sem merge profundo de células antigas)
   async function saveBulkDraft(newGrid, summaryText) {
     if (!db || !canManageSector()) return;
     if (isSessionAlive() && !canIEditNow()) {
@@ -1101,17 +1222,30 @@ export function initEscalaHelpdesk({
 
     try {
       setStatusText('Salvando rascunho...');
-      await setDoc(getDocRef(), {
-        monthKey: state.monthKey,
-        sector: state.sector,
-        grid: cloneObj(state.officialGrid),
-        draftGrid: cloneObj(newGrid),
-        hasPendingDraft: true,
-        editSession: sessionPayload,
-        pendingHistory: arrayUnion(logEntry),
-        updatedAt: nowISO
-      }, { merge: true });
-      state.docExists = true;
+      if (state.docExists) {
+        await updateDoc(getDocRef(), {
+          monthKey: state.monthKey,
+          sector: state.sector,
+          draftGrid: cloneObj(newGrid),
+          hasPendingDraft: true,
+          editSession: sessionPayload,
+          pendingHistory: arrayUnion(logEntry),
+          updatedAt: nowISO
+        });
+      } else {
+        await setDoc(getDocRef(), {
+          monthKey: state.monthKey,
+          sector: state.sector,
+          grid: cloneObj(state.officialGrid),
+          draftGrid: cloneObj(newGrid),
+          hasPendingDraft: true,
+          editSession: sessionPayload,
+          pendingHistory: [logEntry],
+          history: [],
+          updatedAt: nowISO
+        });
+        state.docExists = true;
+      }
       if (sessionPayload.holderUid === myUid) startHeartbeat(getDocKey());
       setStatusText('Rascunho pronto p/ aprovação ✓', 2500);
     } catch (err) {
@@ -1120,6 +1254,7 @@ export function initEscalaHelpdesk({
     }
   }
 
+  // Substitui integralmente o grid oficial (evita permanência de células apagadas no rascunho)
   async function approveAndPublish() {
     if (!db || !canManageSector()) return;
     const role = getMyRoleInSession();
@@ -1176,33 +1311,51 @@ export function initEscalaHelpdesk({
       affectedNames
     };
 
+    const closedSession = {
+      active: false,
+      invited: [],
+      invitedUids: [],
+      inviteAllLeaders: false,
+      requests: [],
+      lastAction: `Aprovada e publicada por ${myName}`,
+      lastActionAt: nowISO
+    };
+
     stopTimers();
     try {
       setStatusText('Publicando...');
-      await setDoc(getDocRef(), {
-        monthKey: state.monthKey,
-        sector: state.sector,
-        grid: finalGrid,
-        draftGrid: deleteField(),
-        hasPendingDraft: false,
-        maintenanceMode: false,
-        maintenanceBy: deleteField(),
-        maintenanceAt: deleteField(),
-        editSession: {
-          active: false,
-          invited: [],
-          invitedUids: [],
-          inviteAllLeaders: false,
-          requests: [],
-          lastAction: `Aprovada e publicada por ${myName}`,
-          lastActionAt: nowISO
-        },
-        observers: deleteField(),
-        pendingHistory: [],
-        history: mergedHistory,
-        agentNotice,
-        updatedAt: nowISO
-      }, { merge: true });
+      if (state.docExists) {
+        await updateDoc(getDocRef(), {
+          monthKey: state.monthKey,
+          sector: state.sector,
+          grid: finalGrid,
+          draftGrid: deleteField(),
+          hasPendingDraft: false,
+          maintenanceMode: false,
+          maintenanceBy: deleteField(),
+          maintenanceAt: deleteField(),
+          editSession: closedSession,
+          observers: deleteField(),
+          pendingHistory: [],
+          history: mergedHistory,
+          agentNotice,
+          updatedAt: nowISO
+        });
+      } else {
+        await setDoc(getDocRef(), {
+          monthKey: state.monthKey,
+          sector: state.sector,
+          grid: finalGrid,
+          hasPendingDraft: false,
+          maintenanceMode: false,
+          editSession: closedSession,
+          pendingHistory: [],
+          history: mergedHistory,
+          agentNotice,
+          updatedAt: nowISO
+        });
+        state.docExists = true;
+      }
       state.showInviteModal = false;
       if (inviteModalEl) inviteModalEl.classList.add('hidden');
       setStatusText('Aprovado e publicado ✓', 3000);
@@ -2278,9 +2431,10 @@ export function initEscalaHelpdesk({
           rows = parseDelimitedText(await file.text());
         }
 
-        const { grid, matchedStaff } = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg.daysCount);
-        await saveBulkDraft(grid, `Importou "${file.name}" (${matchedStaff} colaboradores de ${sectorCfg.label})`);
-        showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores). Clique em "Aprovar e Publicar" para liberar aos agentes.`);
+        const { grid, matchedStaff, dayRangeLabel } = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg);
+        const rangeInfo = dayRangeLabel ? ` • ${dayRangeLabel}` : '';
+        await saveBulkDraft(grid, `Importou "${file.name}" (${matchedStaff} colaboradores de ${sectorCfg.label}${rangeInfo})`);
+        showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}). Clique em "Aprovar e Publicar" para liberar aos agentes.`);
       } catch (err) {
         console.error('Erro no upload da escala:', err);
         showFeedback('err', `Falha ao importar "${file.name}": ${err.message}`);
