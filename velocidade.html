@@ -2,1079 +2,756 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>POP — Teste de Velocidade da Internet (SpeedTest): Como Medir e Interpretar | Amazonet</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MANUAL-REDE-06 — Teste de Velocidade (SpeedTest): Medição e Auditoria | Amazonet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <style>
     * {
       box-sizing: border-box;
-      margin: 0;
-      padding: 0;
       -webkit-font-smoothing: antialiased;
     }
+    html {
+      scroll-behavior: smooth;
+    }
     html, body {
-      width: 100vw;
-      height: 100vh;
-      max-width: 100vw;
-      max-height: 100vh;
-      overflow: hidden !important;
+      margin: 0;
+      padding: 0;
+      background-color: #02040a;
+      color: #e2e8f0;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background-color: #F4F6F9;
-      color: #0F2342;
+    }
+    body {
+      background-image:
+        radial-gradient(ellipse 65% 40% at 85% 0%, rgba(14, 165, 233, 0.16), transparent 70%),
+        radial-gradient(ellipse 55% 40% at 10% 100%, rgba(29, 78, 216, 0.16), transparent 70%);
+      min-height: 100vh;
     }
     .font-mono-code {
-      font-family: 'JetBrains Mono', monospace;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    #app-shell {
-      width: 100vw;
-      height: 100vh;
-      max-width: 100vw;
-      max-height: 100vh;
-      overflow: hidden !important;
-      display: flex;
-      flex-direction: column;
-      padding: clamp(4px, 0.65vh, 8px) clamp(6px, 0.8vw, 12px);
-      gap: clamp(4px, 0.65vh, 7px);
+    .glass-box {
+      background: rgba(7, 16, 34, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
     }
-    .bg-amz-navy { background-color: #132B4B; }
-    .bg-amz-navy-light { background-color: #1C3D6B; }
-    .bg-amz-red { background-color: #E30613; }
-    .text-amz-navy { color: #132B4B; }
-    .text-amz-red { color: #E30613; }
-    .border-amz-navy { border-color: #132B4B; }
-
-    /* Tipografia Fluida Proporcional (ajustada por largura e altura da janela para nunca cortar texto) */
-    .f-header-title {
-      font-size: clamp(9.5px, min(1.0vw, 1.85vh), 14.8px);
-      line-height: 1.15;
+    .sub-box {
+      background: rgba(3, 9, 22, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
     }
-    .f-tab-btn {
-      font-size: clamp(8.5px, min(0.76vw, 1.5vh), 11.2px);
-      line-height: 1.15;
-    }
-    .f-sec-title {
-      font-size: clamp(9.5px, min(0.88vw, 1.72vh), 12.8px);
-      line-height: 1.18;
-    }
-    .f-card-title {
-      font-size: clamp(9px, min(0.82vw, 1.62vh), 11.8px);
-      line-height: 1.18;
-    }
-    .f-body {
-      font-size: clamp(8px, min(0.73vw, 1.42vh), 10.6px);
-      line-height: 1.22;
-    }
-    .f-small {
-      font-size: clamp(7.5px, min(0.67vw, 1.3vh), 9.8px);
-      line-height: 1.18;
-    }
-    .f-faq-q {
-      font-size: clamp(9px, min(0.8vw, 1.5vh), 11.6px);
-      line-height: 1.22;
-    }
-    .f-faq-a {
-      font-size: clamp(8.5px, min(0.75vw, 1.44vh), 10.8px);
-      line-height: 1.26;
-    }
-
-    .nav-tab-btn {
+    .toc-link {
+      border-left: 2px solid transparent;
       transition: all 0.15s ease;
-      white-space: normal;
-      word-break: break-word;
     }
-    .nav-tab-btn.active-tab {
-      background-color: #132B4B;
-      color: #FFFFFF;
-      font-weight: 800;
-      box-shadow: 0 1px 3px rgba(19, 43, 75, 0.25);
+    .toc-link:hover {
+      background: rgba(14, 165, 233, 0.10);
+      color: #e0f2fe;
     }
-    .flow-arrow {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #64748B;
-      font-weight: 800;
-      font-size: clamp(10px, 0.88vw, 13px);
-      flex-shrink: 0;
+    .toc-link.active {
+      background: rgba(14, 165, 233, 0.18);
+      border-left-color: #38bdf8;
+      color: #7dd3fc;
+      font-weight: 700;
+    }
+    .dark-input {
+      background-color: #040a18;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #f1f5f9;
+      border-radius: 0.5rem;
+    }
+    .dark-input:focus {
+      outline: none;
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+    }
+    .dark-input option {
+      background-color: #061226;
+      color: #e2e8f0;
     }
     input[type="range"] {
-      accent-color: #132B4B;
+      accent-color: #38bdf8;
     }
+    section[data-chapter] {
+      scroll-margin-top: 20px;
+    }
+    details summary {
+      cursor: pointer;
+      list-style: none;
+    }
+    details summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] summary .chev {
+      transform: rotate(180deg);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #02040a; }
+    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.48); }
   </style>
 </head>
-<body>
-  <div id="app-shell">
-    <!-- CABEÇALHO PROPORCIONAL EM 2 LINHAS (TEXTO COMPLETO SEM CORTES) -->
-    <header class="w-full bg-white rounded-xl shadow-sm border border-slate-200 px-3 py-1.5 flex flex-col gap-1 shrink-0">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0 flex-1">
-          <div class="h-7 flex items-center justify-center bg-white px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
-            <img src="data:image/png;base64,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" alt="Amazonet" class="h-full w-auto object-contain max-h-[24px]" />
-          </div>
-          <div class="bg-amz-navy text-white px-2 py-0.5 rounded-lg shrink-0 flex items-center gap-1.5">
-            <span class="text-[9px] font-extrabold uppercase tracking-wider text-amber-300">POP-REDE-06</span>
-            <span class="text-white/30 hidden sm:inline">|</span>
-            <span class="text-[9px] font-bold text-white uppercase hidden sm:inline">Procedimento Operacional Padrão</span>
-          </div>
-          <h1 class="f-header-title font-extrabold text-amz-navy tracking-tight whitespace-normal break-words">
-            TESTE DE VELOCIDADE (SPEEDTEST): COMO MEDIR DO JEITO CERTO E INTERPRETAR DOWNLOAD, UPLOAD, PING E JITTER
-          </h1>
-        </div>
+<body class="p-3 sm:p-5">
+  <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button id="btn-jump-sim" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold f-small cursor-pointer shadow-sm flex items-center gap-1" title="Ir para o Simulador de Auditoria de SpeedTest">
-            <span>⚡ Simulador SpeedTest</span>
-          </button>
-          <button id="btn-open-full-pop" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold f-small cursor-pointer shadow-sm flex items-center gap-1" title="Abrir documento POP completo em uma nova guia">
-            <span>↗ POP Completo</span>
-          </button>
+    <!-- SUMÁRIO LATERAL FIXO -->
+    <aside class="lg:col-span-3 lg:sticky lg:top-4 glass-box rounded-2xl p-3.5 space-y-3">
+      <div class="border-b border-slate-800 pb-2.5 space-y-1">
+        <span class="inline-block px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+          MANUAL-REDE-06
+        </span>
+        <div class="text-xs font-extrabold text-white leading-snug">
+          Teste de Velocidade (SpeedTest)
         </div>
+        <div class="text-[10px] text-slate-400">Sumário do Manual (ordem de leitura)</div>
       </div>
 
-      <!-- 6 Abas Proporcionais com Texto Completo -->
-      <nav class="w-full grid grid-cols-6 gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200" aria-label="Abas do POP de Teste de Velocidade">
-        <button data-tab="1" class="nav-tab-btn active-tab py-1 px-1 rounded-md f-tab-btn text-center cursor-pointer">1. As 4 Métricas &amp; 5 Etapas</button>
-        <button data-tab="2" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">2. Preparação &amp; Como Testar</button>
-        <button data-tab="3" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">3. Fluxogramas Funcionais (3)</button>
-        <button data-tab="4" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">4. Tabelas &amp; Simulador</button>
-        <button data-tab="5" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">5. Por Que Varia &amp; 5 Soluções</button>
-        <button data-tab="6" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">6. Glossário &amp; FAQ Acordeão</button>
+      <nav id="toc-nav" class="flex flex-col space-y-0.5 text-xs text-slate-300">
+        <a href="#cap-1" data-toc="cap-1" class="toc-link active px-2.5 py-2 rounded-r-lg">1. As 4 Métricas &amp; 5 Etapas</a>
+        <a href="#cap-2" data-toc="cap-2" class="toc-link px-2.5 py-2 rounded-r-lg">2. Preparação &amp; Como Medir</a>
+        <a href="#cap-3" data-toc="cap-3" class="toc-link px-2.5 py-2 rounded-r-lg">3. Tabelas &amp; Auditoria SpeedTest</a>
+        <a href="#cap-4" data-toc="cap-4" class="toc-link px-2.5 py-2 rounded-r-lg">4. Por Que Varia, 5 Passos &amp; Máscara</a>
+        <a href="#cap-5" data-toc="cap-5" class="toc-link px-2.5 py-2 rounded-r-lg">5. Glossário de Conectividade</a>
+        <a href="#cap-6" data-toc="cap-6" class="toc-link px-2.5 py-2 rounded-r-lg">6. FAQ Operacional (6 Dúvidas)</a>
       </nav>
-    </header>
 
-    <!-- ÁREA CENTRAL 100% PROPORCIONAL (ZERO ROLAGEM, TEXTO SEMPRE VISÍVEL POR COMPLETO) -->
-    <main class="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
+      <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-1.5 text-[11px]">
+        <span class="text-slate-400">Atalhos:</span>
+        <div class="flex flex-wrap gap-1">
+          <a href="#sim-audit" class="px-2 py-1 rounded bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 font-semibold transition">Auditoria</a>
+          <a href="#mascara-speed" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold transition">Máscara</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- COLUNA PRINCIPAL DE LEITURA LINEAR -->
+    <main class="lg:col-span-9 space-y-6 pb-10">
+
+      <!-- CAPA DO MANUAL -->
+      <header class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+            Manual Técnico • MANUAL-REDE-06
+          </span>
+          <span class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-semibold text-slate-300">
+            Auditoria de Velocidade • Download, Upload, Ping e Jitter
+          </span>
+        </div>
+        <h1 class="text-lg sm:text-2xl font-extrabold text-white tracking-tight leading-snug">
+          Teste de Velocidade (SpeedTest): Como Medir Corretamente e Interpretar Resultados no Suporte
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
+          Um teste mal executado (no Wi-Fi distante, com TVs em 4K rodando ou placa Fast 100M) gera falsos relatos de lentidão. Este manual define o protocolo oficial de medição, as faixas de referência e a auditoria dos quatro indicadores essenciais.
+        </p>
+      </header>
 
       <!-- =========================================================
-           ABA 1: O QUE O TESTE DE VELOCIDADE MEDE (4 MÉTRICAS) E COMO FUNCIONA EM 5 ETAPAS
+           CAPÍTULO 1: AS 4 MÉTRICAS & 5 ETAPAS DO TESTE
            ========================================================= -->
-      <section id="tab-1" class="tab-panel flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: O que é SpeedTest e as 4 Métricas Cruciais -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <div class="flex items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded bg-amz-navy text-white font-extrabold f-small uppercase">Fundamentos</span>
-                <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">O Que um Teste de Velocidade Realmente Mede?</h2>
-              </div>
-              <span class="f-small font-bold text-slate-500">StarFibra • Alares • Giga+</span>
-            </div>
+      <section id="cap-1" data-chapter="cap-1" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 1</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">O que o SpeedTest Mede (4 Métricas) &amp; Como Funciona</h2>
+        </div>
 
-            <p class="f-body text-slate-700">
-              Um bom teste de velocidade (<strong>SpeedTest</strong>) avalia o desempenho da conexão em tempo real entre o dispositivo e um servidor próximo. Ele analisa <strong>4 indicadores fundamentais</strong> que contam a história completa da rede:
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="sub-box rounded-xl p-4 space-y-1">
+            <div class="font-extrabold text-sky-300">1. Download (Mbps)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Taxa com que os dados <strong class="text-white">chegam ao dispositivo</strong> (streaming 4K, abertura de sites, redes sociais e downloads). É o valor principal do plano contratado (ex.: 300, 500, 600, 1000 Mega).
             </p>
-
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-blue-50/80 border border-blue-200 rounded-xl p-2">
-                <div class="font-extrabold text-blue-950 f-card-title">⬇️ 1. Download (Mbps)</div>
-                <p class="text-slate-700 mt-0.5">
-                  Velocidade com que os dados <strong>chegam ao dispositivo</strong> (assistir vídeos/streaming 4K, carregar sites, redes sociais e baixar arquivos). É o número que dá nome ao plano (ex: 300, 600, 900 Mega). <strong>Ideal Fibra:</strong> 100 a 1000 Mbps.
-                </p>
-              </div>
-
-              <div class="bg-emerald-50/80 border border-emerald-200 rounded-xl p-2">
-                <div class="font-extrabold text-emerald-950 f-card-title">⬆️ 2. Upload (Mbps)</div>
-                <p class="text-slate-700 mt-0.5">
-                  Velocidade de <strong>envio de dados para a internet</strong> (crucial para videochamadas, aulas online, backups na nuvem Google Drive/Dropbox, lives e jogos). Na fibra óptica simétrica, é alto e estável (<strong>Ideal Fibra:</strong> 50 a 500+ Mbps).
-                </p>
-              </div>
-
-              <div class="bg-indigo-50/80 border border-indigo-200 rounded-xl p-2">
-                <div class="font-extrabold text-indigo-950 f-card-title">⚡ 3. Ping / Latência (ms)</div>
-                <p class="text-slate-700 mt-0.5">
-                  Tempo (em milissegundos) que um pacote leva para <strong>ir até o servidor e voltar</strong>. Quanto menor, melhor: <strong>&lt; 10 a 20 ms</strong> para jogos competitivos e <strong>&lt; 30 a 50 ms</strong> para uso geral. Acima de <strong>60 ms</strong> já gera atraso em chamadas de vídeo.
-                </p>
-              </div>
-
-              <div class="bg-amber-50/80 border border-amber-300 rounded-xl p-2">
-                <div class="font-extrabold text-amber-950 f-card-title">📊 4. Jitter (ms — Estabilidade)</div>
-                <p class="text-slate-700 mt-0.5">
-                  Mede a <strong>variação do ping ao longo do tempo</strong>. Um ping médio de 20 ms com jitter de 15 ms indica instabilidade (Informac). O ideal é ficar próximo de zero (<strong>&lt; 5 a 20 ms</strong>); acima de <strong>30 ms</strong> causa travamentos em voz/vídeo e <em>lag spikes</em>.
-                </p>
-              </div>
-            </div>
           </div>
-
-          <div class="bg-slate-900 text-white rounded-lg p-1.5 f-small">
-            <strong class="text-amber-300">Por que olhar os 4 juntos? (StarFibra / Wi-net):</strong> Uma conexão pode ter download altíssimo (ex: 600 Mega) e ainda apresentar chamadas de vídeo travando ou voz robotizada se o <strong>Upload</strong> for baixo ou se o <strong>Ping / Jitter</strong> estiverem altos!
+          <div class="sub-box rounded-xl p-4 space-y-1">
+            <div class="font-extrabold text-emerald-300">2. Upload (Mbps)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Taxa de <strong class="text-white">envio de dados para a internet</strong> (videochamadas, aulas online, câmeras IP, lives e backups em nuvem). Na fibra óptica, acompanha a proporção definida no plano contratado.
+            </p>
+          </div>
+          <div class="sub-box rounded-xl p-4 space-y-1">
+            <div class="font-extrabold text-indigo-300">3. Ping / Latência (ms)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Tempo de ida e volta de um pacote até o servidor. Quanto menor, mais ágil a resposta (<strong class="text-white">&lt; 20 ms</strong> em servidor local; <strong class="text-white">20–50 ms</strong> ótimo para servidores no Brasil).
+            </p>
+          </div>
+          <div class="sub-box rounded-xl p-4 space-y-1">
+            <div class="font-extrabold text-amber-300">4. Jitter (ms — Estabilidade)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Variação do ping ao longo do tempo. Ideal ficar abaixo de <strong class="text-white">5 a 15 ms</strong>; acima de <strong class="text-rose-300">30 ms</strong> provoca voz robotizada, cortes em vídeo e picos de lag em jogos.
+            </p>
           </div>
         </div>
 
-        <!-- Coluna Direita: Como Funciona um Teste de Velocidade em 5 Etapas Técnicas + Quando Fazer -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <div class="flex items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded bg-amz-red text-white font-extrabold f-small uppercase">Ciclo de Medição</span>
-                <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">Como Funciona o SpeedTest em 5 Etapas Técnicas (Alares)</h2>
-              </div>
-              <span class="f-small font-mono-code bg-slate-100 px-1.5 py-0.5 rounded font-bold text-slate-700">Duração: 30 a 60s</span>
-            </div>
+        <div class="rounded-xl bg-sky-950/35 border border-sky-500/35 p-3.5 text-xs text-slate-200 leading-relaxed">
+          <strong class="text-sky-300">Por que analisar os 4 indicadores juntos:</strong> um plano de 600 Mega pode bater 580 Mbps no Download e ainda travar em reuniões se o <strong class="text-white">Upload</strong> estiver saturado ou se o <strong class="text-white">Ping / Jitter</strong> estiverem instáveis.
+        </div>
 
-            <div class="space-y-1 f-body">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                <strong class="text-amz-navy">1. Seleção do Servidor de Referência:</strong> Antes de iniciar, a ferramenta escolhe automaticamente o servidor mais próximo da localização do cliente para reduzir interferências externas de distância (permitindo também troca manual).
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                <strong class="text-blue-900">2. Medição de Download:</strong> O servidor remoto envia múltiplos blocos de dados ao dispositivo do usuário e o sistema calcula a velocidade média de recebimento em megabits por segundo (<strong>Mbps</strong>).
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                <strong class="text-emerald-900">3. Medição de Upload:</strong> O processo é invertido — o dispositivo do cliente envia pacotes de dados ao servidor e o tempo necessário define a taxa de upload em <strong>Mbps</strong>.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                <strong class="text-indigo-900">4. Medição de Latência (Ping):</strong> O teste envia pequenos pacotes ao servidor e cronometra o tempo de ida e volta em milissegundos (<strong>ms</strong>).
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                <strong class="text-amber-900">5. Verificação de Jitter (Estabilidade):</strong> Avalia a oscilação no tempo de entrega dos pacotes entre os pontos A e B para confirmar a estabilidade em tempo real.
-              </div>
-            </div>
-
-            <!-- Ferramentas Recomendadas nos Guias -->
-            <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-2 f-body">
-              <div class="font-extrabold text-blue-950 f-card-title mb-0.5">🛠️ Ferramentas Mais Confiáveis Recomendadas nos Manuais:</div>
-              <div class="text-slate-700">
-                • <strong>Speedtest by Ookla (speedtest.net):</strong> Mais completo (mostra Ping, Jitter, Download, Upload e perda de pacotes).<br/>
-                • <strong>nPerf &amp; SIMET (NIC.br):</strong> Excelentes para diagnóstico técnico de rotas e servidores regionais.<br/>
-                • <strong>Fast.com (Netflix) &amp; Melhor Escolha:</strong> Rápidos no navegador sem instalar aplicativo (Melhor Escolha salva histórico automático).
-              </div>
-            </div>
+        <!-- 5 Etapas Técnicas + Ferramentas -->
+        <div class="sub-box rounded-xl p-4 space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-extrabold text-white uppercase text-[11px]">Ciclo técnico de um SpeedTest (30 a 60 segundos)</span>
+            <span class="text-[11px] text-slate-400">Medidores confiáveis: <strong class="text-sky-300">Speedtest (Ookla)</strong> • <strong class="text-sky-300">nPerf</strong> • <strong class="text-sky-300">SIMET (NIC.br)</strong> • <strong class="text-sky-300">Fast.com</strong></span>
           </div>
+          <ol class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-[11px]">
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-sky-300 block">1. Servidor</strong>Seleciona servidor próximo para evitar distorção geográfica.</li>
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-indigo-300 block">2. Ping</strong>Cronometra o RTT de ida e volta em ms.</li>
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-amber-300 block">3. Jitter</strong>Calcula a oscilação entre os pacotes medidos.</li>
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-sky-300 block">4. Download</strong>Servidor envia múltiplos blocos ao cliente (Mbps).</li>
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-emerald-300 block">5. Upload</strong>Cliente envia blocos de volta ao servidor (Mbps).</li>
+          </ol>
+        </div>
+      </section>
 
-          <div class="bg-slate-100 border border-slate-300 rounded-lg p-1.5 f-small text-slate-800 flex items-center justify-between gap-2">
-            <span><strong>Quando fazer o teste?</strong> Lentidão, travamentos em vídeo/jogos, falhas em videoconferência ou auditoria do plano contratado.</span>
-            <button onclick="switchTab(2)" class="px-2 py-0.5 bg-amz-navy text-white rounded font-bold f-small cursor-pointer shrink-0">Ver Como Testar Certo ➔</button>
+      <!-- =========================================================
+           CAPÍTULO 2: PREPARAÇÃO & PROTOCOLO DE MEDIÇÃO
+           ========================================================= -->
+      <section id="cap-2" data-chapter="cap-2" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 2 • Protocolo Oficial</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Preparação Obrigatória (5 Regras) &amp; Diagnóstico Comparativo</h2>
+        </div>
+
+        <ol class="space-y-2.5 text-xs">
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">1. Teste no Cabo de Rede Ethernet (RJ45 CAT5e/CAT6 Gigabit):</strong> testar no Wi-Fi é o erro mais comum — a rede sem fio pode reduzir a velocidade entregue em <strong class="text-white">40% ou mais</strong> por distância, paredes e interferências. O cabo direto na ONU/roteador mostra a entrega real do link. <em>(Se só houver celular, teste ao lado do roteador na banda 5 GHz, desative a economia de bateria e confirme que não está nos dados móveis 4G/5G.)</em>
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">2. Deixe apenas 1 dispositivo consumindo a rede:</strong> pause Smart TVs em 4K, consoles, câmeras em upload e outros celulares durante a medição para não dividir a banda.
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">3. Feche programas e abas em segundo plano:</strong> encerre streaming, torrents, sincronização de nuvem (OneDrive/Google Drive) e atualizações do sistema — mantenha aberta <strong class="text-white">apenas a aba do medidor</strong>.
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">4. Valide o hardware do dispositivo de teste:</strong> placas de rede <strong class="text-rose-300">Fast Ethernet (10/100 Mbps)</strong>, cabos danificados (4 vias) ou celulares antigos travam planos acima de 100 Mega em ~94 Mbps.
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">5. Selecione servidor próximo e repita 3 vezes:</strong> escolha servidor da própria operadora/região, realize <strong class="text-white">3 medições</strong> para obter a média e compare horários diferentes (ex.: 10h fora de pico vs. 21h no pico das 19h–22h).
+          </li>
+        </ol>
+
+        <!-- Matriz de 3 Cenários Comparativos -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="rounded-xl bg-emerald-950/25 border border-emerald-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-emerald-300">Cenário A • Cabo OK vs. Wi-Fi Baixo</div>
+            <p class="text-slate-300 leading-relaxed">
+              O link de fibra está entregando normalmente na ONU. O gargalo está na rede sem fio (banda 2,4 GHz, canal congestionado ou limite do roteador).
+            </p>
+          </div>
+          <div class="rounded-xl bg-amber-950/25 border border-amber-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-amber-300">Cenário B • Sala OK vs. Quarto Ruim</div>
+            <p class="text-slate-300 leading-relaxed">
+              Problema de <strong class="text-white">cobertura física do Wi-Fi</strong> (paredes, espelhos e distância). Solução: reposicionar o AP ou instalar Rede Mesh / AP cabeado.
+            </p>
+          </div>
+          <div class="rounded-xl bg-rose-950/25 border border-rose-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-rose-300">Cenário C • Baixo no Cabo (Todos)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Indica falha real no link, ONU ou porta/cabo. Conferir negociação Gigabit (1000M), validar dBm óptico na OLT e abrir O.S. com prints.
+            </p>
           </div>
         </div>
       </section>
 
       <!-- =========================================================
-           ABA 2: PREPARAÇÃO (5 PASSOS ANTES) E PASSO A PASSO PARA MEDIR DO JEITO CERTO
+           CAPÍTULO 3: TABELAS & SIMULADOR DE AUDITORIA SPEEDTEST
            ========================================================= -->
-      <section id="tab-2" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: Os 5 Passos Essenciais ANTES de Clicar em "Iniciar" -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">
-                🛡️ Preparação: 5 Passos Essenciais ANTES de Fazer o Teste
-              </h2>
-              <span class="f-small bg-rose-100 text-amz-red font-extrabold px-2 py-0.5 rounded">Evita Falso Negativo</span>
-            </div>
+      <section id="cap-3" data-chapter="cap-3" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 3 • Referências &amp; Auditoria</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Tabelas de Referência &amp; Simulador de Auditoria SpeedTest</h2>
+        </div>
 
-            <div class="space-y-1.5 f-body">
-              <div class="bg-blue-50/80 border border-blue-200 rounded-xl p-2">
-                <div class="font-extrabold text-blue-950 f-card-title">1. Conecte via Cabo de Rede Ethernet (Abandone o Wi-Fi no Teste)</div>
-                <p class="text-slate-700 mt-0.5">
-                  Testar pelo Wi-Fi é o erro mais comum: **uma conexão Wi-Fi pode reduzir a velocidade entregue em até 40% ou mais** (Internet Fibra Agora Pág. 4) por paredes e interferências. O cabo Ethernet entrega perto de **100% da velocidade real** que chega ao roteador. *(Se só puder testar no celular, fique colado ao roteador e desative a economia de bateria).*
-                </p>
-              </div>
-
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
-                <div class="font-extrabold text-amz-navy f-card-title">2. Conecte Apenas 1 Dispositivo e Pause a Rede da Casa</div>
-                <p class="text-slate-700 mt-0.5">
-                  A internet é compartilhada por toda a casa. Se uma Smart TV estiver reproduzindo vídeo em 4K, celulares ou videogames estiverem baixando arquivos durante o teste, o consumo será dividido e o resultado virá menor (Giga+ / StarFibra).
-                </p>
-              </div>
-
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
-                <div class="font-extrabold text-amz-navy f-card-title">3. Feche Todos os Programas e Abas em Segundo Plano</div>
-                <p class="text-slate-700 mt-0.5">
-                  Encerre Netflix, YouTube, clientes de torrent, sincronizações de nuvem (OneDrive/Google Drive), atualizações automáticas do Windows e todas as outras abas do navegador — deixe aberta **apenas a aba do SpeedTest**.
-                </p>
-              </div>
-
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
-                <div class="font-extrabold text-amz-navy f-card-title">4. Use um Dispositivo Compatível (Sem Gargalo de Hardware)</div>
-                <p class="text-slate-700 mt-0.5">
-                  Celulares antigos ou computadores com processador lento / placa de rede limitada (100 Mbps Fast Ethernet) não conseguem processar planos de 300 a 1000 Mega. Se um aparelho novo no cabo atinge a velocidade, o gargalo está no aparelho antigo.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div class="bg-amber-50 border border-amber-300 rounded-lg p-1.5 f-small text-amber-950">
-            <strong>⚠️ 5. Escolha um Servidor Próximo:</strong> Verifique se o medidor selecionou um servidor na sua cidade/região (ex: Pará / Brasil). Testar contra um servidor em outro estado distante ou outro continente reduz a velocidade medida e infla o ping artificialmente!
+        <!-- Tabela 1: Faixas de referência alinhadas ao MANUAL-REDE-05 -->
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">1. Referência Operacional das 4 Métricas no Cabo (Alinhada ao MANUAL-REDE-05)</div>
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
+                  <th class="py-2 px-3 border-b border-slate-800">Métrica</th>
+                  <th class="py-2 px-3 border-b border-slate-800 text-emerald-300">Excelente</th>
+                  <th class="py-2 px-3 border-b border-slate-800 text-sky-300">Bom / Normal</th>
+                  <th class="py-2 px-3 border-b border-slate-800 text-amber-300">Atenção</th>
+                  <th class="py-2 px-3 border-b border-slate-800 text-rose-300">Crítico / Ruim</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/80 font-mono-code">
+                <tr class="bg-slate-950/60">
+                  <td class="py-2 px-3 font-sans font-bold text-white">Download (% do plano)</td>
+                  <td class="py-2 px-3 text-emerald-300 font-bold">≥ 90%</td>
+                  <td class="py-2 px-3 text-sky-300">80% a 89%</td>
+                  <td class="py-2 px-3 text-amber-300">40% a 79%</td>
+                  <td class="py-2 px-3 text-rose-300 font-bold">&lt; 40%</td>
+                </tr>
+                <tr class="bg-slate-900/40">
+                  <td class="py-2 px-3 font-sans font-bold text-white">Upload (% do contratado)</td>
+                  <td class="py-2 px-3 text-emerald-300 font-bold">≥ 90%</td>
+                  <td class="py-2 px-3 text-sky-300">80% a 89%</td>
+                  <td class="py-2 px-3 text-amber-300">40% a 79%</td>
+                  <td class="py-2 px-3 text-rose-300 font-bold">&lt; 40%</td>
+                </tr>
+                <tr class="bg-slate-950/60">
+                  <td class="py-2 px-3 font-sans font-bold text-white">Ping (Servidor Local)</td>
+                  <td class="py-2 px-3 text-emerald-300 font-bold">&lt; 20 ms</td>
+                  <td class="py-2 px-3 text-sky-300">20 a 50 ms</td>
+                  <td class="py-2 px-3 text-amber-300">51 a 100 ms</td>
+                  <td class="py-2 px-3 text-rose-300 font-bold">&gt; 100 ms</td>
+                </tr>
+                <tr class="bg-slate-900/40">
+                  <td class="py-2 px-3 font-sans font-bold text-white">Ping (Servidor SP / BR)</td>
+                  <td class="py-2 px-3 text-emerald-300 font-bold">35 a 55 ms</td>
+                  <td class="py-2 px-3 text-sky-300">56 a 80 ms</td>
+                  <td class="py-2 px-3 text-amber-300">81 a 120 ms</td>
+                  <td class="py-2 px-3 text-rose-300 font-bold">&gt; 120 ms</td>
+                </tr>
+                <tr class="bg-slate-950/60">
+                  <td class="py-2 px-3 font-sans font-bold text-white">Jitter (Oscilação)</td>
+                  <td class="py-2 px-3 text-emerald-300 font-bold">&lt; 5 ms</td>
+                  <td class="py-2 px-3 text-sky-300">5 a 15 ms</td>
+                  <td class="py-2 px-3 text-amber-300">16 a 30 ms</td>
+                  <td class="py-2 px-3 text-rose-300 font-bold">&gt; 30 ms</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
 
-        <!-- Coluna Direita: Execução em 6 Passos + Comparação Estratégica (Cabo vs Wi-Fi / Sala vs Quarto / 10h vs 21h) -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">
-                📋 Passo a Passo da Medição &amp; Diagnóstico Comparativo
-              </h2>
-              <span class="f-small bg-emerald-100 text-emerald-900 font-bold px-2 py-0.5 rounded">Protocolo Oficial</span>
-            </div>
+        <!-- Tabela 2: Consumo Técnico Real vs Plano Sugerido para Residência -->
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">2. Consumo Real por Aplicação vs. Plano Sugerido (Casa com Múltiplos Aparelhos)</div>
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
+                  <th class="py-2 px-3 border-b border-slate-800">Atividade</th>
+                  <th class="py-2 px-3 border-b border-slate-800">Consumo Real por Aparelho</th>
+                  <th class="py-2 px-3 border-b border-slate-800">Plano Sugerido (Uso Simultâneo)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/80">
+                <tr class="bg-slate-950/60">
+                  <td class="py-2 px-3 font-semibold text-white">Navegação, redes sociais e música</td>
+                  <td class="py-2 px-3 font-mono-code text-slate-300">5 a 15 Mbps</td>
+                  <td class="py-2 px-3 font-mono-code text-sky-300 font-bold">200 a 300 Mbps</td>
+                </tr>
+                <tr class="bg-slate-900/40">
+                  <td class="py-2 px-3 font-semibold text-white">Streaming HD / 4K (múltiplas TVs)</td>
+                  <td class="py-2 px-3 font-mono-code text-slate-300">5–8M (HD) / 15–25M (4K)</td>
+                  <td class="py-2 px-3 font-mono-code text-sky-300 font-bold">400 a 600 Mbps</td>
+                </tr>
+                <tr class="bg-slate-950/60">
+                  <td class="py-2 px-3 font-semibold text-white">Jogos online + downloads de atualizações</td>
+                  <td class="py-2 px-3 font-mono-code text-slate-300">1–5M (partida) / alto (download)</td>
+                  <td class="py-2 px-3 font-mono-code text-emerald-300 font-bold">500 a 600 Mbps + Ping estável</td>
+                </tr>
+                <tr class="bg-slate-900/40">
+                  <td class="py-2 px-3 font-semibold text-white">Home office pesado, lives e backups 4K</td>
+                  <td class="py-2 px-3 font-mono-code text-slate-300">5–25 Mbps Upload contínuo</td>
+                  <td class="py-2 px-3 font-mono-code text-indigo-300 font-bold">600 Mbps a 1 Gbps (c/ Wi-Fi 6)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-            <!-- 6 Passos de Execução -->
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">Passo 1 — Plugue o Cabo:</strong> Conecte o cabo Ethernet (CAT5e/CAT6 Gigabit) do roteador direto ao PC/notebook.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">Passo 2 — Abra o Medidor:</strong> Acesse o Speedtest (Ookla), nPerf, SIMET ou Fast.com sem outras abas abertas.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">Passo 3 — Confira o Servidor:</strong> Certifique-se de que o servidor escolhido está na sua cidade ou região.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">Passo 4 — Inicie e Aguarde:</strong> Clique em "Iniciar/Go" e aguarde de <strong>30 a 60s</strong> (mede Ping/Jitter ➔ Download ➔ Upload).
-              </div>
-              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-1.5">
-                <strong class="text-emerald-950">Passo 5 — Repita 2 a 3 Vezes:</strong> Nunca avalie com 1 único teste! Faça <strong>3 medições</strong> e calcule a média.
-              </div>
-              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-1.5">
-                <strong class="text-emerald-950">Passo 6 — Compare Horários:</strong> Teste fora de pico (ex: <strong>10h</strong>) e no pico (<strong>19h às 22h / 21h</strong> — Informac).
-              </div>
+        <!-- Simulador Interativo de Auditoria SpeedTest -->
+        <div id="sim-audit" class="sub-box rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-white uppercase">Simulador de Auditoria de SpeedTest</div>
+              <div class="text-[11px] text-slate-400">Audite a entrega frente à meta operacional (≥ 80% média / ≥ 40% instantânea no cabo)</div>
             </div>
-
-            <!-- Os 3 Testes Comparativos que Revelam a Causa Raiz (Wi-net + StarFibra) -->
-            <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700 f-body space-y-1">
-              <div class="font-extrabold text-amber-300 f-card-title uppercase">🔍 Como Usar o Resultado para Descobrir Onde Está o Problema (Wi-net):</div>
-              <div>• <strong>Cenário A (Cabo Bom vs. Wi-Fi Baixo):</strong> A velocidade contratada está chegando perfeitamente na ONU; a perda está apenas na distribuição sem fio (distância, canal ou banda 2,4 GHz).</div>
-              <div>• <strong>Cenário B (Sala Perto do Roteador Bom vs. Quarto Longe Ruim):</strong> O problema é **alcance/cobertura física do Wi-Fi** (paredes, espelhos, móveis), resolvido reposicionando o roteador ou instalando Wi-Fi Mesh.</div>
-              <div>• <strong>Cenário C (Baixo no Cabo, em Todos os Aparelhos e Horários):</strong> Indica falha técnica real no link/equipamento — acionar o suporte técnico com os prints anotados!</div>
+            <div class="flex flex-wrap gap-1.5">
+              <button id="btn-preset-ok" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition">Padrão 600M</button>
+              <button id="btn-preset-fast" type="button" class="px-2.5 py-1 rounded-lg bg-sky-950/80 hover:bg-sky-900 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition">Trava 94M (Fast)</button>
+              <button id="btn-preset-wifi" type="button" class="px-2.5 py-1 rounded-lg bg-amber-950/80 hover:bg-amber-900 border border-amber-500/40 text-amber-200 text-[11px] font-bold transition">Wi-Fi 2.4G</button>
             </div>
           </div>
 
-          <div class="bg-blue-50 border border-blue-200 rounded-lg p-1.5 f-small text-blue-950">
-            <strong>💡 Atenção em Dispositivos Móveis (4G/5G vs Wi-Fi):</strong> Antes de testar no celular, confirme se o Wi-Fi está ativo; caso contrário, você estará medindo a franquia de dados móveis da operadora celular e não a fibra residencial!
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <label class="space-y-1 block">
+              <span class="text-[11px] font-semibold text-slate-300">1. Plano Contratado</span>
+              <select id="sel-sim-plan" class="dark-input w-full px-2.5 py-2 text-xs font-semibold">
+                <option value="200">200 Mega (Meta 80% = 160 Mbps)</option>
+                <option value="300">300 Mega (Meta 80% = 240 Mbps)</option>
+                <option value="500">500 Mega (Meta 80% = 400 Mbps)</option>
+                <option value="600" selected>600 Mega (Meta 80% = 480 Mbps)</option>
+                <option value="800">800 Mega (Meta 80% = 640 Mbps)</option>
+                <option value="1000">1 Gbps / 1000M (Meta 80% = 800 Mbps)</option>
+              </select>
+            </label>
+
+            <label class="space-y-1 block">
+              <span class="text-[11px] font-semibold text-slate-300">2. Meio Usado pelo Cliente</span>
+              <select id="sel-sim-medium" class="dark-input w-full px-2.5 py-2 text-xs font-semibold">
+                <option value="cabo">Cabo de Rede Ethernet RJ45 (Oficial)</option>
+                <option value="wifi5">Wi-Fi 5 GHz / 6 GHz (Perto do AP)</option>
+                <option value="wifi24">Wi-Fi 2,4 GHz ou Quarto Distante</option>
+              </select>
+            </label>
           </div>
+
+          <div class="space-y-3">
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">3. Download Medido no Teste</span>
+                <span id="lbl-sim-down" class="font-mono-code text-sky-300 font-bold">540 Mbps (90%)</span>
+              </div>
+              <input id="inp-sim-down" type="range" min="10" max="600" step="1" value="540" class="w-full cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">4. Jitter Medido (Oscilação em ms)</span>
+                <span id="lbl-sim-jitter" class="font-mono-code text-emerald-300 font-bold">4 ms (Excelente)</span>
+              </div>
+              <input id="inp-sim-jitter" type="range" min="1" max="50" step="1" value="4" class="w-full cursor-pointer" />
+            </div>
+          </div>
+
+          <div id="sim-audit-box" class="rounded-xl p-3.5 border text-xs leading-relaxed"></div>
         </div>
       </section>
 
       <!-- =========================================================
-           ABA 3: 3 FLUXOGRAMAS FUNCIONAIS (PREPARAÇÃO, EXECUÇÃO E DECISÃO ANATEL/SUPORTE)
+           CAPÍTULO 4: POR QUE VARIA, 5 PASSOS & MÁSCARA DE REGISTRO
            ========================================================= -->
-      <section id="tab-3" class="tab-panel hidden flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-        <!-- Fluxograma 1: Checklist de Preparação e Execução do SpeedTest -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-amz-navy text-white font-extrabold f-small uppercase">FLUXOGRAMA 1 • PROTOCOLO DE TESTE</span>
-              <span class="f-card-title font-extrabold text-amz-navy uppercase">Do Preparo do Ambiente até a Obtenção da Média Confiável</span>
-            </div>
-            <span class="f-small font-bold text-slate-600">Wi-Fi pode perder 40%+ • Cabo = Leitura Real</span>
+      <section id="cap-4" data-chapter="cap-4" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 4 • Tratativa Operacional</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">6 Causas de Variação, 5 Passos de Solução &amp; Máscara de Protocolo</h2>
+        </div>
+
+        <!-- 6 Causas -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">1. Wi-Fi em vez de cabo:</strong> perdas de 40%+ por paredes, espelhos, móveis e distância.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">2. Interferência RF:</strong> micro-ondas, telefones sem fio, Bluetooth e redes vizinhas.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">3. Uso simultâneo:</strong> TVs 4K, consoles, câmeras e downloads dividindo a banda.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">4. Horário de pico (19h–22h):</strong> maior concorrência nos servidores externos e rotas.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-amber-300">5. Gargalo de hardware:</strong> porta Fast 10/100M (trava em ~94 Mbps), cabo com defeito ou celular antigo.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-rose-300">6. Vírus e malwares:</strong> tráfego oculto em 2º plano consumindo Upload e Download.</div>
+        </div>
+
+        <!-- 5 Passos antes da O.S. -->
+        <div class="sub-box rounded-xl p-4 space-y-2.5 text-xs">
+          <div class="font-extrabold text-emerald-300 uppercase text-[11px]">5 Passos de Solução em Linha (Antes de Abrir O.S.)</div>
+          <ol class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-[11px]">
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-emerald-300 block">Passo 1</strong>Reiniciar ONU e roteador (desligar por 60s).</li>
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-sky-300 block">Passo 2</strong>Conferir cabos bem plugados, sem dobras e link 1000M.</li>
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-indigo-300 block">Passo 3</strong>Validar posição central/alta do roteador (fora de armário).</li>
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-amber-300 block">Passo 4</strong>Ajustar canal Wi-Fi e direcionar para 5 GHz / Wi-Fi 6.</li>
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-rose-300 block">Passo 5</strong>Checar dBm na OLT e abrir O.S. com os prints do cabo.</li>
+          </ol>
+        </div>
+
+        <!-- Fibra Óptica & Corporativo -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+          <div class="rounded-xl bg-emerald-950/20 border border-emerald-500/35 p-3">
+            <strong class="text-emerald-300 block mb-0.5">Alta Capacidade (Fibra)</strong>
+            <p class="text-slate-300 text-[11px]">Pulsos de luz entregam taxas elevadas de Download e Upload (conforme proporção contratada do plano).</p>
           </div>
-          <div class="grid grid-cols-11 items-center gap-1 text-center my-auto f-body">
-            <div class="col-span-2 bg-blue-50 border border-blue-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-blue-900 uppercase">1. Meio Físico</div>
-              <div class="font-bold text-amz-navy">Plugar Cabo RJ45</div>
-              <div class="f-small text-slate-600">Placa Gigabit (1000M)</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-indigo-50 border border-indigo-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-indigo-900 uppercase">2. Isolar Rede</div>
-              <div class="font-bold text-indigo-950">1 Único Aparelho</div>
-              <div class="f-small text-indigo-800">Fechar abas e downloads</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-amber-50 border border-amber-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amber-900 uppercase">3. Servidor Local</div>
-              <div class="font-bold text-amber-950">Ookla / nPerf / SIMET</div>
-              <div class="f-small text-amber-800">Aguardar 30 a 60 seg</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-emerald-50 border border-emerald-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-emerald-900 uppercase">4. Repetição (3x)</div>
-              <div class="font-bold text-emerald-950">Tirar Média (10h / 21h)</div>
-              <div class="f-small text-emerald-800">Fora de pico vs Pico</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 bg-slate-900 text-white rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amber-300 uppercase">Laudo</div>
-              <div class="font-bold f-small">4 Métricas</div>
-            </div>
+          <div class="rounded-xl bg-sky-950/20 border border-sky-500/35 p-3">
+            <strong class="text-sky-300 block mb-0.5">Imunidade Eletromagnética</strong>
+            <p class="text-slate-300 text-[11px]">Ao contrário de cabo metálico/rádio, a fibra não sofre interferência elétrica nem degradação direta por chuva.</p>
+          </div>
+          <div class="rounded-xl bg-indigo-950/20 border border-indigo-500/35 p-3">
+            <strong class="text-indigo-300 block mb-0.5">Clientes Corporativos</strong>
+            <p class="text-slate-300 text-[11px]">Empresas que exigem banda integral garantida 24/7 e SLA dedicado devem ser orientadas ao <strong>Link Dedicado</strong>.</p>
           </div>
         </div>
 
-        <!-- Fluxograma 2: Árvore de Diagnóstico Operacional (Internet vs. Wi-Fi vs. Dispositivo) -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-amz-red text-white font-extrabold f-small uppercase">FLUXOGRAMA 2 • ÁRVORE DE DECISÃO</span>
-              <span class="f-card-title font-extrabold text-amz-navy uppercase">Como Saber se o Problema Está na Internet, no Wi-Fi ou no Aparelho</span>
+        <!-- Máscara Pronta de Registro de SpeedTest -->
+        <div id="mascara-speed" class="rounded-xl bg-slate-950 border border-emerald-500/40 p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-extrabold text-emerald-300 uppercase">Máscara de Registro de SpeedTest (Protocolo / O.S.)</div>
+              <p class="text-[11px] text-slate-400">Anexar prints das 3 medições no cabo quando o desempenho seguir abaixo da meta após os 5 passos.</p>
             </div>
-            <span class="f-small font-bold text-slate-600">Resolução 859/2023 ANATEL: ≥ 80% média no cabo (40% pico)</span>
+            <button id="btn-copy-checklist" type="button"
+              class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shrink-0 transition">
+              Copiar Máscara
+            </button>
           </div>
-          <div class="grid grid-cols-11 items-center gap-1 text-center my-auto f-body">
-            <div class="col-span-2 bg-slate-900 text-white rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-sky-300 uppercase">1. Teste no Cabo</div>
-              <div class="font-bold">Atingiu ≥ 80% do Plano?</div>
-              <div class="f-small text-slate-300">Referência Oficial Anatel</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-emerald-50 border border-emerald-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-emerald-900 uppercase">Se SIM no Cabo</div>
-              <div class="font-bold text-emerald-950">Link Fibra 100% OK!</div>
-              <div class="f-small text-emerald-800">Analisar cobertura Wi-Fi</div>
-            </div>
-            <div class="flow-arrow">|</div>
-            <div class="col-span-2 bg-amber-50 border border-amber-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amber-900 uppercase">Só 1 Celular Lento?</div>
-              <div class="font-bold text-amber-950">Limite do Aparelho</div>
-              <div class="f-small text-amber-800">Hardware/Wi-Fi 4 antigo</div>
-            </div>
-            <div class="flow-arrow">|</div>
-            <div class="col-span-2 bg-rose-50 border border-rose-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amz-red uppercase">Se NÃO no Cabo</div>
-              <div class="font-bold text-rose-950">Reiniciar 60s + Cabos</div>
-              <div class="f-small text-rose-800">Checar dBm OLT / Abrir O.S.</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 bg-blue-50 border border-blue-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-blue-900 uppercase">Registro</div>
-              <div class="font-bold text-blue-950 f-small">Print + Hora</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Fluxograma 3: Os 5 Passos Práticos de Solução Antes de Abrir O.S. -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-emerald-700 text-white font-extrabold f-small uppercase">FLUXOGRAMA 3 • TRATATIVA EM 5 PASSOS</span>
-              <span class="f-card-title font-extrabold text-amz-navy uppercase">Minha Internet Está Lenta: 5 Passos para Solucionar (Internet Fibra Agora)</span>
-            </div>
-            <span class="f-small font-bold text-emerald-800">Executar em Linha com o Cliente</span>
-          </div>
-          <div class="grid grid-cols-9 items-center gap-1 text-center my-auto f-body">
-            <div class="col-span-1 bg-slate-100 border border-slate-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-slate-600 uppercase">Passo 1</div>
-              <div class="font-bold text-amz-navy">Reiniciar 60s</div>
-              <div class="f-small text-slate-600">Limpa memória</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-blue-50 border border-blue-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-blue-900 uppercase">Passo 2 • Físico</div>
-              <div class="font-bold text-blue-950">Verificar Cabos</div>
-              <div class="f-small text-blue-800">Bem plugados e s/ dobras</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-indigo-50 border border-indigo-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-indigo-900 uppercase">Passo 3 • Posição</div>
-              <div class="font-bold text-indigo-950">Central e Alto</div>
-              <div class="f-small text-indigo-800">Fora de armário/espelhos</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 bg-amber-50 border border-amber-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amber-900 uppercase">Passo 4</div>
-              <div class="font-bold text-amber-950">Mudar Canal</div>
-              <div class="f-small text-amber-800">Usar 5 GHz</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 bg-emerald-50 border border-emerald-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-emerald-900 uppercase">Passo 5</div>
-              <div class="font-bold text-emerald-950">Suporte O.S.</div>
-              <div class="f-small text-emerald-800">Com prints</div>
-            </div>
-          </div>
+          <pre id="speed-mask-box" class="bg-[#040812] text-emerald-300 font-mono-code text-[11px] p-3 rounded-lg border border-slate-800 whitespace-pre-wrap leading-relaxed"></pre>
         </div>
       </section>
 
       <!-- =========================================================
-           ABA 4: TABELAS OFICIAIS DE REFERÊNCIA & SIMULADOR DE AUDITORIA SPEEDTEST (ANATEL 80%)
+           CAPÍTULO 5: GLOSSÁRIO RÁPIDO DE CONECTIVIDADE
            ========================================================= -->
-      <section id="tab-4" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: Tabela 1 (Avaliação das 4 Métricas) + Tabela 2 (Velocidade Ideal por Atividade 2025/2026) -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <h2 class="f-sec-title font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1">
-              📊 Tabelas Oficiais de Referência (Internet Fibra Agora &amp; Alares)
-            </h2>
-
-            <!-- Tabela 1: Sua Internet Está Entregando o Mínimo? -->
-            <div class="f-small font-extrabold text-blue-900 uppercase">1. Tabela de Referência das 4 Métricas no Cabo (Pág. 9):</div>
-            <div class="overflow-hidden rounded-lg border border-slate-300">
-              <table class="w-full text-left border-collapse f-small">
-                <thead>
-                  <tr class="bg-amz-navy text-white uppercase">
-                    <th class="py-1 px-2 border-r border-slate-600">Métrica</th>
-                    <th class="py-1 px-2 border-r border-slate-600 bg-emerald-900">Excelente (Fibra)</th>
-                    <th class="py-1 px-2 border-r border-slate-600 bg-blue-900">Bom</th>
-                    <th class="py-1 px-2 border-r border-slate-600 bg-amber-900">Regular (ADSL)</th>
-                    <th class="py-1 px-2 bg-rose-900">Ruim</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200 font-medium">
-                  <tr class="bg-white">
-                    <td class="py-1 px-2 font-extrabold text-amz-navy border-r border-slate-200">Download</td>
-                    <td class="py-1 px-2 font-mono-code text-emerald-800 font-bold border-r border-slate-200">&gt; 500 Mbps</td>
-                    <td class="py-1 px-2 font-mono-code text-blue-800 border-r border-slate-200">100–500 Mbps</td>
-                    <td class="py-1 px-2 font-mono-code text-amber-800 border-r border-slate-200">50–100 Mbps</td>
-                    <td class="py-1 px-2 font-mono-code text-amz-red font-bold">&lt; 50 Mbps</td>
-                  </tr>
-                  <tr class="bg-slate-50">
-                    <td class="py-1 px-2 font-extrabold text-amz-navy border-r border-slate-200">Upload</td>
-                    <td class="py-1 px-2 font-mono-code text-emerald-800 font-bold border-r border-slate-200">&gt; 200 Mbps</td>
-                    <td class="py-1 px-2 font-mono-code text-blue-800 border-r border-slate-200">50–200 Mbps</td>
-                    <td class="py-1 px-2 font-mono-code text-amber-800 border-r border-slate-200">20–50 Mbps</td>
-                    <td class="py-1 px-2 font-mono-code text-amz-red font-bold">&lt; 20 Mbps</td>
-                  </tr>
-                  <tr class="bg-white">
-                    <td class="py-1 px-2 font-extrabold text-amz-navy border-r border-slate-200">Ping</td>
-                    <td class="py-1 px-2 font-mono-code text-emerald-800 font-bold border-r border-slate-200">&lt; 10 ms</td>
-                    <td class="py-1 px-2 font-mono-code text-blue-800 border-r border-slate-200">10–30 ms</td>
-                    <td class="py-1 px-2 font-mono-code text-amber-800 border-r border-slate-200">30–60 ms</td>
-                    <td class="py-1 px-2 font-mono-code text-amz-red font-bold">&gt; 60 ms</td>
-                  </tr>
-                  <tr class="bg-slate-50">
-                    <td class="py-1 px-2 font-extrabold text-amz-navy border-r border-slate-200">Jitter</td>
-                    <td class="py-1 px-2 font-mono-code text-emerald-800 font-bold border-r border-slate-200">&lt; 5 ms</td>
-                    <td class="py-1 px-2 font-mono-code text-blue-800 border-r border-slate-200">5–15 ms</td>
-                    <td class="py-1 px-2 font-mono-code text-amber-800 border-r border-slate-200">15–30 ms</td>
-                    <td class="py-1 px-2 font-mono-code text-amz-red font-bold">&gt; 30 ms</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <!-- Tabela 2: Qual é a velocidade ideal para cada atividade online (Alares Pág. 7) -->
-            <div class="f-small font-extrabold text-emerald-900 uppercase mt-0.5">2. Velocidade Ideal Recomendada por Atividade (Alares Pág. 7):</div>
-            <div class="overflow-hidden rounded-lg border border-slate-300">
-              <table class="w-full text-left border-collapse f-small">
-                <thead>
-                  <tr class="bg-amz-navy text-white uppercase">
-                    <th class="py-1 px-2 border-r border-slate-600">Perfil de Atividade na Residência</th>
-                    <th class="py-1 px-2">Recomendação Técnica</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200">
-                  <tr class="bg-white">
-                    <td class="py-1 px-2 font-bold text-slate-800 border-r border-slate-200">Navegação em sites e redes sociais (casa conectada)</td>
-                    <td class="py-1 px-2 font-mono-code text-blue-900 font-bold">300 Mbps+ Download</td>
-                  </tr>
-                  <tr class="bg-slate-50">
-                    <td class="py-1 px-2 font-bold text-slate-800 border-r border-slate-200">Streaming HD/4K (várias TVs) / Múltiplos usuários 4K</td>
-                    <td class="py-1 px-2 font-mono-code text-blue-900 font-bold">500 Mbps a 700 Mbps+</td>
-                  </tr>
-                  <tr class="bg-white">
-                    <td class="py-1 px-2 font-bold text-slate-800 border-r border-slate-200">Jogos Online (downloads pesados + partidas estáveis)</td>
-                    <td class="py-1 px-2 font-mono-code text-emerald-800 font-bold">500M Down / 300M Up / Ping &lt;20ms</td>
-                  </tr>
-                  <tr class="bg-slate-50">
-                    <td class="py-1 px-2 font-bold text-slate-800 border-r border-slate-200">Videoconferências simultâneas / Lives e Upload 4K</td>
-                    <td class="py-1 px-2 font-mono-code text-indigo-900 font-bold">1 Gbps Down / 500 Mbps+ Up</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+      <section id="cap-5" data-chapter="cap-5" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 5</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Glossário Rápido de Conectividade</h2>
         </div>
 
-        <!-- Coluna Direita: Simulador Interativo de Auditoria SpeedTest (Cabo vs Wi-Fi + Regra Anatel 80%) -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <div>
-                <h3 class="f-sec-title font-extrabold text-amz-navy uppercase">⚡ Simulador de Auditoria de SpeedTest (Regra Anatel)</h3>
-                <p class="f-small text-slate-500">Simule o plano contratado, o meio de teste (Cabo vs Wi-Fi) e os valores medidos</p>
-              </div>
-              <button id="btn-reset-sim" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 f-small font-bold cursor-pointer">Padrão 600M</button>
-            </div>
-
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <label for="sel-sim-plan" class="f-small font-extrabold text-slate-600 uppercase block mb-0.5">1. Plano Contratado:</label>
-                <select id="sel-sim-plan" class="w-full px-2 py-1 rounded border border-slate-300 bg-white font-bold text-amz-navy f-body cursor-pointer">
-                  <option value="300">300 Mega (Mín. 80% = 240 Mbps)</option>
-                  <option value="500">500 Mega (Mín. 80% = 400 Mbps)</option>
-                  <option value="600" selected>600 Mega (Mín. 80% = 480 Mbps)</option>
-                  <option value="750">750 Mega (Mín. 80% = 600 Mbps)</option>
-                  <option value="1000">1000 Mega / 1 Gbps (Mín. 80% = 800 Mbps)</option>
-                </select>
-              </div>
-
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <label for="sel-sim-medium" class="f-small font-extrabold text-slate-600 uppercase block mb-0.5">2. Como o Cliente Testou?</label>
-                <select id="sel-sim-medium" class="w-full px-2 py-1 rounded border border-slate-300 bg-white font-bold text-amz-navy f-body cursor-pointer">
-                  <option value="cabo">No Cabo de Rede Ethernet (Oficial)</option>
-                  <option value="wifi5">No Wi-Fi 5 GHz / 6 GHz (Perto do AP)</option>
-                  <option value="wifi24">No Wi-Fi 2,4 GHz / Quarto Distante</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Sliders de Download Medido e Jitter Medido -->
-            <div class="space-y-1.5 f-body">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <div class="flex justify-between font-bold mb-0.5">
-                  <span class="text-amz-navy">3. Velocidade de Download Medida no Teste:</span>
-                  <span id="lbl-sim-down" class="font-mono-code text-blue-700 font-extrabold">540 Mbps (90%)</span>
-                </div>
-                <input id="inp-sim-down" type="range" min="30" max="1000" step="10" value="540" class="w-full cursor-pointer" />
-              </div>
-
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <div class="flex justify-between font-bold mb-0.5">
-                  <span class="text-indigo-950">4. Jitter Medido no Teste (Estabilidade em ms):</span>
-                  <span id="lbl-sim-jitter" class="font-mono-code text-emerald-700 font-extrabold">4 ms (Estável)</span>
-                </div>
-                <input id="inp-sim-jitter" type="range" min="1" max="50" step="1" value="4" class="w-full cursor-pointer" />
-              </div>
-            </div>
-
-            <!-- Resultado do Diagnóstico -->
-            <div id="sim-audit-box" class="rounded-xl p-2 border f-body"></div>
-          </div>
-
-          <div class="bg-slate-900 text-white rounded-lg p-1.5 f-small">
-            <strong class="text-amber-300">Resolução 859/2023 da ANATEL (Informac / Alares / StarFibra):</strong> O provedor deve entregar no mínimo <strong>80% da velocidade contratada em média</strong> (e 40% no horário de pico), sempre aferidos <strong>por cabo de rede Ethernet</strong> e sem outros aparelhos usando a rede.
-          </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs text-slate-300">
+          <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">Conexão vs. Rede</strong><em>Conexão</em> liga o aparelho à internet; <em>Rede</em> é o conjunto de equipamentos interligados dentro do local.</div>
+          <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">Banda Larga &amp; Plano</strong><em>Banda larga</em> é o acesso de alta velocidade; <em>Plano</em> define a taxa nominal de Download e Upload contratada.</div>
+          <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">ONU / Modem vs. Roteador</strong><em>ONU</em> converte o sinal óptico da fibra; <em>Roteador</em> distribui o acesso via cabo e Wi-Fi (em ONTs, ambos ficam no mesmo aparelho).</div>
+          <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">Rede Mesh / AP Cabeado</strong>Solução recomendada para ampliar a cobertura Wi-Fi sem o corte de velocidade típico de repetidores simples.</div>
+          <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">Mbps vs. ms</strong><em>Mbps</em> (megabits/s) mede velocidade de Download e Upload; <em>ms</em> (milissegundos) mede Ping e Jitter.</div>
+          <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">Servidor de Teste</strong>Servidor remoto com o qual o dispositivo troca blocos de dados para calcular velocidade, ping e jitter.</div>
         </div>
       </section>
 
       <!-- =========================================================
-           ABA 5: POR QUE O RESULTADO VARIA, VANTAGENS DA FIBRA & QUANDO ACIONAR O SUPORTE
+           CAPÍTULO 6: FAQ OPERACIONAL (6 DÚVIDAS)
            ========================================================= -->
-      <section id="tab-5" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: 6 Fatores que Interferem no Teste e Erros Comuns -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <h2 class="f-sec-title font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1">
-              📉 Por Que o Resultado Pode Variar ou Vir Abaixo do Plano?
-            </h2>
-
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">1. Wi-Fi em vez de Cabo:</strong> A rede sem fio sofre perdas naturais de até 40%+ por distância, paredes, lajes, espelhos e móveis grandes.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">2. Interferências Eletrônicas:</strong> Telefones sem fio, babás eletrônicas, fornos micro-ondas e redes vizinhas degradam o sinal Wi-Fi.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">3. Múltiplos Aparelhos Ativos:</strong> Smart TVs em 4K, jogos, câmeras e videochamadas simultâneas dividem a largura de banda.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">4. Horário de Pico (19h–22h):</strong> À noite, quando todos os usuários estão online, o tráfego intenso nos servidores aumenta.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">5. Limite do Dispositivo:</strong> Celulares antigos, economia de bateria ativa ou placas de rede 10/100 Mbps travam a velocidade em &le;100 Mega.
-              </div>
-              <div class="bg-rose-50 border border-rose-200 rounded-lg p-1.5">
-                <strong class="text-rose-950">6. Vírus e Malwares (Alares Pág. 9):</strong> Softwares maliciosos e <em>botnets</em> geram tráfego oculto em 2º plano que consome toda a banda.
-              </div>
-            </div>
-
-            <!-- Papel do Wi-Fi 6 e Posicionamento -->
-            <div class="bg-blue-50/80 border border-blue-200 rounded-xl p-2 f-body">
-              <div class="font-extrabold text-blue-950 f-card-title mb-0.5">📡 O Papel do Roteador Wi-Fi 6 e da Posição Correta (StarFibra / Giga+):</div>
-              <p class="text-slate-700">
-                Roteadores <strong>Wi-Fi 6</strong> gerenciam muito melhor vários aparelhos simultâneos (home office, aulas e streaming juntos). Mesmo assim, posicione o equipamento em <strong>ponto central da casa, local alto, longe do chão, fora de armários e afastado de espelhos, metais e micro-ondas</strong>.
-              </p>
-            </div>
-          </div>
-
-          <div class="bg-amber-50 border border-amber-300 rounded-lg p-1.5 f-small text-amber-950">
-            <strong>💡 Evite Comparações Injustas (Wi-net Pág. 2):</strong> Testar no quarto mais distante da casa ou comparar o teste de um celular antigo com o de um notebook novo gera diagnósticos equivocados sobre o link de internet!
-          </div>
+      <section id="cap-6" data-chapter="cap-6" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 6</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Perguntas Frequentes (6 Dúvidas Operacionais)</h2>
         </div>
 
-        <!-- Coluna Direita: Por que a Fibra Óptica é Superior + Como Acionar o Suporte com Evidências -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <h2 class="f-sec-title font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1">
-              🚀 Superioridade da Fibra Óptica &amp; Quando Acionar o Suporte
-            </h2>
+        <div id="faq-container" class="space-y-2 text-xs"></div>
 
-            <!-- 3 Pilares da Fibra Óptica (Internet Fibra Agora Pág. 11) -->
-            <div class="f-small font-extrabold text-emerald-900 uppercase">Por Que a Fibra Óptica Supera Cabo Coaxial, Rádio e ADSL?</div>
-            <div class="grid grid-cols-3 gap-1.5 f-body">
-              <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2">
-                <div class="font-extrabold text-emerald-950 f-card-title">1. Velocidade Simétrica</div>
-                <p class="f-small text-slate-700 mt-0.5">
-                  Transmite dados por pulsos de luz em filamentos de vidro, entregando velocidades de download e upload iguais ou muito próximas.
-                </p>
-              </div>
-              <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2">
-                <div class="font-extrabold text-emerald-950 f-card-title">2. Latência Ultrabaixa</div>
-                <p class="f-small text-slate-700 mt-0.5">
-                  Garante pings consistentemente baixos (&lt; 10 a 20 ms) e jitter mínimo para gamers, home office e transmissões em tempo real.
-                </p>
-              </div>
-              <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2">
-                <div class="font-extrabold text-emerald-950 f-card-title">3. Estabilidade 99,9%</div>
-                <p class="f-small text-slate-700 mt-0.5">
-                  Totalmente imune às interferências eletromagnéticas e chuvas que degradam cabos metálicos de cobre/coaxial.
-                </p>
-              </div>
-            </div>
-
-            <!-- Checklist para Acionar o Suporte -->
-            <div class="bg-slate-900 text-white rounded-xl p-2.5 border border-slate-700 f-body space-y-1">
-              <div class="flex items-center justify-between">
-                <span class="font-extrabold text-amber-300 f-card-title uppercase">📋 O Que Anotar / Solicitar ao Cliente ao Abrir Chamado de Lentidão:</span>
-                <button id="btn-copy-checklist" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold f-small cursor-pointer">📋 Copiar Máscara</button>
-              </div>
-              <p class="text-slate-200 f-small">
-                Se mesmo após reiniciar o roteador por 60 segundos e testar via cabo Ethernet (com outros aparelhos pausados e servidor próximo) a média continuar abaixo do contratado, registre no protocolo:
-              </p>
-              <div class="grid grid-cols-2 gap-1 f-small text-emerald-300 font-mono-code pt-0.5">
-                <div>1. Valores: Download, Upload, Ping e Jitter</div>
-                <div>2. Meio usado: Cabo RJ45 ou Wi-Fi (2.4/5G)</div>
-                <div>3. Data e Horários das 3 medições (10h/21h)</div>
-                <div>4. Servidor de teste utilizado + Print da tela</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="bg-indigo-50 border border-indigo-200 rounded-lg p-1.5 f-small text-indigo-950">
-            <strong>🏢 Planos Empresariais (Internet Fibra Agora Pág. 12):</strong> O procedimento de teste é o mesmo, mas empresas que exigem 100% de garantia integral e upload crítico o tempo todo podem optar por <strong>Link Dedicado</strong>.
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ABA 6: GLOSSÁRIO DE TERMOS & FAQ EM ACORDEÃO (PERGUNTAS 100% COMPLETAS + RESPOSTA LOGO ABAIXO)
-           ========================================================= -->
-      <section id="tab-6" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: Glossário Oficial de Termos (Alares Pág. 9 e 10) -->
-        <div class="col-span-12 md:col-span-5 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="border-b border-slate-200 pb-1 flex items-center justify-between">
-              <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">📖 Glossário Rápido de Conectividade (Alares)</h2>
-              <span class="f-small bg-slate-100 text-slate-700 font-bold px-2 py-0.5 rounded">10 Termos-Chave</span>
-            </div>
-
-            <div class="grid grid-cols-2 gap-1.5 f-small text-slate-700">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">• Conexão vs. Rede:</strong> <em>Conexão</em> liga o dispositivo à web mundial; <em>Rede</em> é o conjunto de dispositivos interligados.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">• Banda Larga &amp; Pacote:</strong> <em>Banda larga</em> permite ultravelocidade; <em>Pacote</em> define a velocidade contratada.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">• Modem vs. Roteador:</strong> <em>Modem/ONU</em> traduz o sinal óptico do provedor; <em>Roteador</em> distribui para os aparelhos em rede/Wi-Fi.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">• Repetidor / Mesh:</strong> Equipamento usado para ampliar o alcance do Wi-Fi para cômodos distantes da casa.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">• Mbps vs. ms:</strong> <em>Mbps</em> (megabits/seg) mede velocidade de Download/Upload; <em>ms</em> (milissegundos) mede Ping e Jitter.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">• Servidor de Teste:</strong> Conjunto de equipamentos remotos que trocam blocos de dados para aferir a velocidade.
-              </div>
-            </div>
-          </div>
-
-          <div class="bg-slate-900 text-white rounded-xl p-2 f-small shrink-0">
-            <strong class="text-amber-300 uppercase">Regra de Ouro do Atendimento:</strong> Testar a velocidade não é perseguir um número isolado — é diagnosticar com método (cabo vs. Wi-Fi, 3 repetições e análise conjunta de Download, Upload, Ping e Jitter).
-          </div>
-        </div>
-
-        <!-- Coluna Direita: FAQ em Acordeão (Perguntas 100% completas sem '...' + Resposta imediatamente abaixo do card selecionado) -->
-        <div class="col-span-12 md:col-span-7 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between border-b border-slate-200 pb-1 mb-1.5 shrink-0">
-            <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">
-              ❓ Perguntas Frequentes sobre Teste de Velocidade (Clique p/ abrir logo abaixo)
-            </h2>
-            <span class="f-small font-bold text-slate-500 shrink-0">Perguntas 100% Completas</span>
-          </div>
-
-          <div id="faq-accordion" class="flex-1 min-h-0 flex flex-col justify-start gap-1 overflow-hidden"></div>
+        <div class="rounded-xl bg-sky-950/35 border border-sky-500/35 p-4 text-xs text-slate-200 leading-relaxed flex flex-wrap items-center justify-between gap-3">
+          <p class="max-w-2xl">
+            <strong class="text-sky-300">Regra de ouro:</strong> auditar velocidade exige método — <strong class="text-white">cabo Gigabit</strong>, <strong class="text-white">1 aparelho isolado</strong>, <strong class="text-white">3 medições</strong> e leitura conjunta de <strong class="text-white">Download, Upload, Ping e Jitter</strong>.
+          </p>
+          <a href="#cap-1" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
+            ↑ Voltar ao topo
+          </a>
         </div>
       </section>
 
     </main>
-
-    <!-- RODAPÉ DE NAVEGAÇÃO -->
-    <footer class="w-full bg-white rounded-xl border border-slate-200 px-3 py-1 flex items-center justify-between f-small shrink-0" style="height: clamp(32px, 5vh, 40px);">
-      <div class="flex items-center gap-2 min-w-0">
-        <span id="lbl-footer-tab" class="font-extrabold text-amz-navy shrink-0">Aba 1 de 6</span>
-        <span class="text-slate-300">|</span>
-        <span class="text-slate-600 font-medium truncate">POP-REDE-06 • Fontes: Giga+ Fibra, Wi-net, Internet Fibra Agora, StarFibra, Melhor Escolha, Alares &amp; Informac</span>
-      </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button id="btn-prev-tab" class="px-2.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer disabled:opacity-40">← Anterior</button>
-        <button id="btn-next-tab" class="px-2.5 py-0.5 rounded bg-amz-navy hover:bg-blue-900 text-white font-bold cursor-pointer">Próxima Aba →</button>
-      </div>
-    </footer>
-
-    <!-- TOAST DE CONFIRMAÇÃO -->
-    <div id="toast" class="hidden fixed bottom-3 right-3 bg-emerald-700 text-white px-3.5 py-2 rounded-lg shadow-lg text-xs font-bold z-50">
-      ✓ Copiado com sucesso!
-    </div>
   </div>
 
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-4 right-4 bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
+
   <script>
-    const FAQ_LIST = [
-      {
-        q: '1. Por que o teste de velocidade no Wi-Fi quase sempre mostra menos que o plano contratado?',
-        a: 'Porque a transmissão sem fio sofre atenuação natural de paredes, espelhos, móveis, distância e interferências eletrônicas, podendo <strong>reduzir a velocidade entregue em até 40% ou mais</strong>. Já o cabo de rede Ethernet entrega perto de 100% da velocidade que chega ao roteador.'
-      },
-      {
-        q: '2. Qual é a exigência oficial da ANATEL para a entrega de velocidade pelos provedores?',
-        a: 'Pela regulamentação da ANATEL (Resolução 859/2023), o provedor deve entregar no mínimo <strong>80% da velocidade contratada na média mensal</strong> (e no mínimo 40% em horário de pico), sempre medidos <strong>via cabo de rede Ethernet</strong> e sem outros dispositivos consumindo banda.'
-      },
-      {
-        q: '3. Quantas vezes e em quais horários devo realizar o teste de velocidade para ter certeza?',
-        a: 'Nunca tire conclusões com apenas uma medição! O correto é realizar de <strong>2 a 3 testes seguidos</strong> para tirar uma média confiável e comparar horários diferentes — por exemplo, às <strong>10h da manhã</strong> (menor movimento) e às <strong>21h</strong> (horário de pico entre 19h e 22h).'
-      },
-      {
-        q: '4. Como descobrir se a lentidão está na internet do provedor ou apenas no Wi-Fi da casa?',
-        a: 'Faça o teste comparativo em dois pontos: se a velocidade estiver ótima <strong>no cabo (ou colado ao roteador na sala)</strong> e cair apenas <strong>nos quartos distantes</strong>, o link de fibra está perfeito e a questão é apenas cobertura interna de Wi-Fi (resolvida reposicionando o roteador ou usando rede Mesh).'
-      },
-      {
-        q: '5. O que significa ter Download alto, mas chamadas de vídeo travando ou jogos com Lag?',
-        a: 'Significa que o gargalo está no <strong>Upload, no Ping (latência) ou no Jitter (variação da latência)</strong>. Por exemplo, um ping de 20 ms com <strong>jitter de 15 ms a 30+ ms</strong> indica oscilação severa na entrega dos pacotes, causando voz robotizada e travamentos mesmo com download alto.'
-      },
-      {
-        q: '6. Posso fazer o teste pelo celular? Quais cuidados são obrigatórios no smartphone?',
-        a: 'Sim, pode testar pelo celular (via app Speedtest/nPerf ou navegador), mas fique <strong>próximo ao roteador</strong>, conecte na rede <strong>5 GHz / 6 GHz</strong>, feche aplicativos em segundo plano, <strong>desative o modo de economia de bateria</strong> e confira se não está testando nos dados móveis 4G/5G.'
-      }
-    ];
-
-    const state = {
-      tab: 1,
-      simPlan: 600,
-      simMedium: 'cabo',
-      simDown: 540,
-      simJitter: 4,
-      faqIdx: 0
-    };
-
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      t.textContent = msg;
-      t.classList.remove('hidden');
-      setTimeout(() => t.classList.add('hidden'), 2600);
-    }
-
-    function renderTabs() {
-      for (let i = 1; i <= 6; i++) {
-        const p = document.getElementById('tab-' + i);
-        if (p) p.classList.toggle('hidden', i !== state.tab);
-      }
-      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
-        const t = parseInt(btn.dataset.tab, 10);
-        if (t === state.tab) {
-          btn.className = 'nav-tab-btn active-tab py-1 px-1 rounded-md f-tab-btn text-center cursor-pointer';
-        } else {
-          btn.className = 'nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer';
-        }
-      });
-      document.getElementById('lbl-footer-tab').textContent = `Aba ${state.tab} de 6`;
-      document.getElementById('btn-prev-tab').disabled = (state.tab === 1);
-      document.getElementById('btn-next-tab').textContent = state.tab === 6 ? 'Voltar ao Início ↺' : 'Próxima Aba →';
-    }
-
-    window.switchTab = function(t) {
-      state.tab = t;
-      renderTabs();
-    };
-
-    function renderSpeedtestSimulator() {
-      const plan = state.simPlan;
-      const med = state.simMedium;
-      const down = state.simDown;
-      const jitter = state.simJitter;
-
-      const pct = Math.round((down / plan) * 100);
-      const minAnatel80 = Math.round(plan * 0.8);
-      const minAnatel40 = Math.round(plan * 0.4);
-
-      document.getElementById('lbl-sim-down').textContent = `${down} Mbps (${pct}% do plano)`;
-      document.getElementById('lbl-sim-jitter').textContent =
-        jitter < 5 ? `${jitter} ms (Excelente)` : (jitter <= 15 ? `${jitter} ms (Bom)` : (jitter <= 30 ? `${jitter} ms (Regular)` : `${jitter} ms (Ruim / Instável!)`));
-
-      const box = document.getElementById('sim-audit-box');
-
-      let jitterWarn = '';
-      if (jitter > 30) {
-        jitterWarn = `<br/><span class="text-amz-red font-bold">⚠️ Alerta de Jitter (${jitter} ms &gt; 30 ms):</span> Causará cortes em chamadas de vídeo/VoIP e lag spikes em jogos!`;
-      } else if (jitter >= 15) {
-        jitterWarn = `<br/><span class="text-amber-800 font-bold">⚠️ Atenção ao Jitter (${jitter} ms):</span> Oscilação perceptível em chamadas de vídeo e partidas competitivas.`;
-      }
-
-      if (med !== 'cabo' && pct < 80) {
-        box.className = 'rounded-xl p-2 border bg-amber-50 border-amber-300 text-amber-950 f-body';
-        box.innerHTML = `
-          <div class="f-small font-extrabold uppercase text-amber-900">⚠️ TESTE REALIZADO NO WI-FI (${pct}% DO PLANO DE ${plan} MEGA)</div>
-          <p class="mt-0.5 leading-snug">
-            O cliente mediu <strong>${down} Mbps</strong> pelo <strong>${med === 'wifi24' ? 'Wi-Fi 2,4 GHz / Quarto Distante' : 'Wi-Fi 5 GHz'}</strong>. Lembre-se: o Wi-Fi perde até 40% ou mais por barreiras e distância (ou limite de ~100 Mbps na banda 2,4 GHz). <strong>Conduta:</strong> Oriente repetir o teste via <strong>cabo de rede Ethernet</strong> (meta Anatel ≥ <strong>${minAnatel80} Mbps</strong>) ou testar ao lado do roteador na rede 5 GHz!${jitterWarn}
-          </p>
-        `;
-      } else if (pct >= 80) {
-        box.className = 'rounded-xl p-2 border bg-emerald-50 border-emerald-300 text-emerald-950 f-body';
-        box.innerHTML = `
-          <div class="f-small font-extrabold uppercase text-emerald-900">✅ CONEXÃO DENTRO DO PADRÃO OFICIAL (${down} Mbps = ${pct}% DE ${plan} MEGA)</div>
-          <p class="mt-0.5 leading-snug">
-            Velocidade acima da meta de 80% da ANATEL (<strong>≥ ${minAnatel80} Mbps</strong>). O link de fibra óptica está entregando a banda contratada normalmente!${jitterWarn}
-          </p>
-        `;
-      } else if (down >= 90 && down <= 100 && plan > 100) {
-        box.className = 'rounded-xl p-2 border bg-blue-50 border-blue-300 text-blue-950 f-body';
-        box.innerHTML = `
-          <div class="f-small font-extrabold uppercase text-blue-900">🔍 ALERTA DE GARGALO FÍSICO (~${down} Mbps TRAVADO EM PLANO DE ${plan} MEGA)</div>
-          <p class="mt-0.5 leading-snug">
-            Quando um plano de ${plan} Mega trava exatamente perto de <strong>90 a 100 Mbps no cabo</strong>, verifique se a placa de rede do computador ou o cabo de rede é <strong>Fast Ethernet (10/100 Mbps)</strong> em vez de <strong>Gigabit (10/100/1000 Mbps)</strong>!${jitterWarn}
-          </p>
-        `;
-      } else {
-        box.className = 'rounded-xl p-2 border bg-rose-50 border-rose-300 text-rose-950 f-body';
-        box.innerHTML = `
-          <div class="f-small font-extrabold uppercase text-amz-red">🚨 ABAIXO DA META NO CABO (${down} Mbps = ${pct}% DE ${plan} MEGA | MÍN. 80%: ${minAnatel80} Mbps)</div>
-          <p class="mt-0.5 leading-snug">
-            Mesmo no cabo Ethernet, o teste ficou abaixo de 80% (${minAnatel80} Mbps; mínimo em pico 40% = ${minAnatel40} Mbps). <strong>Conduta:</strong> (1) Confirmar que outros aparelhos/downloads estão pausados, (2) Reiniciar a ONU por 60 segundos, (3) Checar sinal óptico (dBm) no PuTTY e abrir O.S. com os prints de 3 testes!${jitterWarn}
-          </p>
-        `;
-      }
-    }
-
-    function renderFaqAccordion() {
-      const wrap = document.getElementById('faq-accordion');
-      wrap.innerHTML = FAQ_LIST.map((item, idx) => {
-        const isAct = idx === state.faqIdx;
-        return `
-          <div class="flex flex-col">
-            <button data-faqidx="${idx}" class="w-full text-left px-3 py-1.5 rounded-lg border f-faq-q font-bold transition cursor-pointer flex items-center justify-between gap-2 ${isAct ? 'bg-amz-navy text-white border-amz-navy shadow-sm rounded-b-none' : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'}">
-              <span class="whitespace-normal break-words flex-1">${item.q}</span>
-              <span class="shrink-0 text-xs font-extrabold">${isAct ? '▼' : '➔'}</span>
-            </button>
-            ${isAct ? `
-              <div id="faq-answer-panel" class="bg-blue-50/90 border-x border-b border-blue-300 border-l-4 border-l-amz-red rounded-b-lg px-3 py-1.5 text-slate-800 shadow-sm">
-                <div class="text-[9px] font-extrabold uppercase text-amz-red mb-0.5">Resposta Técnica • Dúvida ${idx + 1} de ${FAQ_LIST.length}</div>
-                <p class="f-faq-a text-slate-800">${item.a}</p>
-              </div>
-            ` : ''}
-          </div>
-        `;
-      }).join('');
-    }
-
-    function openFullPopInNewTab() {
-      const popupHtml = `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <title>POP-REDE-06 — Teste de Velocidade da Internet (SpeedTest): Como Medir e Interpretar | Amazonet</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"><\/script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <style>body { font-family: 'Inter', sans-serif; background: #F8FAFC; color: #0F2342; }</style>
-</head>
-<body class="p-8 max-w-4xl mx-auto space-y-6">
-  <header class="bg-[#132B4B] text-white p-6 rounded-2xl shadow">
-    <div class="text-xs font-extrabold uppercase text-amber-300">Amazonet Telecom • Procedimento Operacional Padrão • POP-REDE-06</div>
-    <h1 class="text-2xl font-extrabold mt-1">Teste de Velocidade da Internet (SpeedTest): Como Medir do Jeito Certo e Interpretar os Números</h1>
-    <p class="text-xs text-slate-300 mt-1">Consolidação técnica integral: Giga+ Fibra, Wi-net, Internet Fibra Agora, StarFibra, Melhor Escolha, Alares e Informac</p>
-  </header>
-
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">1. As 4 Métricas do SpeedTest e as 5 Etapas Técnicas</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Download (Mbps):</strong> Velocidade de recebimento de dados (streaming 4K, sites, downloads). Ideal fibra: 100 a 1000 Mbps.<br/>• <strong>Upload (Mbps):</strong> Velocidade de envio de dados (videochamadas, nuvem, lives, jogos). Ideal fibra: 50 a 500+ Mbps.<br/>• <strong>Ping / Latência (ms):</strong> Tempo de ida e volta ao servidor (&lt; 10–20 ms ideal p/ jogos competitivos; &lt; 30–50 ms ótimo p/ uso geral).<br/>• <strong>Jitter (ms):</strong> Variação do ping ao longo do tempo (estabilidade). Ideal &lt; 5 a 20 ms; acima de 30 ms afeta chamadas VoIP e gera lag spikes.<br/>• <strong>5 Etapas do Teste (Alares):</strong> (1) Seleção do servidor mais próximo; (2) Medição de download; (3) Medição de upload; (4) Medição de latência (ping); (5) Verificação de jitter.</p>
-  </section>
-
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">2. Preparação Obrigatória e Como Fazer o Teste Corretamente</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">1. <strong>Prefira o cabo de rede Ethernet:</strong> O Wi-Fi pode perder até 40% ou mais de velocidade por paredes e interferências.<br/>2. <strong>Deixe apenas 1 dispositivo ativo:</strong> Pause Smart TVs, videogames e downloads em outros aparelhos da casa.<br/>3. <strong>Feche programas e abas em 2º plano:</strong> Encerre streaming, torrents, atualizações e abas extras.<br/>4. <strong>Use servidor próximo e medidor confiável:</strong> Speedtest (Ookla), nPerf, SIMET, Fast.com ou Melhor Escolha.<br/>5. <strong>Repita de 2 a 3 vezes em horários diferentes:</strong> Tire a média e compare 10h da manhã vs. 21h (pico das 19h às 22h).</p>
-  </section>
-
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">3. Regra da ANATEL (Resolução 859/2023) e 5 Passos de Solução</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>ANATEL:</strong> Obrigação de entrega mínima de <strong>80% da velocidade contratada em média</strong> (e 40% no horário de pico), sempre medida via cabo Ethernet.<br/>• <strong>5 Passos para solucionar lentidão:</strong> (1) Reiniciar o roteador por 60 segundos; (2) Verificar cabos e conectores; (3) Posicionar o roteador em ponto central e alto (longe de armários, espelhos e micro-ondas); (4) Mudar o canal Wi-Fi ou usar 5 GHz/Wi-Fi 6; (5) Acionar o suporte com os prints de Download, Upload, Ping, Jitter e horário dos testes no cabo.</p>
-  </section>
-</body>
-</html>`;
-      const blob = new Blob([popupHtml], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
-    }
-
-    document.addEventListener('DOMContentLoaded', () => {
-      renderTabs();
-      renderSpeedtestSimulator();
-      renderFaqAccordion();
-
-      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.tab = parseInt(btn.dataset.tab, 10);
-          renderTabs();
-        });
-      });
-
-      document.getElementById('btn-prev-tab').addEventListener('click', () => {
-        if (state.tab > 1) {
-          state.tab--;
-          renderTabs();
-        }
-      });
-      document.getElementById('btn-next-tab').addEventListener('click', () => {
-        state.tab = state.tab < 6 ? state.tab + 1 : 1;
-        renderTabs();
-      });
-
-      document.getElementById('btn-jump-sim').addEventListener('click', () => {
-        state.tab = 4;
-        renderTabs();
-      });
-
-      document.getElementById('sel-sim-plan').addEventListener('change', (e) => {
-        state.simPlan = parseInt(e.target.value, 10);
-        state.simDown = Math.round(state.simPlan * 0.9);
-        document.getElementById('inp-sim-down').value = String(state.simDown);
-        renderSpeedtestSimulator();
-      });
-
-      document.getElementById('sel-sim-medium').addEventListener('change', (e) => {
-        state.simMedium = e.target.value;
-        renderSpeedtestSimulator();
-      });
-
-      ['inp-sim-down', 'inp-sim-jitter'].forEach(id => {
-        document.getElementById(id).addEventListener('input', () => {
-          state.simDown = parseInt(document.getElementById('inp-sim-down').value, 10);
-          state.simJitter = parseInt(document.getElementById('inp-sim-jitter').value, 10);
-          renderSpeedtestSimulator();
-        });
-      });
-
-      document.getElementById('btn-reset-sim').addEventListener('click', () => {
-        state.simPlan = 600;
-        state.simMedium = 'cabo';
-        state.simDown = 540;
-        state.simJitter = 4;
-        document.getElementById('sel-sim-plan').value = '600';
-        document.getElementById('sel-sim-medium').value = 'cabo';
-        document.getElementById('inp-sim-down').value = '540';
-        document.getElementById('inp-sim-jitter').value = '4';
-        renderSpeedtestSimulator();
-      });
-
-      document.getElementById('btn-copy-checklist').addEventListener('click', () => {
-        const mask = `--- REGISTRO DE TESTE DE VELOCIDADE (SPEEDTEST) ---
+    const SPEED_MASK = `--- REGISTRO DE TESTE DE VELOCIDADE (SPEEDTEST) ---
 PLANO CONTRATADO: 
 MEIO DO TESTE: ( ) Cabo Ethernet RJ45  ( ) Wi-Fi 5GHz  ( ) Wi-Fi 2.4GHz
 SERVIDOR / MEDIDOR USADO: 
 TESTE 1 (Data/Hora): Down: ___ Mbps | Up: ___ Mbps | Ping: ___ ms | Jitter: ___ ms
 TESTE 2 (Data/Hora): Down: ___ Mbps | Up: ___ Mbps | Ping: ___ ms | Jitter: ___ ms
 TESTE 3 (Data/Hora): Down: ___ Mbps | Up: ___ Mbps | Ping: ___ ms | Jitter: ___ ms
-ROTEADOR REINICIADO POR 60s? ( ) Sim  ( ) Não`;
+ONU/ROTEADOR REINICIADO POR 60s? ( ) Sim  ( ) Não
+LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
+
+    const FAQ_LIST = [
+      {
+        q: '1. Por que o teste de velocidade no Wi-Fi costuma mostrar menos do que o plano contratado?',
+        a: 'Porque o sinal sem fio sofre atenuação natural de paredes, espelhos, móveis, distância e interferências — podendo reduzir a velocidade em <strong>40% ou mais</strong> (além dos limites físicos de cada banda e do rádio do celular). Somente o <strong>cabo Ethernet Gigabit</strong> reflete a entrega real do link.'
+      },
+      {
+        q: '2. Qual é o critério operacional de entrega usado para auditar velocidade no cabo?',
+        a: 'Como referência técnica no suporte, valida-se a entrega média de <strong>≥ 80% da velocidade contratada</strong> (e piso mínimo instantâneo de <strong>40%</strong>), sempre medidos via <strong>cabo de rede Ethernet Gigabit</strong>, com apenas 1 dispositivo ativo e servidor regional próximo.'
+      },
+      {
+        q: '3. Quantas vezes e em quais horários devo realizar o SpeedTest?',
+        a: 'Nunca conclua o diagnóstico com apenas 1 teste. Realize de <strong>2 a 3 medições seguidas</strong> para obter a média e, quando houver relato de variação por horário, compare fora de pico (ex.: <strong>10h</strong>) com horário de pico (<strong>19h às 22h</strong>).'
+      },
+      {
+        q: '4. Como isolar se o problema está na fibra do provedor ou no Wi-Fi da residência?',
+        a: 'Compare o resultado no <strong>cabo direto na ONU</strong> (ou ao lado do roteador na 5 GHz) com o resultado nos quartos distantes. Se no cabo atinge a meta e cai apenas longe do roteador, a fibra está saudável e a solução é reposicionamento ou Rede Mesh / AP cabeado.'
+      },
+      {
+        q: '5. Por que o cliente pode ter Download alto, mas chamadas de vídeo travando ou lag em jogos?',
+        a: 'Porque chamadas de vídeo e jogos dependem de <strong>Upload, Ping estável e Jitter baixo</strong>. Um jitter acima de <strong>15 a 30 ms</strong> indica oscilação na entrega dos pacotes, causando voz robotizada e travamentos mesmo sobrando velocidade de Download.'
+      },
+      {
+        q: '6. Quais cuidados são obrigatórios quando o cliente só consegue testar pelo celular?',
+        a: 'Ficar <strong>próximo ao roteador</strong>, conectar na rede <strong>5 GHz / 6 GHz</strong>, fechar apps em segundo plano, <strong>desativar a economia de bateria</strong> e confirmar que os dados móveis (4G/5G) não estão ativos no teste.'
+      }
+    ];
+
+    const state = {
+      simPlan: 600,
+      simMedium: 'cabo',
+      simDown: 540,
+      simJitter: 4
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
+    }
+
+    function renderSpeedtestSimulator() {
+      const plan = state.simPlan;
+      const med = state.simMedium;
+      const down = Math.min(state.simDown, plan);
+      const jitter = state.simJitter;
+
+      const pct = Math.round((down / plan) * 100);
+      const min80 = Math.round(plan * 0.8);
+      const min40 = Math.round(plan * 0.4);
+
+      document.getElementById('lbl-sim-down').textContent = `${down} Mbps (${pct}% do plano)`;
+      const jitterLbl = document.getElementById('lbl-sim-jitter');
+      if (jitter < 5) {
+        jitterLbl.textContent = `${jitter} ms (Excelente)`;
+        jitterLbl.className = 'font-mono-code text-emerald-300 font-bold';
+      } else if (jitter <= 15) {
+        jitterLbl.textContent = `${jitter} ms (Bom)`;
+        jitterLbl.className = 'font-mono-code text-sky-300 font-bold';
+      } else if (jitter <= 30) {
+        jitterLbl.textContent = `${jitter} ms (Atenção)`;
+        jitterLbl.className = 'font-mono-code text-amber-300 font-bold';
+      } else {
+        jitterLbl.textContent = `${jitter} ms (Instável / Crítico)`;
+        jitterLbl.className = 'font-mono-code text-rose-300 font-bold';
+      }
+
+      const box = document.getElementById('sim-audit-box');
+      let jitterWarn = '';
+      if (jitter > 30) {
+        jitterWarn = `<div class="mt-2 pt-2 border-t border-white/10 text-rose-300 font-bold">Alerta de Jitter (${jitter} ms &gt; 30 ms): causará cortes em chamadas de vídeo/VoIP e lag spikes em jogos.</div>`;
+      } else if (jitter > 15) {
+        jitterWarn = `<div class="mt-2 pt-2 border-t border-white/10 text-amber-300 font-semibold">Atenção ao Jitter (${jitter} ms): oscilação perceptível em chamadas de vídeo e jogos competitivos.</div>`;
+      }
+
+      const isFastCap = plan > 100 && down >= 85 && down <= 98;
+
+      if (isFastCap && med === 'cabo') {
+        box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-sky-950/35 border-sky-500/45 text-sky-100';
+        box.innerHTML = `
+          <div class="font-extrabold uppercase text-sky-300">Sinal clássico de gargalo Fast Ethernet (~${down} Mbps em plano de ${plan} Mega)</div>
+          <p class="mt-1">Quando um plano acima de 100 Mega trava entre <strong>85 e 98 Mbps no cabo</strong>, verifique imediatamente: (1) placa de rede do PC 10/100M, (2) cabo RJ45 danificado (negociando em 100M) ou (3) roteador do cliente com porta WAN/LAN Fast 100M (ex.: RF 301K, W5-1200F, Action RF 1200).</p>
+          ${jitterWarn}
+        `;
+      } else if (isFastCap && med === 'wifi5') {
+        box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-sky-950/35 border-sky-500/45 text-sky-100';
+        box.innerHTML = `
+          <div class="font-extrabold uppercase text-sky-300">Possível gargalo de porta WAN Fast 100M (${down} Mbps no Wi-Fi 5 GHz)</div>
+          <p class="mt-1">Mesmo no Wi-Fi 5 GHz perto do roteador, travar em ~94 Mbps em plano de ${plan} Mega indica frequentemente <strong>roteador com porta WAN 10/100 Mbps</strong> ou cabo entre ONU e roteador negociando em 100M. Valide o modelo na aba <em>Compatibilidade de Planos</em> e teste direto no cabo da ONU.</p>
+          ${jitterWarn}
+        `;
+      } else if (med !== 'cabo' && pct < 80) {
+        box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-amber-950/30 border-amber-500/45 text-amber-100';
+        box.innerHTML = `
+          <div class="font-extrabold uppercase text-amber-300">Teste no Wi-Fi (${down} Mbps = ${pct}% de ${plan} Mega)</div>
+          <p class="mt-1">Medição realizada via <strong>${med === 'wifi24' ? 'Wi-Fi 2,4 GHz / Quarto Distante' : 'Wi-Fi 5 GHz'}</strong>, sujeita a perdas por distância, paredes e limite de rádio do aparelho. <strong>Conduta:</strong> repetir a auditoria via <strong>cabo Ethernet Gigabit</strong> (meta ≥ <strong>${min80} Mbps</strong>) antes de abrir O.S. de lentidão.</p>
+          ${jitterWarn}
+        `;
+      } else if (pct >= 80) {
+        box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-emerald-950/30 border-emerald-500/45 text-emerald-100';
+        box.innerHTML = `
+          <div class="font-extrabold uppercase text-emerald-300">Entrega dentro do padrão (${down} Mbps = ${pct}% de ${plan} Mega)</div>
+          <p class="mt-1">Acima da meta operacional de 80% (<strong>≥ ${min80} Mbps</strong>). O link de fibra está entregando a velocidade esperada.</p>
+          ${jitterWarn}
+        `;
+      } else {
+        box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-rose-950/35 border-rose-500/45 text-rose-100';
+        box.innerHTML = `
+          <div class="font-extrabold uppercase text-rose-300">Abaixo da meta no cabo (${down} Mbps = ${pct}% de ${plan} Mega | Meta 80%: ${min80} Mbps)</div>
+          <p class="mt-1">Mesmo no cabo Ethernet ficou abaixo de 80% (piso instantâneo 40% = ${min40} Mbps). <strong>Conduta:</strong> (1) confirmar 1 único aparelho e 0 downloads em 2º plano, (2) reiniciar ONU por 60s, (3) checar dBm óptico na OLT e (4) abrir O.S. com os prints das 3 medições.</p>
+          ${jitterWarn}
+        `;
+      }
+    }
+
+    function renderFaq() {
+      const wrap = document.getElementById('faq-container');
+      wrap.innerHTML = FAQ_LIST.map((item, idx) => `
+        <details ${idx === 0 ? 'open' : ''} class="sub-box rounded-xl overflow-hidden">
+          <summary class="px-4 py-3 flex items-center justify-between gap-3 font-bold text-slate-100 hover:bg-slate-800/40 transition">
+            <span>${item.q}</span>
+            <span class="chev text-sky-400 transition-transform shrink-0">▾</span>
+          </summary>
+          <div class="px-4 pb-3.5 pt-1 text-slate-300 leading-relaxed border-t border-slate-800/70">
+            ${item.a}
+          </div>
+        </details>
+      `).join('');
+    }
+
+    function initScrollSpy() {
+      const chapters = Array.from(document.querySelectorAll('section[data-chapter]'));
+      const links = Array.from(document.querySelectorAll('#toc-nav a[data-toc]'));
+      if (!chapters.length || !links.length) return;
+
+      const setActive = (id) => {
+        links.forEach(a => a.classList.toggle('active', a.dataset.toc === id));
+      };
+
+      const observer = new IntersectionObserver((entries) => {
+        const visible = entries
+          .filter(e => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length) setActive(visible[0].target.dataset.chapter);
+      }, { rootMargin: '-10% 0px -65% 0px', threshold: 0.05 });
+
+      chapters.forEach(sec => observer.observe(sec));
+      links.forEach(a => a.addEventListener('click', () => setActive(a.dataset.toc)));
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('speed-mask-box').textContent = SPEED_MASK;
+      renderSpeedtestSimulator();
+      renderFaq();
+      initScrollSpy();
+
+      const selPlan = document.getElementById('sel-sim-plan');
+      const selMed = document.getElementById('sel-sim-medium');
+      const inpDown = document.getElementById('inp-sim-down');
+      const inpJitter = document.getElementById('inp-sim-jitter');
+
+      const syncAudit = (plan, med, down, jitter) => {
+        state.simPlan = plan;
+        state.simMedium = med;
+        state.simDown = Math.min(down, plan);
+        state.simJitter = jitter;
+        selPlan.value = String(plan);
+        selMed.value = med;
+        inpDown.max = String(plan);
+        inpDown.value = String(state.simDown);
+        inpJitter.value = String(jitter);
+        renderSpeedtestSimulator();
+      };
+
+      selPlan.addEventListener('change', () => {
+        const newPlan = parseInt(selPlan.value, 10);
+        syncAudit(newPlan, state.simMedium, Math.round(newPlan * 0.9), state.simJitter);
+      });
+
+      selMed.addEventListener('change', () => {
+        state.simMedium = selMed.value;
+        renderSpeedtestSimulator();
+      });
+
+      inpDown.addEventListener('input', () => {
+        state.simDown = parseInt(inpDown.value, 10);
+        renderSpeedtestSimulator();
+      });
+
+      inpJitter.addEventListener('input', () => {
+        state.simJitter = parseInt(inpJitter.value, 10);
+        renderSpeedtestSimulator();
+      });
+
+      document.getElementById('btn-preset-ok').addEventListener('click', () => syncAudit(600, 'cabo', 540, 4));
+      document.getElementById('btn-preset-fast').addEventListener('click', () => syncAudit(600, 'cabo', 94, 5));
+      document.getElementById('btn-preset-wifi').addEventListener('click', () => syncAudit(600, 'wifi24', 75, 18));
+
+      document.getElementById('btn-copy-checklist').addEventListener('click', () => {
+        const done = () => showToast('✓ Máscara de SpeedTest copiada para o protocolo!');
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(mask).then(() => showToast('✓ Máscara de SpeedTest copiada para o protocolo!'));
+          navigator.clipboard.writeText(SPEED_MASK).then(done).catch(() => fallbackCopy(SPEED_MASK, done));
         } else {
-          const ta = document.createElement('textarea');
-          ta.value = mask;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          document.body.removeChild(ta);
-          showToast('✓ Máscara de SpeedTest copiada para o protocolo!');
+          fallbackCopy(SPEED_MASK, done);
         }
       });
 
-      document.getElementById('faq-accordion').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-faqidx]');
-        if (btn) {
-          state.faqIdx = parseInt(btn.dataset.faqidx, 10);
-          renderFaqAccordion();
-        }
-      });
-
-      document.getElementById('btn-open-full-pop').addEventListener('click', openFullPopInNewTab);
+      function fallbackCopy(text, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+        cb();
+      }
     });
   </script>
 </body>
