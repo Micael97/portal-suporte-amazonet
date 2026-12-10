@@ -2,103 +2,86 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>POP — Guia Completo de LEDs (ONU, Roteador e Mesh) e Solução da Luz Vermelha de LOS | Amazonet</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MANUAL-REDE-07 — Guia de LEDs (ONU, Roteador e Mesh) &amp; Luz Vermelha LOS | Amazonet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <style>
     * {
       box-sizing: border-box;
-      margin: 0;
-      padding: 0;
       -webkit-font-smoothing: antialiased;
     }
+    html {
+      scroll-behavior: smooth;
+    }
     html, body {
-      width: 100vw;
-      height: 100vh;
-      max-width: 100vw;
-      max-height: 100vh;
-      overflow: hidden !important;
+      margin: 0;
+      padding: 0;
+      background-color: #02040a;
+      color: #e2e8f0;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background-color: #F4F6F9;
-      color: #0F2342;
+    }
+    body {
+      background-image:
+        radial-gradient(ellipse 65% 40% at 85% 0%, rgba(14, 165, 233, 0.16), transparent 70%),
+        radial-gradient(ellipse 55% 40% at 10% 100%, rgba(29, 78, 216, 0.16), transparent 70%);
+      min-height: 100vh;
     }
     .font-mono-code {
-      font-family: 'JetBrains Mono', monospace;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    #app-shell {
-      width: 100vw;
-      height: 100vh;
-      max-width: 100vw;
-      max-height: 100vh;
-      overflow: hidden !important;
-      display: flex;
-      flex-direction: column;
-      padding: clamp(4px, 0.6vh, 8px) clamp(6px, 0.8vw, 12px);
-      gap: clamp(4px, 0.6vh, 7px);
+    .glass-box {
+      background: rgba(7, 16, 34, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
     }
-    .bg-amz-navy { background-color: #132B4B; }
-    .bg-amz-navy-light { background-color: #1C3D6B; }
-    .bg-amz-red { background-color: #E30613; }
-    .text-amz-navy { color: #132B4B; }
-    .text-amz-red { color: #E30613; }
-    .border-amz-navy { border-color: #132B4B; }
-
-    /* Tipografia Fluida Proporcional (ajustada por largura e altura da janela para nunca cortar texto) */
-    .f-header-title {
-      font-size: clamp(9px, min(0.96vw, 1.8vh), 14.2px);
-      line-height: 1.15;
+    .sub-box {
+      background: rgba(3, 9, 22, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
     }
-    .f-tab-btn {
-      font-size: clamp(8px, min(0.75vw, 1.48vh), 11px);
-      line-height: 1.15;
-    }
-    .f-sec-title {
-      font-size: clamp(9.5px, min(0.86vw, 1.68vh), 12.6px);
-      line-height: 1.18;
-    }
-    .f-card-title {
-      font-size: clamp(8.8px, min(0.8vw, 1.58vh), 11.6px);
-      line-height: 1.18;
-    }
-    .f-body {
-      font-size: clamp(7.8px, min(0.72vw, 1.38vh), 10.4px);
-      line-height: 1.2;
-    }
-    .f-small {
-      font-size: clamp(7.2px, min(0.66vw, 1.28vh), 9.6px);
-      line-height: 1.16;
-    }
-    .f-faq-q {
-      font-size: clamp(8.8px, min(0.78vw, 1.46vh), 11.4px);
-      line-height: 1.2;
-    }
-    .f-faq-a {
-      font-size: clamp(8.2px, min(0.74vw, 1.4vh), 10.6px);
-      line-height: 1.24;
-    }
-
-    .nav-tab-btn {
+    .toc-link {
+      border-left: 2px solid transparent;
       transition: all 0.15s ease;
-      white-space: normal;
-      word-break: break-word;
     }
-    .nav-tab-btn.active-tab {
-      background-color: #132B4B;
-      color: #FFFFFF;
-      font-weight: 800;
-      box-shadow: 0 1px 3px rgba(19, 43, 75, 0.25);
+    .toc-link:hover {
+      background: rgba(14, 165, 233, 0.10);
+      color: #e0f2fe;
     }
-    .flow-arrow {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #64748B;
-      font-weight: 800;
-      font-size: clamp(9px, 0.85vw, 12.5px);
-      flex-shrink: 0;
+    .toc-link.active {
+      background: rgba(14, 165, 233, 0.18);
+      border-left-color: #38bdf8;
+      color: #7dd3fc;
+      font-weight: 700;
+    }
+    .dark-input {
+      background-color: #040a18;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #f1f5f9;
+      border-radius: 0.5rem;
+    }
+    .dark-input:focus {
+      outline: none;
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+    }
+    .dark-input option {
+      background-color: #061226;
+      color: #e2e8f0;
+    }
+    section[data-chapter] {
+      scroll-margin-top: 20px;
+    }
+    details summary {
+      cursor: pointer;
+      list-style: none;
+    }
+    details summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] summary .chev {
+      transform: rotate(180deg);
     }
     @keyframes pulse-fast {
       0%, 100% { opacity: 1; transform: scale(1); }
@@ -107,777 +90,544 @@
     .led-blink {
       animation: pulse-fast 0.9s infinite ease-in-out;
     }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #02040a; }
+    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.48); }
   </style>
 </head>
-<body>
-  <div id="app-shell">
-    <!-- CABEÇALHO PROPORCIONAL EM 2 LINHAS (TEXTO 100% VISÍVEL E AJUSTADO SEM CORTES) -->
-    <header class="w-full bg-white rounded-xl shadow-sm border border-slate-200 px-3 py-1.5 flex flex-col gap-1 shrink-0">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0 flex-1">
-          <div class="h-7 flex items-center justify-center bg-white px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
-            <img src="data:image/png;base64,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" alt="Amazonet" class="h-full w-auto object-contain max-h-[24px]" />
-          </div>
-          <div class="bg-amz-navy text-white px-2 py-0.5 rounded-lg shrink-0 flex items-center gap-1.5">
-            <span class="text-[9px] font-extrabold uppercase tracking-wider text-amber-300">POP-REDE-07</span>
-            <span class="text-white/30 hidden sm:inline">|</span>
-            <span class="text-[9px] font-bold text-white uppercase hidden sm:inline">Procedimento Operacional Padrão</span>
-          </div>
-          <h1 class="f-header-title font-extrabold text-amz-navy tracking-tight whitespace-normal break-words">
-            LEDS DO ROTEADOR, ONU E MESH &amp; SOLUÇÃO DA LUZ VERMELHA DE LOS (FIXA vs. PISCANDO)
-          </h1>
-        </div>
+<body class="p-3 sm:p-5">
+  <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button id="btn-jump-sim" class="px-2.5 py-1 rounded-lg bg-amz-red hover:bg-red-700 text-white font-extrabold f-small cursor-pointer shadow-sm flex items-center gap-1" title="Ir para o Simulador Interativo de Painel de LEDs">
-            <span>🚨 Simulador de LEDs</span>
-          </button>
-          <button id="btn-open-full-pop" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold f-small cursor-pointer shadow-sm flex items-center gap-1" title="Abrir documento POP completo em uma nova guia">
-            <span>↗ POP Completo</span>
-          </button>
+    <!-- SUMÁRIO LATERAL FIXO -->
+    <aside class="lg:col-span-3 lg:sticky lg:top-4 glass-box rounded-2xl p-3.5 space-y-3">
+      <div class="border-b border-slate-800 pb-2.5 space-y-1">
+        <span class="inline-block px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+          MANUAL-REDE-07
+        </span>
+        <div class="text-xs font-extrabold text-white leading-snug">
+          LEDs &amp; Luz Vermelha (LOS)
         </div>
+        <div class="text-[10px] text-slate-400">Sumário do Manual (ordem de leitura)</div>
       </div>
 
-      <!-- 6 Abas Proporcionais com Texto Ajustado -->
-      <nav class="w-full grid grid-cols-6 gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200" aria-label="Abas do POP de LEDs e Luz Vermelha de LOS">
-        <button data-tab="1" class="nav-tab-btn active-tab py-1 px-1 rounded-md f-tab-btn text-center cursor-pointer">1. Guia Completo de LEDs &amp; Mesh</button>
-        <button data-tab="2" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">2. Luz Vermelha &amp; LOS (Fixo/Pisc.)</button>
-        <button data-tab="3" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">3. Fluxogramas Funcionais (3)</button>
-        <button data-tab="4" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">4. Simulador Painel de LEDs</button>
-        <button data-tab="5" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">5. 7 Passos, Cuidados &amp; Máscara</button>
-        <button data-tab="6" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">6. FAQ Acordeão (8 Dúvidas)</button>
+      <nav id="toc-nav" class="flex flex-col space-y-0.5 text-xs text-slate-300">
+        <a href="#cap-1" data-toc="cap-1" class="toc-link active px-2.5 py-2 rounded-r-lg">1. Mapa de LEDs (ONU, AP &amp; Mesh)</a>
+        <a href="#cap-2" data-toc="cap-2" class="toc-link px-2.5 py-2 rounded-r-lg">2. Luz Vermelha &amp; LOS (Fixo/Pisc.)</a>
+        <a href="#cap-3" data-toc="cap-3" class="toc-link px-2.5 py-2 rounded-r-lg">3. Simulador do Painel de LEDs</a>
+        <a href="#cap-4" data-toc="cap-4" class="toc-link px-2.5 py-2 rounded-r-lg">4. Reinício &amp; 7 Passos de Solução</a>
+        <a href="#cap-5" data-toc="cap-5" class="toc-link px-2.5 py-2 rounded-r-lg">5. Decisão OLT, Prevenção &amp; Máscara</a>
+        <a href="#cap-6" data-toc="cap-6" class="toc-link px-2.5 py-2 rounded-r-lg">6. FAQ Operacional (8 Dúvidas)</a>
       </nav>
-    </header>
 
-    <!-- ÁREA CENTRAL 100% PROPORCIONAL (ZERO ROLAGEM, TEXTO SEMPRE VISÍVEL POR COMPLETO) -->
-    <main class="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
+      <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-1.5 text-[11px]">
+        <span class="text-slate-400">Atalhos:</span>
+        <div class="flex flex-wrap gap-1">
+          <a href="#sim-leds" class="px-2 py-1 rounded bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 font-semibold transition">Simulador</a>
+          <a href="#passos-los" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold transition">7 Passos</a>
+          <a href="#mascara-los" class="px-2 py-1 rounded bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 font-semibold transition">Máscara</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- COLUNA PRINCIPAL DE LEITURA LINEAR -->
+    <main class="lg:col-span-9 space-y-6 pb-10">
+
+      <!-- CAPA DO MANUAL -->
+      <header class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+            Manual Técnico • MANUAL-REDE-07
+          </span>
+          <span class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-semibold text-slate-300">
+            Diagnóstico Visual • ONU/ONT, Roteador, Mesh &amp; OLT
+          </span>
+        </div>
+        <h1 class="text-lg sm:text-2xl font-extrabold text-white tracking-tight leading-snug">
+          Guia de LEDs (ONU, Roteador e Mesh) &amp; Tratativa da Luz Vermelha de LOS
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
+          Identificar exatamente <strong class="text-white">qual LED</strong> está aceso ou piscando — e cruzar essa leitura com a OLT — evita visitas técnicas improdutivas e separa rapidamente falhas físicas na fibra (<strong class="text-rose-300">LOS</strong>) de falhas lógicas (<strong class="text-amber-300">PPPoE, provisionamento ou bloqueio</strong>).
+        </p>
+      </header>
 
       <!-- =========================================================
-           ABA 1: GUIA COMPLETO DE CADA LED (MODEM, ONU/ONT, ROTEADOR E SISTEMA MESH)
+           CAPÍTULO 1: MAPA COMPLETO DE LEDs & SISTEMA MESH
            ========================================================= -->
-      <section id="tab-1" class="tab-panel flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: Diferença entre os 4 Equipamentos + Tabela dos 7 LEDs Principais -->
-        <div class="col-span-12 md:col-span-7 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <div class="flex items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded bg-amz-navy text-white font-extrabold f-small uppercase">Diagnóstico Visual</span>
-                <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">O Que Significa Cada Luz da ONU, Roteador e Mesh (VMIA &amp; Alares)</h2>
-              </div>
-              <span class="f-small font-bold text-slate-500">7 Indicadores</span>
-            </div>
+      <section id="cap-1" data-chapter="cap-1" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 1</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Mapa Completo de LEDs: ONU/ONT, Roteador e Sistema Mesh</h2>
+        </div>
 
-            <!-- Diferença Rápida entre Modem, ONU/ONT, Roteador e Mesh -->
-            <div class="grid grid-cols-4 gap-1 f-small">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy block">1. Modem (Legado)</strong>
-                Usado em redes antigas ADSL ou cabo coaxial p/ converter sinal.
-              </div>
-              <div class="bg-blue-50/80 border border-blue-200 rounded-lg p-1.5">
-                <strong class="text-blue-950 block">2. ONU / ONT (Fibra)</strong>
-                Recebe o laser da fibra óptica e converte p/ Ethernet (PON, LOS, AUTH).
-              </div>
-              <div class="bg-emerald-50/80 border border-emerald-200 rounded-lg p-1.5">
-                <strong class="text-emerald-950 block">3. Roteador Wi-Fi</strong>
-                Distribui internet p/ Wi-Fi (2.4/5/6 GHz) e portas LAN (TV, PC, IoT).
-              </div>
-              <div class="bg-indigo-50/80 border border-indigo-200 rounded-lg p-1.5">
-                <strong class="text-indigo-950 block">4. Sistema Mesh</strong>
-                Múltiplos nós integrados via <em>Backhaul</em> (cabo ou Wi-Fi dedicado).
-              </div>
-            </div>
-
-            <!-- Tabela Completa dos 7 LEDs -->
-            <div class="overflow-hidden rounded-lg border border-slate-300 mt-0.5">
-              <table class="w-full text-left border-collapse f-small">
-                <thead>
-                  <tr class="bg-amz-navy text-white uppercase">
-                    <th class="py-1 px-2 border-r border-slate-600 w-24">LED / Ícone</th>
-                    <th class="py-1 px-2 border-r border-slate-600 bg-emerald-900">Aceso / Piscando Normal</th>
-                    <th class="py-1 px-2 bg-rose-900">Apagado / Vermelho / Alerta</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200">
-                  <tr class="bg-white">
-                    <td class="py-1 px-2 font-extrabold text-amz-navy border-r border-slate-200">⚡ POWER</td>
-                    <td class="py-1 px-2 text-slate-700 border-r border-slate-200"><strong>Aceso:</strong> Ligado e sistema ativo. <strong>Piscando:</strong> Boot, atualização OTA/firmware, reset ou sinc. Mesh.</td>
-                    <td class="py-1 px-2 text-rose-900"><strong>Apagado/Vermelho:</strong> Fonte queimada (muito comum!), tomada sem energia ou curto interno.</td>
-                  </tr>
-                  <tr class="bg-slate-50">
-                    <td class="py-1 px-2 font-extrabold text-emerald-900 border-r border-slate-200">🔗 PON / AUTH</td>
-                    <td class="py-1 px-2 text-slate-700 border-r border-slate-200"><strong>Verde Fixo:</strong> ONU registrada e autenticada na OLT. <strong>Piscando:</strong> Sincronizando sinal óptico.</td>
-                    <td class="py-1 px-2 text-rose-900"><strong>Vermelho (com LOS verde):</strong> Falha de provisionamento/registro na OLT do provedor.</td>
-                  </tr>
-                  <tr class="bg-white">
-                    <td class="py-1 px-2 font-extrabold text-amz-red border-r border-slate-200">🚨 LOS (Óptico)</td>
-                    <td class="py-1 px-2 text-emerald-800 font-bold border-r border-slate-200"><strong>Apagado:</strong> Operação normal (sinal laser da fibra chegando dentro do padrão).</td>
-                    <td class="py-1 px-2 text-rose-900"><strong>Vermelho Fixo:</strong> Sem sinal (fibra cortada/solta). <strong>Piscando:</strong> Sinal fraco (dobra/sujeira).</td>
-                  </tr>
-                  <tr class="bg-slate-50">
-                    <td class="py-1 px-2 font-extrabold text-blue-900 border-r border-slate-200">🌐 INTERNET / WAN</td>
-                    <td class="py-1 px-2 text-slate-700 border-r border-slate-200"><strong>Verde Fixo:</strong> Autenticado. <strong>Piscando:</strong> Tráfego ativo de dados (downloads, vídeos).</td>
-                    <td class="py-1 px-2 text-rose-900"><strong>Vermelho:</strong> Fibra OK, mas sem autenticação <strong>PPPoE</strong>, erro DNS ou conta suspensa.</td>
-                  </tr>
-                  <tr class="bg-white">
-                    <td class="py-1 px-2 font-extrabold text-indigo-900 border-r border-slate-200">📶 WI-FI (2.4/5/6G)</td>
-                    <td class="py-1 px-2 text-slate-700 border-r border-slate-200"><strong>Aceso/Piscando:</strong> Rede sem fio ativa; pisca conforme os aparelhos trafegam dados.</td>
-                    <td class="py-1 px-2 text-rose-900"><strong>Piscando intenso sem uso:</strong> Investigar invasores na rede ou malware em aparelhos IoT!</td>
-                  </tr>
-                  <tr class="bg-slate-50">
-                    <td class="py-1 px-2 font-extrabold text-amber-900 border-r border-slate-200">🔄 WPS</td>
-                    <td class="py-1 px-2 text-slate-700 border-r border-slate-200"><strong>Piscando:</strong> Pareamento rápido sem digitar senha ativo temporariamente.</td>
-                    <td class="py-1 px-2 text-amber-950 font-semibold"><strong>Recomendação VMIA:</strong> Desativar o WPS (vulnerável a ataques de força bruta de PIN).</td>
-                  </tr>
-                  <tr class="bg-white">
-                    <td class="py-1 px-2 font-extrabold text-slate-800 border-r border-slate-200">🖧 LAN (Portas 1–4)</td>
-                    <td class="py-1 px-2 text-slate-700 border-r border-slate-200"><strong>Aceso/Piscando:</strong> Cabo RJ45 conectado a PC/TV/Console e transmitindo pacotes.</td>
-                    <td class="py-1 px-2 text-rose-900"><strong>Apagado c/ cabo plugado:</strong> Cabo RJ45 rompido, conector frouxo ou porta LAN queimada.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+        <!-- 4 Tipos de Equipamentos -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          <div class="sub-box rounded-xl p-3">
+            <strong class="text-slate-200 block mb-0.5">1. Modem (Legado)</strong>
+            <span class="text-slate-400 text-[11px]">Usado em redes antigas ADSL ou cabo coaxial para converter o sinal.</span>
           </div>
-
-          <div class="bg-slate-900 text-white rounded-lg p-1.5 f-small">
-            <strong class="text-amber-300">Piscando Rápido vs. Piscando Devagar (VMIA Pág. 9):</strong> <strong>Piscando rápido</strong> indica tráfego intenso normal (streaming, downloads); já <strong>piscando lento</strong> indica tentativa de sincronização, conexão inicial ou atualização de firmware.
+          <div class="sub-box rounded-xl p-3 border-sky-500/35">
+            <strong class="text-sky-300 block mb-0.5">2. ONU / ONT (Fibra)</strong>
+            <span class="text-slate-300 text-[11px]">Recebe o laser da fibra óptica na porta PON (LEDs PON, LOS e AUTH).</span>
+          </div>
+          <div class="sub-box rounded-xl p-3 border-emerald-500/35">
+            <strong class="text-emerald-300 block mb-0.5">3. Roteador Wi-Fi</strong>
+            <span class="text-slate-300 text-[11px]">Distribui internet via Wi-Fi (2.4/5/6 GHz) e portas LAN (em ONTs, é integrado).</span>
+          </div>
+          <div class="sub-box rounded-xl p-3 border-indigo-500/35">
+            <strong class="text-indigo-300 block mb-0.5">4. Sistema Mesh</strong>
+            <span class="text-slate-300 text-[11px]">Unidades interligadas via <em>Backhaul</em> (cabo ou Wi-Fi dedicado) com LED único de cor.</span>
           </div>
         </div>
 
-        <!-- Coluna Direita: LEDs em Sistemas Mesh (Backhaul) + Chuva, Energia e Segurança -->
-        <div class="col-span-12 md:col-span-5 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">📡 LEDs Inteligentes em Sistemas Mesh &amp; Backhaul</h2>
-              <span class="f-small bg-indigo-100 text-indigo-900 font-bold px-2 py-0.5 rounded">Deco / Halo / Huawei</span>
-            </div>
+        <!-- Tabela dos 7 LEDs -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
+                <th class="py-2.5 px-3 border-b border-slate-800 whitespace-nowrap">LED / Ícone</th>
+                <th class="py-2.5 px-3 border-b border-slate-800 text-emerald-300">Aceso / Piscando Normal</th>
+                <th class="py-2.5 px-3 border-b border-slate-800 text-rose-300">Apagado / Vermelho / Alerta</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">
+              <tr class="bg-slate-950/60">
+                <td class="py-2 px-3 font-extrabold text-white whitespace-nowrap">POWER</td>
+                <td class="py-2 px-3 text-slate-300"><strong class="text-emerald-300">Aceso fixo:</strong> ligado. <strong class="text-amber-200">Piscando lento:</strong> inicialização (boot) ou atualização de firmware (não desligar).</td>
+                <td class="py-2 px-3 text-rose-200"><strong>Apagado ou vermelho:</strong> fonte queimada (causa frequente), tomada sem energia ou defeito interno.</td>
+              </tr>
+              <tr class="bg-slate-900/40">
+                <td class="py-2 px-3 font-extrabold text-emerald-300 whitespace-nowrap">PON / AUTH</td>
+                <td class="py-2 px-3 text-slate-300"><strong class="text-emerald-300">Verde fixo:</strong> ONU registrada e autenticada na OLT. <strong class="text-sky-300">Piscando:</strong> sincronizando sinal óptico.</td>
+                <td class="py-2 px-3 text-rose-200"><strong>Vermelho ou apagado (com LOS apagado):</strong> falha de provisionamento/autorização na OLT.</td>
+              </tr>
+              <tr class="bg-slate-950/60">
+                <td class="py-2 px-3 font-extrabold text-rose-300 whitespace-nowrap">LOS (Óptico)</td>
+                <td class="py-2 px-3 text-emerald-300 font-semibold">Apagado: operação normal (sinal laser da fibra chegando dentro do padrão).</td>
+                <td class="py-2 px-3 text-rose-200"><strong>Vermelho fixo:</strong> ausência total de luz (corte/desconexão). <strong>Vermelho piscando:</strong> sinal muito fraco/atenuado.</td>
+              </tr>
+              <tr class="bg-slate-900/40">
+                <td class="py-2 px-3 font-extrabold text-sky-300 whitespace-nowrap">INTERNET / WAN</td>
+                <td class="py-2 px-3 text-slate-300"><strong class="text-emerald-300">Verde fixo/piscando:</strong> autenticado e trafegando dados normalmente.</td>
+                <td class="py-2 px-3 text-rose-200"><strong>Vermelho/apagado (com PON verde):</strong> falha de sessão <strong>PPPoE</strong>, cabo WAN solto, DNS ou conta suspensa.</td>
+              </tr>
+              <tr class="bg-slate-950/60">
+                <td class="py-2 px-3 font-extrabold text-indigo-300 whitespace-nowrap">WI-FI (2.4/5/6G)</td>
+                <td class="py-2 px-3 text-slate-300"><strong class="text-emerald-300">Aceso/piscando:</strong> rádio ativo; pisca rápido em tráfego intenso (downloads, streaming, backups).</td>
+                <td class="py-2 px-3 text-amber-200"><strong>Apagado:</strong> rádio desativado no botão físico ou painel. <em>Obs.:</em> piscar em repouso pode ser apenas backup/IoT — valide invasores na lista de dispositivos conectados.</td>
+              </tr>
+              <tr class="bg-slate-900/40">
+                <td class="py-2 px-3 font-extrabold text-amber-300 whitespace-nowrap">WPS</td>
+                <td class="py-2 px-3 text-slate-300">Piscando temporariamente apenas quando acionado para pareamento sem senha.</td>
+                <td class="py-2 px-3 text-amber-200"><strong>Segurança:</strong> manter o WPS desativado no painel (vulnerável a ataques de força bruta no PIN).</td>
+              </tr>
+              <tr class="bg-slate-950/60">
+                <td class="py-2 px-3 font-extrabold text-slate-200 whitespace-nowrap">LAN (Portas 1–4)</td>
+                <td class="py-2 px-3 text-slate-300">Aceso/piscando indicando link Ethernet ativo com PC, TV, console ou roteador secundário.</td>
+                <td class="py-2 px-3 text-rose-200"><strong>Apagado com cabo plugado:</strong> cabo RJ45 rompido, conector frouxo ou porta/placa danificada.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-            <p class="f-body text-slate-700">
-              Nos sistemas <strong>Mesh</strong> modernos (TP-Link Deco, Mercusys Halo, ASUS AiMesh, Xiaomi, Huawei), um único LED colorido controlado pelo firmware indica a qualidade do <strong>Backhaul</strong> (comunicação entre os nós via cabo ou Wi-Fi dedicado 5 GHz / 6 GHz):
+        <!-- LEDs em Sistemas Mesh -->
+        <div class="sub-box rounded-xl p-4 space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-extrabold text-indigo-300 uppercase text-[11px]">Cores do LED em Sistemas Wi-Fi Mesh (Qualidade do Backhaul)</span>
+            <span class="text-[11px] text-slate-400">Ex.: TP-Link Deco, Mercusys Halo, Intelbras InMesh, Huawei</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="rounded-lg bg-sky-950/35 border border-sky-500/40 p-3">
+              <strong class="text-sky-300 block">Azul / Verde</strong>
+              <span class="text-slate-300 text-[11px]">Nó sincronizado e <em>backhaul</em> (cabo ou Wi-Fi dedicado) com sinal excelente.</span>
+            </div>
+            <div class="rounded-lg bg-amber-950/30 border border-amber-500/40 p-3">
+              <strong class="text-amber-300 block">Amarelo / Laranja</strong>
+              <span class="text-slate-300 text-[11px]">Sinal intermediário: distância elevada ou muitas paredes entre os nós Mesh.</span>
+            </div>
+            <div class="rounded-lg bg-rose-950/35 border border-rose-500/40 p-3">
+              <strong class="text-rose-300 block">Vermelho</strong>
+              <span class="text-slate-300 text-[11px]">Nó desconectado, sem comunicação de <em>backhaul</em> ou queda no roteador principal.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fatores Ambientais: Chuva e Energia -->
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 text-xs text-slate-300 leading-relaxed space-y-1">
+          <div class="font-extrabold text-white uppercase text-[11px]">Por que chuva e oscilações elétricas alteram os LEDs?</div>
+          <p>• <strong class="text-sky-300">Chuva forte:</strong> infiltração ou umidade em caixas externas mal vedadas causa atenuação, oxidação e perda de sinal óptico (<strong class="text-rose-300">LOS</strong>).</p>
+          <p>• <strong class="text-amber-300">Quedas de energia / Fontes ruins:</strong> surtos elétricos danificam fontes (deixando o Power apagado) ou travam a inicialização da ONT exibindo LOS mesmo após a rede externa retornar.</p>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           CAPÍTULO 2: LUZ VERMELHA & DIAGNÓSTICO DE LOS
+           ========================================================= -->
+      <section id="cap-2" data-chapter="cap-2" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-400">Capítulo 2 • Isolamento da Falha</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Que Luz Vermelha Está Acesa? LOS Fixo vs. Piscando &amp; Causas Físicas</h2>
+        </div>
+
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Quando o cliente relata <em>"luz vermelha no roteador"</em>, confirme primeiro <strong class="text-white">qual LED específico</strong> está vermelho (e lembre: quando ONU Bridge e Roteador são separados, o LED <strong class="text-rose-300">LOS</strong> fica na ONU, não no roteador):
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-xl bg-rose-950/30 border border-rose-500/45 p-3.5 space-y-1">
+            <div class="font-extrabold text-rose-300">1. LED LOS Vermelho (Loss of Signal)</div>
+            <p class="text-slate-200 leading-relaxed">
+              Sem luz suficiente na porta PON da ONU. O nome do Wi-Fi continua aparecendo no celular (pois o rádio Wi-Fi é local), mas <strong class="text-white">não há acesso à internet</strong>.
             </p>
-
-            <div class="grid grid-cols-3 gap-1.5 f-body">
-              <div class="bg-blue-50 border border-blue-300 rounded-xl p-2">
-                <div class="font-extrabold text-blue-950 f-card-title">🔵 Azul / Verde</div>
-                <p class="f-small text-slate-700 mt-0.5">
-                  <strong>Conexão Perfeita:</strong> Nó sincronizado e <em>backhaul</em> operando com sinal excelente.
-                </p>
-              </div>
-              <div class="bg-amber-50 border border-amber-300 rounded-xl p-2">
-                <div class="font-extrabold text-amber-950 f-card-title">🟡 Luz Amarela</div>
-                <p class="f-small text-slate-700 mt-0.5">
-                  <strong>Sinal Intermediário:</strong> Distância elevada entre as torres Mesh ou interferência física.
-                </p>
-              </div>
-              <div class="bg-rose-50 border border-rose-300 rounded-xl p-2">
-                <div class="font-extrabold text-rose-950 f-card-title">🔴 Vermelho Mesh</div>
-                <p class="f-small text-slate-700 mt-0.5">
-                  <strong>Falha Crítica:</strong> Nó desconectado, sinal muito fraco ou queda no <em>backhaul</em>.
-                </p>
-              </div>
-            </div>
-
-            <!-- Fatores Ambientais e Elétricos (VMIA Pág. 7 & FGTECH Pág. 7) -->
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 f-body space-y-1">
-              <div class="font-extrabold text-amz-navy f-card-title uppercase">🌧️⚡ Por Que Chuva e Energia Elétrica Afetam os LEDs?</div>
-              <div class="f-small text-slate-700">
-                • <strong>Por que luzes mudam quando chove?</strong> Em caixas de emenda externas mal vedadas ou conectores expostos, a umidade causa <strong>atenuação, reflexo óptico, oxidação e perda de sinal (LOS)</strong>.<br/>
-                • <strong>Oscilações Elétricas e Fontes Ruins:</strong> Quedas repetidas de energia sem <strong>mini-UPS / Nobreak</strong> ou fontes danificadas deixam a ONT travada exibindo <strong>LOS vermelho</strong> mesmo quando a fibra externa já voltou ao normal!
-              </div>
-            </div>
           </div>
-
-          <div class="bg-emerald-50 border border-emerald-300 rounded-lg p-1.5 f-small text-emerald-950 flex items-center justify-between gap-2">
-            <span><strong>Apps de Apoio Recomendados (VMIA Pág. 8):</strong> <strong>Fing</strong> (IPs/invasores), <strong>WiFi Analyzer</strong> (canais) e <strong>nPerf</strong> (velocidade/jitter).</span>
-            <button onclick="switchTab(2)" class="px-2 py-0.5 bg-amz-navy text-white rounded font-bold f-small cursor-pointer shrink-0">Ver Diagnóstico LOS ➔</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ABA 2: LUZ VERMELHA E DIAGNÓSTICO PROFUNDO DE LOS (FIXO vs. INTERMITENTE / PISCANDO)
-           ========================================================= -->
-      <section id="tab-2" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: Que luz vermelha você está vendo? + LOS Fixo vs LOS Piscando -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">
-                🔴 Que Luz Vermelha o Cliente Está Vendo? (FGTECH &amp; Alares)
-              </h2>
-              <span class="f-small bg-rose-100 text-amz-red font-extrabold px-2 py-0.5 rounded">Isolamento de Causa</span>
-            </div>
-
-            <p class="f-body text-slate-700">
-              Roteadores e ONTs possuem vários indicadores. <strong>Uma luz vermelha em um LED diferente significa um problema completamente diferente</strong> (e se a ONT e o roteador forem separados, o LED LOS fica na ONT, não no roteador):
+          <div class="rounded-xl bg-amber-950/25 border border-amber-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-amber-300">2. LED Internet / Globo Vermelho</div>
+            <p class="text-slate-200 leading-relaxed">
+              A fibra óptica está normal (LOS apagado e PON verde), mas falta autenticação lógica: <strong class="text-white">erro de PPPoE</strong>, cabo WAN solto, DNS ou suspensão financeira.
             </p>
-
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-rose-50 border border-rose-300 rounded-xl p-2">
-                <div class="font-extrabold text-amz-red f-card-title">1. LOS Vermelho (Loss of Signal)</div>
-                <p class="text-slate-700 mt-0.5">
-                  <strong>Nenhum sinal óptico</strong> chegando na porta PON da ONT ("Não estou recebendo luz suficiente para trabalhar"). O Wi-Fi continua aparecendo no celular, mas sem internet.
-                </p>
-              </div>
-
-              <div class="bg-amber-50 border border-amber-300 rounded-xl p-2">
-                <div class="font-extrabold text-amber-950 f-card-title">2. Internet / Globo Vermelho</div>
-                <p class="text-slate-700 mt-0.5">
-                  <strong>O sinal da fibra está bom</strong> (LOS apagado e PON verde), mas o aparelho não consegue autenticar. É falha de <strong>conta/PPPoE</strong> (login/senha), DNS ou bloqueio — <strong>não é cabo óptico!</strong>
-                </p>
-              </div>
-
-              <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-2">
-                <div class="font-extrabold text-indigo-950 f-card-title">3. PON Vermelho (com LOS Verde)</div>
-                <p class="text-slate-700 mt-0.5">
-                  A ONT não consegue se registrar na OLT da central. Se o PON estiver vermelho mas o LOS estiver apagado/verde, é <strong>falha de provisionamento no servidor</strong>.
-                </p>
-              </div>
-
-              <div class="bg-slate-100 border border-slate-300 rounded-xl p-2">
-                <div class="font-extrabold text-slate-900 f-card-title">4. Power Vermelho ou Apagado</div>
-                <p class="text-slate-700 mt-0.5">
-                  Indica <strong>falha de hardware, superaquecimento ou defeito no adaptador de tomada (fonte)</strong>. Testar em outra tomada ou substituir a fonte.
-                </p>
-              </div>
-            </div>
-
-            <!-- Diferença Crucial: LOS Vermelho Fixo vs. LOS Vermelho Intermitente (Piscando) -->
-            <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700 f-body space-y-1">
-              <div class="font-extrabold text-amber-300 f-card-title uppercase">🔍 Luz Vermelha de LOS Fixa vs. Piscando — Faz Diferença? (FGTECH Pág. 2):</div>
-              <div>• <strong class="text-rose-300">LOS Vermelho FIXO (Ausência Total de Sinal):</strong> Fibra desconectada, cortada ou OLT offline. Se o cliente <strong>não mexeu em nenhum cabo recentemente</strong>, o problema provavelmente está na <strong>rede externa (rua/provedor)</strong>.</div>
-              <div>• <strong class="text-amber-200">LOS Vermelho PISCANDO (Sinal Muito Fraco / Instável):</strong> A luz chega, mas atenuada demais para sincronizar. Causas comuns: <strong>conector sujo, microdobras, porta esmagando o cabo ou emenda deteriorada dentro da casa</strong>!</div>
-            </div>
           </div>
-
-          <div class="bg-blue-50 border border-blue-200 rounded-lg p-1.5 f-small text-blue-950">
-            <strong>💡 A luz vermelha sempre exige trocar o roteador? (Alares Pág. 4):</strong> <strong>Não!</strong> Ela também pode piscar rapidamente durante inicialização ou atualização de firmware. Só se troca o aparelho se houver defeito físico no hardware.
+          <div class="rounded-xl bg-indigo-950/25 border border-indigo-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-indigo-300">3. LED PON Vermelho (com LOS Apagado)</div>
+            <p class="text-slate-200 leading-relaxed">
+              A luz chega na porta PON, mas a ONU não consegue se registrar na OLT — indica <strong class="text-white">falha de provisionamento / serial desautorizado</strong> na central.
+            </p>
+          </div>
+          <div class="rounded-xl bg-slate-900 border border-slate-700 p-3.5 space-y-1">
+            <div class="font-extrabold text-slate-200">4. LED Power Vermelho ou Apagado</div>
+            <p class="text-slate-300 leading-relaxed">
+              Falha de energia, fonte queimada ou superaquecimento/curto no aparelho. Testar diretamente em outra tomada antes de condenar o equipamento.
+            </p>
           </div>
         </div>
 
-        <!-- Coluna Direita: Anatomia Física da Fibra na Casa + Quando Tudo Parece Normal mas Não Há Internet -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">
-                🧵 Causas Físicas Internas de LOS &amp; "LEDs Verdes Sem Internet"
-              </h2>
-              <span class="f-small bg-emerald-100 text-emerald-900 font-bold px-2 py-0.5 rounded">Triagem Técnica</span>
-            </div>
+        <!-- LOS Fixo vs Piscando -->
+        <div class="rounded-xl bg-slate-950 border border-rose-500/40 p-4 space-y-2 text-xs">
+          <div class="font-extrabold text-amber-300 uppercase text-[11px]">Diferença Crítica: LOS Vermelho Fixo vs. LOS Vermelho Piscando</div>
+          <p class="text-slate-200 leading-relaxed">
+            • <strong class="text-rose-300">LOS Vermelho FIXO (Ausência total de sinal):</strong> fibra cortada, desconectada ou OLT/ramal fora do ar. Se o cliente não mexeu nos cabos internos, a probabilidade maior é de rompimento externo ou na CTO.
+          </p>
+          <p class="text-slate-200 leading-relaxed">
+            • <strong class="text-amber-300">LOS Vermelho PISCANDO (Sinal muito fraco / instável):</strong> a luz chega, porém atenuada demais para sincronizar (ex.: -28 a -32 dBm). Causas mais comuns: microdobra fechada, porta/móvel esmagando o cabo, conector frouxo/sujo ou umidade.
+          </p>
+        </div>
 
-            <!-- 4 Vilões Físicos do Cabo Óptico dentro da Residência (FGTECH Págs. 3, 6 e 7) -->
-            <div class="f-small font-extrabold text-amz-navy uppercase">1. Os 4 Maiores Vilões do Cabo de Fibra Óptica Dentro da Casa (FGTECH):</div>
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">🎾 Curva &lt; Bola de Tênis (30 mm):</strong> Dobrar o cabo fino (amarelo/branco) com raio menor que <strong>30 mm</strong> degrada o laser imediatamente.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">🚪 Dobradiça de Porta &amp; Móveis:</strong> Cabo passando sob portas ou pés de móveis é esmagado ao longo de meses (1º pisca LOS, depois fica fixo).
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">🟢 Conector SC/APC Frouxo/Sujo:</strong> Conector verde (ou azul) mal encaixado na porta PON ou com poeira de obra/reforma.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">🐀 Roedores e Obras Civis:</strong> Mordidas de ratos em forros/dutos ou furadeiras em reformas rompem a fibra (exige máquina de fusão).
-              </div>
-            </div>
+        <!-- 4 Vilões Físicos Internos -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300 block mb-0.5">Curva &lt; 30 mm</strong>Dobrar a fibra fina mais fechada que uma bola de tênis atenua o laser na hora.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300 block mb-0.5">Portas e Móveis</strong>Cabo sob dobradiças ou pés de móveis começa piscando LOS até romper.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300 block mb-0.5">Conector SC/APC</strong>Conector verde/azul mal encaixado na porta PON ou exposto a poeira de obra.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300 block mb-0.5">Roedores e Obras</strong>Mordidas em forros/dutos ou furos de reforma rompem a fibra (exige fusão).</div>
+        </div>
 
-            <!-- E quando TODAS as luzes parecem normais (Verdes), mas não há internet? (VMIA Pág. 9) -->
-            <div class="bg-amber-50/90 border border-amber-300 rounded-xl p-2 f-body space-y-1">
-              <div class="font-extrabold text-amber-950 f-card-title uppercase">🧩 O Que Fazer Quando Todas as Luzes Estão Normais (Verdes), Mas Não Há Internet? (VMIA Pág. 9):</div>
-              <p class="text-slate-700 f-small">
-                Situação muito comum no suporte: o LED <strong>LOS está apagado</strong> e os LEDs <strong>PON, Internet e Wi-Fi estão verdes</strong>, mas o cliente não navega. Verifique as <strong>5 causas lógicas</strong>:
-              </p>
-              <div class="grid grid-cols-2 gap-1 f-small font-semibold text-amber-950">
-                <div>• 1. <strong>DNS travado</strong> no roteador ou aparelho</div>
-                <div>• 2. <strong>Servidor DHCP falhando</strong> na entrega de IP</div>
-                <div>• 3. <strong>Sessão PPPoE travada</strong> ou desconectada</div>
-                <div>• 4. <strong>Bloqueio financeiro</strong> / Firmware travado</div>
-              </div>
-            </div>
+        <!-- Alerta Ocular + LEDs Verdes Sem Internet + DyingGasp vs LOS -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-xl bg-amber-950/30 border border-amber-500/35 p-3.5 space-y-1.5">
+            <div class="font-extrabold text-amber-300 uppercase text-[11px]">Todos os LEDs Verdes, Mas Sem Internet?</div>
+            <p class="text-slate-200 leading-relaxed">
+              Quando <strong>LOS está apagado</strong> e <strong>PON / Internet / Wi-Fi estão verdes</strong>, investigue causas lógicas: (1) DNS travado, (2) DHCP sem entregar IP, (3) sessão PPPoE travada, (4) bloqueio financeiro ou (5) falha apenas no celular/PC testado.
+            </p>
           </div>
-
-          <div class="bg-rose-950 text-white rounded-lg p-1.5 f-small border border-rose-700">
-            <strong class="text-amber-300">⚠️ ALERTA DE SEGURANÇA OCULAR (FGTECH Pág. 7):</strong> <strong>NUNCA olhe diretamente para a ponta do conector de fibra óptica</strong> para ver se há luz! O laser infravermelho é invisível ao olho humano e pode causar lesões graves na retina.
+          <div class="rounded-xl bg-sky-950/35 border border-sky-500/40 p-3.5 space-y-1.5">
+            <div class="font-extrabold text-sky-300 uppercase text-[11px]">Cruzamento com a OLT: DyingGasp × LED LOS</div>
+            <p class="text-slate-200 leading-relaxed">
+              É possível a OLT mostrar <strong>DyingGasp</strong> enquanto a foto do cliente mostra <strong>LED LOS aceso</strong> (caso a fibra tenha rompido com o aparelho desligado da tomada). Sempre confirme com foto/vídeo do painel frontal.
+            </p>
           </div>
+        </div>
+
+        <div class="rounded-xl bg-rose-950/45 border border-rose-500/60 p-3.5 text-xs text-rose-100 leading-relaxed">
+          <strong class="text-amber-300 uppercase">Alerta de segurança ocular:</strong> <strong>NUNCA olhe diretamente para a ponta do conector de fibra óptica</strong> para verificar se há luz. O laser infravermelho é invisível ao olho humano e pode causar lesão permanente na retina.
         </div>
       </section>
 
       <!-- =========================================================
-           ABA 3: 3 FLUXOGRAMAS FUNCIONAIS (ORDEM DE REINÍCIO, PASSO A PASSO LOS E SUPORTE)
+           CAPÍTULO 3: SIMULADOR INTERATIVO DO PAINEL DE LEDs
            ========================================================= -->
-      <section id="tab-3" class="tab-panel hidden flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-        <!-- Fluxograma 1: Ordem Correta de Reinicialização Completa (VMIA Pág. 8) -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-amz-navy text-white font-extrabold f-small uppercase">FLUXOGRAMA 1 • REINÍCIO CORRETO (VMIA)</span>
-              <span class="f-card-title font-extrabold text-amz-navy uppercase">Sequência Obrigatória para Reiniciar ONU + Roteador + Sistema Mesh</span>
-            </div>
-            <span class="f-small font-bold text-slate-600">Ligar sempre a ONU primeiro • Nunca usar o botão Reset!</span>
-          </div>
-          <div class="grid grid-cols-11 items-center gap-1 text-center my-auto f-body">
-            <div class="col-span-2 bg-slate-100 border border-slate-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-slate-600 uppercase">Passo 1 • Desligar</div>
-              <div class="font-bold text-amz-navy">ONU + Roteador + Mesh</div>
-              <div class="f-small text-slate-600">Tirar da tomada por 30s</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-blue-50 border border-blue-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-blue-900 uppercase">Passo 2 • Ligar 1º a ONU</div>
-              <div class="font-bold text-blue-950">Aguardar 2 a 3 min</div>
-              <div class="f-small text-blue-800">PON estabilizar e LOS apagar</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-indigo-50 border border-indigo-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-indigo-900 uppercase">Passo 3 • Ligar Roteador</div>
-              <div class="font-bold text-indigo-950">Checar WAN / Internet</div>
-              <div class="f-small text-indigo-800">Confirmar entrega de DHCP</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-emerald-50 border border-emerald-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-emerald-900 uppercase">Passo 4 • Testar Rede</div>
-              <div class="font-bold text-emerald-950">Testar Cabo / Wi-Fi</div>
-              <div class="f-small text-emerald-800">Mesh c/ LED Azul/Verde</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 bg-slate-900 text-white rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amber-300 uppercase">Status</div>
-              <div class="font-bold f-small">Online!</div>
-            </div>
-          </div>
+      <section id="cap-3" data-chapter="cap-3" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div id="sim-leds" class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-400">Capítulo 3 • Treinamento Interativo</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Simulador do Painel Frontal de LEDs (ONT + Nó Mesh)</h2>
         </div>
 
-        <!-- Fluxograma 2: Passo a Passo para Resolver Luz Vermelha de LOS (FGTECH & Alares) -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-amz-red text-white font-extrabold f-small uppercase">FLUXOGRAMA 2 • TRATATIVA DE LED LOS</span>
-              <span class="f-card-title font-extrabold text-amz-navy uppercase">Como Diagnosticar e Resolver a Luz Vermelha de LOS em Ordem</span>
-            </div>
-            <span class="f-small font-bold text-amz-red">A maioria dos casos de mau contato se resolve nos 3 primeiros passos!</span>
-          </div>
-          <div class="grid grid-cols-11 items-center gap-1 text-center my-auto f-body">
-            <div class="col-span-2 bg-blue-50 border border-blue-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-blue-900 uppercase">1. Conector PON</div>
-              <div class="font-bold text-amz-navy">SC/APC Verde / Azul</div>
-              <div class="f-small text-slate-600">Empurrar suave até o clique</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-amber-50 border border-amber-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amber-900 uppercase">2. Inspecionar Fibra</div>
-              <div class="font-bold text-amber-950">Sem Curvas &lt; 30 mm</div>
-              <div class="f-small text-amber-800">Checar portas/móveis/cortes</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-indigo-50 border border-indigo-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-indigo-900 uppercase">3. Limpeza &amp; Ciclo</div>
-              <div class="font-bold text-indigo-950">Microfibra + 30s Off</div>
-              <div class="f-small text-indigo-800">Sem tocar na ponteira!</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-rose-50 border border-rose-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amz-red uppercase">4. Persistiu LOS?</div>
-              <div class="font-bold text-rose-950">Checar Vizinhos / OLT</div>
-              <div class="f-small text-rose-800">Sinistro rua vs Drop casa</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 bg-slate-900 text-white rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-sky-300 uppercase">5. O.S.</div>
-              <div class="font-bold f-small">Foto LEDs</div>
-            </div>
-          </div>
+        <!-- 7 Presets Rápidos -->
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <button type="button" data-preset="normal" class="sim-preset-btn px-2.5 py-1.5 rounded-lg font-bold transition">1. Tudo Normal</button>
+          <button type="button" data-preset="los_fixo" class="sim-preset-btn px-2.5 py-1.5 rounded-lg font-semibold transition">2. LOS Fixo</button>
+          <button type="button" data-preset="los_pisc" class="sim-preset-btn px-2.5 py-1.5 rounded-lg font-semibold transition">3. LOS Piscando</button>
+          <button type="button" data-preset="pppoe" class="sim-preset-btn px-2.5 py-1.5 rounded-lg font-semibold transition">4. Internet Vermelha</button>
+          <button type="button" data-preset="pon_red" class="sim-preset-btn px-2.5 py-1.5 rounded-lg font-semibold transition">5. PON Verm. (LOS Off)</button>
+          <button type="button" data-preset="boot" class="sim-preset-btn px-2.5 py-1.5 rounded-lg font-semibold transition">6. Boot / Atualização</button>
+          <button type="button" data-preset="power_off" class="sim-preset-btn px-2.5 py-1.5 rounded-lg font-semibold transition">7. Power Apagado</button>
         </div>
 
-        <!-- Fluxograma 3: Árvore de Decisão Rápida no Suporte Amazonet (PuTTY + Fotos do Painel) -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-emerald-700 text-white font-extrabold f-small uppercase">FLUXOGRAMA 3 • DECISÃO NO SUPORTE</span>
-              <span class="f-card-title font-extrabold text-amz-navy uppercase">Cruzamento Visual (Foto dos LEDs) + Leitura na OLT (PuTTY)</span>
-            </div>
-            <span class="f-small font-bold text-emerald-800">Evita Visita Técnica Improdutiva e Direciona a Equipe Certa</span>
+        <!-- Painel Frontal Virtual -->
+        <div class="rounded-xl bg-[#040812] border border-slate-700 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-300">Painel Frontal Simulado — ONT Fibra + Nó Mesh</span>
+            <span id="sim-panel-tag" class="font-mono-code text-[11px] font-bold text-emerald-400">STATUS: OPERACIONAL</span>
           </div>
-          <div class="grid grid-cols-12 gap-1.5 my-auto f-body">
-            <div class="col-span-3 bg-rose-50 border border-rose-200 rounded-lg p-1.5">
-              <div class="font-extrabold text-rose-950 f-card-title">🔴 Caso 1: LOS Fixo + Vários Vizinhos Offline</div>
-              <p class="f-small text-slate-700 mt-0.5">
-                <strong>Causa:</strong> Rompimento na rua ou falha no splitter/CTO. Tabular como <strong>Evento/Manutenção na Rede</strong>.
-              </p>
-            </div>
-            <div class="col-span-3 bg-amber-50 border border-amber-300 rounded-lg p-1.5">
-              <div class="font-extrabold text-amber-950 f-card-title">🟠 Caso 2: LOS Fixo/Piscando Só em 1 Cliente</div>
-              <p class="f-small text-slate-700 mt-0.5">
-                <strong>Causa:</strong> Conector frouxo, fibra dobrada ou rompida no drop. Após testar encaixe/30s, abrir <strong>O.S. Visita Técnica</strong>.
-              </p>
-            </div>
-            <div class="col-span-3 bg-blue-50 border border-blue-200 rounded-lg p-1.5">
-              <div class="font-extrabold text-blue-950 f-card-title">🔵 Caso 3: LOS Apagado + Internet Vermelha</div>
-              <p class="f-small text-slate-700 mt-0.5">
-                <strong>Causa:</strong> Fibra normal! Verificar <strong>status financeiro</strong>, sessão <strong>PPPoE</strong> ou provisionamento remoto sem enviar técnico de fusão.
-              </p>
-            </div>
-            <div class="col-span-3 bg-emerald-50 border border-emerald-200 rounded-lg p-1.5">
-              <div class="font-extrabold text-emerald-950 f-card-title">🟢 Caso 4: Só 1 Aparelho Sem Navegar</div>
-              <p class="f-small text-slate-700 mt-0.5">
-                <strong>Causa:</strong> Falha local no dispositivo. Orientar esquecer a rede Wi-Fi e reconectar ou testar outra porta LAN (Alares Pág. 6).
-              </p>
-            </div>
-          </div>
+          <div id="visual-leds-bar" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-center"></div>
+        </div>
+
+        <!-- Controles Individuais -->
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-2.5 text-xs">
+          <label class="sub-box rounded-xl p-2.5 block space-y-1">
+            <span class="text-[10px] font-extrabold text-slate-400 uppercase">LED POWER</span>
+            <select id="sel-led-power" class="dark-input w-full px-2 py-1.5 text-xs font-semibold">
+              <option value="green">Verde Fixo (Ligado)</option>
+              <option value="blink">Piscando (Boot / OTA)</option>
+              <option value="off">Apagado / Vermelho</option>
+            </select>
+          </label>
+          <label class="sub-box rounded-xl p-2.5 block space-y-1">
+            <span class="text-[10px] font-extrabold text-slate-400 uppercase">LED PON / AUTH</span>
+            <select id="sel-led-pon" class="dark-input w-full px-2 py-1.5 text-xs font-semibold">
+              <option value="green">Verde Fixo (Sincronizado)</option>
+              <option value="blink">Piscando (Registrando)</option>
+              <option value="red">Vermelho / Apagado</option>
+            </select>
+          </label>
+          <label class="sub-box rounded-xl p-2.5 block space-y-1">
+            <span class="text-[10px] font-extrabold text-slate-400 uppercase">LED LOS (FIBRA)</span>
+            <select id="sel-led-los" class="dark-input w-full px-2 py-1.5 text-xs font-semibold">
+              <option value="off">Apagado (Normal)</option>
+              <option value="red_solid">Vermelho Fixo</option>
+              <option value="red_blink">Vermelho Piscando</option>
+            </select>
+          </label>
+          <label class="sub-box rounded-xl p-2.5 block space-y-1">
+            <span class="text-[10px] font-extrabold text-slate-400 uppercase">LED INTERNET / WAN</span>
+            <select id="sel-led-inet" class="dark-input w-full px-2 py-1.5 text-xs font-semibold">
+              <option value="green">Verde / Piscando (OK)</option>
+              <option value="red">Vermelho (Falha PPPoE)</option>
+              <option value="off">Apagado (Sem Link)</option>
+            </select>
+          </label>
+          <label class="sub-box rounded-xl p-2.5 block space-y-1">
+            <span class="text-[10px] font-extrabold text-slate-400 uppercase">LED WI-FI / LAN</span>
+            <select id="sel-led-wifi" class="dark-input w-full px-2 py-1.5 text-xs font-semibold">
+              <option value="green">Verde Piscando (Ativo)</option>
+              <option value="off">Apagado (Rádio Desligado)</option>
+            </select>
+          </label>
+          <label class="sub-box rounded-xl p-2.5 block space-y-1">
+            <span class="text-[10px] font-extrabold text-slate-400 uppercase">COR LED MESH</span>
+            <select id="sel-led-mesh" class="dark-input w-full px-2 py-1.5 text-xs font-semibold">
+              <option value="blue">Azul / Verde (Perfeito)</option>
+              <option value="yellow">Amarelo (Distante)</option>
+              <option value="red">Vermelho (Sem Backhaul)</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- Laudo Dinâmico -->
+        <div id="sim-diagnosis-card" class="rounded-xl p-4 border text-xs leading-relaxed space-y-1.5"></div>
+      </section>
+
+      <!-- =========================================================
+           CAPÍTULO 4: ORDEM DE REINÍCIO & 7 PASSOS DE TRATATIVA
+           ========================================================= -->
+      <section id="cap-4" data-chapter="cap-4" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div id="passos-los" class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">Capítulo 4 • Procedimento em Linha</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Ordem Correta de Reinício &amp; 7 Passos Contra LOS Vermelho</h2>
+        </div>
+
+        <!-- Ordem Correta de Reinício -->
+        <div class="sub-box rounded-xl p-4 space-y-2.5 text-xs">
+          <div class="font-extrabold text-sky-300 uppercase text-[11px]">Ordem Obrigatória de Reinicialização (ONU + Roteador + Mesh)</div>
+          <ol class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-[11px]">
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-slate-200 block">1. Desligar Tudo</strong>Retirar ONU, roteador e nós Mesh da tomada por <strong>30 segundos</strong>.</li>
+            <li class="rounded-lg bg-slate-900 border border-sky-500/40 p-2.5"><strong class="text-sky-300 block">2. Ligar 1º a ONU</strong>Aguardar <strong>2 a 3 min</strong> até PON ficar verde fixo e LOS apagar.</li>
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-indigo-300 block">3. Ligar Roteador</strong>Conferir LED WAN/Internet aceso e entrega de DHCP.</li>
+            <li class="rounded-lg bg-slate-900 border border-emerald-500/40 p-2.5"><strong class="text-emerald-300 block">4. Ligar Nós Mesh</strong>Confirmar LED Azul/Verde nos satélites e testar navegação.</li>
+          </ol>
+        </div>
+
+        <!-- 7 Passos -->
+        <ol class="space-y-2 text-xs">
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">1. Conferir o encaixe na porta PON:</strong> localize o cabo óptico fino (conector <strong class="text-emerald-300">SC/APC verde</strong> ou azul) na porta PON da ONU e pressione suavemente até sentir o encaixe firme (<em>clique</em>), sem forçar nem desconectar sem necessidade.
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">2. Inspecionar dobras e esmagamentos:</strong> verifique visualmente se há curvas mais fechadas que uma bola de tênis (~30 mm), cabo preso em dobradiças/móveis ou rompimento visível. Se estiver partido, <strong class="text-rose-300">interrompa os testes</strong> (exige fusão em campo).
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">3. Proteger a ponteira óptica (não limpar de forma improvisada):</strong> <strong class="text-white">nunca</strong> oriente o cliente a tocar na ponta do conector, usar água, álcool comum ou panos domésticos (e nunca olhar para o laser). A limpeza óptica com caneta adequada (<code class="font-mono-code text-sky-300">click cleaner</code>) é procedimento exclusivo da <strong class="text-emerald-300">equipe técnica em campo</strong>.
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">4. Executar o ciclo de energia (30s):</strong> desligue da tomada por 30 segundos, religue e aguarde de 2 a 3 minutos observando a sequência (Power verde → PON piscando → PON verde fixo e LOS apagado).
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">5. Verificar impacto coletivo na OLT / vizinhos:</strong> execute <code class="font-mono-code text-sky-300">show gpon onu state</code> / <code class="font-mono-code text-sky-300">show pon power onu-rx</code> no terminal para distinguir falha isolada de sinistro na CTO/ramal.
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">6. Validar status da conta (quando LOS apagado / Internet vermelha):</strong> confira no Hubsoft se não há bloqueio financeiro ou erro de credencial PPPoE.
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">7. Solicitar foto/vídeo do painel frontal e abrir O.S.:</strong> registre modelo do equipamento, cor de cada LED, início da falha e print da OLT no protocolo.
+          </li>
+        </ol>
+
+        <div class="rounded-xl bg-rose-950/35 border border-rose-500/45 p-3.5 text-xs text-rose-100 leading-relaxed">
+          <strong class="text-rose-300 uppercase">Nunca confunda Reiniciar com Reset de Fábrica:</strong> pressionar o orifício <em>Reset</em> por 10–30 segundos <strong>não corrige falha física de LOS</strong> e ainda apaga a configuração PPPoE, VLAN e o nome/senha do Wi-Fi do cliente.
         </div>
       </section>
 
       <!-- =========================================================
-           ABA 4: SIMULADOR INTERATIVO DE PAINEL FRONTAL DE LEDS (ONU + ROTEADOR + MESH)
+           CAPÍTULO 5: DECISÃO OLT, PREVENÇÃO & MÁSCARA HUBSOFT
            ========================================================= -->
-      <section id="tab-4" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: Painel Frontal Virtual da ONU/Roteador + 6 Cenários Rápidos -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <div>
-                <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">🚨 Simulador Interativo do Painel de LEDs</h2>
-                <p class="f-small text-slate-500">Clique em um cenário real relatado pelo cliente ou altere cada LED individualmente</p>
-              </div>
-              <span class="f-small bg-amz-navy text-white font-bold px-2 py-0.5 rounded">Treinamento Prático</span>
-            </div>
+      <section id="cap-5" data-chapter="cap-5" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 5 • Encaminhamento &amp; Registro</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Árvore de Decisão, Prevenção &amp; Máscara Hubsoft</h2>
+        </div>
 
-            <!-- 6 Botões de Cenários Clássicos de Atendimento -->
-            <div class="grid grid-cols-3 gap-1 f-small">
-              <button data-preset="normal" class="sim-preset-btn bg-emerald-700 text-white font-extrabold py-1 px-1.5 rounded-lg cursor-pointer">1. Tudo Normal (OK)</button>
-              <button data-preset="los_fixo" class="sim-preset-btn bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-1 px-1.5 rounded-lg cursor-pointer">2. LOS Vermelho Fixo</button>
-              <button data-preset="los_pisc" class="sim-preset-btn bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-1 px-1.5 rounded-lg cursor-pointer">3. LOS Piscando</button>
-              <button data-preset="pppoe" class="sim-preset-btn bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-1 px-1.5 rounded-lg cursor-pointer">4. Internet Vermelha</button>
-              <button data-preset="pon_red" class="sim-preset-btn bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-1 px-1.5 rounded-lg cursor-pointer">5. PON Verm. + LOS Off</button>
-              <button data-preset="power_off" class="sim-preset-btn bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-1 px-1.5 rounded-lg cursor-pointer">6. Power Apagado/Fonte</button>
-            </div>
-
-            <!-- Representação Visual do Painel Frontal da ONT/Roteador -->
-            <div class="bg-slate-900 text-white rounded-xl p-2.5 border-2 border-slate-700 shadow-inner">
-              <div class="flex items-center justify-between mb-1.5 border-b border-slate-700 pb-1">
-                <span class="f-small font-extrabold uppercase tracking-wider text-slate-300">📠 Painel Frontal Simulado — ONT / Roteador Fibra + Nó Mesh</span>
-                <span id="sim-panel-tag" class="f-small font-mono-code text-emerald-400 font-bold">STATUS: OPERACIONAL</span>
-              </div>
-              <div class="grid grid-cols-6 gap-1.5 text-center" id="visual-leds-bar"></div>
-            </div>
-
-            <!-- Seletores Manuais de Cada LED -->
-            <div class="grid grid-cols-3 gap-1.5 f-small">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <label class="font-extrabold text-slate-600 block mb-0.5">LED POWER:</label>
-                <select id="sel-led-power" class="w-full p-0.5 rounded border border-slate-300 bg-white font-bold text-amz-navy cursor-pointer">
-                  <option value="green">Verde Fixo (Ligado)</option>
-                  <option value="blink">Piscando (Boot/OTA)</option>
-                  <option value="off">Apagado / Vermelho</option>
-                </select>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <label class="font-extrabold text-slate-600 block mb-0.5">LED PON / AUTH:</label>
-                <select id="sel-led-pon" class="w-full p-0.5 rounded border border-slate-300 bg-white font-bold text-amz-navy cursor-pointer">
-                  <option value="green">Verde Fixo (Sincronizado)</option>
-                  <option value="blink">Piscando (Registrando)</option>
-                  <option value="red">Vermelho / Apagado</option>
-                </select>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <label class="font-extrabold text-slate-600 block mb-0.5">LED LOS (Fibra):</label>
-                <select id="sel-led-los" class="w-full p-0.5 rounded border border-slate-300 bg-white font-bold text-amz-navy cursor-pointer">
-                  <option value="off">Apagado (Normal)</option>
-                  <option value="red_solid">Vermelho Fixo</option>
-                  <option value="red_blink">Vermelho Piscando</option>
-                </select>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <label class="font-extrabold text-slate-600 block mb-0.5">LED INTERNET / WAN:</label>
-                <select id="sel-led-inet" class="w-full p-0.5 rounded border border-slate-300 bg-white font-bold text-amz-navy cursor-pointer">
-                  <option value="green">Verde / Piscando (OK)</option>
-                  <option value="red">Vermelho (Falha PPPoE)</option>
-                  <option value="off">Apagado (Sem Link)</option>
-                </select>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <label class="font-extrabold text-slate-600 block mb-0.5">LED WI-FI / LAN:</label>
-                <select id="sel-led-wifi" class="w-full p-0.5 rounded border border-slate-300 bg-white font-bold text-amz-navy cursor-pointer">
-                  <option value="green">Verde Piscando (Ativo)</option>
-                  <option value="suspect">Piscando Sem Uso (Alerta)</option>
-                  <option value="off">Apagado</option>
-                </select>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <label class="font-extrabold text-slate-600 block mb-0.5">COR LED MESH:</label>
-                <select id="sel-led-mesh" class="w-full p-0.5 rounded border border-slate-300 bg-white font-bold text-amz-navy cursor-pointer">
-                  <option value="blue">Azul / Verde (Perfeito)</option>
-                  <option value="yellow">Amarelo (Distante)</option>
-                  <option value="red">Vermelho (Sem Backhaul)</option>
-                </select>
-              </div>
-            </div>
+        <!-- 4 Cenários de Decisão -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-xl bg-rose-950/25 border border-rose-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-rose-300">Caso 1 • LOS Fixo + Vários Vizinhos Offline</div>
+            <p class="text-slate-300 leading-relaxed">Rompimento externo ou falha no splitter/CTO. Tabular como <strong class="text-white">Evento / Manutenção na Rede</strong> (sem O.S. individual).</p>
           </div>
-
-          <div class="bg-blue-50 border border-blue-200 rounded-lg p-1.5 f-small text-blue-950">
-            <strong>💡 Dica FGTECH (Pág. 6):</strong> Peça sempre uma <strong>foto ou vídeo curto do painel frontal da ONT</strong> pelo WhatsApp — diagnosticar por foto é muito mais rápido e preciso do que depender apenas da descrição verbal!
+          <div class="rounded-xl bg-amber-950/25 border border-amber-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-amber-300">Caso 2 • LOS Fixo/Piscando Só em 1 Cliente</div>
+            <p class="text-slate-300 leading-relaxed">Falha no drop, conector ou cordão óptico. Após validar encaixe e reinício de 30s, abrir <strong class="text-white">O.S. de Visita Técnica</strong> com foto e print OLT (prazo conforme SLA vigente da Amazonet).</p>
+          </div>
+          <div class="rounded-xl bg-sky-950/25 border border-sky-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-sky-300">Caso 3 • LOS Apagado + Internet Vermelha</div>
+            <p class="text-slate-300 leading-relaxed">Fibra saudável. Checar financeiro no Hubsoft, reiniciar na ordem correta e validar PPPoE remotamente sem despachar técnico de fibra.</p>
+          </div>
+          <div class="rounded-xl bg-emerald-950/25 border border-emerald-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-emerald-300">Caso 4 • Só 1 Aparelho Sem Navegar</div>
+            <p class="text-slate-300 leading-relaxed">Falha local no dispositivo do cliente. Orientar esquecer a rede Wi-Fi e reconectar, renovar IP ou testar outra porta LAN/cabo.</p>
           </div>
         </div>
 
-        <!-- Coluna Direita: Resultado Detalhado do Diagnóstico Simulado -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <h3 class="f-sec-title font-extrabold text-amz-navy uppercase">🩺 Laudo Técnico Automático &amp; Conduta do Operador</h3>
-              <span class="f-small font-bold text-slate-500">Base: FGTECH, Alares &amp; VMIA</span>
+        <!-- 4 Dicas de Prevenção -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300 block mb-0.5">Canaletas</strong>Proteger o cabo óptico junto às paredes, longe de portas e móveis.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-emerald-300 block mb-0.5">Nobreak / Filtro</strong>Evita queima de fonte e travamento da ONT em surtos elétricos.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-amber-300 block mb-0.5">Obras e Chuva</strong>Evitar furos próximos à fibra e reportar caixas externas abertas.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-indigo-300 block mb-0.5">Ventilação</strong>Não confinar a ONU/roteador em armários fechados ou atrás de TVs.</div>
+        </div>
+
+        <!-- Máscara Pronta Hubsoft -->
+        <div id="mascara-los" class="rounded-xl bg-slate-950 border border-emerald-500/40 p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-extrabold text-emerald-300 uppercase">Máscara de Diagnóstico de LEDs e LOS (Hubsoft)</div>
+              <p class="text-[11px] text-slate-400">Preencha no protocolo anexando a foto frontal dos LEDs e o print do terminal OLT.</p>
             </div>
-
-            <div id="sim-diagnosis-card" class="rounded-xl p-2.5 border f-body space-y-1.5"></div>
+            <button id="btn-copy-los-mask" type="button"
+              class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shrink-0 transition">
+              Copiar Máscara
+            </button>
           </div>
-
-          <!-- Resumo de Abertura de Protocolo -->
-          <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700 f-small space-y-1">
-            <div class="font-extrabold text-amber-300 uppercase">📋 Checklist Antes de Agendar Visita Técnica (Alares &amp; FGTECH):</div>
-            <div>1. Confirmou que o conector óptico verde (SC/APC) está firme na porta PON e o cabo não tem dobras &lt; 30 mm?</div>
-            <div>2. Fez o ciclo de energia correto (30s desligado + ligar ONU primeiro e aguardar 2 a 3 min) <strong>sem apertar Reset</strong>?</div>
-            <div>3. Consultou no PuTTY (<code>show gpon onu detail-info</code> / <code>show pon power onu-rx</code>) se é caso isolado ou queda coletiva na CTO?</div>
-          </div>
+          <pre id="los-mask-text" class="bg-[#040812] text-emerald-300 font-mono-code text-[11px] p-3 rounded-lg border border-slate-800 whitespace-pre-wrap leading-relaxed"></pre>
         </div>
       </section>
 
       <!-- =========================================================
-           ABA 5: 7 PASSOS DE SOLUÇÃO, CUIDADOS COM RESET/LASER, PREVENÇÃO & MÁSCARA HUBSOFT
+           CAPÍTULO 6: FAQ OPERACIONAL (8 DÚVIDAS)
            ========================================================= -->
-      <section id="tab-5" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: Os 7 Passos Oficiais para Solucionar a Luz Vermelha de LOS (FGTECH & Alares) -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">
-                🛠️ Os 7 Passos Oficiais para Solucionar o LOS Vermelho (FGTECH)
-              </h2>
-              <span class="f-small bg-emerald-100 text-emerald-900 font-bold px-2 py-0.5 rounded">Seguir na Ordem</span>
-            </div>
-
-            <div class="space-y-1 f-body">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
-                <strong class="text-amz-navy">1. Verificar Encaixe na Porta PON:</strong> Seguir o cabo de fibra fino (amarelo/branco com conector <strong>SC/APC verde</strong> ou azul) da caixa da parede até a entrada PON da ONT e empurrar suavemente até ouvir um clique.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
-                <strong class="text-amz-navy">2. Inspecionar Danos e Curvas (&lt; 30 mm):</strong> Verificar se há dobras mais fechadas que uma <strong>bola de tênis (~30 mm)</strong>, cabo esmagado por dobradiça de porta/móveis ou roído por animais. Se rompido, parar (exige fusão).
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
-                <strong class="text-amz-navy">3. Limpar o Conector Óptico (Com Segurança):</strong> Usar caneta de limpeza óptica ou pano de microfibra seco sem fiapos. <strong>Proibido:</strong> usar água/produtos químicos, tocar na ponteira com os dedos ou olhar p/ o laser!
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
-                <strong class="text-amz-navy">4. Reiniciar a ONT (Ciclo de 30s):</strong> Tirar da tomada por <strong>30 segundos</strong>, religar e aguardar <strong>2 a 3 minutos</strong> para registrar na OLT (Power verde ➔ PON pisca ➔ PON verde fixa e LOS apagado).
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
-                <strong class="text-amz-navy">5. Checar Interrupção Regional / Vizinhos:</strong> Verificar se há manutenção na rede ou se vizinhos do mesmo prédio/rua também estão com LOS vermelho.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
-                <strong class="text-amz-navy">6. Verificar Status da Conta:</strong> Confirmar se não há suspensão financeira no cadastro (a regularização restaura o acesso em 5 a 15 min sem técnico).
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
-                <strong class="text-amz-navy">7. Acionar Suporte Técnico com Foto dos LEDs:</strong> Registrar modelo da ONT, estado/cor de cada luz, quando começou, situação dos vizinhos e anexar foto frontal.
-              </div>
-            </div>
-          </div>
-
-          <div class="bg-rose-50 border border-rose-300 rounded-lg p-1.5 f-small text-rose-950">
-            <strong>🚫 NUNCA CONFUNDA REINICIAR COM RESET DE FÁBRICA (FGTECH Pág. 4 &amp; 7):</strong> Pressionar o furinho de <em>Reset</em> por 10 a 30s <strong>quase nunca resolve o LOS</strong> (que é falha física) e ainda <strong>apaga o nome/senha do Wi-Fi e a configuração PPPoE do provedor</strong>!
-          </div>
+      <section id="cap-6" data-chapter="cap-6" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 6</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Perguntas Frequentes (8 Dúvidas Operacionais)</h2>
         </div>
 
-        <!-- Coluna Direita: Prevenção de Recorrência + Posicionamento + Gerador de Máscara Hubsoft -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">
-                🛡️ Prevenção de Recorrência &amp; Máscara de Chamado (Hubsoft)
-              </h2>
-              <span class="f-small bg-blue-100 text-blue-900 font-bold px-2 py-0.5 rounded">Boas Práticas</span>
-            </div>
+        <div id="faq-container" class="space-y-2 text-xs"></div>
 
-            <!-- 4 Pilares de Prevenção (FGTECH Pág. 6–7 & VMIA Pág. 9) -->
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-blue-50/70 border border-blue-200 rounded-lg p-1.5">
-                <strong class="text-blue-950">1. Proteger o Cabo (Canaletas):</strong> Passar a fibra junto às paredes/canaletas, longe de dobradiças de portas e pés de móveis pesados.
-              </div>
-              <div class="bg-emerald-50/70 border border-emerald-200 rounded-lg p-1.5">
-                <strong class="text-emerald-950">2. Mini-UPS / Nobreak / Filtro:</strong> Protege a fonte contra surtos e evita que quedas repetidas de energia travem a ONT em estado de falha (LOS).
-              </div>
-              <div class="bg-amber-50/70 border border-amber-200 rounded-lg p-1.5">
-                <strong class="text-amber-950">3. Cuidado em Obras e Chuvas:</strong> Avisar antes de reformas/furos na parede e vedar caixas externas contra infiltração de água.
-              </div>
-              <div class="bg-indigo-50/70 border border-indigo-200 rounded-lg p-1.5">
-                <strong class="text-indigo-950">4. Posição do Roteador (VMIA Pág. 9):</strong> Nunca colocar atrás da TV, dentro de armário, perto de micro-ondas ou próximo de espelhos.
-              </div>
-            </div>
-
-            <!-- Máscara Pronta para Copiar no Hubsoft -->
-            <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700 f-body space-y-1">
-              <div class="flex items-center justify-between">
-                <span class="font-extrabold text-amber-300 f-card-title uppercase">📋 Máscara de Diagnóstico de LEDs e LOS (Hubsoft):</span>
-                <button id="btn-copy-los-mask" class="px-2.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold f-small cursor-pointer">
-                  📋 Copiar Máscara
-                </button>
-              </div>
-              <pre id="los-mask-text" class="bg-slate-950 text-emerald-400 font-mono-code f-small p-2 rounded border border-slate-800 whitespace-pre-wrap leading-snug">--- DIAGNÓSTICO DE LEDS / LUZ VERMELHA (LOS) ---
-MODELO DA ONT / ROTEADOR: 
-STATUS DOS LEDS: Power: [ ] | PON: [ ] | LOS: [Fixo / Piscando / Off] | Internet: [ ]
-CABO ÓPTICO E CONECTOR PON VERIFICADOS (SEM DOBRAS)? ( ) Sim  ( ) Não
-REINICIADO DA TOMADA POR 30s (AGUARDOU 3 MIN)? ( ) Sim  ( ) Não
-VIZINHOS / CTO AFETADOS NO PUTTY? ( ) Não (Isolado)  ( ) Sim (Queda Coletiva)
-FOTO DO PAINEL FRONTAL ANEXADA? ( ) Sim  | INÍCIO DA FALHA: </pre>
-            </div>
-          </div>
-
-          <div class="bg-slate-100 border border-slate-300 rounded-lg p-1.5 f-small text-slate-800">
-            <strong>📌 Tempo Médio de Resolução (FGTECH Pág. 7):</strong> Falhas de rompimento na rede principal costumam ser restabelecidas entre <strong>4 a 12 horas</strong>; já reparos físicos específicos dentro do imóvel/prédio levam em média de <strong>24 a 48 horas</strong> mediante protocolo/O.S.
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ABA 6: FAQ EM ACORDEÃO (8 PERGUNTAS 100% VISÍVEIS SEM CORTES + RESPOSTA LOGO ABAIXO)
-           ========================================================= -->
-      <section id="tab-6" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: Resumo de Ouro das 3 Fontes -->
-        <div class="col-span-12 md:col-span-4 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="border-b border-slate-200 pb-1 flex items-center justify-between">
-              <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">📌 Resumo Rápido de Bolso</h2>
-              <span class="f-small bg-amz-navy text-white font-bold px-2 py-0.5 rounded">POP-REDE-07</span>
-            </div>
-
-            <div class="space-y-1.5 f-body text-slate-700">
-              <div class="bg-rose-50 border border-rose-200 rounded-lg p-2">
-                <strong class="text-amz-red block">🔴 LOS Vermelho Fixo vs. Piscando:</strong>
-                <strong>Fixo</strong> = ausência total de sinal (corte externo ou cabo solto). <strong>Piscando</strong> = sinal chegando muito fraco/instável (conector sujo, microdobra &lt; 30 mm ou porta esmagando o cabo).
-              </div>
-              <div class="bg-amber-50 border border-amber-300 rounded-lg p-2">
-                <strong class="text-amber-950 block">🌐 Internet Vermelha (com LOS Apagado):</strong>
-                A fibra óptica está perfeita! O erro é de <strong>autenticação PPPoE</strong>, DNS inválido ou bloqueio de conta.
-              </div>
-              <div class="bg-blue-50 border border-blue-200 rounded-lg p-2">
-                <strong class="text-blue-950 block">🔌 Ciclo de Energia Correto:</strong>
-                Desligar por <strong>30s</strong>, ligar <strong>1º a ONU</strong> (esperar 2–3 min até PON ficar verde e LOS apagar) e depois ligar o roteador/Mesh. <strong>Jamais apertar Reset!</strong>
-              </div>
-            </div>
-          </div>
-
-          <div class="bg-slate-900 text-white rounded-xl p-2 f-small shrink-0">
-            <strong class="text-amber-300 uppercase">Regra de Ouro Visual:</strong> Sempre solicite foto do painel frontal da ONT e confira se a fonte de energia não está com defeito antes de substituir o equipamento!
-          </div>
-        </div>
-
-        <!-- Coluna Direita: 8 Perguntas Frequentes em Acordeão (Perguntas 100% completas + Resposta logo abaixo do card selecionado) -->
-        <div class="col-span-12 md:col-span-8 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between border-b border-slate-200 pb-1 mb-1 shrink-0">
-            <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">
-              ❓ Perguntas Frequentes sobre Luz Vermelha, LOS e LEDs (Clique p/ abrir logo abaixo)
-            </h2>
-            <span class="f-small font-bold text-slate-500 shrink-0">8 Dúvidas • Texto 100% Completo</span>
-          </div>
-
-          <div id="faq-accordion" class="flex-1 min-h-0 flex flex-col justify-between gap-0.5 overflow-hidden"></div>
+        <div class="rounded-xl bg-sky-950/35 border border-sky-500/35 p-4 text-xs text-slate-200 leading-relaxed flex flex-wrap items-center justify-between gap-3">
+          <p class="max-w-2xl">
+            <strong class="text-sky-300">Regra final do atendimento:</strong> peça sempre <strong class="text-white">foto/vídeo frontal dos LEDs</strong>, cruze com a <strong class="text-white">leitura da OLT</strong> e nunca oriente o cliente a pressionar o botão <strong class="text-rose-300">Reset</strong> para resolver LOS.
+          </p>
+          <a href="#cap-1" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
+            ↑ Voltar ao topo
+          </a>
         </div>
       </section>
 
     </main>
-
-    <!-- RODAPÉ DE NAVEGAÇÃO -->
-    <footer class="w-full bg-white rounded-xl border border-slate-200 px-3 py-1 flex items-center justify-between f-small shrink-0" style="height: clamp(30px, 4.8vh, 38px);">
-      <div class="flex items-center gap-2 min-w-0">
-        <span id="lbl-footer-tab" class="font-extrabold text-amz-navy shrink-0">Aba 1 de 6</span>
-        <span class="text-slate-300">|</span>
-        <span class="text-slate-600 font-medium truncate">POP-REDE-07 • Fontes consolidadas: FGTECH Store (Guia LOS), Alares Internet (Luz Vermelha) &amp; VMIA (Guia Completo LEDs Modem/ONU/Mesh)</span>
-      </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button id="btn-prev-tab" class="px-2.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer disabled:opacity-40">← Anterior</button>
-        <button id="btn-next-tab" class="px-2.5 py-0.5 rounded bg-amz-navy hover:bg-blue-900 text-white font-bold cursor-pointer">Próxima Aba →</button>
-      </div>
-    </footer>
-
-    <!-- TOAST DE CONFIRMAÇÃO -->
-    <div id="toast" class="hidden fixed bottom-3 right-3 bg-emerald-700 text-white px-3.5 py-2 rounded-lg shadow-lg text-xs font-bold z-50">
-      ✓ Copiado com sucesso!
-    </div>
   </div>
 
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-4 right-4 bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
+
   <script>
+    const LOS_MASK = `--- DIAGNÓSTICO DE LEDS / LUZ VERMELHA (LOS) ---
+MODELO DA ONT / ROTEADOR: 
+STATUS DOS LEDS: Power: [ ] | PON: [ ] | LOS: [Fixo / Piscando / Off] | Internet: [ ]
+CABO ÓPTICO E CONECTOR PON VERIFICADOS (SEM DOBRAS)? ( ) Sim  ( ) Não
+REINICIADO DA TOMADA POR 30s (AGUARDOU 2–3 MIN)? ( ) Sim  ( ) Não
+LEITURA NA OLT (PUTTY): [working / LOS / DyingGasp / dBm: ___]
+VIZINHOS / CTO AFETADOS? ( ) Não (Isolado)  ( ) Sim (Queda Coletiva)
+FOTO DO PAINEL FRONTAL ANEXADA? ( ) Sim  | INÍCIO DA FALHA: `;
+
     const FAQ_LIST = [
       {
-        q: '1. O que significa a luz vermelha de LOS no roteador ou ONT e por que o Wi-Fi continua aparecendo?',
-        a: '<strong>LOS (Loss of Signal / Perda de Sinal)</strong> significa que a ONT não está recebendo o sinal óptico da fibra na porta PON. Como o Wi-Fi é gerado localmente pelo roteador, o nome da rede continua aparecendo no celular, mas sem acesso à internet.'
+        q: '1. O que significa a luz vermelha de LOS e por que o Wi-Fi continua aparecendo no celular?',
+        a: '<strong>LOS (Loss of Signal)</strong> indica ausência ou perda crítica de sinal óptico na porta PON da ONU/ONT. Como o Wi-Fi é emitido localmente pelo roteador, o nome da rede continua visível no celular, porém sem saída para a internet.'
       },
       {
-        q: '2. Qual é a diferença entre a luz vermelha de LOS fixa e a luz vermelha de LOS piscando?',
-        a: '• <strong>LOS Vermelho Fixo:</strong> Ausência total de sinal óptico (fibra cortada, desconectada ou equipamento da operadora offline).<br/>• <strong>LOS Vermelho Piscando:</strong> O sinal chega, mas muito fraco ou instável devido a conector sujo, microdobra (&lt; 30 mm), porta esmagando o cabo ou umidade.'
+        q: '2. Qual é a diferença entre LOS vermelho fixo e LOS vermelho piscando?',
+        a: '<strong>LOS Fixo:</strong> ausência total de luz óptica (fibra cortada, desconectada ou queda externa). <strong>LOS Piscando:</strong> a luz chega, porém muito fraca/atenuada (microdobra &lt; 30 mm, porta esmagando o cabo, conector frouxo/sujo ou umidade).'
       },
       {
-        q: '3. Apertar o botão de Reset (restaurar padrões de fábrica) resolve a luz vermelha de LOS?',
-        a: '<strong>Quase nunca!</strong> O LOS é um problema de sinal físico na fibra e não de software. Apertar o botão <em>Reset</em> por 10 a 30 segundos apaga o nome/senha do Wi-Fi e as credenciais <strong>PPPoE</strong> do provedor. O correto é apenas reiniciar da tomada por 30 segundos.'
+        q: '3. Apertar o botão de Reset de fábrica resolve a luz vermelha de LOS?',
+        a: '<strong>Não.</strong> O LOS é uma falha física no sinal óptico, não de software. Pressionar o orifício <em>Reset</em> por 10–30 segundos apaga o Wi-Fi e as credenciais <strong>PPPoE</strong> do cliente. O correto é apenas reiniciar da tomada por 30 segundos.'
       },
       {
-        q: '4. É seguro olhar diretamente para a ponta do cabo de fibra óptica para ver se está passando luz?',
-        a: '<strong>NÃO! Nunca olhe diretamente para o conector de fibra óptica.</strong> A fibra transmite feixes de laser infravermelho invisíveis ao olho humano que podem causar danos permanentes à retina. Use apenas o LED LOS do painel frontal ou o medidor de potência (Power Meter).'
+        q: '4. É seguro olhar para a ponta do cabo de fibra óptica para ver se há luz?',
+        a: '<strong>Não — nunca olhe diretamente para o conector.</strong> A fibra utiliza laser infravermelho invisível ao olho humano que pode causar lesões permanentes na retina. Verifique o sinal apenas pelo LED LOS, pela OLT ou por Power Meter.'
       },
       {
-        q: '5. O que significa quando o LED PON está vermelho, mas o LED LOS está apagado (ou verde)?',
-        a: 'Significa que o sinal físico de luz da fibra está chegando na ONT, mas o equipamento não consegue se registrar/autenticar na central (OLT) do provedor — tratando-se de uma <strong>falha de provisionamento ou autorização no servidor</strong>.'
+        q: '5. O que significa LED PON vermelho/apagado com o LED LOS apagado?',
+        a: 'Significa que a luz da fibra está chegando à ONU, mas o aparelho não consegue autenticar/registrar na OLT da central — geralmente <strong>ONU desprovisionada ou erro de autorização de Serial (SN)</strong>.'
       },
       {
-        q: '6. O que significa a luz vermelha, amarela ou azul nos sistemas Wi-Fi Mesh e o que é Backhaul?',
-        a: '<strong>Backhaul</strong> é o link de comunicação entre as torres Mesh (via cabo ou Wi-Fi dedicado). <strong>LED Azul/Verde:</strong> nó sincronizado e backhaul perfeito; <strong>LED Amarelo:</strong> sinal intermediário/distância alta; <strong>LED Vermelho:</strong> nó desconectado ou falha no backhaul.'
+        q: '6. O que significam as cores azul, amarela e vermelha nos sistemas Wi-Fi Mesh?',
+        a: 'Indicam o estado do <strong>Backhaul</strong> (link entre as torres Mesh): <strong>Azul/Verde</strong> = conexão excelente; <strong>Amarelo</strong> = sinal intermediário/nós muito distantes; <strong>Vermelho</strong> = nó desconectado ou sem comunicação com a unidade principal.'
       },
       {
-        q: '7. Por que a chuva forte ou quedas repetidas de energia podem acender a luz vermelha no roteador?',
-        a: 'A <strong>chuva</strong> causa infiltração, oxidação e atenuação óptica em caixas externas mal vedadas. Já <strong>cortes repetidos de energia</strong> sem um <em>mini-UPS / Nobreak</em> podem travar a inicialização da ONT em estado de erro (LOS), além de queimar a fonte de alimentação.'
+        q: '7. Por que chuvas fortes ou quedas de energia podem acender a luz vermelha?',
+        a: '<strong>Chuva:</strong> infiltração ou umidade em caixas externas mal vedadas provoca atenuação óptica e LOS. <strong>Quedas de energia:</strong> surtos podem queimar a fonte ou travar a ONT em estado de erro durante a religação.'
       },
       {
-        q: '8. O botón WPS é seguro? E se o LED de Internet/Wi-Fi piscar freneticamente sem ninguém usar?',
-        a: 'Segundo a VMIA, <strong>recomenda-se desativar o WPS</strong> devido a falhas antigas de segurança vulneráveis a ataques de PIN (<em>brute force</em>). Além disso, se os LEDs de tráfego piscarem intensamente sem uso na casa, investigue possível invasão ou malware IoT com o app <strong>Fing</strong>.'
+        q: '8. O botão WPS é seguro? E quando o LED de Wi-Fi pisca sem ninguém usando?',
+        a: 'Recomenda-se <strong>desativar o WPS</strong> por vulnerabilidades conhecidas de força bruta no PIN. Já o LED Wi-Fi piscando em repouso geralmente é tráfego de fundo normal (backups, TVs, IoT); para descartar invasores, confira os dispositivos/MACs conectados no painel do roteador ou no app <strong>Fing</strong>.'
       }
     ];
 
     const state = {
-      tab: 1,
       power: 'green',
       pon: 'green',
       los: 'off',
       inet: 'green',
       wifi: 'green',
       mesh: 'blue',
-      faqIdx: 0
+      activePreset: 'normal'
     };
 
     function showToast(msg) {
       const t = document.getElementById('toast');
       t.textContent = msg;
       t.classList.remove('hidden');
-      setTimeout(() => t.classList.add('hidden'), 2600);
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
     }
 
-    function renderTabs() {
-      for (let i = 1; i <= 6; i++) {
-        const p = document.getElementById('tab-' + i);
-        if (p) p.classList.toggle('hidden', i !== state.tab);
-      }
-      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
-        const t = parseInt(btn.dataset.tab, 10);
-        if (t === state.tab) {
-          btn.className = 'nav-tab-btn active-tab py-1 px-1 rounded-md f-tab-btn text-center cursor-pointer';
-        } else {
-          btn.className = 'nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer';
-        }
+    function renderPresetButtons() {
+      document.querySelectorAll('.sim-preset-btn').forEach(btn => {
+        const isAct = btn.dataset.preset === state.activePreset;
+        btn.className = isAct
+          ? 'sim-preset-btn px-2.5 py-1.5 rounded-lg font-bold bg-sky-600 text-white border border-sky-400/50 transition'
+          : 'sim-preset-btn px-2.5 py-1.5 rounded-lg font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
       });
-      document.getElementById('lbl-footer-tab').textContent = `Aba ${state.tab} de 6`;
-      document.getElementById('btn-prev-tab').disabled = (state.tab === 1);
-      document.getElementById('btn-next-tab').textContent = state.tab === 6 ? 'Voltar ao Início ↺' : 'Próxima Aba →';
     }
-
-    window.switchTab = function(t) {
-      state.tab = t;
-      renderTabs();
-    };
 
     function applyPreset(presetName) {
+      state.activePreset = presetName;
       if (presetName === 'normal') {
         state.power = 'green'; state.pon = 'green'; state.los = 'off';
         state.inet = 'green'; state.wifi = 'green'; state.mesh = 'blue';
@@ -893,6 +643,9 @@ FOTO DO PAINEL FRONTAL ANEXADA? ( ) Sim  | INÍCIO DA FALHA: </pre>
       } else if (presetName === 'pon_red') {
         state.power = 'green'; state.pon = 'red'; state.los = 'off';
         state.inet = 'off'; state.wifi = 'green'; state.mesh = 'yellow';
+      } else if (presetName === 'boot') {
+        state.power = 'blink'; state.pon = 'blink'; state.los = 'off';
+        state.inet = 'off'; state.wifi = 'off'; state.mesh = 'yellow';
       } else if (presetName === 'power_off') {
         state.power = 'off'; state.pon = 'red'; state.los = 'off';
         state.inet = 'off'; state.wifi = 'off'; state.mesh = 'red';
@@ -904,35 +657,39 @@ FOTO DO PAINEL FRONTAL ANEXADA? ( ) Sim  | INÍCIO DA FALHA: </pre>
       document.getElementById('sel-led-inet').value = state.inet;
       document.getElementById('sel-led-wifi').value = state.wifi;
       document.getElementById('sel-led-mesh').value = state.mesh;
+      renderPresetButtons();
       renderLedSimulator();
     }
 
     function renderLedSimulator() {
+      const poweredOff = state.power === 'off';
+      const offDot = 'bg-slate-800 border border-slate-700';
+
       const leds = [
         {
           label: 'POWER',
-          dot: state.power === 'green' ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : (state.power === 'blink' ? 'bg-amber-400 led-blink' : 'bg-rose-600/40 border border-slate-600'),
-          txt: state.power === 'green' ? 'Verde Fixo' : (state.power === 'blink' ? 'Piscando' : 'Apagado/Verm.')
+          dot: state.power === 'green' ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : (state.power === 'blink' ? 'bg-amber-400 shadow-[0_0_8px_#f59e0b] led-blink' : 'bg-rose-950/60 border border-rose-700/70'),
+          txt: state.power === 'green' ? 'Verde Fixo' : (state.power === 'blink' ? 'Piscando (Boot)' : 'Apagado/Verm.')
         },
         {
           label: 'PON / AUTH',
-          dot: state.pon === 'green' ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : (state.pon === 'blink' ? 'bg-emerald-400 led-blink' : 'bg-red-600 shadow-[0_0_8px_#dc2626]'),
-          txt: state.pon === 'green' ? 'Verde Fixo' : (state.pon === 'blink' ? 'Sincronizando' : 'Verm./Apagado')
+          dot: poweredOff ? offDot : (state.pon === 'green' ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : (state.pon === 'blink' ? 'bg-emerald-400 led-blink' : 'bg-red-600 shadow-[0_0_8px_#dc2626]')),
+          txt: poweredOff ? 'Sem Energia' : (state.pon === 'green' ? 'Verde Fixo' : (state.pon === 'blink' ? 'Sincronizando' : 'Verm./Apagado'))
         },
         {
           label: 'LOS (FIBRA)',
-          dot: state.los === 'off' ? 'bg-slate-700 border border-slate-600' : (state.los === 'red_solid' ? 'bg-red-600 shadow-[0_0_10px_#ef4444]' : 'bg-red-600 shadow-[0_0_10px_#ef4444] led-blink'),
-          txt: state.los === 'off' ? 'Apagado (OK)' : (state.los === 'red_solid' ? 'VERM. FIXO' : 'VERM. PISCANDO')
+          dot: poweredOff ? offDot : (state.los === 'off' ? offDot : (state.los === 'red_solid' ? 'bg-red-600 shadow-[0_0_10px_#ef4444]' : 'bg-red-600 shadow-[0_0_10px_#ef4444] led-blink')),
+          txt: poweredOff ? 'Sem Energia' : (state.los === 'off' ? 'Apagado (OK)' : (state.los === 'red_solid' ? 'VERM. FIXO' : 'VERM. PISCANDO'))
         },
         {
           label: 'INTERNET',
-          dot: state.inet === 'green' ? 'bg-emerald-400 led-blink shadow-[0_0_8px_#34d399]' : (state.inet === 'red' ? 'bg-red-600 shadow-[0_0_8px_#dc2626]' : 'bg-slate-700 border border-slate-600'),
-          txt: state.inet === 'green' ? 'Verde Ativo' : (state.inet === 'red' ? 'Vermelho PPPoE' : 'Apagado')
+          dot: poweredOff ? offDot : (state.inet === 'green' ? 'bg-emerald-400 led-blink shadow-[0_0_8px_#34d399]' : (state.inet === 'red' ? 'bg-red-600 shadow-[0_0_8px_#dc2626]' : offDot)),
+          txt: poweredOff ? 'Sem Energia' : (state.inet === 'green' ? 'Verde Ativo' : (state.inet === 'red' ? 'Vermelho PPPoE' : 'Apagado'))
         },
         {
           label: 'WI-FI / LAN',
-          dot: state.wifi === 'green' ? 'bg-emerald-400 led-blink' : (state.wifi === 'suspect' ? 'bg-amber-400 led-blink shadow-[0_0_8px_#f59e0b]' : 'bg-slate-700 border border-slate-600'),
-          txt: state.wifi === 'green' ? 'Tráfego Normal' : (state.wifi === 'suspect' ? 'Pisc. s/ Uso!' : 'Apagado')
+          dot: poweredOff ? offDot : (state.wifi === 'green' ? 'bg-emerald-400 led-blink' : offDot),
+          txt: poweredOff ? 'Sem Energia' : (state.wifi === 'green' ? 'Ativo' : 'Desligado')
         },
         {
           label: 'NÓ MESH',
@@ -942,10 +699,10 @@ FOTO DO PAINEL FRONTAL ANEXADA? ( ) Sim  | INÍCIO DA FALHA: </pre>
       ];
 
       document.getElementById('visual-leds-bar').innerHTML = leds.map(l => `
-        <div class="bg-slate-800/90 border border-slate-700 rounded-lg p-1.5 flex flex-col items-center justify-center gap-1">
-          <div class="w-3.5 h-3.5 rounded-full ${l.dot}"></div>
-          <div class="text-[8.5px] font-extrabold tracking-wider text-slate-200">${l.label}</div>
-          <div class="text-[8px] font-mono-code text-slate-400">${l.txt}</div>
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2 flex flex-col items-center justify-center gap-1.5">
+          <div class="w-4 h-4 rounded-full ${l.dot}"></div>
+          <div class="text-[10px] font-extrabold tracking-wider text-slate-200">${l.label}</div>
+          <div class="text-[9.5px] font-mono-code text-slate-400">${l.txt}</div>
         </div>
       `).join('');
 
@@ -954,160 +711,127 @@ FOTO DO PAINEL FRONTAL ANEXADA? ( ) Sim  | INÍCIO DA FALHA: </pre>
 
       if (state.power === 'off') {
         tag.textContent = 'FALHA ELÉTRICA / FONTE';
-        tag.className = 'f-small font-mono-code text-rose-400 font-bold';
-        card.className = 'rounded-xl p-2.5 border bg-rose-50 border-rose-300 text-rose-950 f-body space-y-1';
+        tag.className = 'font-mono-code text-[11px] font-bold text-rose-400';
+        card.className = 'rounded-xl p-4 border text-xs leading-relaxed space-y-1.5 bg-rose-950/35 border-rose-500/45 text-rose-100';
         card.innerHTML = `
-          <div class="font-extrabold text-amz-red f-card-title uppercase">🔌 Diagnóstico: Falha no LED POWER (Fonte de Energia ou Hardware)</div>
-          <p><strong>Causa Técnica (VMIA Pág. 3 &amp; FGTECH Pág. 2):</strong> O equipamento não está recebendo energia elétrica adequada. Muitas vezes <strong>o defeito não está no roteador/ONT, mas apenas na fonte de alimentação queimada</strong> ou tomada com mau contato.</p>
-          <p><strong>Conduta Operacional:</strong> (1) Orientar o cliente a testar diretamente em outra tomada (sem benjamim/T); (2) Verificar se o cabo da fonte está firme; (3) Se continuar apagado ou vermelho no Power, abrir O.S. para substituição da fonte ou do equipamento.</p>
+          <div class="font-extrabold text-rose-300 uppercase">Falha no LED POWER (Energia / Fonte / Hardware)</div>
+          <p><strong>Causa provável:</strong> sem alimentação elétrica na ONT (todos os demais LEDs ficam apagados). Muito frequentemente o defeito está apenas na <strong>fonte de alimentação queimada</strong> ou tomada com mau contato.</p>
+          <p><strong>Conduta:</strong> (1) testar diretamente em outra tomada sem benjamim/T; (2) conferir o plugue da fonte; (3) se continuar apagado ou vermelho no Power, abrir O.S. para troca de fonte/equipamento.</p>
+        `;
+      } else if (state.power === 'blink') {
+        tag.textContent = 'INICIALIZAÇÃO / ATUALIZAÇÃO OTA';
+        tag.className = 'font-mono-code text-[11px] font-bold text-amber-300';
+        card.className = 'rounded-xl p-4 border text-xs leading-relaxed space-y-1.5 bg-amber-950/30 border-amber-500/45 text-amber-100';
+        card.innerHTML = `
+          <div class="font-extrabold text-amber-300 uppercase">Equipamento em Inicialização (Boot) ou Atualização de Firmware</div>
+          <p><strong>Causa provável:</strong> a ONT está iniciando o sistema ou aplicando atualização remota (OTA).</p>
+          <p><strong>Conduta:</strong> <strong class="text-white">NÃO desligar da tomada nem apertar Reset</strong> durante o processo. Aguardar de 2 a 3 minutos até o Power ficar verde fixo e reavaliar os LEDs PON e LOS.</p>
         `;
       } else if (state.los === 'red_solid') {
         tag.textContent = 'CRÍTICO: LOS VERMELHO FIXO';
-        tag.className = 'f-small font-mono-code text-rose-400 font-bold';
-        card.className = 'rounded-xl p-2.5 border bg-rose-50 border-rose-300 text-rose-950 f-body space-y-1';
+        tag.className = 'font-mono-code text-[11px] font-bold text-rose-400';
+        card.className = 'rounded-xl p-4 border text-xs leading-relaxed space-y-1.5 bg-rose-950/35 border-rose-500/45 text-rose-100';
         card.innerHTML = `
-          <div class="font-extrabold text-amz-red f-card-title uppercase">🚨 Diagnóstico: Luz Vermelha de LOS FIXA (Ausência Total de Sinal Óptico)</div>
-          <p><strong>Causa Técnica (FGTECH Pág. 2–3):</strong> Nenhum sinal de luz está chegando à porta PON da ONT (fibra desconectada, cortada ou falha na rede externa). Se o cliente não mexeu em nenhum cabo, é provável rompimento externo ou desconexão na CTO.</p>
-          <p><strong>Conduta Operacional:</strong> (1) Pedir para empurrar suavemente o conector verde SC/APC na porta PON até o clique; (2) Verificar se não há corte visível no cabo fino; (3) Reiniciar da tomada por 30s; (4) Checar no PuTTY se a CTO inteira caiu (Manutenção Coletiva) ou se é apenas o cliente (abrir <strong>O.S. Visita Técnica</strong> com foto dos LEDs).</p>
+          <div class="font-extrabold text-rose-300 uppercase">LOS Vermelho FIXO — Ausência Total de Sinal Óptico</div>
+          <p><strong>Causa provável:</strong> nenhuma luz chegando à porta PON (fibra cortada, desconectada ou falha na rede externa). Se o cliente não mexeu nos cabos internos, a chance de rompimento externo/CTO é alta.</p>
+          <p><strong>Conduta:</strong> (1) conferir encaixe suave do conector SC/APC verde na porta PON; (2) checar se há corte visível; (3) reiniciar por 30s; (4) validar no PuTTY (<code class="font-mono-code text-sky-300">show gpon onu state</code>) se é queda coletiva (Evento na Rede) ou individual (abrir O.S. com foto frontal).</p>
         `;
       } else if (state.los === 'red_blink') {
         tag.textContent = 'ALERTA: LOS VERMELHO PISCANDO';
-        tag.className = 'f-small font-mono-code text-amber-300 font-bold';
-        card.className = 'rounded-xl p-2.5 border bg-amber-50 border-amber-300 text-amber-950 f-body space-y-1';
+        tag.className = 'font-mono-code text-[11px] font-bold text-amber-300';
+        card.className = 'rounded-xl p-4 border text-xs leading-relaxed space-y-1.5 bg-amber-950/30 border-amber-500/45 text-amber-100';
         card.innerHTML = `
-          <div class="font-extrabold text-amber-950 f-card-title uppercase">⚠️ Diagnóstico: Luz Vermelha de LOS PISCANDO (Sinal Óptico Fraco / Atenuado)</div>
-          <p><strong>Causa Técnica (FGTECH Pág. 2–3 &amp; VMIA Pág. 7):</strong> O sinal óptico está chegando na ONT, mas <strong>muito fraco ou instável</strong> para sincronizar (ex: -28 a -32 dBm). Causas mais comuns: <strong>microdobra menor que 30 mm (bola de tênis), dobradiça de porta esmagando o cabo, conector sujo por poeira de obra ou umidade de chuva na caixa externa</strong>.</p>
-          <p><strong>Conduta Operacional:</strong> Oriente o cliente a desenrolar curvas fechadas no cabo óptico, liberar o cabo debaixo de portas/móveis, reencaixar o conector verde na porta PON e reiniciar por 30s. Persistindo, consultar o sinal em dBm no PuTTY e agendar <strong>O.S. de Reparo/Atenuação</strong>.</p>
+          <div class="font-extrabold text-amber-300 uppercase">LOS Vermelho PISCANDO — Sinal Óptico Muito Fraco / Instável</div>
+          <p><strong>Causa provável:</strong> sinal óptico chegando severamente atenuado (ex.: -28 a -32 dBm) por microdobra (&lt; 30 mm), porta/móvel esmagando a fibra, conector frouxo/sujo ou umidade na caixa externa.</p>
+          <p><strong>Conduta:</strong> orientar o cliente a eliminar dobras fechadas no cabo óptico, conferir o encaixe na porta PON (sem tocar na ponteira) e reiniciar por 30s. Persistindo, consultar o dBm na OLT e abrir <strong>O.S. de Reparo/Atenuação</strong>.</p>
         `;
       } else if (state.pon !== 'green') {
         tag.textContent = 'FALHA SINCRONISMO PON';
-        tag.className = 'f-small font-mono-code text-indigo-300 font-bold';
-        card.className = 'rounded-xl p-2.5 border bg-indigo-50 border-indigo-300 text-indigo-950 f-body space-y-1';
+        tag.className = 'font-mono-code text-[11px] font-bold text-indigo-300';
+        card.className = 'rounded-xl p-4 border text-xs leading-relaxed space-y-1.5 bg-indigo-950/30 border-indigo-500/45 text-indigo-100';
         card.innerHTML = `
-          <div class="font-extrabold text-indigo-950 f-card-title uppercase">🔗 Diagnóstico: LED PON Vermelho / Piscando com LOS Apagado</div>
-          <p><strong>Causa Técnica (FGTECH Pág. 2 &amp; Alares Pág. 5):</strong> A luz da fibra chega até a ONT (por isso o LOS está apagado), mas o equipamento <strong>não consegue se registrar ou autenticar na OLT da central</strong> (falha de provisionamento do Serial SN ou tentativa de sincronização).</p>
-          <p><strong>Conduta Operacional:</strong> Aguardar 2 a 3 minutos caso esteja piscando após reinício. Se permanecer vermelho/piscando com LOS apagado, verifique no PuTTY (<code>show gpon onu uncfg</code> / <code>show gpon onu state</code>) se a ONU desprovisionou na porta PON e refaça a autorização no sistema!</p>
+          <div class="font-extrabold text-indigo-300 uppercase">LED PON Vermelho / Piscando com LOS Apagado</div>
+          <p><strong>Causa provável:</strong> o laser da fibra chega na porta PON, mas a ONU não consegue se registrar/autenticar na OLT (desprovisionamento ou sincronização em andamento).</p>
+          <p><strong>Conduta:</strong> se estiver piscando após reinício, aguarde 2–3 min. Se persistir, consulte no PuTTY (<code class="font-mono-code text-sky-300">show gpon onu uncfg</code> / <code class="font-mono-code text-sky-300">show gpon onu state</code>) e reprovisione o serial na OLT.</p>
         `;
       } else if (state.inet === 'red' || state.inet === 'off') {
         tag.textContent = 'FALHA AUTENTICAÇÃO PPPoE / WAN';
-        tag.className = 'f-small font-mono-code text-amber-300 font-bold';
-        card.className = 'rounded-xl p-2.5 border bg-amber-50 border-amber-300 text-amber-950 f-body space-y-1';
+        tag.className = 'font-mono-code text-[11px] font-bold text-amber-300';
+        card.className = 'rounded-xl p-4 border text-xs leading-relaxed space-y-1.5 bg-amber-950/30 border-amber-500/45 text-amber-100';
         card.innerHTML = `
-          <div class="font-extrabold text-amber-950 f-card-title uppercase">🌐 Diagnóstico: Fibra Normal (PON Verde / LOS Off), Mas Internet Vermelha</div>
-          <p><strong>Causa Técnica (Alares Pág. 2 &amp; FGTECH Pág. 2):</strong> O sinal óptico da fibra está 100% perfeito! O problema é exclusivamente lógico: <strong>falha de autenticação PPPoE</strong> (login/senha apagados após o cliente apertar Reset), DNS inválido, cabo WAN desconectado entre ONT e roteador ou <strong>suspensão financeira da conta</strong>.</p>
-          <p><strong>Conduta Operacional:</strong> Não precisa enviar técnico de fibra de rua! (1) Verifique o status financeiro no Hubsoft; (2) Reinicie os equipamentos na ordem certa (1º ONU, 2º Roteador); (3) Acesse a gerência remota da CPE para validar/reconfigurar o usuário e senha PPPoE.</p>
+          <div class="font-extrabold text-amber-300 uppercase">Fibra OK (PON Verde / LOS Off), Mas Internet Vermelha ou Apagada</div>
+          <p><strong>Causa provável:</strong> sinal óptico saudável; falha exclusivamente lógica (credencial <strong>PPPoE</strong> apagada após Reset, DNS, cabo WAN solto entre ONU Bridge e roteador ou bloqueio financeiro).</p>
+          <p><strong>Conduta:</strong> não despachar equipe de fibra externa. (1) Conferir status financeiro no Hubsoft; (2) Reiniciar na ordem correta (1º ONU, 2º Roteador); (3) Validar/reconfigurar PPPoE na gerência remota.</p>
         `;
-      } else if (state.mesh !== 'blue' || state.wifi === 'suspect') {
+      } else if (state.wifi === 'off' || state.mesh !== 'blue') {
         tag.textContent = 'ALERTA WI-FI / REDE MESH';
-        tag.className = 'f-small font-mono-code text-sky-300 font-bold';
-        card.className = 'rounded-xl p-2.5 border bg-blue-50 border-blue-300 text-blue-950 f-body space-y-1';
+        tag.className = 'font-mono-code text-[11px] font-bold text-sky-300';
+        card.className = 'rounded-xl p-4 border text-xs leading-relaxed space-y-1.5 bg-sky-950/35 border-sky-500/45 text-sky-100';
+        const reason = state.wifi === 'off'
+          ? 'O LED Wi-Fi está apagado (rádio desativado pelo botão lateral do aparelho ou no painel de configuração).'
+          : (state.mesh === 'red'
+            ? 'O nó satélite Mesh está com LED Vermelho (desconectado ou sem comunicação de backhaul).'
+            : 'O nó satélite Mesh está com LED Amarelo (distância excessiva ou barreiras entre as torres).');
         card.innerHTML = `
-          <div class="font-extrabold text-blue-950 f-card-title uppercase">📡 Diagnóstico: Link Principal OK, Alerta no Sistema Mesh ou Tráfego Suspeito</div>
-          <p><strong>Causa Técnica (VMIA Págs. 6 e 9):</strong> ${state.mesh === 'red' ? 'O nó secundário Mesh está com <strong>LED Vermelho</strong> (desconectado ou sem comunicação de <em>backhaul</em>).' : (state.mesh === 'yellow' ? 'O nó Mesh está com <strong>LED Amarelo</strong> (distância excessiva ou barreiras entre as unidades).' : 'O LED Wi-Fi pisca intensamente mesmo sem nenhum aparelho conhecido usando a rede (possível invasão ou malware IoT).')}</p>
-          <p><strong>Conduta Operacional:</strong> Aproximar o nó satélite Mesh do roteador principal (ou conectar o backhaul via cabo RJ45), desativar o WPS por segurança e verificar os dispositivos conectados com o aplicativo <strong>Fing</strong>.</p>
+          <div class="font-extrabold text-sky-300 uppercase">Link Principal OK — Atenção no Wi-Fi ou Nó Mesh</div>
+          <p><strong>Causa provável:</strong> ${reason}</p>
+          <p><strong>Conduta:</strong> reativar o rádio Wi-Fi (se apagado) ou aproximar o nó Mesh do roteador principal / interligar o backhaul via cabo RJ45.</p>
         `;
       } else {
         tag.textContent = 'STATUS: 100% OPERACIONAL';
-        tag.className = 'f-small font-mono-code text-emerald-400 font-bold';
-        card.className = 'rounded-xl p-2.5 border bg-emerald-50 border-emerald-300 text-emerald-950 f-body space-y-1';
+        tag.className = 'font-mono-code text-[11px] font-bold text-emerald-400';
+        card.className = 'rounded-xl p-4 border text-xs leading-relaxed space-y-1.5 bg-emerald-950/30 border-emerald-500/45 text-emerald-100';
         card.innerHTML = `
-          <div class="font-extrabold text-emerald-950 f-card-title uppercase">✅ Diagnóstico: Todos os LEDs no Padrão Ideal (Fibra, Autenticação e Mesh OK)</div>
-          <p><strong>Leitura Visual:</strong> <strong>Power Verde</strong> + <strong>PON Verde Fixo</strong> + <strong>LOS Apagado</strong> + <strong>Internet/Wi-Fi Piscando</strong> + <strong>Mesh Azul/Verde</strong>.</p>
-          <p><strong>E se o cliente relatar que "Tudo parece normal nos LEDs, mas não navega"? (VMIA Pág. 9):</strong> Verifique (1) Se é apenas em 1 celular/PC (orientar esquecer a rede Wi-Fi e reconectar ou testar outra porta LAN), (2) Possível travamento de <strong>DNS ou DHCP</strong> (resolver com o ciclo de reinicialização de 30s ligando a ONU primeiro).</p>
+          <div class="font-extrabold text-emerald-300 uppercase">Todos os LEDs no Padrão Ideal</div>
+          <p><strong>Leitura visual:</strong> Power Verde Fixo + PON Verde Fixo + LOS Apagado + Internet/Wi-Fi ativos + Mesh Azul/Verde.</p>
+          <p><strong>E se o cliente relatar que não navega mesmo assim?</strong> Teste se ocorre em todos os dispositivos ou apenas em um, valide bloqueio financeiro e execute o ciclo de reinício de 30s (DNS/DHCP travado).</p>
         `;
       }
     }
 
-    function renderFaqAccordion() {
-      const wrap = document.getElementById('faq-accordion');
-      wrap.innerHTML = FAQ_LIST.map((item, idx) => {
-        const isAct = idx === state.faqIdx;
-        return `
-          <div class="flex flex-col">
-            <button data-faqidx="${idx}" class="w-full text-left px-2.5 py-1 rounded-lg border f-faq-q font-bold transition cursor-pointer flex items-center justify-between gap-2 ${isAct ? 'bg-amz-navy text-white border-amz-navy shadow-sm rounded-b-none' : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'}">
-              <span class="whitespace-normal break-words flex-1">${item.q}</span>
-              <span class="shrink-0 text-xs font-extrabold">${isAct ? '▼' : '➔'}</span>
-            </button>
-            ${isAct ? `
-              <div id="faq-answer-panel" class="bg-blue-50/90 border-x border-b border-blue-300 border-l-4 border-l-amz-red rounded-b-lg px-2.5 py-1 text-slate-800 shadow-sm">
-                <div class="text-[8.5px] font-extrabold uppercase text-amz-red">Resposta Técnica • Dúvida ${idx + 1} de ${FAQ_LIST.length}</div>
-                <p class="f-faq-a text-slate-800">${item.a}</p>
-              </div>
-            ` : ''}
+    function renderFaq() {
+      const wrap = document.getElementById('faq-container');
+      wrap.innerHTML = FAQ_LIST.map((item, idx) => `
+        <details ${idx === 0 ? 'open' : ''} class="sub-box rounded-xl overflow-hidden">
+          <summary class="px-4 py-3 flex items-center justify-between gap-3 font-bold text-slate-100 hover:bg-slate-800/40 transition">
+            <span>${item.q}</span>
+            <span class="chev text-sky-400 transition-transform shrink-0">▾</span>
+          </summary>
+          <div class="px-4 pb-3.5 pt-1 text-slate-300 leading-relaxed border-t border-slate-800/70">
+            ${item.a}
           </div>
-        `;
-      }).join('');
+        </details>
+      `).join('');
     }
 
-    function openFullPopInNewTab() {
-      const popupHtml = `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <title>POP-REDE-07 — Guia Completo de LEDs (Modem, ONU, Roteador e Mesh) e Solução da Luz Vermelha de LOS | Amazonet</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"><\/script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <style>body { font-family: 'Inter', sans-serif; background: #F8FAFC; color: #0F2342; }</style>
-</head>
-<body class="p-8 max-w-4xl mx-auto space-y-6">
-  <header class="bg-[#132B4B] text-white p-6 rounded-2xl shadow">
-    <div class="text-xs font-extrabold uppercase text-amber-300">Amazonet Telecom • Procedimento Operacional Padrão • POP-REDE-07</div>
-    <h1 class="text-2xl font-extrabold mt-1">Guia Completo de LEDs (ONU, Roteador e Mesh) e Como Solucionar a Luz Vermelha de LOS</h1>
-    <p class="text-xs text-slate-300 mt-1">Consolidação técnica integral: FGTECH Store, Alares Internet e VMIA Manutenção &amp; Configuração</p>
-  </header>
+    function initScrollSpy() {
+      const chapters = Array.from(document.querySelectorAll('section[data-chapter]'));
+      const links = Array.from(document.querySelectorAll('#toc-nav a[data-toc]'));
+      if (!chapters.length || !links.length) return;
 
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">1. O Que Significa Cada Luz do Equipamento (ONU, Roteador e Mesh)</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>POWER:</strong> Acesa = ligado; Piscando = boot/atualização de firmware/sincronismo; Apagada ou vermelha = fonte defeituosa ou falta de energia.<br/>• <strong>PON / AUTH:</strong> Verde fixa = autenticada na OLT; Piscando = registrando sinal; Vermelha (com LOS verde) = falha de provisionamento na central.<br/>• <strong>LOS (Loss of Signal):</strong> Apagada = normal; <strong>Vermelha Fixa</strong> = ausência total de sinal óptico (fibra cortada/solta ou queda externa); <strong>Vermelha Piscando</strong> = sinal óptico muito fraco/instável (conector sujo, microdobra &lt; 30 mm, porta esmagando o cabo ou umidade).<br/>• <strong>INTERNET / WAN (Globo):</strong> Verde/Piscando = conectado e trafegando dados; Vermelha = fibra OK, mas falha de autenticação <strong>PPPoE</strong>, DNS ou bloqueio financeiro.<br/>• <strong>WI-FI, WPS e LAN:</strong> Wi-Fi pisca conforme o tráfego sem fio; WPS deve ser desativado por segurança (risco PIN brute force); LAN indica conexão via cabo RJ45.<br/>• <strong>Cores no Sistema Mesh (Backhaul):</strong> Azul/Verde = perfeito; Amarelo = sinal intermediário/distante; Vermelho = nó desconectado/falha no backhaul.</p>
-  </section>
+      const setActive = (id) => {
+        links.forEach(a => a.classList.toggle('active', a.dataset.toc === id));
+      };
 
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">2. Ordem Correta de Reinício e os 7 Passos para Solucionar o LOS Vermelho</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Ordem de Reinicialização (VMIA):</strong> (1) Desligar ONU, roteador e Mesh da tomada por 30 segundos; (2) Ligar <strong>primeiro a ONU</strong> e aguardar 2 a 3 minutos até o PON ficar verde fixo e o LOS apagar; (3) Ligar o roteador e conferir WAN/Internet/DHCP.<br/>• <strong>7 Passos contra LOS Vermelho (FGTECH):</strong> (1) Conferir encaixe do conector SC/APC verde na porta PON até o clique; (2) Inspecionar curvas menores que uma bola de tênis (~30 mm), portas, móveis e roedores; (3) Limpar ponteira com microfibra seca sem fiapos (<strong>nunca olhar diretamente para o laser invisível da fibra!</strong>); (4) Reiniciar por 30s (<strong>nunca apertar o botão Reset de fábrica</strong>, pois apaga Wi-Fi e PPPoE); (5) Verificar se há manutenção regional ou vizinhos afetados; (6) Checar se a conta não está suspensa; (7) Acionar o suporte técnico enviando foto do painel frontal com todas as luzes.</p>
-  </section>
-</body>
-</html>`;
-      const blob = new Blob([popupHtml], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
+      const observer = new IntersectionObserver((entries) => {
+        const visible = entries
+          .filter(e => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length) setActive(visible[0].target.dataset.chapter);
+      }, { rootMargin: '-10% 0px -65% 0px', threshold: 0.05 });
+
+      chapters.forEach(sec => observer.observe(sec));
+      links.forEach(a => a.addEventListener('click', () => setActive(a.dataset.toc)));
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-      renderTabs();
-      renderLedSimulator();
-      renderFaqAccordion();
-
-      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.tab = parseInt(btn.dataset.tab, 10);
-          renderTabs();
-        });
-      });
-
-      document.getElementById('btn-prev-tab').addEventListener('click', () => {
-        if (state.tab > 1) {
-          state.tab--;
-          renderTabs();
-        }
-      });
-      document.getElementById('btn-next-tab').addEventListener('click', () => {
-        state.tab = state.tab < 6 ? state.tab + 1 : 1;
-        renderTabs();
-      });
-
-      document.getElementById('btn-jump-sim').addEventListener('click', () => {
-        state.tab = 4;
-        renderTabs();
-      });
+      document.getElementById('los-mask-text').textContent = LOS_MASK;
+      applyPreset('normal');
+      renderFaq();
+      initScrollSpy();
 
       document.querySelectorAll('.sim-preset-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('.sim-preset-btn').forEach(b => {
-            b.className = 'sim-preset-btn bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-1 px-1.5 rounded-lg cursor-pointer';
-          });
-          btn.className = 'sim-preset-btn bg-amz-navy text-white font-extrabold py-1 px-1.5 rounded-lg cursor-pointer';
-          applyPreset(btn.dataset.preset);
-        });
+        btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
       });
 
       [
@@ -1120,34 +844,32 @@ FOTO DO PAINEL FRONTAL ANEXADA? ( ) Sim  | INÍCIO DA FALHA: </pre>
       ].forEach(([id, key]) => {
         document.getElementById(id).addEventListener('change', (e) => {
           state[key] = e.target.value;
+          state.activePreset = '';
+          renderPresetButtons();
           renderLedSimulator();
         });
       });
 
       document.getElementById('btn-copy-los-mask').addEventListener('click', () => {
-        const mask = document.getElementById('los-mask-text').textContent;
+        const done = () => showToast('✓ Máscara de Diagnóstico de LEDs/LOS copiada!');
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(mask).then(() => showToast('✓ Máscara de Diagnóstico de LEDs/LOS copiada!'));
+          navigator.clipboard.writeText(LOS_MASK).then(done).catch(() => fallbackCopy(LOS_MASK, done));
         } else {
-          const ta = document.createElement('textarea');
-          ta.value = mask;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          document.body.removeChild(ta);
-          showToast('✓ Máscara de Diagnóstico de LEDs/LOS copiada!');
+          fallbackCopy(LOS_MASK, done);
         }
       });
 
-      document.getElementById('faq-accordion').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-faqidx]');
-        if (btn) {
-          state.faqIdx = parseInt(btn.dataset.faqidx, 10);
-          renderFaqAccordion();
-        }
-      });
-
-      document.getElementById('btn-open-full-pop').addEventListener('click', openFullPopInNewTab);
+      function fallbackCopy(text, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+        cb();
+      }
     });
   </script>
 </body>
