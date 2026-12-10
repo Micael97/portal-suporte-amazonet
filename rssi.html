@@ -2,869 +2,628 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>POP — SNR, RSSI e dBm no Wi-Fi: Diagnóstico e Fluxograma | Amazonet</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MANUAL-WIFI-03 — RSSI, dBm e SNR no Wi-Fi | Amazonet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <style>
     * {
       box-sizing: border-box;
-      margin: 0;
-      padding: 0;
       -webkit-font-smoothing: antialiased;
     }
+    html {
+      scroll-behavior: smooth;
+    }
     html, body {
-      width: 100vw;
-      height: 100vh;
-      max-width: 100vw;
-      max-height: 100vh;
-      overflow: hidden !important;
+      margin: 0;
+      padding: 0;
+      background-color: #02040a;
+      color: #e2e8f0;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background-color: #F4F6F9;
-      color: #0F2342;
+    }
+    body {
+      background-image:
+        radial-gradient(ellipse 65% 40% at 85% 0%, rgba(14, 165, 233, 0.16), transparent 70%),
+        radial-gradient(ellipse 55% 40% at 10% 100%, rgba(29, 78, 216, 0.16), transparent 70%);
+      min-height: 100vh;
     }
     .font-mono-num {
-      font-family: 'JetBrains Mono', monospace;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    #pop-root {
-      width: 100vw;
-      height: 100vh;
-      overflow: hidden !important;
-      display: flex;
-      flex-direction: column;
-      padding: clamp(5px, 0.8vh, 10px) clamp(8px, 1vw, 14px);
-      gap: clamp(5px, 0.75vh, 8px);
+    .glass-box {
+      background: rgba(7, 16, 34, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
     }
-    .bg-amz-navy { background-color: #132B4B; }
-    .bg-amz-navy-light { background-color: #1C3D6B; }
-    .bg-amz-red { background-color: #E30613; }
-    .text-amz-navy { color: #132B4B; }
-    .text-amz-red { color: #E30613; }
-    .border-amz-navy { border-color: #132B4B; }
-
-    .pop-tab-btn {
+    .sub-box {
+      background: rgba(3, 9, 22, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .toc-link {
+      border-left: 2px solid transparent;
       transition: all 0.15s ease;
-      white-space: nowrap;
     }
-    .pop-tab-btn.active-tab {
-      background-color: #132B4B;
-      color: #FFFFFF;
+    .toc-link:hover {
+      background: rgba(14, 165, 233, 0.10);
+      color: #e0f2fe;
+    }
+    .toc-link.active {
+      background: rgba(14, 165, 233, 0.18);
+      border-left-color: #38bdf8;
+      color: #7dd3fc;
       font-weight: 700;
-      box-shadow: 0 1px 3px rgba(19, 43, 75, 0.25);
     }
     input[type="range"] {
-      accent-color: #132B4B;
+      accent-color: #38bdf8;
     }
-    .flow-box {
-      transition: all 0.15s ease;
+    section[data-chapter] {
+      scroll-margin-top: 20px;
     }
-    .flow-box:hover {
-      transform: translateY(-1px);
+    details summary {
+      cursor: pointer;
+      list-style: none;
     }
-    .flow-arrow {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #64748B;
-      font-weight: 800;
-      font-size: 13px;
-      flex-shrink: 0;
+    details summary::-webkit-details-marker {
+      display: none;
     }
+    details[open] summary .chev {
+      transform: rotate(180deg);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #02040a; }
+    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.48); }
   </style>
 </head>
-<body>
-  <div id="pop-root">
-    <!-- CABEÇALHO EM 2 LINHAS (SEM SOBREPOSIÇÃO E 100% RESPONSIVO) -->
-    <header class="w-full bg-white rounded-xl shadow-sm border border-slate-200 px-3 py-1.5 flex flex-col gap-1.5 shrink-0">
-      <!-- Linha 1: Selo POP + Título + Botões de Ação -->
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 min-w-0 flex-1">
-          <div class="bg-amz-navy text-white px-2.5 py-1 rounded-lg text-center shrink-0 shadow-sm flex items-center gap-1.5">
-            <span class="text-[9.5px] font-extrabold uppercase tracking-wider text-sky-300">POP-WIFI-03</span>
-            <span class="text-white/30">|</span>
-            <span class="text-[10px] font-bold text-white uppercase">Procedimento Operacional Padrão</span>
-          </div>
-          <h1 class="font-extrabold text-amz-navy text-xs sm:text-sm md:text-base tracking-tight truncate">
-            RSSI, dBm e SNR no Wi-Fi: O Que Significam, Fluxograma de Diagnóstico e Como Medir na Prática
-          </h1>
+<body class="p-3 sm:p-5">
+  <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- SUMÁRIO LATERAL FIXO -->
+    <aside class="lg:col-span-3 lg:sticky lg:top-4 glass-box rounded-2xl p-3.5 space-y-3">
+      <div class="border-b border-slate-800 pb-2.5 space-y-1">
+        <span class="inline-block px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+          MANUAL-WIFI-03
+        </span>
+        <div class="text-xs font-extrabold text-white leading-snug">
+          RSSI, dBm e SNR no Wi-Fi
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button id="btn-jump-sim" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] cursor-pointer shadow-sm flex items-center gap-1" title="Abrir calculadora e simulador de SNR e RSSI">
-            <span>🧮 Simulador SNR</span>
-          </button>
-          <button id="btn-open-full-pop" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-[11px] cursor-pointer shadow-sm flex items-center gap-1" title="Abrir POP Completo em nova guia">
-            <span>↗ Ver POP Completo</span>
-          </button>
-        </div>
+        <div class="text-[10px] text-slate-400">Sumário do Manual (ordem de leitura)</div>
       </div>
 
-      <!-- Linha 2: 6 Abas de Navegação do POP -->
-      <nav class="w-full grid grid-cols-6 gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200" aria-label="Abas do POP de SNR e RSSI">
-        <button data-tab="1" class="pop-tab-btn active-tab py-1 px-1.5 rounded-md text-[10.5px] text-center cursor-pointer truncate">1. Conceitos: RSSI, dBm &amp; SNR</button>
-        <button data-tab="2" class="pop-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">2. Fluxogramas Funcionais (3)</button>
-        <button data-tab="3" class="pop-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">3. Tabelas &amp; Calculadora SNR</button>
-        <button data-tab="4" class="pop-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">4. Como Medir (5 Etapas)</button>
-        <button data-tab="5" class="pop-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">5. Problemas &amp; Soluções</button>
-        <button data-tab="6" class="pop-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">6. FAQ Rápido (10 Dúvidas)</button>
+      <nav id="toc-nav" class="flex flex-col space-y-0.5 text-xs text-slate-300">
+        <a href="#cap-1" data-toc="cap-1" class="toc-link active px-2.5 py-2 rounded-r-lg">1. Conceitos: RSSI, dBm &amp; SNR</a>
+        <a href="#cap-2" data-toc="cap-2" class="toc-link px-2.5 py-2 rounded-r-lg">2. Tabelas &amp; Simulador SNR</a>
+        <a href="#cap-3" data-toc="cap-3" class="toc-link px-2.5 py-2 rounded-r-lg">3. Como Medir (5 Etapas)</a>
+        <a href="#cap-4" data-toc="cap-4" class="toc-link px-2.5 py-2 rounded-r-lg">4. Vistoria por Ambiente</a>
+        <a href="#cap-5" data-toc="cap-5" class="toc-link px-2.5 py-2 rounded-r-lg">5. Problemas &amp; Soluções</a>
+        <a href="#cap-6" data-toc="cap-6" class="toc-link px-2.5 py-2 rounded-r-lg">6. FAQ Operacional (8 Dúvidas)</a>
       </nav>
-    </header>
 
-    <!-- ÁREA CENTRAL PROPORCIONAL (ZERO SCROLL) -->
-    <main class="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
+      <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+        <span class="text-slate-400">Atalhos rápidos:</span>
+        <div class="flex gap-1.5">
+          <a href="#sim-snr" class="px-2 py-1 rounded bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 font-semibold transition">SNR</a>
+          <a href="#cap-4" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold transition">Cômodos</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- COLUNA PRINCIPAL DE LEITURA LINEAR -->
+    <main class="lg:col-span-9 space-y-6 pb-10">
+
+      <!-- CAPA DO MANUAL -->
+      <header class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+            Manual Técnico • MANUAL-WIFI-03
+          </span>
+          <span class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-semibold text-slate-300">
+            Diagnóstico Wi-Fi • Intensidade × Qualidade
+          </span>
+        </div>
+        <h1 class="text-lg sm:text-2xl font-extrabold text-white tracking-tight leading-snug">
+          RSSI, dBm e SNR no Wi-Fi: Como Diagnosticar Cobertura, Ruído e Retransmissões na Prática
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
+          Avaliar uma rede Wi-Fi apenas pela velocidade contratada ou pelas "barrinhas" do celular gera diagnósticos incorretos. A estabilidade real depende de dois indicadores conjuntos: <strong class="text-white">intensidade do sinal (RSSI em dBm)</strong> e <strong class="text-white">qualidade frente ao ruído (SNR em dB)</strong>.
+        </p>
+      </header>
 
       <!-- =========================================================
-           ABA 1: CONCEITOS FUNDAMENTAIS — RSSI, dBm e SNR + FÓRMULA
+           CAPÍTULO 1: CONCEITOS FUNDAMENTAIS
            ========================================================= -->
-      <section id="tab-1" class="tab-panel flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
-        <!-- Coluna Esquerda: RSSI e dBm (Intensidade) + Relação entre eles -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+      <section id="cap-1" data-chapter="cap-1" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
-              <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-blue-700 text-white font-extrabold text-[10.5px]">INTENSIDADE DO SINAL</span>
-                <h2 class="text-xs font-extrabold text-amz-navy uppercase">O que são RSSI e dBm no Wi-Fi?</h2>
-              </div>
-              <span class="text-[10px] font-bold text-slate-500">Força de Chegada</span>
-            </div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 1</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">O que são RSSI, dBm e SNR?</h2>
+          </div>
+          <span class="font-mono-num text-xs bg-slate-950 border border-emerald-500/40 px-3 py-1 rounded-lg text-emerald-300 font-bold">
+            SNR (dB) = RSSI (dBm) − Ruído (dBm)
+          </span>
+        </div>
 
-            <p class="text-[10.5px] text-slate-700 leading-snug mb-2">
-              Avaliar o Wi-Fi apenas pela velocidade contratada ou pelas "barrinhas" do celular é um erro comum. A estabilidade real depende da <strong>intensidade do sinal (RSSI em dBm)</strong> e da <strong>qualidade frente ao ruído (SNR em dB)</strong>:
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="sub-box rounded-xl p-4 space-y-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="font-extrabold text-sky-300">1. RSSI</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 font-semibold">Intensidade</span>
+            </div>
+            <div class="text-[10px] text-slate-400 font-mono-num">Received Signal Strength Indicator</div>
+            <p class="text-slate-300 leading-relaxed">
+              Indica a <strong class="text-white">força com que o sinal chega</strong> ao celular, notebook ou CPE após perdas por distância, paredes e obstáculos.
             </p>
-
-            <div class="grid grid-cols-2 gap-2 mb-2">
-              <div class="bg-blue-50/80 border border-blue-200 rounded-xl p-2">
-                <div class="font-extrabold text-xs text-blue-950">📡 1. O que é RSSI?</div>
-                <div class="text-[9.5px] font-bold text-blue-700 mb-0.5">Received Signal Strength Indicator</div>
-                <p class="text-[10px] text-slate-700 leading-tight">
-                  Chamado no Brasil de <strong>Indicador de Intensidade do Sinal Recebido</strong>. Analisa a força do sinal que chega ao celular, notebook ou CPE após possíveis perdas de antena, cabo ou obstáculos.
-                </p>
-              </div>
-              <div class="bg-indigo-50/80 border border-indigo-200 rounded-xl p-2">
-                <div class="font-extrabold text-xs text-indigo-950">📏 2. O que é dBm?</div>
-                <div class="text-[9.5px] font-bold text-indigo-700 mb-0.5">Decibel-milliwatt (Unidade)</div>
-                <p class="text-[10px] text-slate-700 leading-tight">
-                  É a <strong>unidade de medida</strong> usada para expressar o RSSI. Usa números negativos: <strong>quanto mais próximo de zero, melhor e mais forte é o sinal</strong> (ex: <strong>-30 dBm</strong> é excelente; <strong>-80 dBm</strong> é péssimo).
-                </p>
-              </div>
-            </div>
-
-            <!-- Relação direta RSSI x dBm -->
-            <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700 flex items-center justify-between gap-2">
-              <div class="text-[10.5px]">
-                <span class="text-amber-300 font-extrabold uppercase">🔗 Relação Prática:</span>
-                Na maioria dos equipamentos, o <strong>RSSI é representado em dBm</strong>:
-              </div>
-              <div class="flex gap-1.5 shrink-0 font-mono-num text-[10px]">
-                <span class="bg-blue-900/80 border border-blue-400 px-2 py-0.5 rounded text-blue-200">RSSI = Conceito</span>
-                <span class="bg-indigo-900/80 border border-indigo-400 px-2 py-0.5 rounded text-indigo-200">dBm = Unidade</span>
-              </div>
-            </div>
           </div>
 
-          <div class="bg-amber-50 border border-amber-200 rounded-lg p-2 text-[10px] text-amber-950 leading-snug">
-            <strong>💡 Regra de Bolso do RSSI:</strong> Se o nível de RSSI for bom (ex: <strong>-50 dBm</strong>) e mesmo assim o cliente tiver lentidão ou quedas, o problema está na <strong>interferência do ambiente</strong> — e é aí que entra o <strong>SNR</strong>!
-          </div>
-        </div>
-
-        <!-- Coluna Direita: O que é SNR + Analogia do Metrô + Retransmissões + Fórmula -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
-              <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-emerald-700 text-white font-extrabold text-[10.5px]">QUALIDADE DO SINAL</span>
-                <h2 class="text-xs font-extrabold text-amz-navy uppercase">O que é SNR (Signal-to-Noise Ratio)?</h2>
-              </div>
-              <span class="font-mono-num text-[10.5px] bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded font-bold text-emerald-900">
-                SNR = RSSI (dBm) − Ruído (dBm)
-              </span>
+          <div class="sub-box rounded-xl p-4 space-y-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="font-extrabold text-indigo-300">2. dBm</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 font-semibold">Unidade</span>
             </div>
-
-            <p class="text-[10.5px] text-slate-700 leading-snug mb-1.5">
-              O <strong>SNR (Razão Sinal-Ruído)</strong> é expresso em <strong>Decibel (dB)</strong> e analisa a <strong>qualidade real do sinal</strong> comparando a força do sinal Wi-Fi com a potência do ruído/interferência sobreposto a ele:
+            <div class="text-[10px] text-slate-400 font-mono-num">Decibel-milliwatt</div>
+            <p class="text-slate-300 leading-relaxed">
+              É a <strong class="text-white">unidade de medida</strong> usada para expressar o RSSI em números negativos: <strong class="text-white">quanto mais perto de zero, mais forte é o sinal</strong> (-50 dBm é muito mais forte que -80 dBm).
             </p>
-
-            <div class="grid grid-cols-2 gap-2 mb-2">
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
-                <div class="font-extrabold text-[11px] text-amz-navy">🚇 Analogia da Estação de Metrô</div>
-                <p class="text-[10px] text-slate-600 leading-tight mt-0.5">
-                  Em uma estação vazia e silenciosa, duas pessoas conversam facilmente (<strong>SNR alto</strong>). Se a estação estiver lotada e com o trem passando, o barulho impede a compreensão (<strong>SNR baixo</strong>), piorando se estiverem longe.
-                </p>
-              </div>
-              <div class="bg-rose-50/70 border border-rose-200 rounded-xl p-2">
-                <div class="font-extrabold text-[11px] text-rose-950">🔄 O Desafio das Retransmissões</div>
-                <p class="text-[10px] text-slate-700 leading-tight mt-0.5">
-                  Com muito ruído (SNR baixo), o AP não entende os pacotes e pede para o dispositivo <strong>retransmitir os dados várias vezes</strong>. Quanto mais retransmissões, mais lenta e instável fica a internet!
-                </p>
-              </div>
-            </div>
-
-            <!-- Comparativo Visual: Por que o Wi-Fi fica ruim mesmo com "Sinal Cheio"? -->
-            <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700">
-              <div class="text-[10px] font-extrabold text-amber-300 uppercase mb-1">
-                ⚠️ Por que o cliente pode ter "Sinal Cheio" no celular e Wi-Fi Ruim?
-              </div>
-              <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
-                <div class="bg-emerald-950/90 border border-emerald-500/50 rounded-lg p-1.5">
-                  <div class="font-bold text-emerald-300">✔ Sinal Forte (RSSI)</div>
-                  <div class="text-[9.5px] text-slate-300">Ex: -50 dBm (Barrinhas cheias)</div>
-                </div>
-                <div class="bg-rose-950/90 border border-rose-500/50 rounded-lg p-1.5">
-                  <div class="font-bold text-rose-300">✖ Mas Muito Ruído</div>
-                  <div class="text-[9.5px] text-slate-300">Micro-ondas / Canais vizinhos</div>
-                </div>
-                <div class="bg-amber-950/90 border border-amber-500/50 rounded-lg p-1.5">
-                  <div class="font-bold text-amber-300">⚡ Resultado: SNR Baixo</div>
-                  <div class="text-[9.5px] text-slate-300">Alta retransmissão e travamento</div>
-                </div>
-              </div>
-            </div>
           </div>
 
-          <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2 text-[10px] text-emerald-950 flex items-center justify-between">
-            <span><strong>Síntese Técnica:</strong> <strong>dBm (RSSI)</strong> mostra a <em>intensidade</em> • <strong>SNR (dB)</strong> mostra a <em>qualidade</em>. <strong>Ambos precisam estar bons!</strong></span>
-            <button onclick="switchTab(2)" class="px-2 py-0.5 bg-amz-navy text-white rounded font-bold text-[10px] cursor-pointer shrink-0">Ver Fluxogramas ➔</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ABA 2: 3 FLUXOGRAMAS FUNCIONAIS INTERATIVOS (SNR, MEDIÇÃO E DECISÃO)
-           ========================================================= -->
-      <section id="tab-2" class="tab-panel hidden flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-        <!-- Fluxograma 1: Como o Ruído Afeta o SNR e Gera Retransmissões -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-amz-navy text-white font-extrabold text-[10.5px]">FLUXOGRAMA 1 • FÍSICA DO SNR</span>
-              <span class="font-extrabold text-xs text-amz-navy uppercase">Da Emissão do Sinal até as Retransmissões ou Estabilidade</span>
+          <div class="sub-box rounded-xl p-4 space-y-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="font-extrabold text-emerald-300">3. SNR</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 font-semibold">Qualidade (dB)</span>
             </div>
-            <span class="font-mono-num text-[10.5px] font-bold text-slate-600">SNR (dB) = RSSI (dBm) − Ruído (dBm)</span>
-          </div>
-          <div class="grid grid-cols-11 items-center gap-1 text-center my-auto">
-            <div class="col-span-2 flow-box bg-blue-50 border border-blue-200 rounded-lg p-1.5">
-              <div class="text-[9px] font-extrabold text-blue-900 uppercase">1. Roteador / AP</div>
-              <div class="font-bold text-[11px] text-amz-navy">Envia Sinal Wi-Fi</div>
-              <div class="text-[9.5px] text-slate-600">Chega como RSSI (dBm)</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 flow-box bg-amber-50 border border-amber-300 rounded-lg p-1.5">
-              <div class="text-[9px] font-extrabold text-amber-900 uppercase">2. Meio Ambiente</div>
-              <div class="font-bold text-[11px] text-amber-950">Fontes de Ruído RF</div>
-              <div class="text-[9.5px] text-amber-800">Micro-ondas / Vizinhos</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 flow-box bg-slate-100 border border-slate-300 rounded-lg p-1.5">
-              <div class="text-[9px] font-extrabold text-slate-600 uppercase">3. Relação Sinal-Ruído</div>
-              <div class="font-bold text-[11px] text-amz-navy">Cálculo do SNR</div>
-              <div class="text-[9.5px] text-slate-700 font-mono-num">Força Sinal vs. Ruído</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 flow-box bg-rose-50 border border-rose-200 rounded-lg p-1.5">
-              <div class="text-[9px] font-extrabold text-amz-red uppercase">Se SNR Baixo (&lt; 20 dB)</div>
-              <div class="font-bold text-[11px] text-rose-950">Retransmissões 🔄</div>
-              <div class="text-[9.5px] text-amz-red">AP pede reenvio ➔ Lentidão</div>
-            </div>
-            <div class="flow-arrow">ou</div>
-            <div class="col-span-1 flow-box bg-emerald-50 border border-emerald-300 rounded-lg p-1.5">
-              <div class="text-[8.5px] font-extrabold text-emerald-900 uppercase">SNR ≥ 25 dB</div>
-              <div class="font-bold text-[10px] text-emerald-950 leading-tight">Tráfego Limpo 🚀</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Fluxograma 2: Árvore de Decisão no Atendimento e Suporte Técnico -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-amz-red text-white font-extrabold text-[10.5px]">FLUXOGRAMA 2 • DECISÃO NO SUPORTE</span>
-              <span class="font-extrabold text-xs text-amz-navy uppercase">Diagnóstico Cruzado: Intensidade (RSSI) × Qualidade (SNR)</span>
-            </div>
-            <span class="text-[10.5px] font-bold text-slate-600">Leitura via App (WiFi Analyzer / nPerf) ou Gerência Remota CPE</span>
-          </div>
-          <div class="grid grid-cols-11 items-center gap-1 text-center my-auto">
-            <div class="col-span-2 flow-box bg-slate-900 text-white rounded-lg p-1.5">
-              <div class="text-[9px] font-extrabold text-sky-300 uppercase">1. Reclamação</div>
-              <div class="font-bold text-[11px]">Wi-Fi Lento / Caindo</div>
-              <div class="text-[9.5px] text-slate-300">Não olhar só "barrinhas"!</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 flow-box bg-amber-50 border border-amber-300 rounded-lg p-1.5">
-              <div class="text-[9px] font-extrabold text-amber-900 uppercase">Cenário A: Interferência</div>
-              <div class="font-bold text-[10.5px] text-amber-950">RSSI Bom (-50) + SNR Ruim</div>
-              <div class="text-[9px] text-amber-800">Mudar Canal / 5GHz / Afastar Ruído</div>
-            </div>
-            <div class="flow-arrow">|</div>
-            <div class="col-span-2 flow-box bg-rose-50 border border-rose-300 rounded-lg p-1.5">
-              <div class="text-[9px] font-extrabold text-amz-red uppercase">Cenário B: Cobertura</div>
-              <div class="font-bold text-[10.5px] text-rose-950">RSSI Fraco (-75 a -85 dBm)</div>
-              <div class="text-[9px] text-rose-800">Centralizar AP / Instalar Mesh</div>
-            </div>
-            <div class="flow-arrow">|</div>
-            <div class="col-span-2 flow-box bg-indigo-50 border border-indigo-200 rounded-lg p-1.5">
-              <div class="text-[9px] font-extrabold text-indigo-900 uppercase">Por que não subir TX?</div>
-              <div class="font-bold text-[10.5px] text-indigo-950">Gritar no Metrô 🚇</div>
-              <div class="text-[9px] text-indigo-800">Aproxime o AP ou use células extras</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 flow-box bg-emerald-50 border border-emerald-300 rounded-lg p-1.5">
-              <div class="text-[8.5px] font-extrabold text-emerald-900 uppercase">Validação</div>
-              <div class="font-bold text-[10px] text-emerald-950 leading-tight">Testar no nPerf</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Fluxograma 3: Passo a Passo de Medição Prática em 5 Etapas -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-emerald-700 text-white font-extrabold text-[10.5px]">FLUXOGRAMA 3 • MEDIÇÃO EM 5 ETAPAS</span>
-              <span class="font-extrabold text-xs text-amz-navy uppercase">Procedimento Prático de Vistoria de Sinal Wi-Fi na Residência</span>
-            </div>
-            <span class="text-[10.5px] font-bold text-emerald-800">Apps: WiFi Analyzer • nPerf • Fing</span>
-          </div>
-          <div class="grid grid-cols-9 items-center gap-1 text-center my-auto">
-            <div class="col-span-1 flow-box bg-slate-100 border border-slate-300 rounded-lg p-1.5">
-              <div class="text-[8.5px] font-extrabold text-slate-500 uppercase">Etapa 1</div>
-              <div class="font-bold text-[10.5px] text-amz-navy">Abrir App</div>
-              <div class="text-[9px] text-slate-600">WiFi Analyzer</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 flow-box bg-blue-50 border border-blue-200 rounded-lg p-1.5">
-              <div class="text-[8.5px] font-extrabold text-blue-800 uppercase">Etapa 2 • Cômodos</div>
-              <div class="font-bold text-[10.5px] text-blue-950">Medir Sinal (dBm)</div>
-              <div class="text-[9px] text-blue-800">Sala (-50) vs Quarto (-75)</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 flow-box bg-indigo-50 border border-indigo-200 rounded-lg p-1.5">
-              <div class="text-[8.5px] font-extrabold text-indigo-800 uppercase">Etapa 3 • Espectro</div>
-              <div class="font-bold text-[10.5px] text-indigo-950">Olhar Interferência</div>
-              <div class="text-[9px] text-indigo-800">Redes vizinhas e canais</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 flow-box bg-amber-50 border border-amber-300 rounded-lg p-1.5">
-              <div class="text-[8.5px] font-extrabold text-amber-900 uppercase">Etapa 4</div>
-              <div class="font-bold text-[10.5px] text-amber-950">Avaliar SNR</div>
-              <div class="text-[9px] text-amber-800">Sinal − Ruído</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 flow-box bg-emerald-50 border border-emerald-300 rounded-lg p-1.5">
-              <div class="text-[8.5px] font-extrabold text-emerald-900 uppercase">Etapa 5</div>
-              <div class="font-bold text-[10px] text-emerald-950">nPerf Geral</div>
-              <div class="text-[8.5px] text-emerald-800">Ping e Jitter</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ABA 3: TABELAS OFICIAIS DE NÍVEIS (RSSI e SNR) & SIMULADOR INTERATIVO
-           ========================================================= -->
-      <section id="tab-3" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
-        <!-- Coluna Esquerda: Tabelas de Referência RSSI (dBm) e SNR (dB) -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <h2 class="text-xs font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1 mb-1.5">
-              📊 Tabelas de Referência Operacional: RSSI (dBm) e SNR (dB)
-            </h2>
-
-            <!-- Tabela 1: Níveis de RSSI em dBm -->
-            <div class="text-[10px] font-extrabold text-blue-900 uppercase mb-1">1. Escala de Intensidade do Sinal Recebido — RSSI (dBm):</div>
-            <div class="overflow-hidden rounded-lg border border-slate-300 mb-2">
-              <table class="w-full text-left border-collapse text-[10px]">
-                <thead>
-                  <tr class="bg-amz-navy text-white uppercase text-[9.5px]">
-                    <th class="py-1 px-2 border-r border-slate-600 w-24">Valor dBm</th>
-                    <th class="py-1 px-2 border-r border-slate-600 w-32">Classificação</th>
-                    <th class="py-1 px-2">Interpretação na Prática</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200">
-                  <tr class="bg-emerald-50/80">
-                    <td class="py-1 px-2 font-mono-num font-extrabold text-emerald-800 border-r border-slate-200">-30 dBm</td>
-                    <td class="py-1 px-2 font-bold text-emerald-900 border-r border-slate-200">Extremamente Forte</td>
-                    <td class="py-1 px-2 text-slate-700">Sinal de máxima qualidade (colado ao AP).</td>
-                  </tr>
-                  <tr class="bg-emerald-50/40">
-                    <td class="py-1 px-2 font-mono-num font-extrabold text-emerald-700 border-r border-slate-200">-50 dBm</td>
-                    <td class="py-1 px-2 font-bold text-emerald-800 border-r border-slate-200">Excelente / Muito Bom</td>
-                    <td class="py-1 px-2 text-slate-700">Sinal ideal no mesmo cômodo (ex: Sala).</td>
-                  </tr>
-                  <tr class="bg-blue-50/60">
-                    <td class="py-1 px-2 font-mono-num font-extrabold text-blue-800 border-r border-slate-200">-60 dBm</td>
-                    <td class="py-1 px-2 font-bold text-blue-900 border-r border-slate-200">Sinal Bom</td>
-                    <td class="py-1 px-2 text-slate-700">Conexão estável para streaming e trabalho.</td>
-                  </tr>
-                  <tr class="bg-amber-50/70">
-                    <td class="py-1 px-2 font-mono-num font-extrabold text-amber-800 border-r border-slate-200">-70 dBm</td>
-                    <td class="py-1 px-2 font-bold text-amber-900 border-r border-slate-200">Aceitável (Limite)</td>
-                    <td class="py-1 px-2 text-slate-700">Atenuado por paredes; sensível a ruído.</td>
-                  </tr>
-                  <tr class="bg-rose-50/70">
-                    <td class="py-1 px-2 font-mono-num font-extrabold text-amz-red border-r border-slate-200">-80 a -90 dBm</td>
-                    <td class="py-1 px-2 font-bold text-rose-900 border-r border-slate-200">Fraco / Sem Conexão</td>
-                    <td class="py-1 px-2 text-slate-700">-80 dBm = péssimo; -90 dBm = sem conexão.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <!-- Tabela 2: Níveis de SNR em dB (Unificando Anlix + VMIA) -->
-            <div class="text-[10px] font-extrabold text-emerald-900 uppercase mb-1">2. Escala de Qualidade Sinal-Ruído — SNR (dB):</div>
-            <div class="overflow-hidden rounded-lg border border-slate-300">
-              <table class="w-full text-left border-collapse text-[10px]">
-                <thead>
-                  <tr class="bg-amz-navy text-white uppercase text-[9.5px]">
-                    <th class="py-1 px-2 border-r border-slate-600 w-28">Faixa de SNR</th>
-                    <th class="py-1 px-2 border-r border-slate-600 w-28">Qualidade</th>
-                    <th class="py-1 px-2">Impacto na Transferência de Dados</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200">
-                  <tr class="bg-emerald-50/80">
-                    <td class="py-1 px-2 font-mono-num font-extrabold text-emerald-800 border-r border-slate-200">≥ 29 a 40+ dB</td>
-                    <td class="py-1 px-2 font-bold text-emerald-900 border-r border-slate-200">Ótimo / Excelente</td>
-                    <td class="py-1 px-2 text-slate-700">Interferência praticamente imperceptível.</td>
-                  </tr>
-                  <tr class="bg-blue-50/60">
-                    <td class="py-1 px-2 font-mono-num font-extrabold text-blue-800 border-r border-slate-200">20 a 28 dB (25–40)</td>
-                    <td class="py-1 px-2 font-bold text-blue-900 border-r border-slate-200">Boa Qualidade</td>
-                    <td class="py-1 px-2 text-slate-700">Sinal limpo com interferência leve apenas.</td>
-                  </tr>
-                  <tr class="bg-amber-50/70">
-                    <td class="py-1 px-2 font-mono-num font-extrabold text-amber-800 border-r border-slate-200">11 a 20 dB (15–25)</td>
-                    <td class="py-1 px-2 font-bold text-amber-900 border-r border-slate-200">Aceitável / Ruído Alto</td>
-                    <td class="py-1 px-2 text-slate-700">Sincroniza e transmite, mas já sofre ruído.</td>
-                  </tr>
-                  <tr class="bg-rose-50/70">
-                    <td class="py-1 px-2 font-mono-num font-extrabold text-amz-red border-r border-slate-200">≤ 10 a 15 dB</td>
-                    <td class="py-1 px-2 font-bold text-rose-900 border-r border-slate-200">Ruim / Crítico</td>
-                    <td class="py-1 px-2 text-slate-700">Alta interferência, retransmissões e quedas.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <!-- Coluna Direita: Calculadora e Simulador Interativo SNR = RSSI - Ruído -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-2">
-              <div>
-                <h3 class="text-xs font-extrabold text-amz-navy uppercase">🧮 Simulador Prático: SNR = RSSI (dBm) − Ruído (dBm)</h3>
-                <p class="text-[10px] text-slate-500">Mova os controles ou clique nos cenários prontos para diagnosticar</p>
-              </div>
-              <div class="flex gap-1">
-                <button id="btn-preset-ideal" class="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 rounded text-[9.5px] font-bold cursor-pointer">Ideal</button>
-                <button id="btn-preset-trap" class="px-2 py-0.5 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded text-[9.5px] font-bold cursor-pointer" title="Sinal Forte (-52 dBm) mas com Muito Ruído (-66 dBm)">Sinal Forte c/ Ruído</button>
-                <button id="btn-preset-longe" class="px-2 py-0.5 bg-rose-100 hover:bg-rose-200 text-rose-900 rounded text-[9.5px] font-bold cursor-pointer">Quarto Longe</button>
-              </div>
-            </div>
-
-            <!-- Sliders RSSI e Ruído -->
-            <div class="space-y-2 mb-2">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <div class="flex justify-between text-[11px] font-bold mb-0.5">
-                  <span class="text-blue-900">1. Intensidade do Sinal Recebido — RSSI (dBm):</span>
-                  <span id="lbl-val-rssi" class="font-mono-num text-blue-700 font-extrabold">-55 dBm</span>
-                </div>
-                <input id="inp-rssi" type="range" min="-90" max="-30" step="1" value="-55" class="w-full cursor-pointer" />
-                <div class="flex justify-between text-[9px] font-mono-num text-slate-500">
-                  <span>-90 dBm (Sem sinal)</span>
-                  <span>-75 dBm (Fraco)</span>
-                  <span>-60 dBm (Bom)</span>
-                  <span>-50 dBm (Excelente)</span>
-                  <span>-30 dBm (Máx)</span>
-                </div>
-              </div>
-
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <div class="flex justify-between text-[11px] font-bold mb-0.5">
-                  <span class="text-amz-red">2. Potência do Ruído / Interferência no Ambiente (dBm):</span>
-                  <span id="lbl-val-noise" class="font-mono-num text-amz-red font-extrabold">-85 dBm</span>
-                </div>
-                <input id="inp-noise" type="range" min="-100" max="-55" step="1" value="-85" class="w-full cursor-pointer" />
-                <div class="flex justify-between text-[9px] font-mono-num text-slate-500">
-                  <span>-100 dBm (Ambiente Limpo)</span>
-                  <span>-85 dBm (Normal)</span>
-                  <span>-70 dBm (Poluído)</span>
-                  <span>-55 dBm (Ruído Extremo)</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Painel de Resultado da Equação -->
-            <div class="bg-slate-900 text-white rounded-xl p-2.5 border border-slate-700">
-              <div class="grid grid-cols-7 items-center text-center font-mono-num gap-1 mb-2">
-                <div class="col-span-2 bg-slate-800 rounded-lg p-1.5 border border-blue-400/40">
-                  <div class="text-[8.5px] font-sans text-blue-300 uppercase">Sinal (RSSI)</div>
-                  <div id="card-sim-rssi" class="text-xs font-extrabold text-white">-55 dBm</div>
-                </div>
-                <div class="text-slate-400 font-extrabold text-xs">−</div>
-                <div class="col-span-2 bg-slate-800 rounded-lg p-1.5 border border-rose-400/40">
-                  <div class="text-[8.5px] font-sans text-rose-300 uppercase">Ruído Ambiente</div>
-                  <div id="card-sim-noise" class="text-xs font-extrabold text-rose-300">-85 dBm</div>
-                </div>
-                <div class="text-slate-400 font-extrabold text-xs">=</div>
-                <div id="card-sim-snr-wrap" class="col-span-1 bg-emerald-900/70 rounded-lg p-1.5 border border-emerald-400">
-                  <div class="text-[8.5px] font-sans text-emerald-300 uppercase font-bold">SNR</div>
-                  <div id="card-sim-snr" class="text-xs font-extrabold text-emerald-300">30 dB</div>
-                </div>
-              </div>
-
-              <div id="box-sim-laudo" class="bg-slate-800/90 rounded-lg p-2 text-[10.5px] text-slate-200 leading-snug border border-slate-700"></div>
-            </div>
-          </div>
-
-          <div class="bg-blue-50 border border-blue-200 rounded-lg p-1.5 text-[10px] text-blue-950 leading-tight">
-            <strong>📌 Qualidade em % (0% a 100%):</strong> Muitos dispositivos convertem o RSSI e o SNR em uma porcentagem teórica de 0% a 100%, mas no suporte técnico devemos sempre avaliar os valores reais em <strong>dBm</strong> e <strong>dB</strong>.
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ABA 4: PASSO A PASSO — COMO MEDIR NA PRÁTICA (5 ETAPAS + MAPA DE CÔMODOS)
-           ========================================================= -->
-      <section id="tab-4" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
-        <!-- Coluna Esquerda: As 5 Etapas Oficiais de Medição + Apps Recomendados -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
-              <h2 class="text-xs font-extrabold text-amz-navy uppercase">🔧 Passo a Passo — Como Medir na Prática (5 Etapas)</h2>
-              <span class="text-[10px] bg-blue-100 text-blue-900 font-bold px-2 py-0.5 rounded">Vistoria Técnica</span>
-            </div>
-
-            <!-- Ferramentas Recomendadas -->
-            <div class="grid grid-cols-4 gap-1.5 mb-2 text-center">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <div class="font-extrabold text-[10.5px] text-amz-navy">📱 WiFi Analyzer</div>
-                <div class="text-[9px] text-slate-600">Canais e dBm</div>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <div class="font-extrabold text-[10.5px] text-amz-navy">⚡ nPerf</div>
-                <div class="text-[9px] text-slate-600"> Banda/Ping/Jitter</div>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <div class="font-extrabold text-[10.5px] text-amz-navy">🔍 Fing</div>
-                <div class="text-[9px] text-slate-600">Dispositivos/Rede</div>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <div class="font-extrabold text-[10.5px] text-emerald-800">🖥️ Gerência Remota</div>
-                <div class="text-[9px] text-slate-600">Leitura SNR da CPE</div>
-              </div>
-            </div>
-
-            <!-- Lista das 5 Etapas -->
-            <div class="space-y-1.5 text-[10.5px]">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">Etapa 1 — Instalar / Abrir o App:</strong> Baixe um dos aplicativos recomendados (WiFi Analyzer, nPerf ou Fing) e abra a análise de rede Wi-Fi (ou acesse a gerência remota da CPE).
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-blue-800">Etapa 2 — Verificar o Sinal (dBm) nos Cômodos:</strong> Caminhe pela casa (<strong>Sala, Quarto, Cozinha e Áreas externas</strong>) e anote os valores (ex: Sala <code>-50 dBm</code> vs. Quarto <code>-75 dBm</code>).
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-indigo-800">Etapa 3 — Verificar Interferência:</strong> Observe quantas redes vizinhas aparecem, quais canais estão ocupados e se há sobreposição de sinal.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-emerald-800">Etapa 4 — Avaliar o SNR:</strong> Veja diretamente no app/gerência ou avalie a diferença entre sinal e ruído (quanto maior a diferença, melhor).
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-red">Etapa 5 — Testar Velocidade e Estabilidade:</strong> Use o <strong>nPerf</strong> para validar <strong>Download, Upload, Latência (Ping) e Jitter</strong>.
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Coluna Direita: Simulador Interativo de Vistoria por Cômodo (Etapa 2 na Prática) -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-2">
-              <div>
-                <h3 class="text-xs font-extrabold text-amz-navy uppercase">🏠 Simulador de Medição por Ambiente da Casa</h3>
-                <p class="text-[10px] text-slate-500">Clique em cada ambiente para ver a leitura típica de RSSI, SNR e conduta</p>
-              </div>
-              <span class="text-[10px] font-bold text-slate-600">Etapa 2 a 5</span>
-            </div>
-
-            <div class="grid grid-cols-4 gap-1.5 mb-2">
-              <button data-room="sala" class="room-btn bg-amz-navy text-white rounded-xl p-2 text-center cursor-pointer transition">
-                <div class="text-sm">🛋️</div>
-                <div class="font-extrabold text-[11px] mt-0.5">1. Sala</div>
-                <div class="font-mono-num text-[9.5px] opacity-85">-50 dBm</div>
-              </button>
-              <button data-room="cozinha" class="room-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-center cursor-pointer transition">
-                <div class="text-sm">🍳</div>
-                <div class="font-extrabold text-[11px] mt-0.5">2. Cozinha</div>
-                <div class="font-mono-num text-[9.5px] text-slate-500">-60 dBm (Ruído)</div>
-              </button>
-              <button data-room="quarto" class="room-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-center cursor-pointer transition">
-                <div class="text-sm">🛏️</div>
-                <div class="font-extrabold text-[11px] mt-0.5">3. Quarto</div>
-                <div class="font-mono-num text-[9.5px] text-slate-500">-75 dBm</div>
-              </button>
-              <button data-room="externa" class="room-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-center cursor-pointer transition">
-                <div class="text-sm">🌳</div>
-                <div class="font-extrabold text-[11px] mt-0.5">4. Área Externa</div>
-                <div class="font-mono-num text-[9.5px] text-slate-500">-82 dBm</div>
-              </button>
-            </div>
-
-            <div id="room-detail-box" class="rounded-xl p-2.5 border"></div>
-          </div>
-
-          <div class="bg-slate-900 text-white rounded-xl p-2.5 border border-slate-700 flex items-center justify-between">
-            <div class="text-[10.5px]">
-              <strong class="text-amber-300 uppercase">🎯 Dica Profissional do POP:</strong><br/>
-              Nunca olhe só para as "barrinhas de Wi-Fi"! Sempre execute o trio: <strong>✔ Analise dBm</strong> • <strong>✔ Analise SNR</strong> • <strong>✔ Teste estabilidade (Ping/Jitter)</strong>.
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ABA 5: PROBLEMAS COMUNS IDENTIFICADOS & COMO CORRIGIR NA PRÁTICA
-           ========================================================= -->
-      <section id="tab-5" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
-        <!-- Coluna Esquerda: Os 4 Problemas Comuns + Por que não basta aumentar a potência TX -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <h2 class="text-xs font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1.5 mb-2">
-              🔎 4 Problemas Comuns Identificados no Diagnóstico
-            </h2>
-
-            <div class="grid grid-cols-2 gap-1.5 mb-2">
-              <div class="bg-amber-50 border border-amber-200 rounded-xl p-2">
-                <div class="font-extrabold text-[11px] text-amber-950">1. Sinal forte, internet ruim</div>
-                <div class="text-[10px] text-slate-700 mt-0.5">
-                  <strong>Causa:</strong> Interferência alta (<strong>SNR baixo</strong>). O sinal chega forte, mas o ruído gera retransmissões constantes.
-                </div>
-              </div>
-              <div class="bg-rose-50 border border-rose-200 rounded-xl p-2">
-                <div class="font-extrabold text-[11px] text-rose-950">2. Sinal fraco em cômodos</div>
-                <div class="text-[10px] text-slate-700 mt-0.5">
-                  <strong>Causa:</strong> Distância excessiva do roteador ou obstáculos físicos (paredes, espelhos, metais e móveis).
-                </div>
-              </div>
-              <div class="bg-blue-50 border border-blue-200 rounded-xl p-2">
-                <div class="font-extrabold text-[11px] text-blue-950">3. Oscilação de Wi-Fi</div>
-                <div class="text-[10px] text-slate-700 mt-0.5">
-                  <strong>Causa:</strong> Mudança automática de canal ou interferência externa intermitente (micro-ondas, telefones sem fio, Bluetooth).
-                </div>
-              </div>
-              <div class="bg-purple-50 border border-purple-200 rounded-xl p-2">
-                <div class="font-extrabold text-[11px] text-purple-950">4. Quedas frequentes</div>
-                <div class="text-[10px] text-slate-700 mt-0.5">
-                  <strong>Causa:</strong> <strong>SNR crítico (≤ 10–15 dB)</strong> impedindo a sincronização ou roteador sobrecarregado.
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Explicação Anlix: Por que não basta aumentar a potência de transmissão do AP? -->
-          <div class="bg-slate-900 text-white rounded-xl p-2.5 border border-slate-700">
-            <div class="text-[10.5px] font-extrabold text-amber-300 uppercase mb-1">
-              ⚠️ Por que simplesmente aumentar a potência do AP NÃO resolve o SNR baixo?
-            </div>
-            <p class="text-[10px] text-slate-200 leading-snug">
-              Como no exemplo da estação de metrô, <strong>falar mais alto no meio do barulho não garante que a mensagem seja entendida claramente</strong>. A solução correta para evitar SNR baixo é: <strong>(1) Reduzir/afastar as fontes de ruído</strong>, <strong>(2) Aproximar o cliente do AP (podendo até diminuir a potência TX)</strong> e <strong>(3) Utilizar células extras (Mesh/APs adicionais)</strong> com reutilização de frequências, evitando sobreposição de canais!
+            <div class="text-[10px] text-slate-400 font-mono-num">Signal-to-Noise Ratio</div>
+            <p class="text-slate-300 leading-relaxed">
+              Mede a <strong class="text-white">limpeza da conexão</strong> comparando a força do sinal Wi-Fi com o piso de ruído/interferência do ambiente. Quanto maior o valor em dB, melhor.
             </p>
           </div>
         </div>
 
-        <!-- Coluna Direita: As 5 Soluções Práticas de Correção -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <h2 class="text-xs font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1.5 mb-2">
-              🛠️ Como Corrigir na Prática (5 Ações Operacionais)
-            </h2>
+        <!-- Analogia + Retransmissões -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="sub-box rounded-xl p-4 space-y-1.5">
+            <div class="font-extrabold text-white">Analogia da Estação de Metrô</div>
+            <p class="text-slate-300 leading-relaxed">
+              Em uma estação vazia e silenciosa, duas pessoas conversam com facilidade (<strong class="text-emerald-300">SNR alto</strong>). Se a estação estiver lotada e com o trem passando, o barulho impede a compreensão (<strong class="text-rose-300">SNR baixo</strong>), piorando ainda mais conforme elas se afastam.
+            </p>
+          </div>
 
-            <div class="space-y-1.5 text-[10.5px]">
-              <div class="bg-emerald-50/70 border border-emerald-200 rounded-lg p-2 flex items-start gap-2">
-                <span class="font-extrabold text-emerald-800">1.</span>
-                <div>
-                  <strong class="text-emerald-950">Reposicionar o Roteador:</strong> Instale no <strong>centro da casa</strong>, em <strong>altura elevada</strong> e longe de fontes de RF (forno micro-ondas, telefone sem fio e dispositivos Bluetooth).
-                </div>
-              </div>
-              <div class="bg-blue-50/70 border border-blue-200 rounded-lg p-2 flex items-start gap-2">
-                <span class="font-extrabold text-blue-800">2.</span>
-                <div>
-                  <strong class="text-blue-950">Trocar o Canal Wi-Fi:</strong> Configure manualmente o canal no roteador após olhar o WiFi Analyzer para evitar sobreposição com a frequência das redes vizinhas.
-                </div>
-              </div>
-              <div class="bg-indigo-50/70 border border-indigo-200 rounded-lg p-2 flex items-start gap-2">
-                <span class="font-extrabold text-indigo-800">3.</span>
-                <div>
-                  <strong class="text-indigo-950">Usar a Rede 5 GHz (com equilíbrio 2.4 GHz):</strong> A banda <strong>5 GHz</strong> sofre muito menos interferência (melhora o SNR e a velocidade), mas tem menor alcance físico que a 2.4 GHz.
-                </div>
-              </div>
-              <div class="bg-amber-50/70 border border-amber-200 rounded-lg p-2 flex items-start gap-2">
-                <span class="font-extrabold text-amber-800">4.</span>
-                <div>
-                  <strong class="text-amber-950">Adicionar Repetidor ou Rede Mesh:</strong> Cria células menores que aproximam o sinal do dispositivo do cliente, aumentando tanto o RSSI quanto o SNR.
-                </div>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 flex items-start gap-2">
-                <span class="font-extrabold text-slate-700">5.</span>
-                <div>
-                  <strong class="text-amz-navy">Evitar Obstáculos Físicos:</strong> Paredes grossas, espelhos, móveis grandes e objetos metálicos bloqueiam e refletem o sinal, derrubando o dBm.
-                </div>
-              </div>
+          <div class="rounded-xl bg-rose-950/25 border border-rose-500/35 p-4 space-y-1.5">
+            <div class="font-extrabold text-rose-300">Por que o SNR baixo gera lentidão (Retransmissões)</div>
+            <p class="text-slate-200 leading-relaxed">
+              Quando o ruído se aproxima do sinal, o roteador não decodifica os quadros corretamente e exige que o dispositivo <strong class="text-white">retransmita os pacotes repetidas vezes</strong>. Mais retransmissões consomem o canal e derrubam a velocidade e a estabilidade.
+            </p>
+          </div>
+        </div>
+
+        <!-- Armadilha do Sinal Cheio -->
+        <div class="rounded-xl bg-amber-950/30 border border-amber-500/35 p-4 space-y-2.5 text-xs">
+          <div class="font-extrabold text-amber-300 uppercase">Por que o cliente pode ter "sinal cheio" e Wi-Fi ruim?</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
+            <div class="rounded-lg bg-slate-950/80 border border-emerald-500/40 p-2.5">
+              <div class="font-bold text-emerald-300">Sinal Forte (RSSI)</div>
+              <div class="text-[11px] text-slate-300 mt-0.5">Ex.: -50 dBm (barrinhas cheias)</div>
+            </div>
+            <div class="rounded-lg bg-slate-950/80 border border-rose-500/40 p-2.5">
+              <div class="font-bold text-rose-300">+ Ruído Alto no Ambiente</div>
+              <div class="text-[11px] text-slate-300 mt-0.5">Micro-ondas, Bluetooth ou vizinhos</div>
+            </div>
+            <div class="rounded-lg bg-slate-950/80 border border-amber-500/40 p-2.5">
+              <div class="font-bold text-amber-300">= SNR Baixo</div>
+              <div class="text-[11px] text-slate-300 mt-0.5">Retransmissões, lag e travamentos</div>
             </div>
           </div>
         </div>
       </section>
 
       <!-- =========================================================
-           ABA 6: FAQ OPERACIONAL INTERATIVO (AS 10 PERGUNTAS DOS GUIAS)
+           CAPÍTULO 2: TABELAS CONTÍNUAS & SIMULADOR SNR
            ========================================================= -->
-      <section id="tab-6" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
-        <!-- Lista das 10 Perguntas -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <h2 class="text-xs font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1.5 mb-1.5">
-              ❓ Perguntas Frequentes (FAQ) — Clique para ver a resposta
-            </h2>
-            <div id="faq-list" class="grid grid-cols-1 gap-1"></div>
+      <section id="cap-2" data-chapter="cap-2" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 2</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Tabelas de Referência Operacional &amp; Calculadora SNR</h2>
+        </div>
+
+        <!-- Tabela 1: RSSI (faixas contínuas alinhadas ao MANUAL-RF-01) -->
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">1. Escala Contínua de Intensidade — RSSI (dBm)</div>
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
+                  <th class="py-2 px-3 border-b border-slate-800 whitespace-nowrap">Faixa (dBm)</th>
+                  <th class="py-2 px-3 border-b border-slate-800 whitespace-nowrap">Classificação</th>
+                  <th class="py-2 px-3 border-b border-slate-800">Interpretação na Prática</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/80">
+                <tr class="bg-emerald-950/25">
+                  <td class="py-2 px-3 font-mono-num font-extrabold text-emerald-300 whitespace-nowrap">-30 a -55 dBm</td>
+                  <td class="py-2 px-3 font-bold text-emerald-200 whitespace-nowrap">Excelente / Forte</td>
+                  <td class="py-2 px-3 text-slate-300">Sinal máximo colado ao AP (-30 dBm) ou excelente no mesmo cômodo (-50 dBm).</td>
+                </tr>
+                <tr class="bg-sky-950/20">
+                  <td class="py-2 px-3 font-mono-num font-extrabold text-sky-300 whitespace-nowrap">-56 a -67 dBm</td>
+                  <td class="py-2 px-3 font-bold text-sky-200 whitespace-nowrap">Bom / Operacional</td>
+                  <td class="py-2 px-3 text-slate-300">Faixa estável para streaming, chamadas de vídeo e trabalho (ex.: -60 dBm).</td>
+                </tr>
+                <tr class="bg-amber-950/20">
+                  <td class="py-2 px-3 font-mono-num font-extrabold text-amber-300 whitespace-nowrap">-68 a -74 dBm</td>
+                  <td class="py-2 px-3 font-bold text-amber-200 whitespace-nowrap">Limite / Atenuado</td>
+                  <td class="py-2 px-3 text-slate-300">Sinal já atenuado por paredes (-70 dBm); sensível a ruído e redução de taxa.</td>
+                </tr>
+                <tr class="bg-rose-950/25">
+                  <td class="py-2 px-3 font-mono-num font-extrabold text-rose-300 whitespace-nowrap">-75 a -90 dBm</td>
+                  <td class="py-2 px-3 font-bold text-rose-200 whitespace-nowrap">Crítico / Sem Conexão</td>
+                  <td class="py-2 px-3 text-slate-300">-75 a -80 dBm gera lentidão e quedas; próximo de -90 dBm perde conectividade.</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
 
-        <!-- Detalhe da Resposta Selecionada + Resumo Geral -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div id="faq-answer-box" class="space-y-2"></div>
+        <!-- Tabela 2: SNR (faixas contínuas sem sobreposição) -->
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">2. Escala Contínua de Qualidade Sinal-Ruído — SNR (dB)</div>
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
+                  <th class="py-2 px-3 border-b border-slate-800 whitespace-nowrap">Faixa SNR (dB)</th>
+                  <th class="py-2 px-3 border-b border-slate-800 whitespace-nowrap">Qualidade</th>
+                  <th class="py-2 px-3 border-b border-slate-800">Impacto na Transferência de Dados</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/80">
+                <tr class="bg-emerald-950/25">
+                  <td class="py-2 px-3 font-mono-num font-extrabold text-emerald-300 whitespace-nowrap">≥ 30 dB</td>
+                  <td class="py-2 px-3 font-bold text-emerald-200 whitespace-nowrap">Ótimo / Excelente</td>
+                  <td class="py-2 px-3 text-slate-300">Interferência praticamente imperceptível; máxima modulação (acima de 40 dB = cenário ideal).</td>
+                </tr>
+                <tr class="bg-sky-950/20">
+                  <td class="py-2 px-3 font-mono-num font-extrabold text-sky-300 whitespace-nowrap">20 a 29 dB</td>
+                  <td class="py-2 px-3 font-bold text-sky-200 whitespace-nowrap">Boa Qualidade</td>
+                  <td class="py-2 px-3 text-slate-300">Sinal limpo com interferência leve; adequado para operação normal sem quedas.</td>
+                </tr>
+                <tr class="bg-amber-950/20">
+                  <td class="py-2 px-3 font-mono-num font-extrabold text-amber-300 whitespace-nowrap">11 a 19 dB</td>
+                  <td class="py-2 px-3 font-bold text-amber-200 whitespace-nowrap">Alerta / Ruído Alto</td>
+                  <td class="py-2 px-3 text-slate-300">Sincroniza e trafega, mas sofre retransmissões frequentes e queda de throughput.</td>
+                </tr>
+                <tr class="bg-rose-950/25">
+                  <td class="py-2 px-3 font-mono-num font-extrabold text-rose-300 whitespace-nowrap">≤ 10 dB</td>
+                  <td class="py-2 px-3 font-bold text-rose-200 whitespace-nowrap">Crítico / Quedas</td>
+                  <td class="py-2 px-3 text-slate-300">Interferência severa ou ausência de cobertura; desconexões e lentidão extrema.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-          <div class="bg-amz-navy text-white rounded-xl p-3 space-y-1">
-            <div class="text-[10px] font-extrabold uppercase text-amber-300">Resumo Executivo do POP-WIFI-03</div>
-            <p class="text-[11px] leading-snug text-slate-100">
-              Enquanto o <strong>RSSI (medido em dBm)</strong> mostra a <strong>intensidade</strong> com que o sinal chega ao aparelho, o <strong>SNR (medido em dB)</strong> revela a <strong>qualidade</strong> da conexão frente ao ruído. Avaliar os dois indicadores juntos permite ao suporte diagnosticar com precisão interferências, pontos cegos e retransmissões.
+        <!-- Simulador Interativo SNR -->
+        <div id="sim-snr" class="sub-box rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-white uppercase">Calculadora &amp; Simulador de Diagnóstico SNR</div>
+              <div class="text-[11px] text-slate-400">Combine RSSI e Ruído para testar o diagnóstico cruzado (Intensidade × Qualidade)</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button id="btn-preset-ideal" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition">Ideal</button>
+              <button id="btn-preset-trap" type="button" class="px-2.5 py-1 rounded-lg bg-amber-950/80 hover:bg-amber-900 border border-amber-500/40 text-amber-200 text-[11px] font-bold transition">Sinal Forte c/ Ruído</button>
+              <button id="btn-preset-silent-far" type="button" class="px-2.5 py-1 rounded-lg bg-sky-950/80 hover:bg-sky-900 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition">Longe s/ Ruído</button>
+              <button id="btn-preset-longe" type="button" class="px-2.5 py-1 rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-[11px] font-bold transition">Quarto Crítico</button>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">1. Intensidade do Sinal Recebido — RSSI (dBm)</span>
+                <span id="lbl-val-rssi" class="font-mono-num text-sky-300 font-bold">-55 dBm</span>
+              </div>
+              <input id="inp-rssi" type="range" min="-90" max="-30" step="1" value="-55" class="w-full cursor-pointer" />
+              <div class="flex justify-between text-[10px] font-mono-num text-slate-400">
+                <span>-90 dBm (Sem sinal)</span>
+                <span>-75 dBm (Crítico)</span>
+                <span>-60 dBm (Bom)</span>
+                <span>-50 dBm (Excelente)</span>
+                <span>-30 dBm (Máx)</span>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">2. Piso de Ruído / Interferência no Ambiente (dBm)</span>
+                <span id="lbl-val-noise" class="font-mono-num text-rose-300 font-bold">-85 dBm</span>
+              </div>
+              <input id="inp-noise" type="range" min="-100" max="-55" step="1" value="-85" class="w-full cursor-pointer" />
+              <div class="flex justify-between text-[10px] font-mono-num text-slate-400">
+                <span>-100 dBm (Ambiente Limpo)</span>
+                <span>-85 dBm (Normal)</span>
+                <span>-70 dBm (Poluído)</span>
+                <span>-55 dBm (Ruído Extremo)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2.5">
+            <div class="grid grid-cols-7 items-center text-center font-mono-num gap-1.5">
+              <div class="col-span-2 rounded-lg bg-slate-900 border border-sky-500/40 p-2">
+                <div class="text-[9px] font-sans text-sky-300 uppercase">Sinal (RSSI)</div>
+                <div id="card-sim-rssi" class="text-xs sm:text-sm font-extrabold text-white">-55 dBm</div>
+              </div>
+              <div class="text-slate-500 font-extrabold">−</div>
+              <div class="col-span-2 rounded-lg bg-slate-900 border border-rose-500/40 p-2">
+                <div class="text-[9px] font-sans text-rose-300 uppercase">Ruído Ambiente</div>
+                <div id="card-sim-noise" class="text-xs sm:text-sm font-extrabold text-rose-300">-85 dBm</div>
+              </div>
+              <div class="text-slate-500 font-extrabold">=</div>
+              <div id="card-sim-snr-wrap" class="col-span-1 rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2">
+                <div class="text-[9px] font-sans text-emerald-300 uppercase font-bold">SNR</div>
+                <div id="card-sim-snr" class="text-xs sm:text-sm font-extrabold text-emerald-300">30 dB</div>
+              </div>
+            </div>
+
+            <div id="box-sim-laudo" class="rounded-lg bg-slate-900/90 border border-slate-800 p-3 text-xs text-slate-200 leading-relaxed"></div>
+          </div>
+
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            <strong class="text-slate-200">Sobre "Qualidade em %":</strong> sistemas operacionais e apps frequentemente convertem o RSSI em uma barra ou percentual (0% a 100%) ignorando o ruído real. No diagnóstico técnico, avalie sempre os valores em <strong class="text-sky-300">dBm</strong> e <strong class="text-emerald-300">dB</strong>.
+          </p>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           CAPÍTULO 3: COMO MEDIR NA PRÁTICA (5 ETAPAS)
+           ========================================================= -->
+      <section id="cap-3" data-chapter="cap-3" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 3</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Como Medir na Prática (Procedimento em 5 Etapas)</h2>
+        </div>
+
+        <!-- Ferramentas -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center text-xs">
+          <div class="sub-box rounded-xl p-3">
+            <div class="font-extrabold text-sky-300">WiFi Analyzer</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Canais e RSSI (Android)</div>
+          </div>
+          <div class="sub-box rounded-xl p-3">
+            <div class="font-extrabold text-sky-300">nPerf</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Banda, Ping e Jitter</div>
+          </div>
+          <div class="sub-box rounded-xl p-3">
+            <div class="font-extrabold text-sky-300">Fing</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Dispositivos na rede</div>
+          </div>
+          <div class="sub-box rounded-xl p-3 border-emerald-500/35">
+            <div class="font-extrabold text-emerald-300">Gerência CPE / OLT</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Leitura real de SNR/RSSI</div>
+          </div>
+        </div>
+
+        <ol class="space-y-2.5 text-xs">
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">Etapa 1 — Abrir a ferramenta de análise:</strong> acesse a gerência remota da CPE/roteador ou abra o <strong>WiFi Analyzer / nPerf / Fing</strong> no aparelho de teste.
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">Etapa 2 — Medir o RSSI (dBm) cômodo por cômodo:</strong> caminhe pela residência (<strong>Sala, Cozinha, Quartos e Área Externa</strong>) anotando a queda de sinal (ex.: Sala <code class="font-mono-num text-emerald-300">-50 dBm</code> vs. Quarto <code class="font-mono-num text-rose-300">-75 dBm</code>).
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-indigo-300">Etapa 3 — Verificar ocupação e sobreposição de canais:</strong> observe quantas redes vizinhas competem no mesmo canal (especialmente em 2.4 GHz, onde apenas os canais <strong>1, 6 e 11</strong> não se sobrepõem).
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-emerald-300">Etapa 4 — Avaliar o SNR:</strong> consulte o SNR diretamente na gerência da CPE/roteador (ou pela diferença entre o sinal medido e o piso de ruído do ambiente).
+          </li>
+          <li class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-amber-300">Etapa 5 — Validar estabilidade real:</strong> rode o teste no <strong>nPerf</strong> observando <strong>Download, Upload, Latência (Ping) e Jitter</strong>.
+          </li>
+        </ol>
+
+        <div class="rounded-xl bg-amber-950/30 border border-amber-500/35 p-3.5 text-xs text-amber-100 leading-relaxed">
+          <strong class="text-amber-300">Limitação técnica em smartphones (evite retrabalho):</strong> o sistema <strong>iOS (iPhone)</strong> bloqueia leitura de canais e RSSI em aplicativos de terceiros, e a maioria dos aparelhos <strong>Android</strong> não exibe o piso de ruído (<code class="font-mono-num">Noise Floor</code>). Sempre que precisar do <strong>SNR exato</strong>, priorize a leitura pela <strong>gerência da CPE/roteador</strong> ou por ferramenta de diagnóstico em notebook.
+        </div>
+      </section>
+
+      <!-- =========================================================
+           CAPÍTULO 4: VISTORIA POR AMBIENTE DA CASA
+           ========================================================= -->
+      <section id="cap-4" data-chapter="cap-4" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 4</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Exemplo de Vistoria por Ambiente da Residência</h2>
+        </div>
+
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Compare como o mesmo roteador entrega resultados diferentes em cada ponto da residência e qual deve ser a conduta do suporte em cada cenário:
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <!-- Sala -->
+          <div class="rounded-xl bg-emerald-950/20 border border-emerald-500/35 p-4 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-extrabold text-emerald-300">1. Sala de Estar (Perto do Roteador)</span>
+              <span class="font-mono-num text-[11px] font-bold text-emerald-200">SNR 35 dB</span>
+            </div>
+            <div class="flex flex-wrap gap-2 font-mono-num text-[11px]">
+              <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-emerald-300">RSSI: -50 dBm</span>
+              <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300">Ruído: -85 dBm</span>
+            </div>
+            <p class="text-slate-300 leading-relaxed">
+              Sem barreiras físicas: sinal excelente, zero retransmissões, velocidade total no nPerf e ping/jitter estáveis.
             </p>
           </div>
+
+          <!-- Cozinha -->
+          <div class="rounded-xl bg-amber-950/20 border border-amber-500/35 p-4 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-extrabold text-amber-300">2. Cozinha (Micro-ondas / Interferência)</span>
+              <span class="font-mono-num text-[11px] font-bold text-amber-200">SNR 12 dB</span>
+            </div>
+            <div class="flex flex-wrap gap-2 font-mono-num text-[11px]">
+              <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-sky-300">RSSI: -60 dBm</span>
+              <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-rose-300">Ruído: -72 dBm</span>
+            </div>
+            <p class="text-slate-300 leading-relaxed">
+              Caso clássico de <em>sinal forte com Wi-Fi ruim</em>: micro-ondas e metais elevam o ruído em 2.4 GHz e derrubam o SNR. <strong class="text-white">Conduta:</strong> usar 5 GHz e afastar o AP de fontes de ruído.
+            </p>
+          </div>
+
+          <!-- Quarto -->
+          <div class="rounded-xl bg-rose-950/20 border border-rose-500/35 p-4 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-extrabold text-rose-300">3. Quarto Afastado (Paredes e Móveis)</span>
+              <span class="font-mono-num text-[11px] font-bold text-amber-200">SNR 13 dB</span>
+            </div>
+            <div class="flex flex-wrap gap-2 font-mono-num text-[11px]">
+              <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-rose-300">RSSI: -75 dBm</span>
+              <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300">Ruído: -88 dBm</span>
+            </div>
+            <p class="text-slate-300 leading-relaxed">
+              Paredes, espelhos e móveis derrubam o RSSI para -75 dBm, aproximando o sinal do piso de ruído. <strong class="text-white">Conduta:</strong> centralizar o roteador ou expandir com Rede Mesh / AP cabeado.
+            </p>
+          </div>
+
+          <!-- Área Externa -->
+          <div class="rounded-xl bg-rose-950/30 border border-rose-500/45 p-4 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-extrabold text-rose-200">4. Área Externa / Quintal (Limite)</span>
+              <span class="font-mono-num text-[11px] font-bold text-rose-300">SNR 8 dB</span>
+            </div>
+            <div class="flex flex-wrap gap-2 font-mono-num text-[11px]">
+              <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-rose-300">RSSI: -82 dBm</span>
+              <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300">Ruído: -90 dBm</span>
+            </div>
+            <p class="text-slate-300 leading-relaxed">
+              Com RSSI abaixo de -80 dBm e SNR ≤ 10 dB ocorrem quedas constantes. Aumentar a potência do AP principal não resolve — é necessário um <strong class="text-white">ponto adicional (Mesh / AP)</strong> próximo à área.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           CAPÍTULO 5: PROBLEMAS COMUNS & SOLUÇÕES PRÁTICAS
+           ========================================================= -->
+      <section id="cap-5" data-chapter="cap-5" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 5</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Diagnóstico de Problemas &amp; 5 Ações de Correção</h2>
+        </div>
+
+        <!-- 4 Problemas Comuns -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="sub-box rounded-xl p-3.5 space-y-1">
+            <div class="font-extrabold text-amber-300">1. Sinal forte, internet ruim</div>
+            <p class="text-slate-300 leading-relaxed"><strong>Causa:</strong> interferência alta (<strong class="text-white">SNR baixo</strong>), gerando retransmissões mesmo com RSSI bom.</p>
+          </div>
+          <div class="sub-box rounded-xl p-3.5 space-y-1">
+            <div class="font-extrabold text-rose-300">2. Sinal fraco em cômodos específicos</div>
+            <p class="text-slate-300 leading-relaxed"><strong>Causa:</strong> distância excessiva ou barreiras físicas (paredes grossas, espelhos, metais e móveis).</p>
+          </div>
+          <div class="sub-box rounded-xl p-3.5 space-y-1">
+            <div class="font-extrabold text-sky-300">3. Oscilação intermitente no Wi-Fi</div>
+            <p class="text-slate-300 leading-relaxed"><strong>Causa:</strong> troca automática de canal ou interferência pontual (micro-ondas, telefone sem fio, Bluetooth).</p>
+          </div>
+          <div class="sub-box rounded-xl p-3.5 space-y-1">
+            <div class="font-extrabold text-indigo-300">4. Quedas frequentes</div>
+            <p class="text-slate-300 leading-relaxed"><strong>Causa:</strong> <strong class="text-white">SNR crítico (≤ 10 dB)</strong> impedindo sincronismo estável ou roteador sobrecarregado.</p>
+          </div>
+        </div>
+
+        <!-- Por que não subir potência TX -->
+        <div class="rounded-xl bg-indigo-950/30 border border-indigo-500/35 p-4 text-xs text-slate-200 leading-relaxed">
+          <strong class="text-indigo-300">Por que apenas aumentar a potência (TX) do AP não resolve SNR baixo?</strong> Assim como gritar em uma estação de metrô barulhenta não garante clareza — e ainda piora a interferência para os outros —, subir a potência mantém o ruído alto e não aumenta a potência de retorno do celular do cliente. A solução real é <strong class="text-white">reduzir fontes de ruído</strong>, <strong class="text-white">escolher canais limpos</strong> e <strong class="text-white">aproximar o ponto de acesso do usuário</strong> (usando células extras/Mesh com canais bem distribuídos).
+        </div>
+
+        <!-- 5 Soluções Práticas -->
+        <div class="space-y-2 text-xs">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">5 Ações Práticas de Correção</div>
+          <div class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-emerald-300">1. Reposicionar o roteador:</strong> instalar no centro da casa, em local elevado e distante de micro-ondas, telefones sem fio e equipamentos metálicos.
+          </div>
+          <div class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-sky-300">2. Ajustar manualmente o canal Wi-Fi:</strong> evitar sobreposição com redes vizinhas (em 2.4 GHz, priorizar canais <strong>1, 6 ou 11</strong> em 20 MHz em ambientes congestionados).
+          </div>
+          <div class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-indigo-300">3. Priorizar a banda 5 GHz para desempenho:</strong> sofre muito menos interferência (melhora SNR e velocidade), reservando a 2.4 GHz para maior alcance em ambientes mais distantes.
+          </div>
+          <div class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-amber-300">4. Expandir com Rede Mesh ou AP cabeado (evitando repetidor simples):</strong> cria células próximas aos dispositivos, melhorando RSSI e SNR. <em>Observação técnica:</em> repetidores sem fio de rádio único reduzem a velocidade pela metade e elevam a ocupação do canal — priorize <strong>Mesh</strong> ou <strong>AP cabeado</strong>.
+          </div>
+          <div class="sub-box rounded-xl p-3.5 leading-relaxed">
+            <strong class="text-slate-200">5. Reduzir obstáculos físicos:</strong> retirar o roteador de dentro de armários, atrás de TVs, espelhos ou prateleiras metálicas.
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           CAPÍTULO 6: FAQ OPERACIONAL (8 DÚVIDAS)
+           ========================================================= -->
+      <section id="cap-6" data-chapter="cap-6" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 6</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Perguntas Frequentes (8 Dúvidas Operacionais)</h2>
+        </div>
+
+        <div id="faq-container" class="space-y-2 text-xs"></div>
+
+        <div class="rounded-xl bg-sky-950/35 border border-sky-500/35 p-4 text-xs text-slate-200 leading-relaxed flex flex-wrap items-center justify-between gap-3">
+          <p class="max-w-2xl">
+            <strong class="text-sky-300">Regra final do atendimento:</strong> nunca diagnostique Wi-Fi apenas pelas "barrinhas". Avalie sempre o trio: <strong class="text-white">RSSI (dBm)</strong> + <strong class="text-white">SNR (dB)</strong> + <strong class="text-white">Estabilidade (Ping/Jitter no nPerf)</strong>.
+          </p>
+          <a href="#cap-1" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
+            ↑ Voltar ao topo
+          </a>
         </div>
       </section>
 
     </main>
-
-    <!-- RODAPÉ DE NAVEGAÇÃO -->
-    <footer class="w-full bg-white rounded-xl border border-slate-200 px-3.5 py-1 flex items-center justify-between text-xs shrink-0" style="height: clamp(34px, 5.2vh, 42px);">
-      <div class="flex items-center gap-2 text-slate-500">
-        <span id="lbl-footer-tab" class="font-bold text-amz-navy">Aba 1 de 6</span>
-        <span class="hidden sm:inline">• POP-WIFI-03: Diagnóstico de RSSI, dBm e SNR no Wi-Fi (Base Técnica Integral)</span>
-      </div>
-      <div class="flex items-center gap-1.5">
-        <button id="btn-prev-tab" class="px-2.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer disabled:opacity-40">← Anterior</button>
-        <button id="btn-next-tab" class="px-2.5 py-0.5 rounded bg-amz-navy hover:bg-blue-900 text-white font-bold cursor-pointer">Próxima Aba →</button>
-      </div>
-    </footer>
   </div>
 
   <script>
-    const ROOM_DATA = {
-      sala: {
-        title: '1. Sala de Estar (Próximo ao Roteador)',
-        rssi: '-50 dBm (Sinal Excelente)',
-        noise: '-85 dBm (Ruído Baixo)',
-        snr: '35 dB (Excelente Qualidade)',
-        color: 'bg-emerald-50 border-emerald-300 text-emerald-950',
-        desc: 'Como o celular está próximo ao Ponto de Acesso e sem barreiras físicas, o RSSI fica em -50 dBm e o SNR em 35 dB. Zero retransmissões, velocidade total no nPerf e latência/jitter mínimos.'
-      },
-      cozinha: {
-        title: '2. Cozinha (Com Forno Micro-ondas / Interferência)',
-        rssi: '-60 dBm (Sinal Bom)',
-        noise: '-72 dBm (Alto Ruído RF 2.4 GHz)',
-        snr: '12 dB (SNR Baixo / Ruído Alto!)',
-        color: 'bg-amber-50 border-amber-300 text-amber-950',
-        desc: 'Exemplo clássico de "Sinal Forte com Wi-Fi Ruim": o RSSI (-60 dBm) mostra barrinhas cheias, mas o micro-ondas e metais elevam o ruído para -72 dBm, derrubando o SNR para 12 dB e gerando retransmissões! Solução: usar rede 5 GHz e afastar o AP de fontes de ruído.'
-      },
-      quarto: {
-        title: '3. Quarto Afastado (Após Paredes e Móveis)',
-        rssi: '-75 dBm (Sinal Fraco)',
-        noise: '-88 dBm (Ruído Normal)',
-        snr: '13 dB (SNR Baixo pela Distância)',
-        color: 'bg-rose-50 border-rose-300 text-rose-950',
-        desc: 'Conforme citado no guia (Sala: -50 dBm vs. Quarto: -75 dBm), paredes, espelhos e móveis atenuam o sinal. Como o RSSI caiu para -75 dBm, ele fica muito próximo do ruído, reduzindo o SNR e a velocidade. Solução: centralizar o roteador ou instalar Rede Mesh.'
-      },
-      externa: {
-        title: '4. Área Externa / Quintal (Limite de Cobertura)',
-        rssi: '-82 dBm (Péssimo / Quase Sem Sinal)',
-        noise: '-90 dBm (Ruído Ambiente)',
-        snr: '8 dB (Crítico ≤ 10 dB — Quedas)',
-        color: 'bg-rose-100 border-rose-400 text-rose-950',
-        desc: 'Em -80 dBm ou pior e SNR ≤ 10 dB, há alta interferência relativa, quedas constantes e velocidade severamente reduzida. Não adianta apenas subir a potência do AP principal: é necessário adicionar um ponto extra (Mesh/AP adicional) próximo à área.'
-      }
-    };
-
     const FAQ_ITEMS = [
       {
         q: '1. O que é RSSI e o que significa dBm no Wi-Fi?',
-        a: '<strong>RSSI (Received Signal Strength Indicator)</strong> é o indicador da intensidade do sinal Wi-Fi recebido pelo dispositivo. Já o <strong>dBm (decibel-milliwatt)</strong> é a unidade de medida na qual o RSSI é representado. Como usa valores negativos (-30 dBm a -90 dBm), <strong>quanto mais próximo de zero, melhor e mais forte é o sinal</strong>.'
+        a: '<strong>RSSI (Received Signal Strength Indicator)</strong> é o indicador da intensidade do sinal Wi-Fi recebido pelo dispositivo. Já o <strong>dBm (decibel-milliwatt)</strong> é a unidade de medida em que o RSSI é representado. Por usar números negativos (-30 a -90 dBm), <strong>quanto mais próximo de zero, mais forte é o sinal</strong>.'
       },
       {
         q: '2. O que é SNR no Wi-Fi e como ele é calculado?',
-        a: '<strong>SNR (Signal-to-Noise Ratio)</strong>, ou Razão Sinal-Ruído, mede a relação entre a potência do sinal Wi-Fi e o ruído/interferência sobreposto a ele, expresso em <strong>dB</strong>. A fórmula oficial é: <code>SNR = RSSI (dBm) − Ruído (dBm)</code>. Ele indica a <strong>qualidade e limpeza</strong> da conexão.'
+        a: '<strong>SNR (Signal-to-Noise Ratio)</strong>, ou Razão Sinal-Ruído, mede a relação entre a potência do sinal Wi-Fi e o ruído sobreposto a ele, expresso em <strong>dB</strong>. A fórmula é <code class="font-mono-num text-emerald-300">SNR = RSSI (dBm) − Ruído (dBm)</code> e representa a <strong>qualidade/limpeza</strong> da conexão.'
       },
       {
         q: '3. Qual a diferença prática entre dBm (RSSI) e SNR?',
-        a: '• <strong>dBm (RSSI)</strong> mede a <strong>INTENSIDADE (força)</strong> do sinal que chega ao aparelho.<br/>• <strong>SNR (dB)</strong> mede a <strong>QUALIDADE (limpeza)</strong> do sinal frente às interferências.<br/>Ambos precisam estar bons para que o Wi-Fi funcione com estabilidade.'
+        a: '<strong>dBm (RSSI)</strong> mede a <strong>intensidade (força)</strong> com que o sinal chega; <strong>SNR (dB)</strong> mede a <strong>qualidade (limpeza)</strong> frente ao ruído. Ambos precisam estar dentro das faixas saudáveis para garantir estabilidade.'
       },
       {
-        q: '4. Posso ter "sinal cheio" (forte) no celular e mesmo assim o Wi-Fi ficar ruim?',
-        a: '<strong>✔ Sim!</strong> Isso acontece quando o dispositivo recebe um sinal forte (RSSI bom, como -50 ou -55 dBm), mas há <strong>muita interferência no ambiente</strong> (micro-ondas, redes vizinhas no mesmo canal, Bluetooth), resultando em um <strong>SNR baixo</strong> e alto índice de <strong>retransmissões de pacotes</strong>.'
+        q: '4. Posso ter "sinal cheio" no celular e mesmo assim o Wi-Fi ficar ruim?',
+        a: '<strong>Sim.</strong> Isso acontece quando o RSSI está bom (ex.: -50 a -55 dBm), mas há <strong>ruído elevado no ambiente</strong> (micro-ondas, Bluetooth, redes vizinhas no mesmo canal), derrubando o <strong>SNR</strong> e provocando alto índice de <strong>retransmissões de pacotes</strong>.'
       },
       {
-        q: '5. Quais são os valores ideais de dBm (RSSI) e de SNR (dB)?',
-        a: '• <strong>Para RSSI (dBm):</strong> -30 a -50 dBm (excelente), -60 dBm (bom), -70 dBm (aceitável/limite) e -80 dBm ou pior (fraco/péssimo).<br/>• <strong>Para SNR (dB):</strong> ≤ 10 dB (crítico/quedas), 11 a 20 dB (ruído alto, mas sincroniza), 20 a 28 dB (boa qualidade) e ≥ 29 a 40+ dB (ótimo/excelente).'
+        q: '5. Quais são as faixas ideais de RSSI (dBm) e de SNR (dB)?',
+        a: '<strong>RSSI:</strong> -30 a -55 dBm (excelente), -56 a -67 dBm (bom/operacional), -68 a -74 dBm (limite/atenuado) e -75 a -90 dBm (crítico/quedas).<br/><strong>SNR:</strong> ≥ 30 dB (ótimo/excelente), 20 a 29 dB (boa qualidade), 11 a 19 dB (ruído alto/retransmissões) e ≤ 10 dB (crítico/quedas).'
       },
       {
         q: '6. Por que o Wi-Fi varia dentro da casa e o que causa interferência?',
-        a: 'O Wi-Fi varia porque sofre atenuação física de <strong>paredes, espelhos, metais, móveis e outros eletrônicos</strong>. Já a interferência de radiofrequência (que derruba o SNR) é causada por <strong>redes Wi-Fi vizinhas, fornos micro-ondas, telefones sem fio e dispositivos Bluetooth</strong>.'
+        a: 'A variação de intensidade (RSSI) ocorre por atenuação física de <strong>paredes, espelhos, metais e móveis</strong>. Já a queda de SNR por interferência é causada por <strong>redes Wi-Fi vizinhas no mesmo canal, fornos micro-ondas, telefones sem fio e dispositivos Bluetooth</strong>.'
       },
       {
-        q: '7. Por que aumentar a potência do AP não é a melhor solução para SNR baixo?',
-        a: 'Assim como gritar em uma estação de metrô barulhenta não garante que a outra pessoa entenda a mensagem com clareza, aumentar a potência mantém o ruído alto. O correto é <strong>afastar o AP de fontes de ruído, ajustar o canal, aproximar o cliente do AP (ou usar células extras / Mesh com potência reduzida)</strong> para evitar sobreposição.'
+        q: '7. Por que aumentar a potência (TX) do roteador não resolve SNR baixo?',
+        a: 'Assim como gritar em uma estação de metrô barulhenta não garante compreensão, aumentar a potência do AP mantém o ruído alto e não aumenta a potência do celular do cliente. O correto é <strong>afastar fontes de ruído, trocar o canal e aproximar o ponto de acesso do cliente</strong> (ou instalar células Mesh/APs cabeados).'
       },
       {
-        q: '8. O Wi-Fi 5 GHz melhora o sinal e vale a pena usar rede Mesh?',
-        a: '• <strong>Wi-Fi 5 GHz:</strong> Melhora muito a <strong>qualidade (SNR)</strong> e a velocidade por sofrer menos interferência, mas tem menor alcance físico que o 2.4 GHz.<br/>• <strong>Rede Mesh:</strong> Sim, vale muito a pena! É uma das melhores soluções para cobrir a casa inteira distribuindo células próximas aos dispositivos.'
+        q: '8. O Wi-Fi 5 GHz melhora o sinal e vale a pena usar Rede Mesh?',
+        a: '<strong>Wi-Fi 5 GHz:</strong> melhora muito o <strong>SNR</strong> e a velocidade por sofrer bem menos interferência, embora tenha menor alcance físico que o 2.4 GHz.<br/><strong>Rede Mesh:</strong> sim, é a solução mais eficiente para ampliar cobertura distribuindo células próximas aos dispositivos sem o gargalo de repetidores simples.'
       }
     ];
 
-    const state = {
-      tab: 1,
-      rssi: -55,
-      noise: -85,
-      room: 'sala',
-      faqIdx: 0
-    };
-
-    function renderTabs() {
-      for (let i = 1; i <= 6; i++) {
-        const panel = document.getElementById('tab-' + i);
-        if (panel) panel.classList.toggle('hidden', i !== state.tab);
-      }
-      document.querySelectorAll('.pop-tab-btn').forEach(btn => {
-        const t = parseInt(btn.dataset.tab, 10);
-        if (t === state.tab) {
-          btn.className = 'pop-tab-btn active-tab py-1 px-1.5 rounded-md text-[10.5px] text-center cursor-pointer truncate';
-        } else {
-          btn.className = 'pop-tab-btn py-1 px-1.5 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate';
-        }
-      });
-      document.getElementById('lbl-footer-tab').textContent = `Aba ${state.tab} de 6`;
-      document.getElementById('btn-prev-tab').disabled = (state.tab === 1);
-      document.getElementById('btn-next-tab').textContent = state.tab === 6 ? 'Voltar ao Início ↺' : 'Próxima Aba →';
-    }
-
-    window.switchTab = function(t) {
-      state.tab = t;
-      renderTabs();
-    };
+    const state = { rssi: -55, noise: -85 };
 
     function renderSnrSimulator() {
       const rssi = state.rssi;
       const noise = state.noise;
       const snr = rssi - noise;
-      const qualityPct = Math.max(0, Math.min(100, Math.round(2 * (rssi + 100))));
 
       document.getElementById('lbl-val-rssi').textContent = `${rssi} dBm`;
       document.getElementById('lbl-val-noise').textContent = `${noise} dBm`;
@@ -876,207 +635,106 @@
       const snrEl = document.getElementById('card-sim-snr');
       const laudo = document.getElementById('box-sim-laudo');
 
-      let rssiStatus = '';
-      if (rssi >= -50) rssiStatus = 'Excelente';
-      else if (rssi >= -60) rssiStatus = 'Bom';
-      else if (rssi >= -70) rssiStatus = 'Aceitável';
-      else rssiStatus = 'Fraco/Péssimo';
+      let rssiLbl = 'Crítico';
+      if (rssi >= -55) rssiLbl = 'Excelente';
+      else if (rssi >= -67) rssiLbl = 'Bom';
+      else if (rssi >= -74) rssiLbl = 'Limite/Atenuado';
 
-      if (rssi >= -62 && snr < 18) {
-        wrap.className = 'col-span-1 bg-amber-900/80 rounded-lg p-1.5 border border-amber-400';
-        snrEl.className = 'text-xs font-extrabold text-amber-300';
-        laudo.innerHTML = `<strong class="text-amber-300">⚠️ Armadilha Clássica: Sinal Forte (${rssi} dBm), mas Muito Ruído (SNR = ${snr} dB)!</strong><br/>O celular mostra "barrinhas cheias", porém a interferência (${noise} dBm) gera <strong>retransmissões constantes</strong> e lentidão. <strong>Conduta:</strong> Trocar canal Wi-Fi, migrar p/ 5 GHz ou afastar o AP de fontes de ruído.`;
-      } else if (snr >= 29 && rssi >= -65) {
-        wrap.className = 'col-span-1 bg-emerald-900/80 rounded-lg p-1.5 border border-emerald-400';
-        snrEl.className = 'text-xs font-extrabold text-emerald-300';
-        laudo.innerHTML = `<strong class="text-emerald-300">● Conexão Ótima / Excelente (RSSI ${rssiStatus} • SNR = ${snr} dB • ~${qualityPct}%):</strong><br/>Sinal forte e interferência praticamente imperceptível. Tráfego de dados fluindo sem retransmissões.`;
-      } else if (snr >= 20 && rssi >= -70) {
-        wrap.className = 'col-span-1 bg-blue-900/80 rounded-lg p-1.5 border border-blue-400';
-        snrEl.className = 'text-xs font-extrabold text-sky-300';
-        laudo.innerHTML = `<strong class="text-sky-300">● Boa Qualidade Operacional (RSSI ${rssiStatus} • SNR = ${snr} dB • ~${qualityPct}%):</strong><br/>Faixa estável (20 a 28 dB) com interferência leve. Adequada para uso normal sem quedas.`;
+      if (snr <= 0) {
+        wrap.className = 'col-span-1 rounded-lg bg-rose-950/90 border border-rose-500 p-2';
+        snrEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
+        laudo.innerHTML = `<strong class="text-rose-300">Sinal Abaixo do Piso de Ruído (SNR = ${snr} dB | RSSI = ${rssi} dBm):</strong> O ruído ambiente (${noise} dBm) é igual ou mais forte que o próprio sinal Wi-Fi. Conexão inviável. <strong>Conduta:</strong> eliminar a fonte de interferência, mudar canal/banda (5 GHz) e aproximar o ponto de acesso.`;
+      } else if (rssi >= -67 && snr < 20) {
+        wrap.className = 'col-span-1 rounded-lg bg-amber-950/80 border border-amber-500 p-2';
+        snrEl.className = 'text-xs sm:text-sm font-extrabold text-amber-300';
+        laudo.innerHTML = `<strong class="text-amber-300">Armadilha Clássica — Sinal Forte (${rssi} dBm, ${rssiLbl}), mas SNR Baixo (${snr} dB):</strong> O celular exibe "barrinhas cheias", porém o ruído elevado (${noise} dBm) gera <strong>retransmissões constantes e lentidão</strong>. <strong>Conduta:</strong> trocar o canal manualmente, migrar para 5 GHz e afastar o roteador de micro-ondas/Bluetooth.`;
+      } else if (rssi < -67 && snr >= 20) {
+        wrap.className = 'col-span-1 rounded-lg bg-sky-950/80 border border-sky-500 p-2';
+        snrEl.className = 'text-xs sm:text-sm font-extrabold text-sky-300';
+        laudo.innerHTML = `<strong class="text-sky-300">Problema de Cobertura / Alcance (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB):</strong> O ambiente tem baixo ruído (${noise} dBm), mantendo o SNR bom, mas o sinal já chega fraco por distância ou paredes. <strong>Conduta:</strong> centralizar o roteador em local alto ou instalar Rede Mesh / AP cabeado.`;
+      } else if (rssi >= -67 && snr >= 30) {
+        wrap.className = 'col-span-1 rounded-lg bg-emerald-950/80 border border-emerald-500 p-2';
+        snrEl.className = 'text-xs sm:text-sm font-extrabold text-emerald-300';
+        laudo.innerHTML = `<strong class="text-emerald-300">Conexão Excelente (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB):</strong> Sinal forte com interferência praticamente imperceptível. Máxima estabilidade e taxa de transferência sem retransmissões.`;
+      } else if (rssi >= -67 && snr >= 20) {
+        wrap.className = 'col-span-1 rounded-lg bg-sky-950/80 border border-sky-500 p-2';
+        snrEl.className = 'text-xs sm:text-sm font-extrabold text-sky-300';
+        laudo.innerHTML = `<strong class="text-sky-300">Boa Qualidade Operacional (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB):</strong> Faixa saudável (20 a 29 dB) com interferência leve. Adequada para uso normal, streaming e videochamadas sem quedas.`;
       } else if (snr >= 11) {
-        wrap.className = 'col-span-1 bg-amber-900/80 rounded-lg p-1.5 border border-amber-400';
-        snrEl.className = 'text-xs font-extrabold text-amber-300';
-        laudo.innerHTML = `<strong class="text-amber-300">▲ Atenção — Nível Elevado de Ruído ou Distância (RSSI: ${rssi} dBm • SNR: ${snr} dB):</strong><br/>Entre 11 e 20 dB a rede ainda sincroniza, mas sofre retransmissões. Recomende aproximar do AP, reposicionar no centro da casa ou instalar Rede Mesh.`;
+        wrap.className = 'col-span-1 rounded-lg bg-amber-950/80 border border-amber-500 p-2';
+        snrEl.className = 'text-xs sm:text-sm font-extrabold text-amber-300';
+        laudo.innerHTML = `<strong class="text-amber-300">Sinal Fraco + SNR em Alerta (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB):</strong> Entre 11 e 19 dB com sinal atenuado, a rede ainda sincroniza, mas sofre retransmissões e perda de velocidade. <strong>Conduta:</strong> reposicionar o AP no centro da casa, revisar canal e avaliar Rede Mesh.`;
       } else {
-        wrap.className = 'col-span-1 bg-rose-900/80 rounded-lg p-1.5 border border-rose-400';
-        snrEl.className = 'text-xs font-extrabold text-rose-300';
-        laudo.innerHTML = `<strong class="text-rose-300">🚨 Crítico (SNR = ${snr} dB ≤ 10 dB | RSSI = ${rssi} dBm):</strong><br/>Altíssima interferência ou ausência de cobertura! Causará quedas frequentes e velocidade muito reduzida.`;
+        wrap.className = 'col-span-1 rounded-lg bg-rose-950/90 border border-rose-500 p-2';
+        snrEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
+        laudo.innerHTML = `<strong class="text-rose-300">Cenário Crítico (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB ≤ 10 dB):</strong> Baixa cobertura combinada com ruído próximo ao sinal, causando quedas frequentes e lentidão severa. <strong>Conduta:</strong> expandir cobertura com Rede Mesh / AP cabeado e eliminar interferências.`;
       }
     }
 
-    function renderRoomSimulator() {
-      document.querySelectorAll('.room-btn').forEach(btn => {
-        if (btn.dataset.room === state.room) {
-          btn.className = 'room-btn bg-amz-navy text-white rounded-xl p-2 text-center cursor-pointer transition';
-        } else {
-          btn.className = 'room-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-center cursor-pointer transition';
-        }
-      });
-
-      const r = ROOM_DATA[state.room];
-      const box = document.getElementById('room-detail-box');
-      box.className = `rounded-xl p-2.5 border ${r.color}`;
-      box.innerHTML = `
-        <div class="font-extrabold text-xs uppercase mb-1.5">${r.title}</div>
-        <div class="grid grid-cols-3 gap-1.5 mb-2 text-center font-mono-num text-[10px]">
-          <div class="bg-white/90 border border-slate-200 rounded p-1">
-            <div class="text-[8.5px] font-sans text-slate-500 uppercase">Intensidade (RSSI)</div>
-            <div class="font-extrabold text-slate-900">${r.rssi}</div>
-          </div>
-          <div class="bg-white/90 border border-slate-200 rounded p-1">
-            <div class="text-[8.5px] font-sans text-slate-500 uppercase">Piso de Ruído</div>
-            <div class="font-extrabold text-slate-900">${r.noise}</div>
-          </div>
-          <div class="bg-white/90 border border-slate-200 rounded p-1">
-            <div class="text-[8.5px] font-sans text-slate-500 uppercase">Qualidade (SNR)</div>
-            <div class="font-extrabold text-slate-900">${r.snr}</div>
-          </div>
-        </div>
-        <p class="text-[10.5px] leading-snug">${r.desc}</p>
-      `;
-    }
-
     function renderFaq() {
-      const list = document.getElementById('faq-list');
-      list.innerHTML = FAQ_ITEMS.map((item, idx) => {
-        const active = idx === state.faqIdx;
-        return `
-          <button data-faq="${idx}" class="w-full text-left px-2.5 py-1.5 rounded-lg border text-[10.5px] font-bold transition cursor-pointer flex items-center justify-between ${active ? 'bg-amz-navy text-white border-amz-navy' : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'}">
-            <span class="truncate">${item.q}</span>
-            <span class="text-[10px] ml-2 shrink-0">${active ? '●' : '➔'}</span>
-          </button>
-        `;
-      }).join('');
-
-      const sel = FAQ_ITEMS[state.faqIdx];
-      document.getElementById('faq-answer-box').innerHTML = `
-        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-          <div class="text-[10px] font-extrabold uppercase text-amz-red">Pergunta Selecionada (${state.faqIdx + 1} de ${FAQ_ITEMS.length})</div>
-          <h3 class="text-xs md:text-sm font-extrabold text-amz-navy">${sel.q}</h3>
-          <p class="text-xs text-slate-700 leading-relaxed">${sel.a}</p>
-        </div>
-      `;
+      const wrap = document.getElementById('faq-container');
+      wrap.innerHTML = FAQ_ITEMS.map((item, idx) => `
+        <details ${idx === 0 ? 'open' : ''} class="sub-box rounded-xl overflow-hidden">
+          <summary class="px-4 py-3 flex items-center justify-between gap-3 font-bold text-slate-100 hover:bg-slate-800/40 transition">
+            <span>${item.q}</span>
+            <span class="chev text-sky-400 transition-transform shrink-0">▾</span>
+          </summary>
+          <div class="px-4 pb-3.5 pt-1 text-slate-300 leading-relaxed border-t border-slate-800/70">
+            ${item.a}
+          </div>
+        </details>
+      `).join('');
     }
 
-    function openFullPopWindow() {
-      const html = `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <title>POP-WIFI-03 — SNR, RSSI e dBm no Wi-Fi: Diagnóstico e Medição na Prática</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"><\/script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <style>body { font-family: 'Inter', sans-serif; background: #F8FAFC; color: #0F2342; }</style>
-</head>
-<body class="p-8 max-w-4xl mx-auto space-y-6">
-  <header class="bg-[#132B4B] text-white p-6 rounded-2xl shadow">
-    <div class="text-xs font-extrabold uppercase text-sky-300">Procedimento Operacional Padrão • POP-WIFI-03 • Amazonet</div>
-    <h1 class="text-2xl font-extrabold mt-1">SNR, RSSI e dBm no Wi-Fi: O Que Significam e Como Medir na Prática</h1>
-    <p class="text-xs text-slate-300 mt-1">Documento Técnico Completo com Fluxograma Operacional para Suporte e Campo</p>
-  </header>
+    function initScrollSpy() {
+      const chapters = Array.from(document.querySelectorAll('section[data-chapter]'));
+      const links = Array.from(document.querySelectorAll('#toc-nav a[data-toc]'));
+      if (!chapters.length || !links.length) return;
 
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">1. O que são RSSI, dBm e SNR?</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>RSSI (Received Signal Strength Indicator):</strong> Indicador de intensidade do sinal recebido pelo dispositivo (celular, notebook, CPE), considerando perdas de antena, cabo ou obstáculos.</p>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>dBm (decibel-milliwatt):</strong> Unidade de medida na qual o RSSI é representado. Utiliza números negativos: quanto mais próximo de zero, melhor é o sinal (-30 dBm = extremamente forte; -50 dBm = excelente; -60 dBm = bom; -70 dBm = aceitável; -80 dBm = fraco/péssimo; -90 dBm = praticamente sem conexão).</p>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>SNR (Signal-to-Noise Ratio / Razão Sinal-Ruído):</strong> Expresso em Decibel (dB), analisa a <strong>qualidade do sinal</strong> comparando a força do sinal com a potência do ruído sobreposto: <strong>SNR = RSSI (dBm) − Ruído (dBm)</strong>. Como duas pessoas conversando em uma estação de metrô: vazia = comunicação clara; cheia e barulhenta = interferência e <strong>retransmissões de pacotes</strong>.</p>
-  </section>
+      const setActive = (id) => {
+        links.forEach(a => a.classList.toggle('active', a.dataset.toc === id));
+      };
 
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">2. Níveis de SNR e Como Evitar a Redução do SNR</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Escala Técnica de SNR:</strong> <strong>≤ 10 dB</strong> (alta interferência, quedas e lentidão); <strong>11 a 20 dB</strong> (alto ruído, mas sincroniza e transmite); <strong>20 a 28 dB / 25 a 40 dB</strong> (boa qualidade com interferência leve); <strong>≥ 29 dB / 40+ dB</strong> (ótimo/excelente, interferência imperceptível).</p>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Como evitar SNR baixo:</strong> Aumentar apenas a potência de transmissão do AP não é o ideal (equivale a gritar no metrô barulhento). O correto é posicionar o AP longe de fontes de ruído (micro-ondas, telefones sem fio, Bluetooth), ajustar os canais para evitar sobreposição, aproximar os clientes do AP (podendo até reduzir a potência) e adicionar células extras (Rede Mesh / APs adicionais).</p>
-  </section>
+      const observer = new IntersectionObserver((entries) => {
+        const visible = entries
+          .filter(e => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length) setActive(visible[0].target.dataset.chapter);
+      }, { rootMargin: '-10% 0px -65% 0px', threshold: 0.05 });
 
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">3. Passo a Passo de Medição (5 Etapas) e Correção de Problemas</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Ferramentas:</strong> WiFi Analyzer, nPerf, Fing e leitura remota de SNR/RSSI na gerência da CPE.</p>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>5 Etapas:</strong> (1) Instalar/abrir o app; (2) Caminhar pela casa (Sala, Quarto, Cozinha, Áreas externas) e anotar o dBm (ex: Sala -50 dBm vs Quarto -75 dBm); (3) Verificar interferência e ocupação de canais; (4) Avaliar o SNR; (5) Testar Download, Upload, Latência e Jitter no nPerf.</p>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Correções Práticas:</strong> Reposicionar o roteador no centro da casa e em local alto; trocar canal Wi-Fi; priorizar rede 5 GHz para performance; instalar repetidor ou Rede Mesh para cobertura completa; evitar obstáculos físicos (paredes, espelhos e metais).</p>
-  </section>
-</body>
-</html>`;
-      const blob = new Blob([html], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
+      chapters.forEach(sec => observer.observe(sec));
+      links.forEach(a => a.addEventListener('click', () => setActive(a.dataset.toc)));
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-      renderTabs();
       renderSnrSimulator();
-      renderRoomSimulator();
       renderFaq();
+      initScrollSpy();
 
-      document.querySelectorAll('.pop-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.tab = parseInt(btn.dataset.tab, 10);
-          renderTabs();
-        });
-      });
+      const inpRssi = document.getElementById('inp-rssi');
+      const inpNoise = document.getElementById('inp-noise');
 
-      document.getElementById('btn-prev-tab').addEventListener('click', () => {
-        if (state.tab > 1) {
-          state.tab--;
-          renderTabs();
-        }
-      });
-      document.getElementById('btn-next-tab').addEventListener('click', () => {
-        state.tab = state.tab < 6 ? state.tab + 1 : 1;
-        renderTabs();
-      });
+      const syncSliders = (r, n) => {
+        state.rssi = r;
+        state.noise = n;
+        inpRssi.value = String(r);
+        inpNoise.value = String(n);
+        renderSnrSimulator();
+      };
 
-      document.getElementById('btn-jump-sim').addEventListener('click', () => {
-        state.tab = 3;
-        renderTabs();
-      });
-
-      ['inp-rssi', 'inp-noise'].forEach(id => {
-        document.getElementById(id).addEventListener('input', () => {
-          state.rssi = parseInt(document.getElementById('inp-rssi').value, 10);
-          state.noise = parseInt(document.getElementById('inp-noise').value, 10);
-          renderSnrSimulator();
-        });
-      });
-
-      document.getElementById('btn-preset-ideal').addEventListener('click', () => {
-        state.rssi = -50;
-        state.noise = -88;
-        document.getElementById('inp-rssi').value = '-50';
-        document.getElementById('inp-noise').value = '-88';
+      inpRssi.addEventListener('input', () => {
+        state.rssi = parseInt(inpRssi.value, 10);
         renderSnrSimulator();
       });
-      document.getElementById('btn-preset-trap').addEventListener('click', () => {
-        state.rssi = -52;
-        state.noise = -66;
-        document.getElementById('inp-rssi').value = '-52';
-        document.getElementById('inp-noise').value = '-66';
-        renderSnrSimulator();
-      });
-      document.getElementById('btn-preset-longe').addEventListener('click', () => {
-        state.rssi = -78;
-        state.noise = -88;
-        document.getElementById('inp-rssi').value = '-78';
-        document.getElementById('inp-noise').value = '-88';
+      inpNoise.addEventListener('input', () => {
+        state.noise = parseInt(inpNoise.value, 10);
         renderSnrSimulator();
       });
 
-      document.querySelectorAll('.room-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.room = btn.dataset.room;
-          renderRoomSimulator();
-        });
-      });
-
-      document.getElementById('faq-list').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-faq]');
-        if (btn) {
-          state.faqIdx = parseInt(btn.dataset.faq, 10);
-          renderFaq();
-        }
-      });
-
-      document.getElementById('btn-open-full-pop').addEventListener('click', openFullPopWindow);
+      document.getElementById('btn-preset-ideal').addEventListener('click', () => syncSliders(-50, -88));
+      document.getElementById('btn-preset-trap').addEventListener('click', () => syncSliders(-52, -66));
+      document.getElementById('btn-preset-silent-far').addEventListener('click', () => syncSliders(-75, -98));
+      document.getElementById('btn-preset-longe').addEventListener('click', () => syncSliders(-78, -88));
     });
   </script>
 </body>
