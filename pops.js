@@ -5,77 +5,77 @@ const AREAS = [
   { id: 'sac_cs', label: 'SAC / CS' }
 ];
 
-// Itens atualmente prontos exibidos na sub-aba "Manual" (em ordem numérica 01 a 07)
+// Manuais técnicos exibidos na sub-aba "Manual" (em ordem numérica 01 a 07)
 const MANUALS = [
   {
     order: 1,
     id: 'rf_dbm',
     area: 'wifi_rf',
-    code: 'POP-RF-01',
-    label: 'POP-RF-01 • Potência RF',
+    code: 'MANUAL-RF-01',
+    label: 'MANUAL-RF-01 • Potência RF',
     file: 'rf-dbm.html',
-    desc: 'Guia POP-RF-01: fundamentos de dB, dBm, dBi, calculadora de EIRP e sinal óptico (CTO até a ONU).',
-    keywords: 'rf db dbm dbi eirp potencia sinal optico fibra cto onu atenuacao calculadora'
+    desc: 'Manual RF-01: fundamentos de dB, dBm, dBi, calculadora de EIRP e sinal óptico (CTO até a ONU).',
+    keywords: 'manual rf 01 db dbm dbi eirp potencia sinal optico fibra cto onu atenuacao calculadora'
   },
   {
     order: 2,
     id: 'titularidade',
     area: 'sac_cs',
-    code: 'POP-SAC-02',
-    label: 'POP-SAC-02 • Titularidade',
+    code: 'MANUAL-SAC-02',
+    label: 'MANUAL-SAC-02 • Titularidade',
     file: 'troca-titularidade.html',
-    desc: 'Fluxograma POP-SAC-02: triagem, exceções, fluxo por canal (Chat/Tel/Loja), regras Hubsoft e máscara SAC.',
-    keywords: 'sac cs sucesso cliente troca titularidade transferencia contrato titular loja chat telefone hubsoft mascara'
+    desc: 'Manual SAC-02: triagem, exceções, fluxo por canal (Chat/Tel/Loja), regras Hubsoft e máscara SAC.',
+    keywords: 'manual sac cs 02 sucesso cliente troca titularidade transferencia contrato titular loja chat telefone hubsoft mascara'
   },
   {
     order: 3,
     id: 'rssi',
     area: 'wifi_rf',
-    code: 'POP-WIFI-03',
-    label: 'POP-WIFI-03 • RSSI, dBm & SNR',
+    code: 'MANUAL-WIFI-03',
+    label: 'MANUAL-WIFI-03 • RSSI, dBm & SNR',
     file: 'rssi.html',
-    desc: 'Guia POP-WIFI-03: intensidade (RSSI/dBm), qualidade (SNR), calculadora interativa e vistoria por cômodo.',
-    keywords: 'wifi rssi dbm snr ruido intensidade qualidade sinal calculadora vistoria comodo cobertura'
+    desc: 'Manual WIFI-03: intensidade (RSSI/dBm), qualidade (SNR), calculadora interativa e vistoria por cômodo.',
+    keywords: 'manual wifi 03 rssi dbm snr ruido intensidade qualidade sinal calculadora vistoria comodo cobertura'
   },
   {
     order: 4,
     id: 'wifi',
     area: 'wifi_rf',
-    code: 'POP-WIFI-04',
-    label: 'POP-WIFI-04 • Redes Wi-Fi',
+    code: 'MANUAL-WIFI-04',
+    label: 'MANUAL-WIFI-04 • Redes Wi-Fi',
     file: 'wifi.html',
-    desc: 'Guia POP-WIFI-04: diferenças entre 2.4, 5 e 6 GHz, evolução Wi-Fi 1–7, Band Steering e vídeos.',
-    keywords: 'wifi redes 2.4 5 6 ghz frequencia band steering canal interferencia padrao wifi 6 wifi 7'
+    desc: 'Manual WIFI-04: diferenças entre 2.4, 5 e 6 GHz, evolução Wi-Fi 1–7, Band Steering e vídeos.',
+    keywords: 'manual wifi 04 redes 2.4 5 6 ghz frequencia band steering canal interferencia padrao wifi 6 wifi 7'
   },
   {
     order: 5,
     id: 'latencia',
     area: 'redes',
-    code: 'POP-REDE-05',
-    label: 'POP-REDE-05 • Ping & Latência',
+    code: 'MANUAL-REDE-05',
+    label: 'MANUAL-REDE-05 • Ping & Latência',
     file: 'latencia.html',
-    desc: 'Guia POP-REDE-05 sobre latência, PING, RTT, TTFB, Throughput e diagnóstico de lag.',
-    keywords: 'rede ping latencia rtt ttfb throughput lag jogos perda pacote oscilacao ms'
+    desc: 'Manual REDE-05: latência, PING, RTT, TTFB, Throughput e diagnóstico de lag.',
+    keywords: 'manual rede 05 ping latencia rtt ttfb throughput lag jogos perda pacote oscilacao ms'
   },
   {
     order: 6,
     id: 'velocidade',
     area: 'redes',
-    code: 'POP-REDE-06',
-    label: 'POP-REDE-06 • Velocidade',
+    code: 'MANUAL-REDE-06',
+    label: 'MANUAL-REDE-06 • Velocidade',
     file: 'velocidade.html',
-    desc: 'Guia POP-REDE-06, tabelas de referência e auditoria de SpeedTest (Download, Upload, Ping e Jitter).',
-    keywords: 'rede velocidade lentidao speedtest download upload ping jitter cabo gigabit fast banda plano'
+    desc: 'Manual REDE-06: tabelas de referência e auditoria de SpeedTest (Download, Upload, Ping e Jitter).',
+    keywords: 'manual rede 06 velocidade lentidao speedtest download upload ping jitter cabo gigabit fast banda plano'
   },
   {
     order: 7,
     id: 'led_los',
     area: 'redes',
-    code: 'POP-REDE-07',
-    label: 'POP-REDE-07 • LEDs & LOS',
+    code: 'MANUAL-REDE-07',
+    label: 'MANUAL-REDE-07 • LEDs & LOS',
     file: 'led-los.html',
-    desc: 'Guia POP-REDE-07: diagnóstico de LEDs (ONU, Roteador e Mesh), LOS fixo vs. piscando e máscara Hubsoft.',
-    keywords: 'rede led leds los pon luz vermelha piscando fixo sem internet fibra rompida onu roteador mesh hubsoft'
+    desc: 'Manual REDE-07: diagnóstico de LEDs (ONU, Roteador e Mesh), LOS fixo vs. piscando e máscara Hubsoft.',
+    keywords: 'manual rede 07 led leds los pon luz vermelha piscando fixo sem internet fibra rompida onu roteador mesh hubsoft'
   }
 ].sort((a, b) => a.order - b.order);
 
@@ -94,8 +94,6 @@ export function initPops(arg) {
   const container = (arg && arg.nodeType === 1) ? arg : arg?.container;
   if (!container) return;
 
-  // Abre em "manual" por padrão enquanto "pop" não possui conteúdo pronto.
-  // Quando houver POPs publicados, altere para 'pop' se desejar que ela abra primeiro.
   let activeSubtab = 'manual';
   let activeArea = 'todos';
   let searchQuery = '';
@@ -135,7 +133,7 @@ export function initPops(arg) {
           </span>
           <h2 class="text-base font-bold text-white">Procedimentos Operacionais Padrão (POPs)</h2>
           <p class="text-xs text-slate-400 max-w-md leading-relaxed">
-            Nenhum POP foi publicado nesta seção ainda. Enquanto os procedimentos oficiais são estruturados, utilize a sub-aba <strong class="text-slate-200">Manual</strong> para consultar os guias técnicos já disponíveis.
+            Nenhum POP foi publicado nesta seção ainda. Enquanto os procedimentos oficiais são estruturados, utilize a sub-aba <strong class="text-slate-200">Manual</strong> para consultar os manuais técnicos já disponíveis.
           </p>
           <button id="pops-go-manual-btn" type="button"
             class="mt-1 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">
@@ -144,10 +142,9 @@ export function initPops(arg) {
         </div>
       </section>
 
-      <!-- SUB-ABA 2: MANUAL (Conteúdo Atual Pronto) -->
+      <!-- SUB-ABA 2: MANUAL -->
       <section id="pops-view-manual" class="space-y-3">
         <div class="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
-          <!-- Filtro por área + busca rápida + tela cheia -->
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div id="pops-areas" class="flex flex-wrap items-center gap-1.5"></div>
 
@@ -166,27 +163,24 @@ export function initPops(arg) {
             </div>
           </div>
 
-          <!-- Lista de Manuais filtrados em ordem numérica -->
           <div id="pops-tabs" class="flex flex-wrap items-center gap-2"></div>
 
           <p id="pop-desc" class="text-xs text-slate-400"></p>
         </div>
 
-        <!-- Estado vazio quando busca não encontra correspondência -->
         <div id="pops-empty" class="hidden rounded-xl border border-amber-800/70 bg-amber-950/30 p-8 text-center space-y-2">
           <p class="text-xs font-bold text-amber-200">Nenhum manual encontrado para este filtro.</p>
-          <p class="text-[11px] text-slate-400">Tente buscar pelo código (ex.: POP-REDE-07), tema (ex.: LOS, Wi-Fi, titularidade) ou volte para "Todos".</p>
+          <p class="text-[11px] text-slate-400">Tente buscar pelo código (ex.: MANUAL-REDE-07), tema (ex.: LOS, Wi-Fi, titularidade) ou volte para "Todos".</p>
           <button id="pops-reset-btn" type="button"
             class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
             Limpar filtros
           </button>
         </div>
 
-        <!-- Visualizador do Manual -->
-        <div id="pop-frame-wrap" class="w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shadow-xl">
+        <div id="pop-frame-wrap" class="w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-xl">
           <iframe id="pop-iframe"
-            title="Manual Operacional"
-            class="w-full h-[78vh] min-h-[580px] bg-white border-0"
+            title="Manual Técnico"
+            class="w-full h-[80vh] min-h-[600px] bg-slate-950 border-0"
             loading="lazy"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
             allowfullscreen>
