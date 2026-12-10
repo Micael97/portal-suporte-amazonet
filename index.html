@@ -514,6 +514,7 @@
     let currentUserSector = '';
     let anivIniciado = false;
     let ferrIniciado = false;
+    let popsIniciado = false;
     let gamefIniciado = false;
     let ipcIniciado = false;
     let relIniciado = false;
@@ -603,6 +604,12 @@
         loadModule('aniversarios.js', container, 'initAniversarios', null, container);
       }
 
+      if (tabName === 'pops' && !popsIniciado) {
+        popsIniciado = true;
+        const container = document.getElementById('tab-pops');
+        loadModule('pops.js', container, 'initPops', 'stopPops', { container });
+      }
+
       if (tabName === 'ferramentas' && !ferrIniciado) {
         ferrIniciado = true;
         const container = document.getElementById('tab-ferramentas');
@@ -687,6 +694,7 @@
         currentUserSector = '';
         anivIniciado = false;
         ferrIniciado = false;
+        popsIniciado = false;
         gamefIniciado = false;
         ipcIniciado = false;
         relIniciado = false;
@@ -783,9 +791,6 @@
       });
       loadModule('atividades.js', document.getElementById('subtab-atividades'), 'initAtividades', 'stopAtividades', {
         db, container: document.getElementById('subtab-atividades'), isLeader, isCreator
-      });
-      loadModule('pops.js', document.getElementById('tab-pops'), 'initPops', 'stopPops', {
-        db, container: document.getElementById('tab-pops'), isLeader, isCreator
       });
     });
 
