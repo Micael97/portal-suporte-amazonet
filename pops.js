@@ -5,8 +5,8 @@ const AREAS = [
   { id: 'sac_cs', label: 'SAC / CS' }
 ];
 
-// Mantidos em ordem numérica (01 a 07) para facilitar expansão futura
-const POPS = [
+// Itens atualmente prontos exibidos na sub-aba "Manual" (em ordem numérica 01 a 07)
+const MANUALS = [
   {
     order: 1,
     id: 'rf_dbm',
@@ -94,61 +94,112 @@ export function initPops(arg) {
   const container = (arg && arg.nodeType === 1) ? arg : arg?.container;
   if (!container) return;
 
+  // Abre em "manual" por padrão enquanto "pop" não possui conteúdo pronto.
+  // Quando houver POPs publicados, altere para 'pop' se desejar que ela abra primeiro.
+  let activeSubtab = 'manual';
   let activeArea = 'todos';
   let searchQuery = '';
-  let activePopId = POPS[0].id;
+  let activeManualId = MANUALS[0].id;
   let loadedFile = '';
+  const sessionVer = Date.now();
 
   container.innerHTML = `
-    <div class="space-y-3">
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
-        <!-- Nível 1: Filtro por área + busca rápida + tela cheia -->
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-          <div id="pops-areas" class="flex flex-wrap items-center gap-1.5"></div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <div class="relative flex items-center">
-              <input id="pops-search" type="text" placeholder="Buscar POP, código ou tema..."
-                class="w-48 sm:w-60 pl-3 pr-7 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500" />
-              <button id="pops-clear-search" type="button" title="Limpar busca"
-                class="hidden absolute right-2 text-slate-400 hover:text-white text-xs font-bold">✕</button>
-            </div>
-
-            <a id="pop-open-external" href="./${esc(POPS[0].file)}" target="_blank" rel="noopener noreferrer"
-              class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
-              Abrir em Tela Cheia ↗
-            </a>
-          </div>
-        </div>
-
-        <!-- Nível 2: Lista de POPs filtrados em ordem numérica -->
-        <div id="pops-tabs" class="flex flex-wrap items-center gap-2"></div>
-
-        <p id="pop-desc" class="text-xs text-slate-400"></p>
-      </div>
-
-      <!-- Estado vazio quando busca não encontra correspondência -->
-      <div id="pops-empty" class="hidden rounded-xl border border-amber-800/70 bg-amber-950/30 p-8 text-center space-y-2">
-        <p class="text-xs font-bold text-amber-200">Nenhum POP encontrado para este filtro.</p>
-        <p class="text-[11px] text-slate-400">Tente buscar pelo código (ex.: POP-REDE-07), tema (ex.: LOS, Wi-Fi, titularidade) ou volte para "Todos".</p>
-        <button id="pops-reset-btn" type="button"
-          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
-          Limpar filtros
+    <div class="space-y-4">
+      <!-- Barra de Sub-abas: POP vs. Manual -->
+      <div id="pops-subtabs" class="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+        <button type="button" data-subtab="pop"
+          class="pops-subtab-btn px-4 py-2 rounded-lg text-xs transition flex items-center gap-2">
+          <span>POP</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-950/70 border border-amber-700/60 text-amber-300 font-bold">Em breve</span>
+        </button>
+        <button type="button" data-subtab="manual"
+          class="pops-subtab-btn px-4 py-2 rounded-lg text-xs transition flex items-center gap-2">
+          <span>Manual</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-200 font-bold">${MANUALS.length}</span>
         </button>
       </div>
 
-      <!-- Visualizador do POP -->
-      <div id="pop-frame-wrap" class="w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shadow-xl">
-        <iframe id="pop-iframe"
-          title="POP / Manual Operacional"
-          class="w-full h-[78vh] min-h-[580px] bg-white border-0"
-          loading="lazy"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-          allowfullscreen>
-        </iframe>
-      </div>
+      <!-- SUB-ABA 1: POP (Vazia / Em Construção) -->
+      <section id="pops-view-pop" class="hidden">
+        <div class="rounded-xl border border-slate-800 bg-slate-900 p-10 text-center flex flex-col items-center justify-center min-h-[340px] space-y-3">
+          <div class="w-12 h-12 rounded-full bg-amber-950/60 border border-amber-700/70 flex items-center justify-center text-amber-300">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="16" y1="13" x2="8" y2="13"></line>
+              <line x1="16" y1="17" x2="8" y2="17"></line>
+            </svg>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-amber-950/70 border border-amber-700/80 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
+            Em Produção
+          </span>
+          <h2 class="text-base font-bold text-white">Procedimentos Operacionais Padrão (POPs)</h2>
+          <p class="text-xs text-slate-400 max-w-md leading-relaxed">
+            Nenhum POP foi publicado nesta seção ainda. Enquanto os procedimentos oficiais são estruturados, utilize a sub-aba <strong class="text-slate-200">Manual</strong> para consultar os guias técnicos já disponíveis.
+          </p>
+          <button id="pops-go-manual-btn" type="button"
+            class="mt-1 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">
+            Ir para Manual (${MANUALS.length})
+          </button>
+        </div>
+      </section>
+
+      <!-- SUB-ABA 2: MANUAL (Conteúdo Atual Pronto) -->
+      <section id="pops-view-manual" class="space-y-3">
+        <div class="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
+          <!-- Filtro por área + busca rápida + tela cheia -->
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div id="pops-areas" class="flex flex-wrap items-center gap-1.5"></div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="relative flex items-center">
+                <input id="pops-search" type="text" placeholder="Buscar manual, código ou tema..."
+                  class="w-48 sm:w-60 pl-3 pr-7 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+                <button id="pops-clear-search" type="button" title="Limpar busca"
+                  class="hidden absolute right-2 text-slate-400 hover:text-white text-xs font-bold">✕</button>
+              </div>
+
+              <a id="pop-open-external" href="./${esc(MANUALS[0].file)}" target="_blank" rel="noopener noreferrer"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+                Abrir em Tela Cheia ↗
+              </a>
+            </div>
+          </div>
+
+          <!-- Lista de Manuais filtrados em ordem numérica -->
+          <div id="pops-tabs" class="flex flex-wrap items-center gap-2"></div>
+
+          <p id="pop-desc" class="text-xs text-slate-400"></p>
+        </div>
+
+        <!-- Estado vazio quando busca não encontra correspondência -->
+        <div id="pops-empty" class="hidden rounded-xl border border-amber-800/70 bg-amber-950/30 p-8 text-center space-y-2">
+          <p class="text-xs font-bold text-amber-200">Nenhum manual encontrado para este filtro.</p>
+          <p class="text-[11px] text-slate-400">Tente buscar pelo código (ex.: POP-REDE-07), tema (ex.: LOS, Wi-Fi, titularidade) ou volte para "Todos".</p>
+          <button id="pops-reset-btn" type="button"
+            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+            Limpar filtros
+          </button>
+        </div>
+
+        <!-- Visualizador do Manual -->
+        <div id="pop-frame-wrap" class="w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shadow-xl">
+          <iframe id="pop-iframe"
+            title="Manual Operacional"
+            class="w-full h-[78vh] min-h-[580px] bg-white border-0"
+            loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+            allowfullscreen>
+          </iframe>
+        </div>
+      </section>
     </div>
   `;
+
+  const subtabsEl = container.querySelector('#pops-subtabs');
+  const viewPopEl = container.querySelector('#pops-view-pop');
+  const viewManualEl = container.querySelector('#pops-view-manual');
+  const goManualBtn = container.querySelector('#pops-go-manual-btn');
 
   const areasEl = container.querySelector('#pops-areas');
   const tabsEl = container.querySelector('#pops-tabs');
@@ -161,13 +212,25 @@ export function initPops(arg) {
   const frameWrapEl = container.querySelector('#pop-frame-wrap');
   const iframeEl = container.querySelector('#pop-iframe');
 
-  function getFilteredPops() {
+  function renderSubtabs() {
+    viewPopEl.classList.toggle('hidden', activeSubtab !== 'pop');
+    viewManualEl.classList.toggle('hidden', activeSubtab !== 'manual');
+
+    subtabsEl.querySelectorAll('.pops-subtab-btn').forEach(btn => {
+      const isAct = btn.dataset.subtab === activeSubtab;
+      btn.className = isAct
+        ? 'pops-subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition flex items-center gap-2'
+        : 'pops-subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 transition flex items-center gap-2';
+    });
+  }
+
+  function getFilteredManuals() {
     const q = norm(searchQuery);
-    return POPS.filter(p => {
-      const matchArea = activeArea === 'todos' || p.area === activeArea;
+    return MANUALS.filter(m => {
+      const matchArea = activeArea === 'todos' || m.area === activeArea;
       if (!matchArea) return false;
       if (!q) return true;
-      const hay = norm(`${p.code} ${p.label} ${p.desc} ${p.keywords}`);
+      const hay = norm(`${m.code} ${m.label} ${m.desc} ${m.keywords}`);
       return q.split(' ').every(term => hay.includes(term));
     });
   }
@@ -175,8 +238,8 @@ export function initPops(arg) {
   function renderAreas() {
     areasEl.innerHTML = AREAS.map(area => {
       const count = area.id === 'todos'
-        ? POPS.length
-        : POPS.filter(p => p.area === area.id).length;
+        ? MANUALS.length
+        : MANUALS.filter(m => m.area === area.id).length;
       const isActive = area.id === activeArea;
       return `
         <button type="button" data-area="${esc(area.id)}" class="pop-area-btn px-3.5 py-1.5 rounded-lg text-xs transition flex items-center gap-2 ${
@@ -191,11 +254,11 @@ export function initPops(arg) {
     }).join('');
   }
 
-  function render() {
+  function renderManuals() {
     renderAreas();
     clearSearchEl.classList.toggle('hidden', !searchQuery);
 
-    const filtered = getFilteredPops();
+    const filtered = getFilteredManuals();
 
     if (!filtered.length) {
       tabsEl.innerHTML = '';
@@ -210,54 +273,66 @@ export function initPops(arg) {
     frameWrapEl.classList.remove('hidden');
     extLinkEl.classList.remove('hidden');
 
-    const current = filtered.find(p => p.id === activePopId) || filtered[0];
-    activePopId = current.id;
+    const current = filtered.find(m => m.id === activeManualId) || filtered[0];
+    activeManualId = current.id;
 
-    tabsEl.innerHTML = filtered.map(p => `
-      <button type="button" data-pop="${esc(p.id)}" class="pop-tab-btn px-3 py-1.5 rounded-lg text-xs transition ${
-        p.id === activePopId
+    tabsEl.innerHTML = filtered.map(m => `
+      <button type="button" data-manual="${esc(m.id)}" class="pop-tab-btn px-3 py-1.5 rounded-lg text-xs transition ${
+        m.id === activeManualId
           ? 'font-bold bg-slate-800 text-blue-300 border border-blue-500/60'
           : 'font-semibold bg-slate-950/70 text-slate-400 border border-slate-800 hover:bg-slate-800 hover:text-slate-200'
       }">
-        ${esc(p.label)}
+        ${esc(m.label)}
       </button>
     `).join('');
 
     descEl.textContent = current.desc;
     extLinkEl.href = `./${current.file}`;
 
-    // Evita recarregar o iframe se o POP selecionado não mudou (preserva calculadoras preenchidas)
     if (loadedFile !== current.file) {
       loadedFile = current.file;
-      iframeEl.src = `./${current.file}`;
+      iframeEl.src = `./${current.file}?v=${sessionVer}`;
     }
   }
+
+  subtabsEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.pops-subtab-btn');
+    if (btn && btn.dataset.subtab !== activeSubtab) {
+      activeSubtab = btn.dataset.subtab;
+      renderSubtabs();
+    }
+  });
+
+  goManualBtn.addEventListener('click', () => {
+    activeSubtab = 'manual';
+    renderSubtabs();
+  });
 
   areasEl.addEventListener('click', (e) => {
     const btn = e.target.closest('.pop-area-btn');
     if (btn && btn.dataset.area !== activeArea) {
       activeArea = btn.dataset.area;
-      render();
+      renderManuals();
     }
   });
 
   tabsEl.addEventListener('click', (e) => {
     const btn = e.target.closest('.pop-tab-btn');
-    if (btn && btn.dataset.pop !== activePopId) {
-      activePopId = btn.dataset.pop;
-      render();
+    if (btn && btn.dataset.manual !== activeManualId) {
+      activeManualId = btn.dataset.manual;
+      renderManuals();
     }
   });
 
   searchEl.addEventListener('input', (e) => {
     searchQuery = e.target.value.trim();
-    render();
+    renderManuals();
   });
 
   clearSearchEl.addEventListener('click', () => {
     searchQuery = '';
     searchEl.value = '';
-    render();
+    renderManuals();
     searchEl.focus();
   });
 
@@ -265,10 +340,11 @@ export function initPops(arg) {
     activeArea = 'todos';
     searchQuery = '';
     searchEl.value = '';
-    render();
+    renderManuals();
   });
 
-  render();
+  renderSubtabs();
+  renderManuals();
 }
 
 export function stopPops() {}
