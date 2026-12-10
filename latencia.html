@@ -2,922 +2,645 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>POP — Latência, PING, RTT, Jitter e Performance de Rede | Amazonet</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MANUAL-REDE-05 — Latência, PING, RTT, TTFB, Throughput e Jitter | Amazonet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <style>
     * {
       box-sizing: border-box;
-      margin: 0;
-      padding: 0;
       -webkit-font-smoothing: antialiased;
     }
+    html {
+      scroll-behavior: smooth;
+    }
     html, body {
-      width: 100vw;
-      height: 100vh;
-      max-width: 100vw;
-      max-height: 100vh;
-      overflow: hidden !important;
+      margin: 0;
+      padding: 0;
+      background-color: #02040a;
+      color: #e2e8f0;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background-color: #F4F6F9;
-      color: #0F2342;
+    }
+    body {
+      background-image:
+        radial-gradient(ellipse 65% 40% at 85% 0%, rgba(14, 165, 233, 0.16), transparent 70%),
+        radial-gradient(ellipse 55% 40% at 10% 100%, rgba(29, 78, 216, 0.16), transparent 70%);
+      min-height: 100vh;
     }
     .font-mono-code {
-      font-family: 'JetBrains Mono', monospace;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    #app-shell {
-      width: 100vw;
-      height: 100vh;
-      max-width: 100vw;
-      max-height: 100vh;
-      overflow: hidden !important;
-      display: flex;
-      flex-direction: column;
-      padding: clamp(4px, 0.65vh, 8px) clamp(6px, 0.8vw, 12px);
-      gap: clamp(4px, 0.65vh, 7px);
+    .glass-box {
+      background: rgba(7, 16, 34, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
     }
-    .bg-amz-navy { background-color: #132B4B; }
-    .bg-amz-navy-light { background-color: #1C3D6B; }
-    .bg-amz-red { background-color: #E30613; }
-    .text-amz-navy { color: #132B4B; }
-    .text-amz-red { color: #E30613; }
-    .border-amz-navy { border-color: #132B4B; }
-
-    /* Tipografia Fluida Proporcional (ajusta automaticamente à largura e altura da tela sem cortar palavras) */
-    .f-header-title {
-      font-size: clamp(9.5px, min(1.02vw, 1.9vh), 15px);
-      line-height: 1.15;
+    .sub-box {
+      background: rgba(3, 9, 22, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
     }
-    .f-tab-btn {
-      font-size: clamp(8.5px, min(0.78vw, 1.55vh), 11.5px);
-      line-height: 1.15;
-    }
-    .f-sec-title {
-      font-size: clamp(9.5px, min(0.9vw, 1.75vh), 13px);
-      line-height: 1.18;
-    }
-    .f-card-title {
-      font-size: clamp(9px, min(0.84vw, 1.65vh), 12px);
-      line-height: 1.18;
-    }
-    .f-body {
-      font-size: clamp(8px, min(0.74vw, 1.44vh), 10.8px);
-      line-height: 1.22;
-    }
-    .f-small {
-      font-size: clamp(7.5px, min(0.68vw, 1.32vh), 10px);
-      line-height: 1.18;
-    }
-    .f-faq-q {
-      font-size: clamp(9px, min(0.8vw, 1.52vh), 11.8px);
-      line-height: 1.22;
-    }
-    .f-faq-a {
-      font-size: clamp(8.5px, min(0.76vw, 1.45vh), 11px);
-      line-height: 1.28;
-    }
-
-    .nav-tab-btn {
+    .toc-link {
+      border-left: 2px solid transparent;
       transition: all 0.15s ease;
-      white-space: normal;
-      word-break: break-word;
     }
-    .nav-tab-btn.active-tab {
-      background-color: #132B4B;
-      color: #FFFFFF;
-      font-weight: 800;
-      box-shadow: 0 1px 3px rgba(19, 43, 75, 0.25);
+    .toc-link:hover {
+      background: rgba(14, 165, 233, 0.10);
+      color: #e0f2fe;
     }
-    .flow-arrow {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #64748B;
-      font-weight: 800;
-      font-size: clamp(10px, 0.9vw, 13px);
-      flex-shrink: 0;
+    .toc-link.active {
+      background: rgba(14, 165, 233, 0.18);
+      border-left-color: #38bdf8;
+      color: #7dd3fc;
+      font-weight: 700;
     }
     input[type="range"] {
-      accent-color: #132B4B;
+      accent-color: #38bdf8;
     }
+    section[data-chapter] {
+      scroll-margin-top: 20px;
+    }
+    details summary {
+      cursor: pointer;
+      list-style: none;
+    }
+    details summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] summary .chev {
+      transform: rotate(180deg);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #02040a; }
+    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.48); }
   </style>
 </head>
-<body>
-  <div id="app-shell">
-    <!-- CABEÇALHO PROPORCIONAL EM 2 LINHAS (TEXTO COMPLETO E AJUSTADO SEM CORTES) -->
-    <header class="w-full bg-white rounded-xl shadow-sm border border-slate-200 px-3 py-1.5 flex flex-col gap-1 shrink-0">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0 flex-1">
-          <div class="h-7 flex items-center justify-center bg-white px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
-            <img src="data:image/png;base64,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" alt="Amazonet" class="h-full w-auto object-contain max-h-[24px]" />
-          </div>
-          <div class="bg-amz-navy text-white px-2 py-0.5 rounded-lg shrink-0 flex items-center gap-1.5">
-            <span class="text-[9px] font-extrabold uppercase tracking-wider text-amber-300">POP-REDE-05</span>
-            <span class="text-white/30 hidden sm:inline">|</span>
-            <span class="text-[9px] font-bold text-white uppercase hidden sm:inline">Procedimento Operacional Padrão</span>
-          </div>
-          <h1 class="f-header-title font-extrabold text-amz-navy tracking-tight whitespace-normal break-words">
-            LATÊNCIA E PING NA PRÁTICA: RTT, TTFB, LARGURA DE BANDA, THROUGHPUT, JITTER E DIAGNÓSTICO
-          </h1>
-        </div>
+<body class="p-3 sm:p-5">
+  <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button id="btn-jump-sim" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold f-small cursor-pointer shadow-sm flex items-center gap-1" title="Ir para o Simulador de Ping e Tabelas">
-            <span>🎮 Simulador Ping</span>
-          </button>
-          <button id="btn-open-full-pop" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold f-small cursor-pointer shadow-sm flex items-center gap-1" title="Abrir documento POP completo para leitura/impressão em nova guia">
-            <span>↗ POP Completo</span>
-          </button>
+    <!-- SUMÁRIO LATERAL FIXO -->
+    <aside class="lg:col-span-3 lg:sticky lg:top-4 glass-box rounded-2xl p-3.5 space-y-3">
+      <div class="border-b border-slate-800 pb-2.5 space-y-1">
+        <span class="inline-block px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+          MANUAL-REDE-05
+        </span>
+        <div class="text-xs font-extrabold text-white leading-snug">
+          Ping, Latência &amp; Jitter
         </div>
+        <div class="text-[10px] text-slate-400">Sumário do Manual (ordem de leitura)</div>
       </div>
 
-      <!-- 6 Abas Proporcionais com Texto Ajustado -->
-      <nav class="w-full grid grid-cols-6 gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200" aria-label="Abas do POP de Latência e Ping">
-        <button data-tab="1" class="nav-tab-btn active-tab py-1 px-1 rounded-md f-tab-btn text-center cursor-pointer">1. O que é Latência &amp; PING</button>
-        <button data-tab="2" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">2. Banda, Throughput &amp; Jitter</button>
-        <button data-tab="3" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">3. Fluxogramas Funcionais (3)</button>
-        <button data-tab="4" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">4. Tabelas &amp; Simulador Ping</button>
-        <button data-tab="5" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">5. Causas, Medição &amp; Soluções</button>
-        <button data-tab="6" class="nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer">6. FAQ Rápido (Acordeão)</button>
+      <nav id="toc-nav" class="flex flex-col space-y-0.5 text-xs text-slate-300">
+        <a href="#cap-1" data-toc="cap-1" class="toc-link active px-2.5 py-2 rounded-r-lg">1. Latência, PING, RTT &amp; TTFB</a>
+        <a href="#cap-2" data-toc="cap-2" class="toc-link px-2.5 py-2 rounded-r-lg">2. Banda, Throughput &amp; Jitter</a>
+        <a href="#cap-3" data-toc="cap-3" class="toc-link px-2.5 py-2 rounded-r-lg">3. Tabelas &amp; Simulador Ping</a>
+        <a href="#cap-4" data-toc="cap-4" class="toc-link px-2.5 py-2 rounded-r-lg">4. Diagnóstico em 3 Saltos &amp; CMD</a>
+        <a href="#cap-5" data-toc="cap-5" class="toc-link px-2.5 py-2 rounded-r-lg">5. Como Reduzir &amp; Sintomas</a>
+        <a href="#cap-6" data-toc="cap-6" class="toc-link px-2.5 py-2 rounded-r-lg">6. FAQ Operacional (6 Dúvidas)</a>
       </nav>
-    </header>
 
-    <!-- ÁREA CENTRAL 100% PROPORCIONAL (ZERO ROLAGEM, TEXTO SEMPRE VISÍVEL POR COMPLETO) -->
-    <main class="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
+      <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-1.5 text-[11px]">
+        <span class="text-slate-400">Atalhos:</span>
+        <div class="flex flex-wrap gap-1">
+          <a href="#sim-tp" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold transition">Throughput</a>
+          <a href="#sim-ping" class="px-2 py-1 rounded bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 font-semibold transition">Ping</a>
+          <a href="#cmd-ping" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold transition">CMD</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- COLUNA PRINCIPAL DE LEITURA LINEAR -->
+    <main class="lg:col-span-9 space-y-6 pb-10">
+
+      <!-- CAPA DO MANUAL -->
+      <header class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+            Manual Técnico • MANUAL-REDE-05
+          </span>
+          <span class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-semibold text-slate-300">
+            Redes • Diagnóstico de Lag, RTT, Jitter e Perda de Pacotes
+          </span>
+        </div>
+        <h1 class="text-lg sm:text-2xl font-extrabold text-white tracking-tight leading-snug">
+          Latência e PING na Prática: RTT, TTFB, Throughput, Jitter e Isolamento de Falhas
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
+          Um cliente pode contratar centenas de megabits e ainda relatar travamentos em jogos online, eco em chamadas de vídeo ou demora para abrir páginas. Este manual explica a diferença entre <strong class="text-white">capacidade (Mbps)</strong> e <strong class="text-white">tempo de resposta (ms)</strong> e padroniza o diagnóstico de lag no suporte.
+        </p>
+      </header>
 
       <!-- =========================================================
-           ABA 1: O QUE É LATÊNCIA, PING, RTT, TTFB E TIPOS DE LATÊNCIA
+           CAPÍTULO 1: LATÊNCIA, PING, RTT, TTFB E FIBRA
            ========================================================= -->
-      <section id="tab-1" class="tab-panel flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: O que é Latência, RTT e TTFB -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <div class="flex items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded bg-amz-navy text-white font-extrabold f-small uppercase">Conceito Base</span>
-                <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">O que é Latência de Rede, RTT e TTFB?</h2>
-              </div>
-              <span class="f-small font-bold text-slate-500">Unidade: ms / µs</span>
-            </div>
+      <section id="cap-1" data-chapter="cap-1" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 1</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">O que são Latência, RTT, TTFB e PING?</h2>
+          </div>
+          <span class="font-mono-code text-xs bg-slate-950 border border-slate-700 px-3 py-1 rounded-lg text-sky-300 font-bold">
+            Unidade: ms / µs
+          </span>
+        </div>
 
-            <p class="f-body text-slate-700">
-              <strong>Latência</strong> é o tempo de resposta entre uma ação e sua consequência na rede — o intervalo (em <strong>milissegundos - ms</strong>) que um pacote de dados leva para sair do dispositivo do cliente, chegar ao servidor e retornar. Quanto <strong>menor a latência</strong>, mais rápida e responsiva é a conexão.
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          <strong class="text-white">Latência</strong> é o tempo de atraso (em <strong class="text-white">milissegundos — ms</strong>) entre uma ação na rede e o retorno da resposta. Quanto menor o valor em ms, mais rápida e imediata é a sensação de resposta da conexão.
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="sub-box rounded-xl p-4 space-y-1.5">
+            <div class="font-extrabold text-sky-300">1. RTT (Round Trip Time)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Tempo total de <strong class="text-white">ida e volta</strong> de um pacote entre o dispositivo do cliente e o servidor de destino (aproximadamente o dobro da latência unidirecional).
             </p>
-
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-blue-50/80 border border-blue-200 rounded-xl p-2">
-                <div class="font-extrabold text-blue-950 f-card-title">🔄 1. RTT (Round Trip Time)</div>
-                <p class="text-slate-700 mt-0.5">
-                  É o <strong>Tempo de Ida e Volta</strong> de uma solicitação entre o computador do usuário e o servidor (aproximadamente o dobro da latência unidirecional, pois o pacote vai e volta).
-                </p>
-              </div>
-              <div class="bg-emerald-50/80 border border-emerald-200 rounded-xl p-2">
-                <div class="font-extrabold text-emerald-950 f-card-title">⚡ 2. TTFB (Time to First Byte)</div>
-                <p class="text-slate-700 mt-0.5">
-                  <strong>Tempo até o Primeiro Byte:</strong> mede (1) o tempo que o servidor Web leva para processar o pedido e criar a resposta + (2) o atraso da rede para retornar ao cliente.
-                </p>
-              </div>
-            </div>
-
-            <!-- Outros 3 Tipos de Latência (AWS Pág. 4) -->
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 f-body">
-              <div class="font-extrabold text-amz-navy f-card-title uppercase mb-1">🔬 Outros 3 Tipos Importantes de Latência (AWS):</div>
-              <div class="space-y-1 text-slate-700">
-                <div>• <strong>Latência de Fibra Óptica:</strong> No espaço livre, a luz leva <strong>3,33 microssegundos (µs) por km</strong>; já dentro do cabo de fibra óptica, cada quilômetro causa uma latência de <strong>4,9 microssegundos (µs/km)</strong> (podendo aumentar se houver dobras ou imperfeições no cabo).</div>
-                <div>• <strong>Latência do Disco:</strong> Tempo que um dispositivo demora para ler/armazenar dados (discos rígidos <strong>HDD</strong> têm maior latência que <strong>SSD</strong>, especialmente ao gravar muitos arquivos pequenos).</div>
-                <div>• <strong>Latência Operacional:</strong> Tempo de processamento interno de computação (em sequência é a soma de cada operação; em paralelo, a operação mais lenta define o tempo total).</div>
-              </div>
-            </div>
           </div>
-
-          <div class="bg-amber-50 border border-amber-300 rounded-lg p-1.5 f-small text-amber-950">
-            <strong>💡 Analogia Prática (HostGator / Cyber Telecom):</strong> Em uma chamada de vídeo, quando você fala e a outra pessoa responde na hora, há <strong>baixa latência</strong>. Quando há um atraso entre a sua fala e a reação dela (ou atraso no tiro de um jogo online — <strong>LAG</strong>), há <strong>alta latência</strong>.
+          <div class="sub-box rounded-xl p-4 space-y-1.5">
+            <div class="font-extrabold text-emerald-300">2. TTFB (Time to First Byte)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Tempo até o navegador receber o <strong class="text-white">primeiro byte</strong> de resposta: soma o atraso da rede com o tempo de processamento interno do servidor Web.
+            </p>
+          </div>
+          <div class="sub-box rounded-xl p-4 space-y-1.5">
+            <div class="font-extrabold text-amber-300">3. PING (Diagnóstico ICMP)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Utilitário inspirado no pulso de sonar (popularmente associado à sigla <em>Packet Internet Groper</em>) que envia pacotes <strong class="text-white">ICMP Echo</strong> (32 bytes no Windows; 56 bytes de payload no Linux/macOS) para medir o RTT em ms e verificar perdas.
+            </p>
           </div>
         </div>
 
-        <!-- Coluna Direita: O que é PING (Packet Internet Network Groper) e Como Ele Ajuda -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <div class="flex items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded bg-amz-red text-white font-extrabold f-small uppercase">Diagnóstico ICMP</span>
-                <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">O que é PING e para que serve? (Loga, Lenovo, AWS e IBM)</h2>
-              </div>
-              <span class="f-small font-mono-code bg-slate-100 px-1.5 py-0.5 rounded font-bold text-slate-700">32 bytes ICMP</span>
-            </div>
+        <!-- Tipos técnicos de latência e piso físico na fibra -->
+        <div class="sub-box rounded-xl p-4 space-y-2 text-xs">
+          <div class="font-extrabold text-white uppercase text-[11px]">Outros fatores físicos de latência</div>
+          <ul class="space-y-1.5 text-slate-300 list-disc pl-4 leading-relaxed">
+            <li><strong class="text-sky-300">Propagação na Fibra Óptica:</strong> no vácuo a luz percorre 1 km em <code class="font-mono-code text-white">3,33 µs</code>; no vidro da fibra óptica leva cerca de <code class="font-mono-code text-white">4,9 µs/km</code> por sentido (<code class="font-mono-code text-white">~9,8 ms</code> de RTT a cada 1.000 km de fibra).</li>
+            <li><strong class="text-slate-200">Latência de Disco e Processamento:</strong> discos mecânicos (HDD) respondem mais devagar que SSDs; em operações paralelas, a etapa mais lenta determina o tempo final.</li>
+          </ul>
+        </div>
 
-            <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700 f-body">
-              <div class="flex items-center justify-between mb-0.5">
-                <span class="font-extrabold text-amber-300 f-card-title">📌 Significado da Sigla PING (Loga Internet):</span>
-                <span class="font-mono-code f-small text-sky-300">Packet Internet Network Groper</span>
-              </div>
-              <p class="text-slate-200">
-                Significa <strong>"Localizador de Pacotes na Rede de Internet"</strong>. É um comando presente em quase todos os sistemas operacionais que envia um pacote de solicitação de eco <strong>ICMP (32 bytes)</strong> até um dispositivo ou servidor-alvo e registra o tempo de ida e volta (<strong>RTT em ms</strong>).
-              </p>
-            </div>
+        <div class="rounded-xl bg-amber-950/30 border border-amber-500/35 p-3.5 text-xs text-amber-100 leading-relaxed">
+          <strong class="text-amber-300">Piso físico de distância (atenção no atendimento no Pará):</strong> um servidor hospedado em São Paulo (~2.500 a 3.000 km de fibra terrestre a partir do Oeste do Pará) já tem um mínimo físico de <strong class="text-white">24,5 a 29,4 ms só de propagação da luz</strong> — somado aos roteadores intermediários, um ping entre <strong class="text-white">40 e 65 ms para SP</strong> é fisicamente normal e não representa defeito da fibra local.
+        </div>
 
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2">
-                <div class="font-extrabold text-emerald-950 f-card-title">🟢 Baixo Ping (~20 ms a &lt; 50 ms)</div>
-                <p class="text-slate-700 mt-0.5">
-                  Indica resposta quase instantânea (cerca de <strong>20 ms</strong> é considerado ideal pela Lenovo para jogos competitivos e streaming ao vivo), sem atrasos ou desconexões.
-                </p>
-              </div>
-              <div class="bg-rose-50 border border-rose-200 rounded-xl p-2">
-                <div class="font-extrabold text-rose-950 f-card-title">🔴 Alto Ping (100 ms a vários seg)</div>
-                <p class="text-slate-700 mt-0.5">
-                  Prejudicial para interações em tempo real: causa <strong>LAG</strong> (atraso entre apertar o botão e o personagem agir), saltos na tela, eco em chamadas de vídeo e lentidão.
-                </p>
-              </div>
-            </div>
+        <div class="rounded-xl bg-sky-950/30 border border-sky-500/35 p-3.5 text-xs text-slate-200 leading-relaxed">
+          <strong class="text-sky-300">Limitação técnica do Ping:</strong> o comando confirma alcançabilidade e RTT médio, mas não separa latência de ida vs. volta (rotas assimétricas) nem garante que o aplicativo/servidor web esteja saudável (um servidor pode responder ICMP em 30 ms e estar com TTFB lento no HTTP).
+        </div>
+      </section>
 
-            <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-2 f-body text-slate-800 space-y-0.5">
-              <div class="font-extrabold text-blue-950 f-card-title">🛠️ Para que serve o PING no Suporte Técnico?</div>
-              <div>• <strong>Testar Rede Interna e Externa:</strong> Avalia a comunicação com equipamentos internos da casa/empresa (roteadores, impressoras, PCs, celulares) e com servidores da internet.</div>
-              <div>• <strong>Limitação Técnica do Ping (AWS e IBM):</strong> O ping confirma a confiabilidade e a taxa de resposta, mas é uma medição parcial — não identifica problemas de latência direcional nem testa múltiplos caminhos simultâneos, pois pacotes podem seguir rotas diferentes na ida e na volta.</div>
+      <!-- =========================================================
+           CAPÍTULO 2: BANDA, THROUGHPUT, JITTER E PERDA (+ SIMULADOR)
+           ========================================================= -->
+      <section id="cap-2" data-chapter="cap-2" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 2</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Largura de Banda vs. Throughput, Jitter e Perda de Pacotes</h2>
+        </div>
+
+        <div class="rounded-xl bg-sky-950/35 border border-sky-500/35 p-3.5 text-xs text-slate-200 leading-relaxed">
+          <strong class="text-sky-300">Analogia do tubo de água:</strong> a <strong class="text-white">Largura de Banda</strong> é o diâmetro do cano (capacidade máxima); a <strong class="text-white">Latência</strong> é o tempo que a água leva para atravessá-lo; e o <strong class="text-white">Throughput (Rendimento)</strong> é o volume real de água que chega ao destino a cada segundo.
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="sub-box rounded-xl p-4 space-y-1">
+            <div class="font-extrabold text-sky-300">1. Largura de Banda (Download &amp; Upload)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Capacidade máxima do enlace em Mbps ou Gbps. <strong class="text-white">Download</strong> recebe dados (streaming, sites); <strong class="text-white">Upload</strong> envia dados (videochamadas, câmeras, nuvem e jogos).
+            </p>
+          </div>
+          <div class="sub-box rounded-xl p-4 space-y-1">
+            <div class="font-extrabold text-emerald-300">2. Throughput (Taxa de Transferência Real)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Volume efetivo entregue com sucesso por segundo após descontar o impacto da latência, retransmissões e congestionamento.
+            </p>
+          </div>
+          <div class="sub-box rounded-xl p-4 space-y-1">
+            <div class="font-extrabold text-amber-300">3. Jitter (Variação da Latência)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Oscilação no tempo de chegada entre pacotes sucessivos (ex.: ping variando entre 25 ms e 180 ms). Pacotes fora de ordem causam <strong class="text-white">voz robotizada</strong> e <strong class="text-white">engasgos em jogos</strong>.
+            </p>
+          </div>
+          <div class="sub-box rounded-xl p-4 space-y-1">
+            <div class="font-extrabold text-rose-300">4. Perda de Pacotes (Packet Loss %)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Percentual de pacotes descartados que nunca chegam ao destino. Em conexões TCP, mesmo <strong class="text-rose-200">1% a 5% de perda</strong> dispara retransmissões e derruba drasticamente a velocidade percebida.
+            </p>
+          </div>
+        </div>
+
+        <!-- Simulador Didático Corrigido: Impacto da Latência e Perda no Throughput -->
+        <div id="sim-tp" class="sub-box rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-white uppercase">Simulador Didático: Impacto de Latência e Perda no Throughput</div>
+              <div class="text-[11px] text-slate-400">Estimativa ilustrativa de fluxo TCP (nunca excede a banda contratada)</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button id="btn-tp-ideal" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition">Ideal (0% perda)</button>
+              <button id="btn-tp-loss" type="button" class="px-2.5 py-1 rounded-lg bg-amber-950/80 hover:bg-amber-900 border border-amber-500/40 text-amber-200 text-[11px] font-bold transition">Perda Leve (2%)</button>
+              <button id="btn-tp-crit" type="button" class="px-2.5 py-1 rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-[11px] font-bold transition">Perda Severa (9%)</button>
             </div>
           </div>
 
-          <div class="bg-slate-100 border border-slate-300 rounded-lg p-1.5 f-small text-slate-800 flex items-center justify-between gap-2">
-            <span><strong>Resumo Direto:</strong> <strong>Latência</strong> é o atraso da rede • <strong>PING</strong> é a ferramenta (e a medida em ms) que testa esse tempo de resposta!</span>
-            <button onclick="switchTab(2)" class="px-2 py-0.5 bg-amz-navy text-white rounded font-bold f-small cursor-pointer shrink-0">Ver Banda vs Latência ➔</button>
+          <div class="space-y-3">
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">1. Largura de Banda Contratada</span>
+                <span id="lbl-tp-bw" class="font-mono-code text-sky-300 font-bold">500 Mbps</span>
+              </div>
+              <input id="inp-tp-bw" type="range" min="50" max="1000" step="50" value="500" class="w-full cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">2. Latência Atual da Rede (RTT)</span>
+                <span id="lbl-tp-lat" class="font-mono-code text-amber-300 font-bold">45 ms</span>
+              </div>
+              <input id="inp-tp-lat" type="range" min="10" max="350" step="5" value="45" class="w-full cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">3. Pacotes Entregues (de 100 enviados)</span>
+                <span id="lbl-tp-pkt" class="font-mono-code text-rose-300 font-bold">100 / 100 (0% perda)</span>
+              </div>
+              <input id="inp-tp-pkt" type="range" min="70" max="100" step="1" value="100" class="w-full cursor-pointer" />
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2.5">
+            <div class="grid grid-cols-3 gap-2 text-center font-mono-code">
+              <div class="rounded-lg bg-slate-900 border border-sky-500/40 p-2">
+                <div class="text-[9px] font-sans text-sky-300 uppercase">Banda Nominal</div>
+                <div id="card-tp-bw" class="text-xs sm:text-sm font-extrabold text-white">500 Mbps</div>
+              </div>
+              <div class="rounded-lg bg-slate-900 border border-rose-500/40 p-2">
+                <div class="text-[9px] font-sans text-rose-300 uppercase">Perda Pacotes</div>
+                <div id="card-tp-loss" class="text-xs sm:text-sm font-extrabold text-rose-300">0%</div>
+              </div>
+              <div id="card-tp-real-wrap" class="rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2">
+                <div class="text-[9px] font-sans text-emerald-300 uppercase font-bold">Throughput Est.</div>
+                <div id="card-tp-real" class="text-xs sm:text-sm font-extrabold text-emerald-300">~475 Mbps</div>
+              </div>
+            </div>
+            <div id="box-tp-diagnosis" class="rounded-lg bg-slate-900/90 border border-slate-800 p-3 text-xs text-slate-200 leading-relaxed"></div>
           </div>
         </div>
       </section>
 
       <!-- =========================================================
-           ABA 2: LATÊNCIA vs. LARGURA DE BANDA, THROUGHPUT, JITTER E PERDA DE PACOTES
+           CAPÍTULO 3: TABELAS CONTÍNUAS & SIMULADOR DE PING
            ========================================================= -->
-      <section id="tab-2" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: Os 5 Indicadores de Performance da Rede (AWS, IBM e Lenovo) -->
-        <div class="col-span-12 md:col-span-7 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">
-                🚰 Latência vs. Largura de Banda, Throughput, Jitter e Perda (AWS, IBM &amp; Lenovo)
-              </h2>
-              <span class="f-small bg-blue-100 text-blue-900 font-bold px-2 py-0.5 rounded">5 Métricas Distintas</span>
-            </div>
-
-            <!-- Analogia do Tubo de Água -->
-            <div class="bg-blue-50 border border-blue-200 rounded-xl p-2 f-body text-blue-950">
-              <strong>💧 Analogia do Tubo de Água (AWS Pág. 5 &amp; IBM Pág. 5):</strong> Pense na rede como um cano de água: a <strong>Largura de Banda</strong> é a <em>largura do cano</em> (capacidade máxima), a <strong>Latência</strong> é a <em>velocidade com que a água percorre o cano</em>, e o <strong>Throughput (Rendimento)</strong> é a <em>quantidade real de água que chega ao destino por segundo</em>.
-            </div>
-
-            <!-- 4 Cards Comparativos -->
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
-                <div class="font-extrabold text-amz-navy f-card-title">1. Largura de Banda (Download e Upload)</div>
-                <p class="text-slate-700 mt-0.5">
-                  Mede a <strong>capacidade máxima</strong> de dados por segundo (Mbps / Gbps). <strong>Download</strong> é a rapidez para receber dados (streaming, sites); <strong>Upload</strong> é a rapidez para enviar dados (videochamadas, jogos online, enviar arquivos à nuvem).
-                </p>
-              </div>
-
-              <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2">
-                <div class="font-extrabold text-emerald-950 f-card-title">2. Taxa de Transferência (Throughput / Rendimento)</div>
-                <p class="text-slate-700 mt-0.5">
-                  Volume médio de dados que <strong>realmente chega com êxito</strong> após o impacto da latência. <em>Exemplo AWS:</em> Uma rede de <strong>100 Mbps</strong> pode ter throughput real de apenas <strong>50 Mbps de dia</strong> (alta latência) e <strong>80 Mbps à noite</strong>.
-                </p>
-              </div>
-
-              <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-2">
-                <div class="font-extrabold text-amber-950 f-card-title">3. Jitter (Variação da Latência)</div>
-                <p class="text-slate-700 mt-0.5">
-                  É a <strong>variação no atraso</strong> entre pacotes ao longo do tempo. Uma latência consistente é preferível ao alto jitter, pois o jitter faz os pacotes chegarem <strong>fora de ordem</strong>, gerando voz robotizada e travamentos.
-                </p>
-              </div>
-
-              <div class="bg-rose-50/80 border border-rose-200 rounded-xl p-2">
-                <div class="font-extrabold text-rose-950 f-card-title">4. Perda de Pacotes (Packet Loss %)</div>
-                <p class="text-slate-700 mt-0.5">
-                  Percentual de pacotes descartados no caminho que <strong>nunca chegam ao destino</strong> (por congestionamento, falha de hardware ou software). <em>Exemplo AWS:</em> Se <strong>91 de 100 pacotes</strong> chegaram, a perda é de <strong>9%</strong>.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div class="bg-slate-900 text-white rounded-lg p-1.5 f-small">
-            <strong class="text-amber-300">Por que o cliente tem 500 Mega e sente lentidão?</strong> Porque largura de banda é <em>capacidade</em>, não tempo de reação! Se a latência (ms), o jitter ou a perda de pacotes estiverem altos, a navegação parecerá lenta mesmo em planos de alta velocidade.
-          </div>
+      <section id="cap-3" data-chapter="cap-3" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 3</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Faixas de Referência de Ping/RTT &amp; Simulador Interativo</h2>
         </div>
 
-        <!-- Coluna Direita: Simulador Interativo Banda × Latência = Throughput Real (AWS) -->
-        <div class="col-span-12 md:col-span-5 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <div>
-                <h3 class="f-sec-title font-extrabold text-amz-navy uppercase">🧮 Simulador: Impacto da Latência no Throughput</h3>
-                <p class="f-small text-slate-500">Veja como a latência, o jitter e a perda afetam o rendimento real do plano</p>
-              </div>
-              <button id="btn-reset-tp" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 f-small font-bold cursor-pointer">Exemplo AWS</button>
-            </div>
-
-            <div class="space-y-1.5 f-body">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <div class="flex justify-between font-bold mb-0.5">
-                  <span class="text-amz-navy">1. Largura de Banda Contratada:</span>
-                  <span id="lbl-tp-bw" class="font-mono-code text-blue-700 font-extrabold">100 Mbps</span>
-                </div>
-                <input id="inp-tp-bw" type="range" min="50" max="1000" step="50" value="100" class="w-full cursor-pointer" />
-              </div>
-
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <div class="flex justify-between font-bold mb-0.5">
-                  <span class="text-amber-900">2. Latência Atual da Rede (RTT):</span>
-                  <span id="lbl-tp-lat" class="font-mono-code text-amber-700 font-extrabold">180 ms</span>
-                </div>
-                <input id="inp-tp-lat" type="range" min="10" max="350" step="5" value="180" class="w-full cursor-pointer" />
-              </div>
-
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <div class="flex justify-between font-bold mb-0.5">
-                  <span class="text-amz-red">3. Pacotes Recebidos (de 100 enviados):</span>
-                  <span id="lbl-tp-pkt" class="font-mono-code text-amz-red font-extrabold">91 / 100 (9% perda)</span>
-                </div>
-                <input id="inp-tp-pkt" type="range" min="70" max="100" step="1" value="91" class="w-full cursor-pointer" />
-              </div>
-            </div>
-
-            <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700">
-              <div class="grid grid-cols-3 gap-1.5 text-center font-mono-code mb-1.5">
-                <div class="bg-slate-800 rounded p-1.5 border border-blue-400/40">
-                  <div class="f-small font-sans text-blue-300 uppercase">Banda Nominal</div>
-                  <div id="card-tp-bw" class="f-card-title font-extrabold text-white">100 Mbps</div>
-                </div>
-                <div class="bg-slate-800 rounded p-1.5 border border-rose-400/40">
-                  <div class="f-small font-sans text-rose-300 uppercase">Perda Pacotes</div>
-                  <div id="card-tp-loss" class="f-card-title font-extrabold text-rose-300">9%</div>
-                </div>
-                <div class="bg-emerald-950 rounded p-1.5 border border-emerald-400">
-                  <div class="f-small font-sans text-emerald-300 uppercase font-bold">Throughput Real</div>
-                  <div id="card-tp-real" class="f-card-title font-extrabold text-emerald-300">~50 Mbps</div>
-                </div>
-              </div>
-              <div id="box-tp-diagnosis" class="bg-slate-800/90 rounded-lg p-1.5 f-small text-slate-200 border border-slate-700"></div>
-            </div>
-          </div>
-
-          <div class="bg-indigo-50 border border-indigo-200 rounded-lg p-1.5 f-small text-indigo-950">
-            <strong>📌 Regra de Ouro da IBM:</strong> <em>Largura de banda</em> é o quanto poderia viajar; <em>Rendimento (Throughput)</em> é quanto realmente é transferido por segundo; <em>Latência</em> é o tempo que leva para fazer isso.
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ABA 3: 3 FLUXOGRAMAS FUNCIONAIS (JORNADA DO PACOTE, SUPORTE E IMPACTO)
-           ========================================================= -->
-      <section id="tab-3" class="tab-panel hidden flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-        <!-- Fluxograma 1: Jornada do Pacote e Como Medimos o RTT / TTFB -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-amz-navy text-white font-extrabold f-small uppercase">FLUXOGRAMA 1 • JORNADA DO PACOTE (RTT &amp; TTFB)</span>
-              <span class="f-card-title font-extrabold text-amz-navy uppercase">Do Clique do Cliente até a Resposta do Servidor</span>
-            </div>
-            <span class="f-small font-mono-code text-slate-600 font-bold">Fibra: 4,9 µs/km | Espaço: 3,33 µs/km</span>
-          </div>
-          <div class="grid grid-cols-11 items-center gap-1 text-center my-auto f-body">
-            <div class="col-span-2 bg-blue-50 border border-blue-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-blue-900 uppercase">1. Dispositivo Cliente</div>
-              <div class="font-bold text-amz-navy">Envia Ação / Ping ICMP</div>
-              <div class="f-small text-slate-600">Cabo RJ45 vs Wi-Fi</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-indigo-50 border border-indigo-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-indigo-900 uppercase">2. Meio &amp; Saltos (Hops)</div>
-              <div class="font-bold text-indigo-950">Fibra + Roteadores</div>
-              <div class="f-small text-indigo-800">Cada salto soma ms</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-amber-50 border border-amber-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amber-900 uppercase">3. Servidor Destino</div>
-              <div class="font-bold text-amber-950">Processamento (TTFB)</div>
-              <div class="f-small text-amber-800">Distância + Hardware</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-emerald-50 border border-emerald-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-emerald-900 uppercase">4. Retorno ao Cliente</div>
-              <div class="font-bold text-emerald-950">Calcula RTT Total (ms)</div>
-              <div class="f-small text-emerald-800">Tempo de Ida + Volta</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 bg-slate-900 text-white rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amber-300 uppercase">Meta</div>
-              <div class="font-bold f-small">&lt; 50 ms</div>
-            </div>
-          </div>
+        <!-- Tabela Contínua Sem Sobreposição -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
+                <th class="py-2.5 px-3 border-b border-slate-800 whitespace-nowrap">Faixa Ping / RTT</th>
+                <th class="py-2.5 px-3 border-b border-slate-800 whitespace-nowrap">Classificação</th>
+                <th class="py-2.5 px-3 border-b border-slate-800">Experiência Percebida na Prática</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">
+              <tr class="bg-emerald-950/25">
+                <td class="py-2 px-3 font-mono-code font-extrabold text-emerald-300 whitespace-nowrap">&lt; 20 ms</td>
+                <td class="py-2 px-3 font-bold text-emerald-200 whitespace-nowrap">Excelente (Local/Regional)</td>
+                <td class="py-2 px-3 text-slate-300">Resposta instantânea para servidores locais/regionais e jogos competitivos.</td>
+              </tr>
+              <tr class="bg-emerald-950/15">
+                <td class="py-2 px-3 font-mono-code font-extrabold text-emerald-300 whitespace-nowrap">20 a 50 ms</td>
+                <td class="py-2 px-3 font-bold text-emerald-200 whitespace-nowrap">Ótimo (Padrão BR)</td>
+                <td class="py-2 px-3 text-slate-300">Ideal para jogos online, videoconferências, VoIP e sistemas em nuvem no Brasil.</td>
+              </tr>
+              <tr class="bg-sky-950/20">
+                <td class="py-2 px-3 font-mono-code font-extrabold text-sky-300 whitespace-nowrap">51 a 100 ms</td>
+                <td class="py-2 px-3 font-bold text-sky-200 whitespace-nowrap">Bom / Operacional</td>
+                <td class="py-2 px-3 text-slate-300">Navegação fluida, streaming HD/4K e reuniões estáveis; leve atraso apenas em FPS competitivo.</td>
+              </tr>
+              <tr class="bg-amber-950/20">
+                <td class="py-2 px-3 font-mono-code font-extrabold text-amber-300 whitespace-nowrap">101 a 200 ms</td>
+                <td class="py-2 px-3 font-bold text-amber-200 whitespace-nowrap">Elevado (Lag em Jogos)</td>
+                <td class="py-2 px-3 text-slate-300">Comum em servidores no exterior (EUA/Europa ~160–200 ms); gera atraso visível em jogos online.</td>
+              </tr>
+              <tr class="bg-rose-950/25">
+                <td class="py-2 px-3 font-mono-code font-extrabold text-rose-300 whitespace-nowrap">&gt; 200 ms</td>
+                <td class="py-2 px-3 font-bold text-rose-200 whitespace-nowrap">Crítico / Alta Latência</td>
+                <td class="py-2 px-3 text-slate-300">Atrasos severos (lag), eco em chamadas de vídeo, travamentos e risco de queda de sessão.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
 
-        <!-- Fluxograma 2: Árvore Funcional de Diagnóstico no Suporte Técnico (Quando o Cliente Reclama de Ping Alto / Lag) -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-amz-red text-white font-extrabold f-small uppercase">FLUXOGRAMA 2 • DIAGNÓSTICO NO SUPORTE</span>
-              <span class="f-card-title font-extrabold text-amz-navy uppercase">Passo a Passo Operacional para Tratativa de Alta Latência / Ping Alto</span>
+        <!-- Simulador Interativo de Ping -->
+        <div id="sim-ping" class="sub-box rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-white uppercase">Simulador Interativo de PING / RTT (ms)</div>
+              <div class="text-[11px] text-slate-400">Avalie o impacto simultâneo em jogos, videochamadas e navegação web</div>
             </div>
-            <span class="f-small font-bold text-slate-600">Isolar Rede Interna vs. Rota Externa vs. Servidor do Jogo/Site</span>
-          </div>
-          <div class="grid grid-cols-11 items-center gap-1 text-center my-auto f-body">
-            <div class="col-span-2 bg-slate-900 text-white rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-sky-300 uppercase">1. Relato de Lag</div>
-              <div class="font-bold">Testar Ping / Speedtest</div>
-              <div class="f-small text-slate-300">Checar sinal fibra (dBm)</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-amber-50 border border-amber-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amber-900 uppercase">2. Está no Wi-Fi 2.4G?</div>
-              <div class="font-bold text-amber-950">Testar Cabo Ethernet</div>
-              <div class="f-small text-amber-800">Ou migrar p/ 5 GHz / 6 GHz</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-blue-50 border border-blue-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-blue-900 uppercase">3. Consumo em 2º Plano?</div>
-              <div class="font-bold text-blue-950">Fechar Apps / Downloads</div>
-              <div class="f-small text-blue-800">Reiniciar ONU/Roteador</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-rose-50 border border-rose-200 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-amz-red uppercase">4. Servidor Distante?</div>
-              <div class="font-bold text-rose-950">Ping p/ 8.8.8.8 vs Jogo</div>
-              <div class="f-small text-rose-800">Selecionar Servidor Brasil</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 bg-emerald-50 border border-emerald-300 rounded-lg p-1.5">
-              <div class="f-small font-extrabold text-emerald-900 uppercase">5. Solução</div>
-              <div class="font-bold text-emerald-950 f-small">Ping Estável</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Fluxograma 3: Como a Latência Impacta Jogos, Chamadas de Vídeo e Sites/Negócios -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-emerald-700 text-white font-extrabold f-small uppercase">FLUXOGRAMA 3 • EFEITOS POR APLICAÇÃO</span>
-              <span class="f-card-title font-extrabold text-amz-navy uppercase">Consequências da Latência Elevada em Tempo Real</span>
-            </div>
-            <span class="f-small font-bold text-emerald-800">Fontes: Cyber Telecom, HostGator, AWS, IBM &amp; Unifique</span>
-          </div>
-          <div class="grid grid-cols-12 gap-1.5 my-auto f-body">
-            <div class="col-span-3 bg-indigo-50 border border-indigo-200 rounded-lg p-1.5">
-              <div class="font-extrabold text-indigo-950 f-card-title">🎮 1. Jogos Online (Tiro/Estratégia)</div>
-              <p class="f-small text-slate-700 mt-0.5">
-                <strong>&lt; 50 ms (ideal ~20 ms):</strong> Ação instantânea.<br/>
-                <strong>&gt; 100 ms:</strong> Atraso no disparo (LAG), perda de jogadas e desconexões.
-              </p>
-            </div>
-            <div class="col-span-3 bg-blue-50 border border-blue-200 rounded-lg p-1.5">
-              <div class="font-extrabold text-blue-950 f-card-title">📹 2. Chamadas de Vídeo / VoIP</div>
-              <p class="f-small text-slate-700 mt-0.5">
-                <strong>Alta latência:</strong> Voz chega segundos depois, gera interrupções na conversa, sensação de <strong>"eco"</strong> e vídeo travando/quebrando.
-              </p>
-            </div>
-            <div class="col-span-3 bg-amber-50 border border-amber-300 rounded-lg p-1.5">
-              <div class="font-extrabold text-amber-950 f-card-title">🛒 3. Sites, SEO e E-commerce</div>
-              <p class="f-small text-slate-700 mt-0.5">
-                <strong>1 a 3s:</strong> -20% nas conversões.<br/>
-                <strong>3 a 5s:</strong> +38% de rejeição.<br/>
-                <strong>&gt; 5s:</strong> &gt;50% abandonam o site.
-              </p>
-            </div>
-            <div class="col-span-3 bg-rose-50 border border-rose-200 rounded-lg p-1.5">
-              <div class="font-extrabold text-rose-950 f-card-title">🏥 4. Aplicações Críticas / APIs</div>
-              <p class="f-small text-slate-700 mt-0.5">
-                <strong>Operações remotas:</strong> Cirurgias por vídeo, drones de resgate, leilões financeiros e APIs de reserva de voos falham se houver atraso.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ABA 4: TABELAS OFICIAIS DE LATÊNCIA (RTT / SITES) & SIMULADOR INTERATIVO DE PING
-           ========================================================= -->
-      <section id="tab-4" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: Duas Tabelas Oficiais (Classificação RTT/Ping + Tempo de Carregamento de Sites) -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <h2 class="f-sec-title font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1">
-              📊 Tabelas de Referência: Ping/RTT (Unifique, HostGator e Lenovo)
-            </h2>
-
-            <!-- Tabela 1: Classificação de Latência / Ping (ms) -->
-            <div class="f-small font-extrabold text-blue-900 uppercase">1. Qual é a Latência (Ping / RTT) Ideal para Cada Uso?</div>
-            <div class="overflow-hidden rounded-lg border border-slate-300">
-              <table class="w-full text-left border-collapse f-small">
-                <thead>
-                  <tr class="bg-amz-navy text-white uppercase">
-                    <th class="py-1 px-2 border-r border-slate-600 w-28">Faixa (ms)</th>
-                    <th class="py-1 px-2 border-r border-slate-600 w-24">Classificação</th>
-                    <th class="py-1 px-2">Experiência Percebida na Prática</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200">
-                  <tr class="bg-emerald-50/80">
-                    <td class="py-1 px-2 font-mono-code font-extrabold text-emerald-800 border-r border-slate-200">&lt; 20 a 50 ms</td>
-                    <td class="py-1 px-2 font-bold text-emerald-900 border-r border-slate-200">Excelente / Ideal</td>
-                    <td class="py-1 px-2 text-slate-700">Resposta instantânea. Ideal para <strong>jogos online, videoconferências e cloud</strong>.</td>
-                  </tr>
-                  <tr class="bg-blue-50/60">
-                    <td class="py-1 px-2 font-mono-code font-extrabold text-blue-800 border-r border-slate-200">50 a 100 / 150 ms</td>
-                    <td class="py-1 px-2 font-bold text-blue-900 border-r border-slate-200">Boa</td>
-                    <td class="py-1 px-2 text-slate-700">Leve atraso imperceptível; navegação fluida e <strong>streaming em HD</strong>.</td>
-                  </tr>
-                  <tr class="bg-amber-50/70">
-                    <td class="py-1 px-2 font-mono-code font-extrabold text-amber-800 border-r border-slate-200">100 a 200 / 300 ms</td>
-                    <td class="py-1 px-2 font-bold text-amber-900 border-r border-slate-200">Aceitável</td>
-                    <td class="py-1 px-2 text-slate-700">Aceitável p/ navegação básica e vídeos SD; prejudica jogos competitivos.</td>
-                  </tr>
-                  <tr class="bg-rose-50/70">
-                    <td class="py-1 px-2 font-mono-code font-extrabold text-amz-red border-r border-slate-200">&gt; 200 / &gt; 300 ms</td>
-                    <td class="py-1 px-2 font-bold text-rose-900 border-r border-slate-200">Alta Latência</td>
-                    <td class="py-1 px-2 text-slate-700">Atrasos visíveis (LAG), eco em vídeo, travamentos e perda de SEO.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <!-- Tabela 2: Impacto do Tempo de Carregamento no Site (HostGator Pág. 4) -->
-            <div class="f-small font-extrabold text-emerald-900 uppercase mt-0.5">2. Impacto do Tempo de Carregamento em Sites (HostGator / Semrush):</div>
-            <div class="overflow-hidden rounded-lg border border-slate-300">
-              <table class="w-full text-left border-collapse f-small">
-                <thead>
-                  <tr class="bg-amz-navy text-white uppercase">
-                    <th class="py-1 px-2 border-r border-slate-600 w-36">Tempo de Carregamento</th>
-                    <th class="py-1 px-2">Impacto Direto na Experiência, Conversão e Retenção</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200">
-                  <tr class="bg-emerald-50/70">
-                    <td class="py-1 px-2 font-mono-code font-extrabold text-emerald-800 border-r border-slate-200">Até 1 segundo</td>
-                    <td class="py-1 px-2 text-slate-700"><strong>Experiência ideal</strong> e alta retenção de visitantes.</td>
-                  </tr>
-                  <tr class="bg-blue-50/60">
-                    <td class="py-1 px-2 font-mono-code font-extrabold text-blue-800 border-r border-slate-200">1 a 3 segundos</td>
-                    <td class="py-1 px-2 text-slate-700">As taxas de conversão podem cair em <strong>até 20%</strong>.</td>
-                  </tr>
-                  <tr class="bg-amber-50/70">
-                    <td class="py-1 px-2 font-mono-code font-extrabold text-amber-800 border-r border-slate-200">3 a 5 segundos</td>
-                    <td class="py-1 px-2 text-slate-700">A taxa de rejeição sobe cerca de <strong>38%</strong>.</td>
-                  </tr>
-                  <tr class="bg-rose-50/70">
-                    <td class="py-1 px-2 font-mono-code font-extrabold text-amz-red border-r border-slate-200">Acima de 5 segundos</td>
-                    <td class="py-1 px-2 text-slate-700"><strong>Mais de 50% dos visitantes abandonam o site</strong> (queda no Google).</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <!-- Coluna Direita: Simulador Interativo de Ping / Latência (em ms) -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
-              <div>
-                <h3 class="f-sec-title font-extrabold text-amz-navy uppercase">🎮 Simulador Interativo de PING / RTT (ms)</h3>
-                <p class="f-small text-slate-500">Arraste o controle ou clique nos cenários para diagnosticar a experiência do cliente</p>
-              </div>
-              <div class="flex gap-1">
-                <button data-pingpreset="20" class="ping-preset-btn px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 rounded f-small font-bold cursor-pointer">20 ms (Fibra)</button>
-                <button data-pingpreset="45" class="ping-preset-btn px-2 py-0.5 bg-blue-100 hover:bg-blue-200 text-blue-900 rounded f-small font-bold cursor-pointer">45 ms (BR)</button>
-                <button data-pingpreset="180" class="ping-preset-btn px-2 py-0.5 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded f-small font-bold cursor-pointer">180 ms (EUA)</button>
-                <button data-pingpreset="320" class="ping-preset-btn px-2 py-0.5 bg-rose-100 hover:bg-rose-200 text-rose-900 rounded f-small font-bold cursor-pointer">320 ms (Lag)</button>
-              </div>
-            </div>
-
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
-              <div class="flex items-center justify-between mb-1">
-                <label for="rng-ping" class="f-card-title font-extrabold text-amz-navy">Tempo de Resposta Medido no Teste (Ping / RTT):</label>
-                <span id="lbl-ping-val" class="font-mono-code f-card-title font-extrabold px-2.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300">20 ms</span>
-              </div>
-              <input id="rng-ping" type="range" min="5" max="400" step="5" value="20" class="w-full cursor-pointer" />
-              <div class="flex justify-between f-small font-mono-code text-slate-500 mt-0.5">
-                <span>5 ms</span>
-                <span>20 ms (Gamer)</span>
-                <span>50 ms (Ideal)</span>
-                <span>100 ms</span>
-                <span>200 ms</span>
-                <span>300+ ms (Crítico)</span>
-              </div>
-            </div>
-
-            <!-- 3 Indicadores de Impacto em Tempo Real -->
-            <div class="grid grid-cols-3 gap-1.5 f-body">
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
-                <div class="f-small font-extrabold text-slate-500 uppercase">🎯 Jogos Online</div>
-                <div id="sim-game-status" class="font-extrabold text-emerald-800 f-card-title mt-0.5">Instantâneo</div>
-                <p id="sim-game-desc" class="f-small text-slate-600 mt-0.5"></p>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
-                <div class="f-small font-extrabold text-slate-500 uppercase">📹 Videochamadas</div>
-                <div id="sim-video-status" class="font-extrabold text-emerald-800 f-card-title mt-0.5">Fluida s/ Eco</div>
-                <p id="sim-video-desc" class="f-small text-slate-600 mt-0.5"></p>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
-                <div class="f-small font-extrabold text-slate-500 uppercase">🌐 Sites &amp; Cloud</div>
-                <div id="sim-web-status" class="font-extrabold text-emerald-800 f-card-title mt-0.5">Ágil (&lt; 1s)</div>
-                <p id="sim-web-desc" class="f-small text-slate-600 mt-0.5"></p>
-              </div>
-            </div>
-
-            <div id="sim-overall-box" class="rounded-xl p-2 border f-body"></div>
-          </div>
-
-          <div class="bg-slate-900 text-white rounded-lg p-1.5 f-small">
-            <strong class="text-amber-300">Caso Real HostGator / OCI (Pág. 10):</strong> Ao migrar servidores internacionais (<strong>~180 ms</strong>) para data center local em São Paulo, o tempo médio de resposta caiu em 4× para <strong>~45 ms</strong>, eliminando a travessia de cabos submarinos internacionais.
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ABA 5: CAUSAS DA LATÊNCIA, COMO MEDIR (CMD / FERRAMENTAS) E COMO REDUZIR NA PRÁTICA
-           ========================================================= -->
-      <section id="tab-5" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: 6 Causas da Latência + Comandos e Ferramentas de Medição -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <h2 class="f-sec-title font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1">
-              🔍 As 6 Principais Causas da Latência &amp; Como Medir
-            </h2>
-
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">1. Distância Geográfica:</strong> Quanto mais longe o servidor (ex: fora do país), maior o percurso físico e o RTT.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">2. Meio de Transmissão:</strong> Fibra óptica tem latência muito menor que Wi-Fi poluído, cobre, rádio ou satélite.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">3. Saltos de Rede (Hops):</strong> Cada roteador, switch ou firewall intermediário soma milissegundos ao pacote.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">4. Redes Congestionadas:</strong> Muitos aparelhos conectados simultaneamente, aplicativos abertos ou horários de pico.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">5. Hardware / Roteador:</strong> Roteadores antigos/desatualizados, drivers de rede antigos ou servidor lento (TTFB alto).
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
-                <strong class="text-amz-navy">6. Peso da Página Web:</strong> Imagens pesadas, excesso de plugins e scripts JS/CSS sem minificação.
-              </div>
-            </div>
-
-            <!-- Ferramentas Gratuitas de Medição -->
-            <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-2 f-body">
-              <div class="font-extrabold text-blue-950 f-card-title mb-0.5">🛠️ Ferramentas para Medir Latência, Ping e TTFB:</div>
-              <div class="text-slate-700">
-                • <strong>Na Conexão do Cliente:</strong> <em>Speedtest Oficial / nPerf</em> (mede Ping em ms, Download e Upload) e Prompt de Comando (<code>ping</code> / <code>tracert</code>).<br/>
-                • <strong>Em Sites e Servidores (HostGator):</strong> <em>Google PageSpeed Insights</em> (TTFB e LCP), <em>GTmetrix</em>, <em>Pingdom Tools</em> e <em>WebPageTest</em>.
-              </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button data-pingpreset="15" type="button" class="ping-preset-btn px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition">15 ms (Local)</button>
+              <button data-pingpreset="45" type="button" class="ping-preset-btn px-2.5 py-1 rounded-lg bg-sky-950/80 hover:bg-sky-900 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition">45 ms (SP/BR)</button>
+              <button data-pingpreset="180" type="button" class="ping-preset-btn px-2.5 py-1 rounded-lg bg-amber-950/80 hover:bg-amber-900 border border-amber-500/40 text-amber-200 text-[11px] font-bold transition">180 ms (EUA)</button>
+              <button data-pingpreset="320" type="button" class="ping-preset-btn px-2.5 py-1 rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-[11px] font-bold transition">320 ms (Crítico)</button>
             </div>
           </div>
 
-          <!-- Comando Ping no Terminal com Botão Copiar -->
-          <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700">
+          <div>
             <div class="flex items-center justify-between mb-1">
-              <span class="f-small font-extrabold text-amber-300 uppercase">💻 Comando PING no Windows CMD (Testar 32 bytes ICMP):</span>
-              <div class="flex gap-1">
-                <button onclick="copyCmd('ping 8.8.8.8 -n 10')" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold f-small cursor-pointer">📋 Copiar Ping</button>
-                <button onclick="copyCmd('tracert 8.8.8.8')" class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-bold f-small cursor-pointer">📋 Copiar Tracert</button>
-              </div>
+              <label for="rng-ping" class="text-xs font-semibold text-slate-200">Tempo de Resposta Medido (Ping / RTT)</label>
+              <span id="lbl-ping-val" class="font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-emerald-950/70 text-emerald-300 border border-emerald-500/40">45 ms</span>
             </div>
-            <div class="bg-slate-950 text-emerald-400 font-mono-code f-body px-2.5 py-1 rounded border border-slate-800 flex items-center justify-between">
-              <span>ping 8.8.8.8 -n 10 &nbsp;|&nbsp; tracert 8.8.8.8</span>
-              <span class="f-small text-slate-400">Mede RTT (ms) e Saltos</span>
+            <input id="rng-ping" type="range" min="5" max="400" step="5" value="45" class="w-full cursor-pointer" />
+            <div class="flex justify-between text-[10px] font-mono-code text-slate-400">
+              <span>5 ms</span>
+              <span>20 ms</span>
+              <span>50 ms</span>
+              <span>100 ms</span>
+              <span>200 ms</span>
+              <span>300+ ms</span>
             </div>
           </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div class="rounded-xl bg-slate-950/90 border border-slate-800 p-3">
+              <div class="text-[10px] font-extrabold text-slate-400 uppercase">Jogos Online</div>
+              <div id="sim-game-status" class="font-extrabold mt-0.5"></div>
+              <p id="sim-game-desc" class="text-[11px] text-slate-300 mt-1 leading-snug"></p>
+            </div>
+            <div class="rounded-xl bg-slate-950/90 border border-slate-800 p-3">
+              <div class="text-[10px] font-extrabold text-slate-400 uppercase">Videochamadas / VoIP</div>
+              <div id="sim-video-status" class="font-extrabold mt-0.5"></div>
+              <p id="sim-video-desc" class="text-[11px] text-slate-300 mt-1 leading-snug"></p>
+            </div>
+            <div class="rounded-xl bg-slate-950/90 border border-slate-800 p-3">
+              <div class="text-[10px] font-extrabold text-slate-400 uppercase">Sites &amp; Sistemas Web</div>
+              <div id="sim-web-status" class="font-extrabold mt-0.5"></div>
+              <p id="sim-web-desc" class="text-[11px] text-slate-300 mt-1 leading-snug"></p>
+            </div>
+          </div>
+
+          <div id="sim-overall-box" class="rounded-xl p-3 border text-xs leading-relaxed"></div>
         </div>
 
-        <!-- Coluna Direita: Como Reduzir a Latência na Prática (Cliente Residencial vs Infraestrutura/Nuvem) -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <h2 class="f-sec-title font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1">
-              ✅ Como Reduzir a Latência e Estabilizar o PING na Prática
-            </h2>
-
-            <!-- 6 Orientações para o Cliente (Cyber Telecom, Unifique, Loga, Lenovo) -->
-            <div class="f-small font-extrabold text-emerald-800 uppercase">🏠 Ações no Cliente (Suporte Residencial / Gamer / Home Office):</div>
-            <div class="space-y-1 f-body">
-              <div class="bg-emerald-50/70 border border-emerald-200 rounded-lg px-2 py-1">
-                <strong>1. Usar Conexão por Cabo (Ethernet RJ45):</strong> Sempre que possível para jogos e videochamadas, conecte o cabo direto ao roteador (o Wi-Fi tem latência maior que o cabo).
-              </div>
-              <div class="bg-emerald-50/70 border border-emerald-200 rounded-lg px-2 py-1">
-                <strong>2. Fechar Programas em Segundo Plano:</strong> Feche downloads, atualizações e abas não usadas enquanto joga ou faz chamadas de vídeo.
-              </div>
-              <div class="bg-emerald-50/70 border border-emerald-200 rounded-lg px-2 py-1">
-                <strong>3. Escolher um Servidor Próximo:</strong> Em jogos online, selecione sempre servidores na sua própria região (ex: Brasil / América do Sul) para encurtar a distância.
-              </div>
-              <div class="bg-emerald-50/70 border border-emerald-200 rounded-lg px-2 py-1">
-                <strong>4. Reiniciar e Atualizar Equipamentos:</strong> Reiniciar o modem/roteador ajuda a estabilizar o ping; mantenha firmware do roteador e drivers de rede atualizados.
-              </div>
-              <div class="bg-emerald-50/70 border border-emerald-200 rounded-lg px-2 py-1">
-                <strong>5. Evitar Sobrecarga e Horários de Pico:</strong> Evite dezenas de dispositivos consumindo banda ao mesmo tempo e posicione o roteador em local central.
-              </div>
-            </div>
-
-            <!-- Soluções de Rede Corporativa e Nuvem (AWS, IBM, HostGator) -->
-            <div class="f-small font-extrabold text-indigo-900 uppercase mt-0.5">☁️ Soluções de Infraestrutura, Rede e Nuvem (AWS, IBM &amp; HostGator):</div>
-            <div class="grid grid-cols-2 gap-1.5 f-body">
-              <div class="bg-indigo-50/70 border border-indigo-200 rounded-lg p-1.5">
-                <strong>• CDN &amp; Edge Computing:</strong> Distribuir conteúdo estático e processamento próximo ao usuário final (ex: CloudFront / Data Center local).
-              </div>
-              <div class="bg-indigo-50/70 border border-indigo-200 rounded-lg p-1.5">
-                <strong>• Modelagem de Tráfego (QoS) &amp; Sub-redes:</strong> Priorizar pacotes críticos (VoIP/jogos) e agrupar endpoints em sub-redes para reduzir saltos.
-              </div>
-            </div>
-          </div>
-
-          <div class="bg-amz-navy text-white rounded-lg p-1.5 f-small flex items-center justify-between">
-            <span><strong>Checklist Rápido do Operador:</strong> Cabo RJ45 + Fechar 2º Plano + Servidor BR + Checar Atenuação Fibra!</span>
-          </div>
+        <!-- Bloco Compacto: Impacto em Sites e E-commerce -->
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 text-xs text-slate-300 leading-relaxed">
+          <strong class="text-sky-300">Referência para sites e aplicações web:</strong> tempo total de carregamento de até <strong class="text-white">1 segundo</strong> oferece experiência ideal; de <strong class="text-amber-300">1 a 3s</strong> pode reduzir conversões em até 20%; de <strong class="text-amber-300">3 a 5s</strong> eleva rejeição em ~38%; acima de <strong class="text-rose-300">5s</strong> mais de metade dos visitantes abandona a página.
         </div>
       </section>
 
       <!-- =========================================================
-           ABA 6: SIMULADOR DE ATENDIMENTO & FAQ EM ACORDEÃO (PERGUNTA 100% COMPLETA + RESPOSTA LOGO ABAIXO)
+           CAPÍTULO 4: DIAGNÓSTICO EM 3 SALTOS, CAUSAS & CMD
            ========================================================= -->
-      <section id="tab-6" class="tab-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2 overflow-hidden">
-        <!-- Coluna Esquerda: Guia Rápido de Diagnóstico por Sintoma do Cliente -->
-        <div class="col-span-12 md:col-span-5 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex flex-col gap-1.5">
-            <div class="border-b border-slate-200 pb-1">
-              <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">🎯 Diagnóstico Rápido por Sintoma do Cliente</h2>
-              <p class="f-small text-slate-500">Clique no relato do cliente para ver a causa técnica e a conduta logo abaixo</p>
-            </div>
+      <section id="cap-4" data-chapter="cap-4" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 4 • Procedimento de Suporte</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Isolamento em 3 Pontos, 6 Causas &amp; Comandos CMD</h2>
+        </div>
 
-            <div class="grid grid-cols-2 gap-1.5">
-              <button data-sym="tiro" class="sym-btn bg-amz-navy text-white rounded-xl p-2 text-left cursor-pointer transition">
-                <div class="f-card-title font-extrabold">🎮 "Meu tiro sai atrasado no jogo (Lag)"</div>
-                <div class="f-small opacity-85 mt-0.5">Velocidade alta, mas ping &gt; 100 ms</div>
-              </button>
-              <button data-sym="video" class="sym-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-left cursor-pointer transition">
-                <div class="f-card-title font-extrabold">📹 "Chamada de vídeo c/ eco e atraso"</div>
-                <div class="f-small text-slate-500 mt-0.5">Voz chega segundos depois</div>
-              </button>
-              <button data-sym="horario" class="sym-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-left cursor-pointer transition">
-                <div class="f-card-title font-extrabold">📉 "De dia bate 50 Mega, à noite 80 Mega"</div>
-                <div class="f-small text-slate-500 mt-0.5">Diferença Banda vs. Throughput</div>
-              </button>
-              <button data-sym="site" class="sym-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-left cursor-pointer transition">
-                <div class="f-card-title font-extrabold">🌐 "Site demora p/ começar a abrir"</div>
-                <div class="f-small text-slate-500 mt-0.5">TTFB alto ou servidor no exterior</div>
-              </button>
-            </div>
-
-            <!-- Resposta do Sintoma logo abaixo dos botões -->
-            <div id="sym-result-box" class="rounded-xl p-2.5 border f-body"></div>
+        <!-- Metodologia de 3 pontos -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="rounded-xl bg-sky-950/25 border border-sky-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-sky-300">Ponto 1 — Gateway Local (ONU/AP)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Ping para o IP do roteador (<code class="font-mono-code text-white">192.168.1.1</code> ou <code class="font-mono-code text-white">192.168.18.1</code>). Deve ficar em <strong class="text-emerald-300">&lt; 1–3 ms</strong> no cabo e <strong class="text-emerald-300">&lt; 5–10 ms</strong> no Wi-Fi bom. Se oscilar aqui, o defeito é <strong class="text-white">Wi-Fi/cabo interno</strong>.
+            </p>
           </div>
-
-          <div class="bg-slate-900 text-white rounded-xl p-2 f-small shrink-0">
-            <strong class="text-amber-300 uppercase">Dica p/ o Atendimento:</strong> Explique ao cliente que <strong>Velocidade (Mega)</strong> é a largura da pista e <strong>Latência/Ping (ms)</strong> é o tempo de viagem — jogos e vídeo dependem de ping baixo (&lt; 50 ms) e conexão estável!
+          <div class="rounded-xl bg-emerald-950/25 border border-emerald-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-emerald-300">Ponto 2 — DNS Anycast (8.8.8.8)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Valida a saída da fibra e o acesso externo geral com <strong class="text-white">0% de perda</strong>. Se o gateway está normal e o 8.8.8.8 perde pacotes, verifique <strong class="text-white">dBm óptico na OLT</strong> e saturação.
+            </p>
+          </div>
+          <div class="rounded-xl bg-amber-950/25 border border-amber-500/40 p-3.5 space-y-1">
+            <div class="font-extrabold text-amber-300">Ponto 3 — Destino Reclamado</div>
+            <p class="text-slate-300 leading-relaxed">
+              Rode <code class="font-mono-code text-white">tracert</code> para o IP/domínio exato do jogo ou site. Permite identificar em qual salto (rede interna, operadora, trânsito ou servidor de destino) o atraso começa.
+            </p>
           </div>
         </div>
 
-        <!-- Coluna Direita: FAQ em Acordeão (Perguntas 100% completas sem '...' + Resposta imediatamente abaixo do card selecionado) -->
-        <div class="col-span-12 md:col-span-7 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between border-b border-slate-200 pb-1 mb-1.5 shrink-0">
-            <h2 class="f-sec-title font-extrabold text-amz-navy uppercase">
-              ❓ Perguntas Frequentes sobre Latência e PING (Clique p/ abrir logo abaixo)
-            </h2>
-            <span class="f-small font-bold text-slate-500 shrink-0">Visualização 100% Completa</span>
+        <!-- Comandos CMD Copiáveis -->
+        <div id="cmd-ping" class="rounded-xl bg-slate-950 border border-sky-500/35 p-4 space-y-2.5">
+          <div class="text-xs font-extrabold text-sky-300 uppercase">Comandos Prontos para Windows CMD (Clique para Copiar)</div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <div class="rounded-lg bg-[#040812] border border-slate-800 p-2.5 flex flex-col justify-between gap-2">
+              <div class="text-[10px] text-slate-400">1. Testar rede local (gateway)</div>
+              <code class="font-mono-code text-xs text-sky-300">ping 192.168.1.1 -n 10</code>
+              <button type="button" onclick="copyCmd('ping 192.168.1.1 -n 10')" class="w-full py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-100 transition">Copiar</button>
+            </div>
+            <div class="rounded-lg bg-[#040812] border border-slate-800 p-2.5 flex flex-col justify-between gap-2">
+              <div class="text-[10px] text-slate-400">2. Testar saída externa (ICMP)</div>
+              <code class="font-mono-code text-xs text-emerald-300">ping 8.8.8.8 -n 10</code>
+              <button type="button" onclick="copyCmd('ping 8.8.8.8 -n 10')" class="w-full py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">Copiar</button>
+            </div>
+            <div class="rounded-lg bg-[#040812] border border-slate-800 p-2.5 flex flex-col justify-between gap-2">
+              <div class="text-[10px] text-slate-400">3. Rastrear saltos (hops)</div>
+              <code class="font-mono-code text-xs text-amber-300">tracert 8.8.8.8</code>
+              <button type="button" onclick="copyCmd('tracert 8.8.8.8')" class="w-full py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white transition">Copiar</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400">
+            Outras ferramentas complementares: <strong class="text-slate-200">nPerf / Speedtest</strong> (ping, jitter, download e upload) e, para auditoria de sites específicos, <strong class="text-slate-200">PageSpeed Insights / WebPageTest</strong> (TTFB).
+          </p>
+        </div>
+
+        <!-- 6 Principais Causas -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">1. Distância geográfica:</strong> servidores em outro país aumentam o percurso físico e o RTT.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">2. Meio de transmissão:</strong> Wi-Fi 2,4 GHz poluído, cabo danificado ou rádio têm latência maior que fibra + cabo Ethernet.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">3. Saltos intermediários:</strong> cada roteador, switch ou firewall no caminho adiciona tempo de fila.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">4. Congestionamento local:</strong> uploads/downloads simultâneos saturam o buffer do roteador (*bufferbloat*).</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">5. Hardware / Drivers:</strong> roteador sobrecarregado, firmware antigo ou placa de rede desatualizada.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">6. Servidor / Site lento:</strong> processamento pesado no destino eleva o TTFB mesmo com fibra saudável.</div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           CAPÍTULO 5: COMO REDUZIR & SINTOMAS COMUNS
+           ========================================================= -->
+      <section id="cap-5" data-chapter="cap-5" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">Capítulo 5 • Ação Prática</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Como Reduzir a Latência &amp; Diagnóstico por Sintoma</h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="sub-box rounded-xl p-4 space-y-2">
+            <div class="font-extrabold text-emerald-300 uppercase">Ações no Cliente (Suporte Residencial)</div>
+            <ol class="space-y-1.5 text-slate-300 list-decimal pl-4 leading-relaxed">
+              <li><strong class="text-white">Cabo Ethernet (RJ45):</strong> priorizar cabo para PC gamer, console e home office (ou Wi-Fi 5 GHz perto do AP).</li>
+              <li><strong class="text-white">Encerrar consumo em 2º plano:</strong> pausar downloads, torrents, atualizações e backups na nuvem durante jogos/reuniões.</li>
+              <li><strong class="text-white">Escolher servidor próximo:</strong> selecionar região <em>Brasil / América do Sul</em> nos jogos online.</li>
+              <li><strong class="text-white">Reiniciar e atualizar:</strong> reiniciar ONU/roteador e atualizar drivers de rede.</li>
+              <li><strong class="text-white">Checar sinal óptico:</strong> confirmar dBm saudável na OLT (sem dobras no cabo drop).</li>
+            </ol>
           </div>
 
-          <div id="faq-accordion" class="flex-1 min-h-0 flex flex-col justify-start gap-1 overflow-hidden"></div>
+          <div class="sub-box rounded-xl p-4 space-y-2">
+            <div class="font-extrabold text-indigo-300 uppercase">Ações de Infraestrutura &amp; Servidores</div>
+            <ul class="space-y-1.5 text-slate-300 list-disc pl-4 leading-relaxed">
+              <li><strong class="text-white">CDN e Data Centers locais:</strong> aproximam o conteúdo do usuário (ex.: migrar servidores dos EUA ~180 ms para São Paulo ~45 ms reduz drasticamente o RTT).</li>
+              <li><strong class="text-white">QoS (Modelagem de Tráfego):</strong> prioriza pacotes sensíveis a atraso (VoIP, videoconferência e jogos).</li>
+              <li><strong class="text-white">Protocolos modernos:</strong> HTTP/2, HTTP/3 (QUIC) e otimização de ativos reduzem o TTFB em sites.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Diagnóstico Interativo por Sintoma -->
+        <div class="sub-box rounded-xl p-4 space-y-3">
+          <div class="text-xs font-extrabold text-white uppercase">Diagnóstico Rápido por Relato do Cliente</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <button type="button" data-sym="tiro" class="sym-btn rounded-xl p-3 text-left border transition cursor-pointer">
+              <div class="text-xs font-extrabold">"Tiro sai atrasado (Lag)"</div>
+              <div class="text-[11px] opacity-80 mt-0.5">Plano alto, ping &gt; 100 ms</div>
+            </button>
+            <button type="button" data-sym="video" class="sym-btn rounded-xl p-3 text-left border transition cursor-pointer">
+              <div class="text-xs font-extrabold">"Vídeo c/ eco e atraso"</div>
+              <div class="text-[11px] opacity-80 mt-0.5">Voz chega segundos depois</div>
+            </button>
+            <button type="button" data-sym="horario" class="sym-btn rounded-xl p-3 text-left border transition cursor-pointer">
+              <div class="text-xs font-extrabold">"Oscila entre dia e noite"</div>
+              <div class="text-[11px] opacity-80 mt-0.5">Banda vs. Throughput real</div>
+            </button>
+            <button type="button" data-sym="site" class="sym-btn rounded-xl p-3 text-left border transition cursor-pointer">
+              <div class="text-xs font-extrabold">"Site específico demora"</div>
+              <div class="text-[11px] opacity-80 mt-0.5">TTFB alto ou rota externa</div>
+            </button>
+          </div>
+          <div id="sym-result-box" class="rounded-xl p-3.5 border text-xs leading-relaxed"></div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           CAPÍTULO 6: FAQ OPERACIONAL (6 DÚVIDAS)
+           ========================================================= -->
+      <section id="cap-6" data-chapter="cap-6" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 6</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Perguntas Frequentes (6 Dúvidas Operacionais)</h2>
+        </div>
+
+        <div id="faq-container" class="space-y-2 text-xs"></div>
+
+        <div class="rounded-xl bg-sky-950/35 border border-sky-500/35 p-4 text-xs text-slate-200 leading-relaxed flex flex-wrap items-center justify-between gap-3">
+          <p class="max-w-2xl">
+            <strong class="text-sky-300">Resumo para o atendimento:</strong> explique ao cliente que <strong class="text-white">Velocidade (Mbps)</strong> é a largura da pista e <strong class="text-white">Latência/Ping (ms)</strong> é o tempo de viagem — jogos e vídeo dependem de ping estável, baixo jitter e 0% de perda de pacotes.
+          </p>
+          <a href="#cap-1" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
+            ↑ Voltar ao topo
+          </a>
         </div>
       </section>
 
     </main>
-
-    <!-- RODAPÉ DE NAVEGAÇÃO -->
-    <footer class="w-full bg-white rounded-xl border border-slate-200 px-3 py-1 flex items-center justify-between f-small shrink-0" style="height: clamp(32px, 5vh, 40px);">
-      <div class="flex items-center gap-2 min-w-0">
-        <span id="lbl-footer-tab" class="font-extrabold text-amz-navy shrink-0">Aba 1 de 6</span>
-        <span class="text-slate-300">|</span>
-        <span class="text-slate-600 font-medium truncate">POP-REDE-05 • Base consolidada: AWS, IBM, HostGator, Unifique, Lenovo, Loga Internet &amp; Cyber Telecom</span>
-      </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button id="btn-prev-tab" class="px-2.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer disabled:opacity-40">← Anterior</button>
-        <button id="btn-next-tab" class="px-2.5 py-0.5 rounded bg-amz-navy hover:bg-blue-900 text-white font-bold cursor-pointer">Próxima Aba →</button>
-      </div>
-    </footer>
-
-    <!-- TOAST DE CONFIRMAÇÃO -->
-    <div id="toast" class="hidden fixed bottom-3 right-3 bg-emerald-700 text-white px-3.5 py-2 rounded-lg shadow-lg text-xs font-bold z-50">
-      ✓ Copiado com sucesso!
-    </div>
   </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-4 right-4 bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
 
   <script>
     const SYMPTOMS = {
       tiro: {
-        badge: 'CAUSA: LATÊNCIA ALTA (> 100 ms) NO WI-FI OU SERVIDOR DISTANTE',
-        color: 'bg-emerald-50 border-emerald-300 text-emerald-950',
-        title: 'Como Resolver Atraso nos Comandos (LAG) em Jogos Online',
-        desc: 'Mesmo com plano de 500 Mega, jogar no Wi-Fi 2,4 GHz ou conectado a servidores fora do Brasil eleva o ping acima de 100 ms. Oriente o cliente a: (1) Conectar via cabo de rede Ethernet (RJ45) ou Wi-Fi 5 GHz/6 GHz, (2) Fechar downloads em 2º plano e (3) Selecionar servidor local (Brasil) nas configurações do jogo.'
+        badge: 'CAUSA PROVÁVEL: WI-FI 2,4 GHz CONGESTIONADO OU SERVIDOR DISTANTE',
+        cls: 'bg-emerald-950/30 border-emerald-500/45 text-emerald-100',
+        badgeCls: 'text-emerald-300',
+        title: 'Atraso nos comandos em jogos online (Lag)',
+        desc: 'Mesmo em planos de 500 Mega, jogar no Wi-Fi 2,4 GHz ou em servidor fora do Brasil eleva o ping acima de 100 ms. Conduta: (1) testar via cabo Ethernet (RJ45) ou Wi-Fi 5 GHz perto do AP, (2) encerrar downloads/uploads em 2º plano e (3) confirmar servidor Brasil/América do Sul nas configurações do jogo.'
       },
       video: {
-        badge: 'CAUSA: ALTA LATÊNCIA + JITTER (VARIAÇÃO DE ATRASO) OU UPLOAD SATURADO',
-        color: 'bg-blue-50 border-blue-300 text-blue-950',
-        title: 'Como Corrigir Atraso, Eco e "Quebra" em Chamadas de Vídeo',
-        desc: 'Em videoconferências, a alta latência e o jitter fazem a voz chegar segundos depois, causando interrupções e sensação de eco. Além disso, chamadas de vídeo dependem muito da velocidade de Upload. Recomende aproximar-se do roteador (5 GHz) ou usar cabo, e pausar envios de arquivos pesados na nuvem.'
+        badge: 'CAUSA PROVÁVEL: JITTER ELEVADO OU UPLOAD SATURADO',
+        cls: 'bg-sky-950/30 border-sky-500/45 text-sky-100',
+        badgeCls: 'text-sky-300',
+        title: 'Atraso, voz robotizada ou eco em chamadas de vídeo',
+        desc: 'Videoconferências dependem de baixo jitter e folga no Upload. Oscilações no Wi-Fi ou backups automáticos na nuvem fazem os pacotes chegarem fora de ordem. Conduta: migrar para cabo ou 5 GHz, pausar uploads simultâneos e testar ping contínuo para o gateway.'
       },
       horario: {
-        badge: 'CAUSA: IMPACTO DA LATÊNCIA E CONGESTIONAMENTO NO THROUGHPUT (AWS)',
-        color: 'bg-amber-50 border-amber-300 text-amber-950',
-        title: 'Diferença Entre Largura de Banda (100 Mbps) e Rendimento Real (Throughput)',
-        desc: 'Conforme explica a documentação da AWS (pág. 5), uma rede pode ter largura de banda de 100 Mbps, mas devido à latência e ao alto volume de tráfego simultâneo, seu throughput real fica em 50 Mbps durante o dia e sobe para 80 Mbps à noite. Reiniciar o equipamento e usar cabo/5 GHz estabiliza a taxa de transferência.'
+        badge: 'CAUSA PROVÁVEL: CONGESTIONAMENTO LOCAL / REDE EXTERNA REDUZINDO THROUGHPUT',
+        cls: 'bg-amber-950/30 border-amber-500/45 text-amber-100',
+        badgeCls: 'text-amber-300',
+        title: 'Velocidade real menor em horários de pico (Banda vs. Throughput)',
+        desc: 'Quando há muitos aparelhos ativos na casa ou interferência de redes vizinhas à noite, o aumento de latência e retransmissões reduz o throughput real. Conduta: isolar teste no cabo direto na ONU, checar dispositivos conectados e validar dBm óptico na OLT.'
       },
       site: {
-        badge: 'CAUSA: TTFB ELEVADO (SERVIDOR LENTO) OU ROTA INTERNACIONAL SEM CDN',
-        color: 'bg-indigo-50 border-indigo-300 text-indigo-950',
-        title: 'Diagnóstico de Demora para Carregar Sites Específicos (TTFB e Distância)',
-        desc: 'Quando apenas um site específico demora para responder ao clique, o gargalo costuma ser o TTFB (Time to First Byte) do servidor de hospedagem ou a distância física (servidores no exterior podem levar ~180 ms contra ~45 ms no Brasil). Teste com "ping" e "tracert" no CMD para comprovar que a fibra da Amazonet está normal.'
+        badge: 'CAUSA PROVÁVEL: TTFB ALTO NO SERVIDOR DE DESTINO OU ROTA EXTERNA',
+        cls: 'bg-indigo-950/30 border-indigo-500/45 text-indigo-100',
+        badgeCls: 'text-indigo-300',
+        title: 'Site específico demora para começar a carregar',
+        desc: 'Quando apenas um site ou aplicativo apresenta demora, o gargalo costuma estar no TTFB (servidor sobrecarregado), em servidor fora do Brasil (~180 ms) ou em um salto específico da rota. Conduta: executar os 3 testes (gateway, 8.8.8.8 e tracert para o domínio reclamado) para identificar exatamente onde ocorre o atraso.'
       }
     };
 
     const FAQ_LIST = [
       {
-        q: '1. Qual é a diferença entre Latência, PING e Velocidade da Internet (Largura de Banda)?',
-        a: '<strong>Largura de banda (velocidade em Mbps/Gbps)</strong> é a capacidade de dados transmitidos simultaneamente (largura do cano). <strong>Latência</strong> é o tempo de atraso (em ms) que o pacote leva para ir até o servidor e voltar (RTT). Já o <strong>PING (Packet Internet Network Groper)</strong> é a ferramenta e o comando que mede essa latência na prática enviando pacotes ICMP.'
+        q: '1. Qual a diferença entre Latência, PING e Velocidade da Internet (Largura de Banda)?',
+        a: '<strong>Largura de banda (Mbps/Gbps)</strong> é a capacidade máxima de tráfego simultâneo (diâmetro do cano). <strong>Latência</strong> é o tempo de atraso (em ms) para o pacote ir e voltar (RTT). Já o <strong>PING</strong> é a ferramenta de diagnóstico (ICMP) que mede esse tempo de resposta na prática.'
       },
       {
-        q: '2. Qual é o valor de Ping / Latência ideal para jogos online, chamadas de vídeo e navegação?',
-        a: '• <strong>Até 50 ms (ideal ~20 ms segundo a Lenovo):</strong> Excelente para jogos online competitivos, videoconferências em tempo real e nuvem.<br/>• <strong>De 50 ms a 100 ms (ou até 150 ms):</strong> Boa para uso geral, navegação fluida e streaming em HD.<br/>• <strong>Acima de 100 ms (em jogos) ou acima de 200–300 ms (na web):</strong> Já apresenta atrasos perceptíveis (LAG), eco em chamadas e lentidão.'
+        q: '2. Qual é o Ping / Latência ideal para jogos, chamadas de vídeo e navegação?',
+        a: '<strong>&lt; 20 ms:</strong> excelente em servidores locais/regionais. <strong>20 a 50 ms:</strong> ótimo para jogos online, videochamadas e nuvem no Brasil (considerando a distância física até São Paulo). <strong>51 a 100 ms:</strong> bom para uso geral e streaming. <strong>Acima de 100 ms (jogos) ou &gt; 200 ms (geral):</strong> lag perceptível e instabilidade.'
       },
       {
-        q: '3. Por que o cliente pode ter uma internet de alta velocidade e ainda sentir lentidão ou LAG?',
-        a: 'Porque alta largura de banda não garante baixa latência! Se o pacote demorar muitos milissegundos para ir e voltar (por causa de Wi-Fi congestionado, servidor em outro país ou muitos saltos de roteadores), os comandos em jogos e o carregamento inicial das páginas (TTFB) sofrerão atraso mesmo em planos de centenas de Mega.'
+        q: '3. Por que o cliente pode ter 500 Mega e ainda sentir lag ou lentidão?',
+        a: 'Porque largura de banda é <em>capacidade</em>, não tempo de reação. Se houver alta latência, jitter ou perda de pacotes (Wi-Fi 2,4 GHz congestionado, servidor distante ou upload saturado), os comandos atrasam mesmo sobrando megas no plano.'
       },
       {
-        q: '4. O que são Jitter, Perda de Pacotes e Throughput (Taxa de Transferência)?',
-        a: '• <strong>Throughput (Rendimento):</strong> É o volume real de dados entregue por segundo após descontar o efeito da latência e das perdas.<br/>• <strong>Jitter:</strong> É a variação da latência ao longo do tempo, que faz os pacotes chegarem fora de ordem.<br/>• <strong>Perda de Pacotes:</strong> Percentual de pacotes que nunca chegam ao destino (ex: se 91 de 100 pacotes chegam, a perda é de 9%).'
+        q: '4. O que são Throughput, Jitter e Perda de Pacotes?',
+        a: '<strong>Throughput:</strong> taxa real de dados entregues por segundo após o impacto de latência e perdas. <strong>Jitter:</strong> variação da latência ao longo do tempo (pacotes fora de ordem). <strong>Perda de Pacotes:</strong> percentual de pacotes descartados no caminho (mesmo 1% a 5% derruba severamente o throughput em TCP).'
       },
       {
-        q: '5. Qual é a latência física da luz dentro do cabo de fibra óptica e por que a fibra é melhor?',
-        a: 'Segundo a AWS (pág. 4), na velocidade da luz pelo espaço ocorre uma latência de <strong>3,33 microssegundos (µs) por km</strong>, e dentro do cabo de fibra óptica cada quilômetro gera apenas <strong>4,9 microssegundos (µs) de latência</strong>. Por isso, a fibra óptica entrega latência muito menor e mais estável que conexões via rádio, satélite, cobre ou Wi-Fi.'
+        q: '5. Qual é a latência física da luz na fibra óptica?',
+        a: 'Na fibra óptica, a luz leva cerca de <strong>4,9 µs por quilômetro</strong> em cada sentido (~9,8 ms de ida e volta a cada 1.000 km). Por isso, a fibra entrega latência muito menor e mais estável que rádio, satélite ou cobre — embora a distância geográfica até servidores em outros estados ou países continue impondo um mínimo físico.'
       },
       {
-        q: '6. Quais ações práticas o operador deve orientar para reduzir a latência do cliente?',
-        a: '<strong>(1)</strong> Conectar o PC/console via <strong>cabo de rede Ethernet</strong> (ou usar Wi-Fi 5 GHz / 6 GHz perto do roteador); <strong>(2)</strong> Fechar aplicativos e downloads em segundo plano; <strong>(3)</strong> Escolher servidores de jogos localizados no Brasil; <strong>(4)</strong> Reiniciar o modem/roteador e manter drivers atualizados; e <strong>(5)</strong> Evitar dobras no cabo de fibra óptica.'
+        q: '6. Quais ações o suporte deve orientar para reduzir a latência do cliente?',
+        a: '<strong>(1)</strong> Testar no cabo Ethernet (ou Wi-Fi 5 GHz perto do AP); <strong>(2)</strong> Fechar downloads/uploads em 2º plano; <strong>(3)</strong> Selecionar servidor Brasil no jogo; <strong>(4)</strong> Reiniciar ONU/roteador e atualizar drivers; <strong>(5)</strong> Isolar os 3 pontos (gateway, 8.8.8.8 e tracert ao destino) e conferir o dBm óptico na OLT.'
       }
     ];
 
     const state = {
-      tab: 1,
-      tpBw: 100,
-      tpLat: 180,
-      tpPkt: 91,
-      pingMs: 20,
-      symptom: 'tiro',
-      faqIdx: 0
+      tpBw: 500,
+      tpLat: 45,
+      tpPkt: 100,
+      pingMs: 45,
+      symptom: 'tiro'
     };
 
     function showToast(msg) {
       const t = document.getElementById('toast');
       t.textContent = msg;
       t.classList.remove('hidden');
-      setTimeout(() => t.classList.add('hidden'), 2600);
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
     }
 
     window.copyCmd = function(cmd) {
+      const done = () => showToast(`✓ Comando copiado: ${cmd}`);
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(cmd).then(() => showToast('✓ Comando copiado: ' + cmd));
+        navigator.clipboard.writeText(cmd).then(done).catch(() => fallbackCopy(cmd, done));
       } else {
-        const ta = document.createElement('textarea');
-        ta.value = cmd;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        showToast('✓ Comando copiado: ' + cmd);
+        fallbackCopy(cmd, done);
       }
     };
 
-    function renderTabs() {
-      for (let i = 1; i <= 6; i++) {
-        const p = document.getElementById('tab-' + i);
-        if (p) p.classList.toggle('hidden', i !== state.tab);
-      }
-      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
-        const t = parseInt(btn.dataset.tab, 10);
-        if (t === state.tab) {
-          btn.className = 'nav-tab-btn active-tab py-1 px-1 rounded-md f-tab-btn text-center cursor-pointer';
-        } else {
-          btn.className = 'nav-tab-btn py-1 px-1 rounded-md f-tab-btn font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer';
-        }
-      });
-      document.getElementById('lbl-footer-tab').textContent = `Aba ${state.tab} de 6`;
-      document.getElementById('btn-prev-tab').disabled = (state.tab === 1);
-      document.getElementById('btn-next-tab').textContent = state.tab === 6 ? 'Voltar ao Início ↺' : 'Próxima Aba →';
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(ta);
+      cb();
     }
-
-    window.switchTab = function(t) {
-      state.tab = t;
-      renderTabs();
-    };
 
     function renderThroughputSimulator() {
       const bw = state.tpBw;
@@ -925,10 +648,10 @@
       const pkt = state.tpPkt;
       const lossPct = 100 - pkt;
 
-      // Calcula eficiência combinando impacto da latência e perda de pacotes (calibrado com o exemplo AWS 100 Mbps -> 50 Mbps / 80 Mbps)
-      const latFactor = Math.max(0.35, 1 - ((lat - 15) / 420));
-      const pktFactor = pkt / 100;
-      const realTp = Math.max(5, Math.round(bw * latFactor * pktFactor));
+      // Modelo ilustrativo limitado a 100% da banda contratada com penalidade não-linear p/ perda TCP
+      const latFactor = Math.min(1.0, Math.max(0.35, 1.0 - Math.max(0, lat - 20) / 500));
+      const lossFactor = 1.0 / (1.0 + (lossPct * 0.25) + Math.pow(lossPct, 1.35) * 0.08);
+      const realTp = Math.max(1, Math.min(bw, Math.round(bw * latFactor * lossFactor)));
 
       document.getElementById('lbl-tp-bw').textContent = `${bw} Mbps`;
       document.getElementById('lbl-tp-lat').textContent = `${lat} ms`;
@@ -938,13 +661,26 @@
       document.getElementById('card-tp-loss').textContent = `${lossPct}%`;
       document.getElementById('card-tp-real').textContent = `~${realTp} Mbps`;
 
+      const realWrap = document.getElementById('card-tp-real-wrap');
+      const realEl = document.getElementById('card-tp-real');
       const diag = document.getElementById('box-tp-diagnosis');
-      if (lat <= 50 && lossPct === 0) {
-        diag.innerHTML = `<strong class="text-emerald-300">● Rendimento Máximo (~${realTp} Mbps):</strong> Com baixa latência (${lat} ms) e 0% de perda de pacotes, o Throughput aproveita quase 100% da largura de banda contratada.`;
-      } else if (lossPct > 2 || lat > 150) {
-        diag.innerHTML = `<strong class="text-amber-300">▲ Queda de Throughput (${bw} Mbps ➔ ~${realTp} Mbps):</strong> Com latência de <strong>${lat} ms</strong> e <strong>${lossPct}% de perda de pacotes</strong> (${pkt}/100 entregues), as retransmissões reduzem a taxa real transferida por segundo.`;
+
+      if (lossPct === 0 && lat <= 50) {
+        realWrap.className = 'rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2';
+        realEl.className = 'text-xs sm:text-sm font-extrabold text-emerald-300';
+        diag.innerHTML = `<strong class="text-emerald-300">Rendimento Máximo (~${realTp} Mbps de ${bw} Mbps):</strong> Com latência baixa (${lat} ms) e 0% de perda de pacotes, o throughput aproveita praticamente toda a capacidade contratada.`;
+      } else if (lossPct >= 3) {
+        realWrap.className = 'rounded-lg bg-rose-950/80 border border-rose-500/60 p-2';
+        realEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
+        diag.innerHTML = `<strong class="text-rose-300">Degradação Severa por Perda de Pacotes (${lossPct}% perda → ~${realTp} Mbps):</strong> Em protocolos TCP, perdas acima de 2%–3% derrubam continuamente a janela de transmissão devido às retransmissões — mesmo sobrando banda contratada.`;
+      } else if (lossPct > 0 || lat > 120) {
+        realWrap.className = 'rounded-lg bg-amber-950/70 border border-amber-500/60 p-2';
+        realEl.className = 'text-xs sm:text-sm font-extrabold text-amber-300';
+        diag.innerHTML = `<strong class="text-amber-300">Queda Perceptível de Throughput (~${realTp} Mbps de ${bw} Mbps):</strong> Latência de ${lat} ms${lossPct > 0 ? ` combinada a ${lossPct}% de perda de pacotes` : ''} reduz a eficiência do fluxo único. Isolar teste no cabo e checar sinal óptico.`;
       } else {
-        diag.innerHTML = `<strong class="text-sky-300">● Rendimento Moderado (~${realTp} Mbps):</strong> A latência de ${lat} ms reduz parte da eficiência do link, mas a navegação geral permanece estável.`;
+        realWrap.className = 'rounded-lg bg-sky-950/70 border border-sky-500/60 p-2';
+        realEl.className = 'text-xs sm:text-sm font-extrabold text-sky-300';
+        diag.innerHTML = `<strong class="text-sky-300">Rendimento Estável (~${realTp} Mbps de ${bw} Mbps):</strong> Sem perda de pacotes (0%) e latência moderada (${lat} ms); boa estabilidade para navegação e streaming.`;
       }
     }
 
@@ -962,207 +698,154 @@
       lbl.textContent = `${ms} ms`;
 
       if (ms <= 50) {
-        lbl.className = 'font-mono-code f-card-title font-extrabold px-2.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300';
-        gStat.textContent = ms <= 25 ? 'Competitivo (~20ms)' : 'Excelente (< 50ms)';
-        gStat.className = 'font-extrabold text-emerald-800 f-card-title mt-0.5';
-        gDesc.textContent = 'Comandos de tiro e estratégia executados instantaneamente sem lag.';
+        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
+        gStat.textContent = ms < 20 ? 'Excelente (Local)' : 'Ótimo (Padrão BR)';
+        gStat.className = 'font-extrabold text-emerald-300 mt-0.5';
+        gDesc.textContent = 'Resposta imediata em jogos online, FPS e estratégia sem lag perceptível.';
 
         vStat.textContent = 'Tempo Real Fluido';
-        vStat.className = 'font-extrabold text-emerald-800 f-card-title mt-0.5';
-        vDesc.textContent = 'Troca de áudio e vídeo instantânea, sem eco e sem interrupções.';
+        vStat.className = 'font-extrabold text-emerald-300 mt-0.5';
+        vDesc.textContent = 'Áudio e vídeo sincronizados, sem eco e sem cortes na conversa.';
 
-        wStat.textContent = 'Resposta < 1 seg';
-        wStat.className = 'font-extrabold text-emerald-800 f-card-title mt-0.5';
-        wDesc.textContent = 'Páginas abrem imediatamente com alta retenção e ótimo SEO.';
+        wStat.textContent = 'Resposta Ágil';
+        wStat.className = 'font-extrabold text-emerald-300 mt-0.5';
+        wDesc.textContent = 'Abertura rápida de páginas, sistemas em nuvem e APIs.';
 
-        box.className = 'rounded-xl p-2 border bg-emerald-50 border-emerald-300 text-emerald-950 f-body';
-        box.innerHTML = `<strong>✅ Classificação EXCELENTE (${ms} ms — Unifique / HostGator / Lenovo):</strong> Latência imperceptível ao usuário. Conexão pronta para jogos competitivos, chamadas de vídeo 4K, nuvem e operações em tempo real.`;
+        box.className = 'rounded-xl p-3 border text-xs leading-relaxed bg-emerald-950/30 border-emerald-500/45 text-emerald-100';
+        box.innerHTML = `<strong class="text-emerald-300">${ms < 20 ? 'EXCELENTE' : 'ÓTIMO'} (${ms} ms):</strong> Faixa saudável para jogos online, chamadas de vídeo e aplicações em tempo real.`;
       } else if (ms <= 100) {
-        lbl.className = 'font-mono-code f-card-title font-extrabold px-2.5 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-300';
+        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-sky-950/70 text-sky-300 border border-sky-500/40';
         gStat.textContent = 'Bom / Jogável';
-        gStat.className = 'font-extrabold text-blue-800 f-card-title mt-0.5';
-        gDesc.textContent = 'Adequado para a maioria dos jogos, com leve atraso apenas em FPS competitivo.';
+        gStat.className = 'font-extrabold text-sky-300 mt-0.5';
+        gDesc.textContent = 'Bom para a maioria dos jogos; leve desvantagem apenas em FPS altamente competitivo.';
 
         vStat.textContent = 'Chamada Estável';
-        vStat.className = 'font-extrabold text-blue-800 f-card-title mt-0.5';
-        vDesc.textContent = 'Boa sincronia de voz e imagem para reuniões e aulas online.';
+        vStat.className = 'font-extrabold text-sky-300 mt-0.5';
+        vDesc.textContent = 'Boa sincronia de voz e imagem em reuniões e aulas online.';
 
         wStat.textContent = 'Navegação Fluida';
-        wStat.className = 'font-extrabold text-blue-800 f-card-title mt-0.5';
-        wDesc.textContent = 'Excelente para streaming em HD, redes sociais e navegação geral.';
+        wStat.className = 'font-extrabold text-sky-300 mt-0.5';
+        wDesc.textContent = 'Streaming HD/4K, redes sociais e sistemas web funcionam normalmente.';
 
-        box.className = 'rounded-xl p-2 border bg-blue-50 border-blue-300 text-blue-950 f-body';
-        box.innerHTML = `<strong>👍 Classificação BOA (${ms} ms — Unifique / HostGator):</strong> De 50 a 100 ms a conexão oferece ótima experiência para uso geral, streaming em HD e trabalho remoto.`;
+        box.className = 'rounded-xl p-3 border text-xs leading-relaxed bg-sky-950/30 border-sky-500/45 text-sky-100';
+        box.innerHTML = `<strong class="text-sky-300">BOM / OPERACIONAL (${ms} ms):</strong> Experiência estável para trabalho remoto, vídeo e uso geral. Para servidores em São Paulo a partir do Norte, valores de 51 a 65 ms costumam ser normais.`;
       } else if (ms <= 200) {
-        lbl.className = 'font-mono-code f-card-title font-extrabold px-2.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300';
-        gStat.textContent = 'LAG Perceptível!';
-        gStat.className = 'font-extrabold text-amber-800 f-card-title mt-0.5';
-        gDesc.textContent = 'Acima de 100 ms (Cyber Telecom/Lenovo): atraso nos comandos de tiro e perda de jogadas.';
+        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-amber-950/70 text-amber-300 border border-amber-500/40';
+        gStat.textContent = 'Lag Perceptível';
+        gStat.className = 'font-extrabold text-amber-300 mt-0.5';
+        gDesc.textContent = 'Atraso perceptível em comandos e disparos em jogos em tempo real.';
 
         vStat.textContent = 'Pequeno Atraso';
-        vStat.className = 'font-extrabold text-amber-800 f-card-title mt-0.5';
-        vDesc.textContent = 'Pode gerar pequenas sobreposições de fala em chamadas de vídeo.';
+        vStat.className = 'font-extrabold text-amber-300 mt-0.5';
+        vDesc.textContent = 'Possíveis sobreposições de fala se houver jitter associado.';
 
-        wStat.textContent = 'Aceitável (Web/SD)';
-        wStat.className = 'font-extrabold text-amber-800 f-card-title mt-0.5';
-        wDesc.textContent = 'Típico de servidores internacionais (~180 ms); navegação básica funciona.';
+        wStat.textContent = 'Aceitável (Exterior)';
+        wStat.className = 'font-extrabold text-amber-300 mt-0.5';
+        wDesc.textContent = 'Faixa típica de servidores nos EUA/Europa (~160–200 ms); web básica funciona.';
 
-        box.className = 'rounded-xl p-2 border bg-amber-50 border-amber-300 text-amber-950 f-body';
-        box.innerHTML = `<strong>⚠️ Classificação ACEITÁVEL P/ WEB, MAS ALTA P/ JOGOS (${ms} ms):</strong> Acima de 100 ms já prejudica jogos online em tempo real. Verifique se o cliente está no Wi-Fi 2,4 GHz ou conectado a servidor fora do Brasil.`;
+        box.className = 'rounded-xl p-3 border text-xs leading-relaxed bg-amber-950/30 border-amber-500/45 text-amber-100';
+        box.innerHTML = `<strong class="text-amber-300">ELEVADO PARA JOGOS (${ms} ms):</strong> Verifique se o destino está hospedado no exterior (EUA/Europa), se o cliente está no Wi-Fi 2,4 GHz ou se há downloads ativos na rede local.`;
       } else {
-        lbl.className = 'font-mono-code f-card-title font-extrabold px-2.5 py-0.5 rounded bg-rose-100 text-rose-900 border border-rose-300';
+        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-rose-950/70 text-rose-300 border border-rose-500/40';
         gStat.textContent = 'Crítico / Inviável';
-        gStat.className = 'font-extrabold text-amz-red f-card-title mt-0.5';
-        gDesc.textContent = 'Fortes travamentos, saltos na tela (rubberbanding) e desconexões.';
+        gStat.className = 'font-extrabold text-rose-300 mt-0.5';
+        gDesc.textContent = 'Travamentos severos, saltos na tela (rubberbanding) e desconexões.';
 
-        vStat.textContent = 'Eco e Travamento';
-        vStat.className = 'font-extrabold text-amz-red f-card-title mt-0.5';
-        vDesc.textContent = 'Voz atrasada em segundos, sensação de "eco" e chamada quebrando.';
+        vStat.textContent = 'Eco e Cortes';
+        vStat.className = 'font-extrabold text-rose-300 mt-0.5';
+        vDesc.textContent = 'Voz atrasada, sensação de eco e vídeo congelando.';
 
         wStat.textContent = 'Lentidão Visível';
-        wStat.className = 'font-extrabold text-amz-red f-card-title mt-0.5';
-        wDesc.textContent = 'Alto risco de abandono de página (> 3 a 5s) e falha em APIs.';
+        wStat.className = 'font-extrabold text-rose-300 mt-0.5';
+        wDesc.textContent = 'Demora perceptível na abertura de páginas e risco de timeout em APIs.';
 
-        box.className = 'rounded-xl p-2 border bg-rose-50 border-rose-300 text-rose-950 f-body';
-        box.innerHTML = `<strong>🚨 Classificação ALTA LATÊNCIA / CRÍTICA (${ms} ms — > 200/300 ms):</strong> Causa atrasos severos em qualquer interação em tempo real. Oriente teste via cabo Ethernet, feche programas em 2º plano e verifique nível de sinal óptico (dBm).`;
+        box.className = 'rounded-xl p-3 border text-xs leading-relaxed bg-rose-950/35 border-rose-500/45 text-rose-100';
+        box.innerHTML = `<strong class="text-rose-300">CRÍTICO / ALTA LATÊNCIA (${ms} ms):</strong> Execute imediatamente o isolamento em 3 pontos (gateway local, 8.8.8.8 e tracert ao destino) no cabo Ethernet e verifique a potência óptica (dBm) na OLT.`;
       }
     }
 
     function renderSymptomSimulator() {
       document.querySelectorAll('.sym-btn').forEach(btn => {
         const isAct = btn.dataset.sym === state.symptom;
-        if (isAct) {
-          btn.className = 'sym-btn bg-amz-navy text-white rounded-xl p-2 text-left cursor-pointer transition';
-        } else {
-          btn.className = 'sym-btn bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-xl p-2 text-left cursor-pointer transition';
-        }
+        btn.className = isAct
+          ? 'sym-btn rounded-xl p-3 text-left border transition cursor-pointer bg-sky-600 border-sky-400 text-white shadow-sm'
+          : 'sym-btn rounded-xl p-3 text-left border transition cursor-pointer bg-slate-950/80 border-slate-800 text-slate-300 hover:bg-slate-800';
       });
 
       const s = SYMPTOMS[state.symptom];
       const box = document.getElementById('sym-result-box');
-      box.className = `rounded-xl p-2.5 border ${s.color}`;
+      box.className = `rounded-xl p-3.5 border text-xs leading-relaxed space-y-1.5 ${s.cls}`;
       box.innerHTML = `
-        <div class="f-small font-extrabold uppercase tracking-wider mb-0.5">${s.badge}</div>
-        <div class="f-card-title font-extrabold mb-1">${s.title}</div>
-        <p class="f-body leading-snug">${s.desc}</p>
+        <div class="text-[10px] font-extrabold uppercase tracking-wider ${s.badgeCls}">${s.badge}</div>
+        <div class="text-sm font-extrabold text-white">${s.title}</div>
+        <p>${s.desc}</p>
       `;
     }
 
-    function renderFaqAccordion() {
-      const wrap = document.getElementById('faq-accordion');
-      wrap.innerHTML = FAQ_LIST.map((item, idx) => {
-        const isAct = idx === state.faqIdx;
-        return `
-          <div class="flex flex-col">
-            <button data-faqidx="${idx}" class="w-full text-left px-3 py-1.5 rounded-lg border f-faq-q font-bold transition cursor-pointer flex items-center justify-between gap-2 ${isAct ? 'bg-amz-navy text-white border-amz-navy shadow-sm rounded-b-none' : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'}">
-              <span class="whitespace-normal break-words flex-1">${item.q}</span>
-              <span class="shrink-0 text-xs font-extrabold">${isAct ? '▼' : '➔'}</span>
-            </button>
-            ${isAct ? `
-              <div id="faq-answer-panel" class="bg-blue-50/90 border-x border-b border-blue-300 border-l-4 border-l-amz-red rounded-b-lg px-3 py-1.5 text-slate-800 shadow-sm">
-                <div class="text-[9px] font-extrabold uppercase text-amz-red mb-0.5">Resposta Técnica • Dúvida ${idx + 1} de ${FAQ_LIST.length}</div>
-                <p class="f-faq-a text-slate-800">${item.a}</p>
-              </div>
-            ` : ''}
+    function renderFaq() {
+      const wrap = document.getElementById('faq-container');
+      wrap.innerHTML = FAQ_LIST.map((item, idx) => `
+        <details ${idx === 0 ? 'open' : ''} class="sub-box rounded-xl overflow-hidden">
+          <summary class="px-4 py-3 flex items-center justify-between gap-3 font-bold text-slate-100 hover:bg-slate-800/40 transition">
+            <span>${item.q}</span>
+            <span class="chev text-sky-400 transition-transform shrink-0">▾</span>
+          </summary>
+          <div class="px-4 pb-3.5 pt-1 text-slate-300 leading-relaxed border-t border-slate-800/70">
+            ${item.a}
           </div>
-        `;
-      }).join('');
+        </details>
+      `).join('');
     }
 
-    function openFullPopInNewTab() {
-      const popupHtml = `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <title>POP-REDE-05 — Guia Completo de Latência, PING, RTT, Jitter e Performance de Rede | Amazonet</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"><\/script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <style>body { font-family: 'Inter', sans-serif; background: #F8FAFC; color: #0F2342; }</style>
-</head>
-<body class="p-8 max-w-4xl mx-auto space-y-6">
-  <header class="bg-[#132B4B] text-white p-6 rounded-2xl shadow">
-    <div class="text-xs font-extrabold uppercase text-amber-300">Amazonet Telecom • Procedimento Operacional Padrão • POP-REDE-05</div>
-    <h1 class="text-2xl font-extrabold mt-1">Latência e PING: O que são, como afetam Jogos, Vídeo e Sites e como reduzir na prática</h1>
-    <p class="text-xs text-slate-300 mt-1">Consolidação técnica integral: AWS, IBM, HostGator, Unifique, Lenovo Brasil, Loga Internet e Cyber Telecom</p>
-  </header>
+    function initScrollSpy() {
+      const chapters = Array.from(document.querySelectorAll('section[data-chapter]'));
+      const links = Array.from(document.querySelectorAll('#toc-nav a[data-toc]'));
+      if (!chapters.length || !links.length) return;
 
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">1. O que é Latência, RTT, TTFB e PING?</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Latência:</strong> É o tempo (medido em milissegundos - ms) que um pacote de dados leva para ir do dispositivo do usuário até o servidor de destino e retornar com a resposta. Funciona como o "tempo de reação" da conexão.</p>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>RTT (Round Trip Time):</strong> Tempo total de viagem de ida e volta de um pacote entre origem e destino. <strong>TTFB (Time to First Byte):</strong> Tempo que o navegador leva para receber o primeiro byte do servidor (soma do processamento interno do servidor + atraso da rede).</p>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>PING (Packet Internet Network Groper):</strong> Localizador de pacotes na rede de internet. Comando de diagnóstico que envia pacotes ICMP (32 bytes) para testar a conectividade e medir o tempo de resposta em ms entre equipamentos locais ou servidores.</p>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Outros tipos de latência (AWS):</strong> Latência de fibra óptica (a luz no espaço leva <strong>3,33 µs/km</strong>; no cabo de fibra óptica leva <strong>4,9 µs/km</strong>), latência de disco (HDD vs SSD) e latência operacional.</p>
-  </section>
+      const setActive = (id) => {
+        links.forEach(a => a.classList.toggle('active', a.dataset.toc === id));
+      };
 
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">2. Diferença entre Latência, Largura de Banda, Throughput, Jitter e Perda de Pacotes</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Largura de Banda (Download e Upload):</strong> Volume máximo de dados que pode passar pela rede (largura do tubo).<br/>• <strong>Throughput (Taxa de Transferência / Rendimento):</strong> Volume médio de dados que realmente chega com sucesso após o impacto da latência (ex: um link de 100 Mbps pode entregar 50 Mbps de dia e 80 Mbps à noite devido à latência).<br/>• <strong>Jitter:</strong> Variação na latência ao longo do tempo (entrega pacotes fora de ordem).<br/>• <strong>Perda de Pacotes:</strong> Percentual de pacotes que nunca chegam ao destino (ex: 91 recebidos de 100 = 9% de perda).</p>
-  </section>
+      const observer = new IntersectionObserver((entries) => {
+        const visible = entries
+          .filter(e => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length) setActive(visible[0].target.dataset.chapter);
+      }, { rootMargin: '-10% 0px -65% 0px', threshold: 0.05 });
 
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">3. Referências Ideais de Ping/RTT e Impacto em Jogos, Vídeo e Sites</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>Até 50 ms (ideal ~20 ms):</strong> Excelente para jogos online, videoconferências e cloud.<br/>• <strong>50 a 100/150 ms:</strong> Boa para navegação fluida e streaming HD.<br/>• <strong>100 a 200/300 ms:</strong> Aceitável para navegação básica, mas gera LAG em jogos.<br/>• <strong>Acima de 200/300 ms:</strong> Alta latência crítica (travamentos, eco em vídeo e queda de SEO). Em sites, 1 a 3s reduz conversões em até 20%, 3 a 5s eleva rejeição em 38%, e acima de 5s mais de 50% dos visitantes abandonam a página.</p>
-  </section>
-
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-2">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">4. Como Reduzir a Latência na Prática</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">• <strong>No Cliente:</strong> (1) Usar cabo Ethernet RJ45 (ou Wi-Fi 5 GHz/6 GHz perto do roteador); (2) Fechar programas e downloads em 2º plano; (3) Escolher servidores de jogos próximos (Brasil); (4) Reiniciar e atualizar o roteador e drivers de rede; (5) Evitar sobrecarregar a rede com muitos dispositivos simultâneos.<br/>• <strong>Na Infraestrutura e Web:</strong> Uso de CDNs (CloudFront), Edge Computing, servidores locais (reduz RTT de ~180 ms para ~45 ms), sub-redes, QoS (modelagem de tráfego), HTTP/2 e HTTP/3, DNS rápido e otimização de imagens/código.</p>
-  </section>
-</body>
-</html>`;
-      const blob = new Blob([popupHtml], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
+      chapters.forEach(sec => observer.observe(sec));
+      links.forEach(a => a.addEventListener('click', () => setActive(a.dataset.toc)));
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-      renderTabs();
       renderThroughputSimulator();
       renderPingSimulator();
       renderSymptomSimulator();
-      renderFaqAccordion();
+      renderFaq();
+      initScrollSpy();
 
-      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.tab = parseInt(btn.dataset.tab, 10);
-          renderTabs();
-        });
-      });
+      const inpBw = document.getElementById('inp-tp-bw');
+      const inpLat = document.getElementById('inp-tp-lat');
+      const inpPkt = document.getElementById('inp-tp-pkt');
 
-      document.getElementById('btn-prev-tab').addEventListener('click', () => {
-        if (state.tab > 1) {
-          state.tab--;
-          renderTabs();
-        }
-      });
-      document.getElementById('btn-next-tab').addEventListener('click', () => {
-        state.tab = state.tab < 6 ? state.tab + 1 : 1;
-        renderTabs();
-      });
+      const syncTp = (bw, lat, pkt) => {
+        state.tpBw = bw; state.tpLat = lat; state.tpPkt = pkt;
+        inpBw.value = String(bw); inpLat.value = String(lat); inpPkt.value = String(pkt);
+        renderThroughputSimulator();
+      };
 
-      document.getElementById('btn-jump-sim').addEventListener('click', () => {
-        state.tab = 4;
-        renderTabs();
-      });
-
-      ['inp-tp-bw', 'inp-tp-lat', 'inp-tp-pkt'].forEach(id => {
-        document.getElementById(id).addEventListener('input', () => {
-          state.tpBw = parseInt(document.getElementById('inp-tp-bw').value, 10);
-          state.tpLat = parseInt(document.getElementById('inp-tp-lat').value, 10);
-          state.tpPkt = parseInt(document.getElementById('inp-tp-pkt').value, 10);
+      [inpBw, inpLat, inpPkt].forEach(el => {
+        el.addEventListener('input', () => {
+          state.tpBw = parseInt(inpBw.value, 10);
+          state.tpLat = parseInt(inpLat.value, 10);
+          state.tpPkt = parseInt(inpPkt.value, 10);
           renderThroughputSimulator();
         });
       });
 
-      document.getElementById('btn-reset-tp').addEventListener('click', () => {
-        state.tpBw = 100;
-        state.tpLat = 180;
-        state.tpPkt = 91;
-        document.getElementById('inp-tp-bw').value = '100';
-        document.getElementById('inp-tp-lat').value = '180';
-        document.getElementById('inp-tp-pkt').value = '91';
-        renderThroughputSimulator();
-      });
+      document.getElementById('btn-tp-ideal').addEventListener('click', () => syncTp(500, 30, 100));
+      document.getElementById('btn-tp-loss').addEventListener('click', () => syncTp(500, 45, 98));
+      document.getElementById('btn-tp-crit').addEventListener('click', () => syncTp(100, 180, 91));
 
       const rngPing = document.getElementById('rng-ping');
       rngPing.addEventListener('input', (e) => {
@@ -1184,16 +867,6 @@
           renderSymptomSimulator();
         });
       });
-
-      document.getElementById('faq-accordion').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-faqidx]');
-        if (btn) {
-          state.faqIdx = parseInt(btn.dataset.faqidx, 10);
-          renderFaqAccordion();
-        }
-      });
-
-      document.getElementById('btn-open-full-pop').addEventListener('click', openFullPopInNewTab);
     });
   </script>
 </body>
