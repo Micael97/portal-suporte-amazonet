@@ -28,6 +28,15 @@
     .glass-card:hover {
       border-color: rgba(56, 189, 248, 0.42);
     }
+    .img-zoom-ready {
+      cursor: zoom-in;
+    }
+    .img-zoom-ready:hover img {
+      transform: scale(1.06);
+    }
+    .img-zoom-ready:hover .zoom-hint {
+      opacity: 1;
+    }
   </style>
 </head>
 <body class="p-4 md:p-5 space-y-4">
@@ -39,7 +48,7 @@
           Compatibilidade de Planos &amp; Equipamentos
         </h1>
         <p class="text-[11px] text-slate-400">
-          Selecione a faixa de plano do cliente para validar velocidade real (cabo vs. Wi-Fi), padrão de rádio e cobertura estimada.
+          Selecione a faixa de plano do cliente para validar velocidade real (cabo vs. Wi-Fi), padrão de rádio e cobertura estimada. Clique na foto do aparelho para ampliar.
         </p>
       </div>
       <div class="relative w-full sm:w-64">
@@ -72,6 +81,39 @@
     </span>
     <span class="text-slate-500">Fotos locais: <code>./img/roteadores/dev-01.png</code> a <code>dev-23.png</code></span>
   </footer>
+
+  <!-- Modal Lightbox para Expansão da Imagem -->
+  <div id="img-modal" class="hidden fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="relative w-full max-w-3xl max-h-[92vh] rounded-2xl border border-sky-400/35 bg-[#071022] shadow-2xl overflow-hidden flex flex-col">
+      <div class="px-4 py-3 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="modal-num" class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[10px] font-bold text-sky-300 shrink-0"></span>
+            <h2 id="modal-title" class="text-xs sm:text-sm font-extrabold text-white truncate"></h2>
+          </div>
+          <p id="modal-sub" class="text-[11px] text-slate-400 truncate mt-0.5"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="modal-open-raw" href="#" target="_blank" rel="noopener noreferrer"
+            class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">
+            Abrir original ↗
+          </a>
+          <button id="modal-close" type="button" title="Fechar (Esc)"
+            class="px-2.5 py-1.5 rounded-lg bg-rose-600/85 hover:bg-rose-500 text-xs font-bold text-white transition">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <!-- Palco da Imagem (fundo neutro garante contraste p/ aparelhos brancos e pretos) -->
+      <div class="flex-1 min-h-0 bg-gradient-to-b from-slate-100 to-slate-200 flex items-center justify-center p-4 sm:p-6 overflow-auto">
+        <img id="modal-img" src="" alt=""
+          class="max-h-[64vh] max-w-full w-auto h-auto object-contain drop-shadow-[0_12px_24px_rgba(15,23,42,0.32)] select-none" />
+      </div>
+
+      <div id="modal-footer" class="px-4 py-2.5 bg-slate-900/95 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0"></div>
+    </div>
+  </div>
 
   <script>
     const PLAN_FILTERS = [
@@ -308,6 +350,48 @@
 
     const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
+    const modalEl = document.getElementById('img-modal');
+    const modalNumEl = document.getElementById('modal-num');
+    const modalTitleEl = document.getElementById('modal-title');
+    const modalSubEl = document.getElementById('modal-sub');
+    const modalImgEl = document.getElementById('modal-img');
+    const modalOpenRawEl = document.getElementById('modal-open-raw');
+    const modalFooterEl = document.getElementById('modal-footer');
+
+    function openImageModal(dev) {
+      modalNumEl.textContent = `#${String(dev.id).padStart(2, '0')}`;
+      modalTitleEl.textContent = dev.name;
+      modalSubEl.textContent = `${dev.badge} • ${dev.ports}`;
+      modalImgEl.src = dev.photo;
+      modalImgEl.alt = dev.name;
+      modalOpenRawEl.href = dev.photo;
+      modalFooterEl.innerHTML = `
+        <span class="text-emerald-300 font-semibold">Recomendado: <strong class="text-white">${esc(dev.planRec)}</strong></span>
+        <span class="${dev.isFast ? 'text-rose-300' : 'text-amber-300'} font-semibold">Máximo: <strong class="text-white">${esc(dev.planMax)}</strong></span>
+      `;
+      modalEl.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeImageModal() {
+      modalEl.classList.add('hidden');
+      modalImgEl.src = '';
+      document.body.style.overflow = '';
+    }
+
+    window.markImgLoaded = function(imgEl) {
+      const box = imgEl.closest('[data-img-box]');
+      if (!box) return;
+      box.classList.add('img-zoom-ready');
+      const hint = box.querySelector('.zoom-hint');
+      if (hint) hint.classList.remove('hidden');
+    };
+
+    window.markImgError = function(imgEl) {
+      imgEl.style.display = 'none';
+      if (imgEl.nextElementSibling) imgEl.nextElementSibling.style.display = 'flex';
+    };
+
     function buildDeviceFallbackSvg(dev) {
       if (dev.cat === 'bridge') {
         return `
@@ -391,12 +475,13 @@
         const matchBadge = getPlanMatchStatus(d, planObj);
         return `
           <article class="glass-card rounded-xl overflow-hidden flex flex-col justify-between transition">
-            <!-- Área da Foto Real do Equipamento (com fallback automático em SVG) -->
-            <div class="relative h-36 bg-slate-950/90 border-b border-slate-800 flex items-center justify-center p-3">
-              <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-[10px] font-bold text-slate-300">
+            <!-- Área da Foto Real (clicável para expandir somente quando a imagem existir) -->
+            <div data-img-box data-dev-id="${d.id}"
+              class="relative h-36 bg-slate-950/90 border-b border-slate-800 flex items-center justify-center p-3 overflow-hidden">
+              <span class="absolute top-2 left-2 z-10 px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-[10px] font-bold text-slate-300">
                 #${String(d.id).padStart(2, '0')}
               </span>
-              <span class="absolute top-2 right-2 px-2 py-0.5 rounded text-[10px] font-bold border ${
+              <span class="absolute top-2 right-2 z-10 px-2 py-0.5 rounded text-[10px] font-bold border ${
                 d.isFast
                   ? 'bg-rose-950/80 border-rose-500/50 text-rose-200'
                   : 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
@@ -405,12 +490,17 @@
               </span>
 
               <img src="${esc(d.photo)}" alt="${esc(d.name)}"
-                class="max-h-28 max-w-full object-contain"
-                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                class="max-h-28 max-w-full object-contain transition-transform duration-200"
+                onload="markImgLoaded(this)"
+                onerror="markImgError(this)" />
               <div style="display:none;" class="flex-col items-center justify-center gap-1">
                 ${buildDeviceFallbackSvg(d)}
                 <span class="text-[9px] text-slate-500 font-mono">Foto: ${esc(d.photo.replace('./', ''))}</span>
               </div>
+
+              <span class="zoom-hint hidden opacity-80 transition-opacity absolute bottom-2 right-2 px-2 py-0.5 rounded bg-slate-900/90 border border-sky-400/40 text-[10px] font-semibold text-sky-200 pointer-events-none">
+                🔍 Ampliar
+              </span>
             </div>
 
             <!-- Conteúdo Técnico e Recomendações de Planos -->
@@ -465,6 +555,23 @@
         `;
       }).join('');
     }
+
+    document.getElementById('cards-grid').addEventListener('click', (e) => {
+      const box = e.target.closest('[data-img-box]');
+      if (!box) return;
+      const img = box.querySelector('img');
+      if (!img || !img.complete || img.naturalWidth === 0) return;
+      const dev = DEVICES.find(d => d.id === Number(box.dataset.devId));
+      if (dev) openImageModal(dev);
+    });
+
+    document.getElementById('modal-close').addEventListener('click', closeImageModal);
+    modalEl.addEventListener('click', (e) => {
+      if (e.target === modalEl) closeImageModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !modalEl.classList.contains('hidden')) closeImageModal();
+    });
 
     document.getElementById('plan-filters').addEventListener('click', (e) => {
       const b = e.target.closest('[data-plan]');
