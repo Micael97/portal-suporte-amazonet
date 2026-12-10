@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Compatibilidade de Planos e Equipamentos — Amazonet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #02040a;
+      color: #e2e8f0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+    }
+    body {
+      background-image:
+        radial-gradient(ellipse 65% 45% at 80% 5%, rgba(14, 165, 233, 0.20), transparent 70%),
+        radial-gradient(ellipse 60% 45% at 15% 95%, rgba(29, 78, 216, 0.22), transparent 70%);
+      min-height: 100vh;
+    }
+    .glass-card {
+      background: rgba(7, 16, 34, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+    }
+    .glass-card:hover {
+      border-color: rgba(56, 189, 248, 0.42);
+    }
+  </style>
+</head>
+<body class="p-4 md:p-5 space-y-4">
+  <!-- Barra de Filtros por Plano e Categoria -->
+  <section class="glass-card rounded-xl p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+      <div>
+        <h1 class="text-sm md:text-base font-extrabold text-white tracking-wide uppercase">
+          Compatibilidade de Planos &amp; Equipamentos
+        </h1>
+        <p class="text-[11px] text-slate-400">
+          Selecione a faixa de plano do cliente para validar velocidade real (cabo vs. Wi-Fi), padrão de rádio e cobertura estimada.
+        </p>
+      </div>
+      <div class="relative w-full sm:w-64">
+        <input id="search-input" type="text" placeholder="Buscar modelo, marca ou Wi-Fi..."
+          class="w-full pl-3 pr-7 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+        <button id="clear-search" type="button" class="hidden absolute right-2 top-1.5 text-slate-400 hover:text-white text-xs font-bold">✕</button>
+      </div>
+    </div>
+
+    <!-- Filtro por Faixa de Plano -->
+    <div class="space-y-1.5">
+      <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Filtrar por Plano do Cliente:</div>
+      <div id="plan-filters" class="flex flex-wrap gap-1.5"></div>
+    </div>
+
+    <!-- Filtro por Categoria + Resumo -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      <div id="cat-filters" class="flex flex-wrap gap-1.5"></div>
+      <span id="result-count" class="text-[11px] font-semibold text-sky-300"></span>
+    </div>
+  </section>
+
+  <!-- Grade de Equipamentos -->
+  <section id="cards-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5"></section>
+
+  <!-- Nota Técnica sobre Alcance e Velocidade Real -->
+  <footer class="glass-card rounded-xl p-3 text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
+    <span>
+      <strong class="text-amber-300">Nota técnica:</strong> Portas <strong class="text-rose-300">Fast (10/100 Mbps)</strong> limitam o plano em ~94 Mbps mesmo em Wi-Fi AC1200. Os valores de alcance são estimativas práticas para ambiente residencial típico (alvo operacional RSSI entre -56 e -67 dBm), sujeitos a paredes e interferência.
+    </span>
+    <span class="text-slate-500">Fotos locais: <code>./img/roteadores/dev-01.png</code> a <code>dev-23.png</code></span>
+  </footer>
+
+  <script>
+    const PLAN_FILTERS = [
+      { id: 'all',    label: 'Todos os Planos',   minMbps: 0 },
+      { id: 'p100',   label: 'Até 100 Mega',      minMbps: 100 },
+      { id: 'p300',   label: '200 a 300 Mega',    minMbps: 300 },
+      { id: 'p500',   label: '400 a 500 Mega',    minMbps: 500 },
+      { id: 'p800',   label: '600 a 800 Mega',    minMbps: 800 },
+      { id: 'p1000',  label: '1 Gbps (1000M)',    minMbps: 1000 }
+    ];
+
+    const CAT_FILTERS = [
+      { id: 'all',      label: 'Todos (23)' },
+      { id: 'ont_wifi', label: 'ONT Wi-Fi (8)' },
+      { id: 'router',   label: 'Roteadores (11)' },
+      { id: 'bridge',   label: 'ONU Bridge (4)' }
+    ];
+
+    const DEVICES = [
+      {
+        id: 1, photo: './img/roteadores/dev-01.png', cat: 'ont_wifi', brand: 'Huawei',
+        name: 'ONU Huawei EG8145V5 v2', badge: 'ONT GPON • Wi-Fi 5 AC1200',
+        ports: '4× GE (1 Gbps)', wifiStd: 'Wi-Fi 5 Dual Band (2.4G + 5G)',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 70–90M | 5G: 400–550M',
+        coverage: 'Residência média (até ~70 m² / 2 paredes)',
+        planRec: '300 Mega a 600 Mega', planMax: 'Até 1 Gbps (no cabo) / 550M Wi-Fi',
+        maxMbpsRec: 600, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 2, photo: './img/roteadores/dev-02.png', cat: 'ont_wifi', brand: 'Sumec',
+        name: 'ONT GPON Wi-Fi SM164242 GHDUHR T21 Sumec', badge: 'ONT GPON/EPON • AC1200',
+        ports: '4× GE (1 Gbps)', wifiStd: 'Wi-Fi 5 Dual Band (2.4G + 5G)',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 70–90M | 5G: 350–500M',
+        coverage: 'Residência média (até ~65 m² / 2 paredes)',
+        planRec: '300 Mega a 500 Mega', planMax: 'Até 800M–1 Gbps (no cabo)',
+        maxMbpsRec: 500, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 3, photo: './img/roteadores/dev-03.png', cat: 'ont_wifi', brand: 'ZTE',
+        name: 'ONT GPON Wi-Fi ZTE AC1200 F670L', badge: 'ONT GPON • Wi-Fi 5 AC1200',
+        ports: '4× GE (1 Gbps)', wifiStd: 'Wi-Fi 5 Dual Band (2.4G + 5G)',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 70–90M | 5G: 400–550M',
+        coverage: 'Residência média (até ~70 m² / 2 paredes)',
+        planRec: '300 Mega a 600 Mega', planMax: 'Até 1 Gbps (no cabo) / 550M Wi-Fi',
+        maxMbpsRec: 600, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 4, photo: './img/roteadores/dev-04.png', cat: 'ont_wifi', brand: 'ZTE',
+        name: 'ONT GPON Wi-Fi ZTE F660 V7.1', badge: 'ONT GPON • Wi-Fi 4 N300',
+        ports: '1× GE + 3× Fast (100M)', wifiStd: 'Wi-Fi 4 (Somente 2.4 GHz)',
+        cableMax: 'LAN1: 1 Gbps | LAN2–4: 94 Mbps', wifiMax: '2.4G: 60–90 Mbps (Sem 5 GHz)',
+        coverage: 'Ambiente compacto (1–2 cômodos em 2.4G)',
+        planRec: 'Até 100 Mega', planMax: 'Até 100M no Wi-Fi (LAN1 suporta até 500M)',
+        maxMbpsRec: 100, maxMbpsCap: 100, isFast: true
+      },
+      {
+        id: 5, photo: './img/roteadores/dev-05.png', cat: 'ont_wifi', brand: 'Huawei',
+        name: 'ONU OptiXstar EG8145X6-10', badge: 'ONT GPON • Wi-Fi 6 AX3000',
+        ports: '4× GE (1 Gbps)', wifiStd: 'Wi-Fi 6 AX3000 (160 MHz)',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 120–180M | 5G AX: 800–940M',
+        coverage: 'Residência ampla (até ~100 m² / 2–3 paredes)',
+        planRec: '500 Mega a 1 Gbps', planMax: 'Até 1 Gbps (cabo e Wi-Fi 6)',
+        maxMbpsRec: 1000, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 6, photo: './img/roteadores/dev-06.png', cat: 'bridge', brand: 'ZTE',
+        name: 'ONU GPON Bridge ZTE (F601)', badge: 'ONU Bridge Gigabit',
+        ports: '1× GE (1 Gbps)', wifiStd: 'Sem Wi-Fi (requer roteador)',
+        cableMax: '1 Gbps (GPON 2.5G Down)', wifiMax: 'Definido pelo roteador acoplado',
+        coverage: 'Não possui rádio Wi-Fi (passagem transparente)',
+        planRec: '300 Mega a 1 Gbps (c/ roteador Giga)', planMax: 'Até 1 Gbps via cabo',
+        maxMbpsRec: 1000, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 7, photo: './img/roteadores/dev-07.png', cat: 'bridge', brand: 'Intelbras',
+        name: 'ONU GPON Híbrida 110B', badge: 'ONU Bridge GPON/EPON',
+        ports: '1× GE (1 Gbps)', wifiStd: 'Sem Wi-Fi (requer roteador)',
+        cableMax: '1 Gbps (GPON 2.5G / EPON 1.25G)', wifiMax: 'Definido pelo roteador acoplado',
+        coverage: 'Não possui rádio Wi-Fi (passagem transparente)',
+        planRec: '300 Mega a 1 Gbps (c/ roteador Giga)', planMax: 'Até 1 Gbps via cabo',
+        maxMbpsRec: 1000, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 8, photo: './img/roteadores/dev-08.png', cat: 'router', brand: 'Intelbras',
+        name: 'Roteador Intelbras RF 301K', badge: 'Roteador Fast • N300',
+        ports: '1× WAN + 3× LAN Fast (100M)', wifiStd: 'Wi-Fi 4 (Somente 2.4 GHz)',
+        cableMax: 'Máx. 94 Mbps (porta Fast)', wifiMax: '2.4G: 50–85 Mbps (Sem 5 GHz)',
+        coverage: 'Ambiente pequeno (até ~45 m² / 1 parede)',
+        planRec: 'Até 50 a 80 Mega', planMax: 'Máx. 100 Mega (trava em ~94 Mbps)',
+        maxMbpsRec: 80, maxMbpsCap: 100, isFast: true
+      },
+      {
+        id: 9, photo: './img/roteadores/dev-09.png', cat: 'router', brand: 'ZTE',
+        name: 'Roteador AC1200 Mesh ZTE (H196A)', badge: 'Roteador Gigabit • EasyMesh',
+        ports: '3× GE (1 Gbps)', wifiStd: 'Wi-Fi 5 AC1200 + EasyMesh',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 70–90M | 5G: 350–500M',
+        coverage: 'Residência média (~75 m²; expansível com Mesh)',
+        planRec: '300 Mega a 500 Mega', planMax: 'Até 800M–1 Gbps (no cabo)',
+        maxMbpsRec: 500, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 10, photo: './img/roteadores/dev-10.png', cat: 'router', brand: 'Intelbras',
+        name: 'Roteador Intelbras Action GF 1200', badge: 'Roteador Gigabit • AC1200',
+        ports: '1× WAN + 3× LAN GE (1 Gbps)', wifiStd: 'Wi-Fi 5 Dual Band (4 antenas)',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 70–90M | 5G: 350–480M',
+        coverage: 'Residência média (até ~70 m² / 2 paredes)',
+        planRec: '200 Mega a 500 Mega', planMax: 'Até 600–800M (1 Gbps no cabo)',
+        maxMbpsRec: 500, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 11, photo: './img/roteadores/dev-11.png', cat: 'router', brand: 'KEO',
+        name: 'Roteador KLR 301 KEO', badge: 'Roteador Fast • N300',
+        ports: '1× WAN + 4× LAN Fast (100M)', wifiStd: 'Wi-Fi 4 (Somente 2.4 GHz)',
+        cableMax: 'Máx. 94 Mbps (porta Fast)', wifiMax: '2.4G: 50–85 Mbps (Sem 5 GHz)',
+        coverage: 'Ambiente pequeno (até ~45 m² / 1 parede)',
+        planRec: 'Até 50 a 80 Mega', planMax: 'Máx. 100 Mega (trava em ~94 Mbps)',
+        maxMbpsRec: 80, maxMbpsCap: 100, isFast: true
+      },
+      {
+        id: 12, photo: './img/roteadores/dev-12.png', cat: 'router', brand: 'ZTE',
+        name: 'Roteador PRO AC1200 ZTE (H198A)', badge: 'Roteador Gigabit • AC1200',
+        ports: '1× WAN + 3× LAN GE (1 Gbps)', wifiStd: 'Wi-Fi 5 AC1200 (4 antenas)',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 70–90M | 5G: 400–520M',
+        coverage: 'Residência média (até ~75 m² / 2 paredes)',
+        planRec: '300 Mega a 500 Mega', planMax: 'Até 800M–1 Gbps (no cabo)',
+        maxMbpsRec: 500, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 13, photo: './img/roteadores/dev-13.png', cat: 'router', brand: 'Intelbras',
+        name: 'Roteador Intelbras RX 1500 Wi-Fi 6', badge: 'Roteador Gigabit • AX1500',
+        ports: '1× WAN + 3× LAN GE (1 Gbps)', wifiStd: 'Wi-Fi 6 AX1500 Dual Band',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 90–120M | 5G AX: 550–750M',
+        coverage: 'Residência média/ampla (até ~90 m² / 2 paredes)',
+        planRec: '400 Mega a 700 Mega', planMax: 'Até 1 Gbps (cabo) / 750M Wi-Fi 6',
+        maxMbpsRec: 700, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 14, photo: './img/roteadores/dev-14.png', cat: 'router', brand: 'Intelbras',
+        name: 'Roteador Intelbras W5-1200F', badge: 'Roteador Fast • AC1200',
+        ports: '1× WAN + 3× LAN Fast (100M)', wifiStd: 'Wi-Fi 5 AC1200 (WAN 100M)',
+        cableMax: 'Máx. 94 Mbps (WAN Fast)', wifiMax: 'Limitado a ~94 Mbps pela porta WAN',
+        coverage: 'Residência pequena/média (~65 m²; teto 94M)',
+        planRec: 'Até 100 Mega', planMax: 'Máx. 100 Mega (trava em ~94 Mbps!)',
+        maxMbpsRec: 100, maxMbpsCap: 100, isFast: true
+      },
+      {
+        id: 15, photo: './img/roteadores/dev-15.png', cat: 'router', brand: 'Intelbras',
+        name: 'Roteador Intelbras Action RF 1200', badge: 'Roteador Fast • AC1200',
+        ports: '1× WAN + 3× LAN Fast (100M)', wifiStd: 'Wi-Fi 5 AC1200 (WAN 100M)',
+        cableMax: 'Máx. 94 Mbps (WAN Fast)', wifiMax: 'Limitado a ~94 Mbps pela porta WAN',
+        coverage: 'Residência pequena/média (~65 m²; teto 94M)',
+        planRec: 'Até 100 Mega', planMax: 'Máx. 100 Mega (trava em ~94 Mbps!)',
+        maxMbpsRec: 100, maxMbpsCap: 100, isFast: true
+      },
+      {
+        id: 16, photo: './img/roteadores/dev-16.png', cat: 'router', brand: 'Intelbras',
+        name: 'Roteador Intelbras Action RG 1200', badge: 'Roteador Gigabit • AC1200',
+        ports: '1× WAN + 3× LAN GE (1 Gbps)', wifiStd: 'Wi-Fi 5 Dual Band (4 antenas)',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 70–90M | 5G: 350–480M',
+        coverage: 'Residência média (até ~70 m² / 2 paredes)',
+        planRec: '200 Mega a 500 Mega', planMax: 'Até 600–800M (1 Gbps no cabo)',
+        maxMbpsRec: 500, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 17, photo: './img/roteadores/dev-17.png', cat: 'bridge', brand: 'Multilaser',
+        name: 'ONU GPON Bridge 1GE Multilaser (RE708)', badge: 'ONU Bridge Gigabit',
+        ports: '1× GE (1 Gbps)', wifiStd: 'Sem Wi-Fi (requer roteador)',
+        cableMax: '1 Gbps (GPON 2.5G Down)', wifiMax: 'Definido pelo roteador acoplado',
+        coverage: 'Não possui rádio Wi-Fi (passagem transparente)',
+        planRec: '300 Mega a 1 Gbps (c/ roteador Giga)', planMax: 'Até 1 Gbps via cabo',
+        maxMbpsRec: 1000, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 18, photo: './img/roteadores/dev-18.png', cat: 'ont_wifi', brand: 'ZTE',
+        name: 'ONT GPON ZTE F6201B V9.3 Wi-Fi 6 AX3000', badge: 'ONT GPON • Wi-Fi 6 AX3000',
+        ports: '4× GE (1 Gbps)', wifiStd: 'Wi-Fi 6 AX3000 (160 MHz)',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 120–180M | 5G AX: 800–940M',
+        coverage: 'Residência ampla (até ~100 m² / 2–3 paredes)',
+        planRec: '500 Mega a 1 Gbps', planMax: 'Até 1 Gbps (cabo e Wi-Fi 6)',
+        maxMbpsRec: 1000, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 19, photo: './img/roteadores/dev-19.png', cat: 'ont_wifi', brand: 'Sumec',
+        name: 'ONT GPON Wi-Fi SM164242-T21 CVSumec', badge: 'ONT GPON/EPON • AC1200',
+        ports: '4× GE (1 Gbps)', wifiStd: 'Wi-Fi 5 Dual Band (2.4G + 5G)',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 70–90M | 5G: 350–500M',
+        coverage: 'Residência média (até ~65 m² / 2 paredes)',
+        planRec: '300 Mega a 500 Mega', planMax: 'Até 800M–1 Gbps (no cabo)',
+        maxMbpsRec: 500, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 20, photo: './img/roteadores/dev-20.png', cat: 'ont_wifi', brand: 'ZTE',
+        name: 'ONU ZTE GPON Wi-Fi 6 AX3000 F6600P', badge: 'ONT GPON • Wi-Fi 6 AX3000',
+        ports: '4× GE (1 Gbps)', wifiStd: 'Wi-Fi 6 AX3000 (160 MHz)',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 120–180M | 5G AX: 800–940M',
+        coverage: 'Residência ampla (até ~100 m² / 2–3 paredes)',
+        planRec: '500 Mega a 1 Gbps', planMax: 'Até 1 Gbps (cabo e Wi-Fi 6)',
+        maxMbpsRec: 1000, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 21, photo: './img/roteadores/dev-21.png', cat: 'bridge', brand: 'Cianet',
+        name: 'ONU GEPON EB 01 V2 Cianet', badge: 'ONU Bridge EPON/GEPON',
+        ports: '1× GE (1 Gbps)', wifiStd: 'Sem Wi-Fi (requer roteador)',
+        cableMax: 'Até 940 Mbps (EPON 1.25 Gbps)', wifiMax: 'Definido pelo roteador acoplado',
+        coverage: 'Não possui rádio Wi-Fi (passagem transparente)',
+        planRec: '300 Mega a 800 Mega', planMax: 'Até 1 Gbps via cabo',
+        maxMbpsRec: 800, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 22, photo: './img/roteadores/dev-22.png', cat: 'router', brand: 'Intelbras',
+        name: 'Roteador Intelbras Wi-Force W6-1500', badge: 'Roteador Gigabit • AX1500 InMesh',
+        ports: '4× GE (1 Gbps)', wifiStd: 'Wi-Fi 6 AX1500 + InMesh',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 90–120M | 5G AX: 550–750M',
+        coverage: 'Residência média/ampla (~90 m²; expansível InMesh)',
+        planRec: '400 Mega a 700 Mega', planMax: 'Até 1 Gbps (cabo) / 750M Wi-Fi 6',
+        maxMbpsRec: 700, maxMbpsCap: 1000, isFast: false
+      },
+      {
+        id: 23, photo: './img/roteadores/dev-23.png', cat: 'router', brand: 'Intelbras',
+        name: 'Roteador Intelbras Wi-Force W5-1200G', badge: 'Roteador Gigabit • AC1200 InMesh',
+        ports: '4× GE (1 Gbps)', wifiStd: 'Wi-Fi 5 AC1200 + InMesh',
+        cableMax: '1 Gbps (até 940 Mbps)', wifiMax: '2.4G: 70–90M | 5G: 350–500M',
+        coverage: 'Residência média (~75 m²; expansível InMesh)',
+        planRec: '200 Mega a 500 Mega', planMax: 'Até 600–800M (1 Gbps no cabo)',
+        maxMbpsRec: 500, maxMbpsCap: 1000, isFast: false
+      }
+    ];
+
+    const state = { plan: 'all', cat: 'all', q: '' };
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+
+    const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+    function buildDeviceFallbackSvg(dev) {
+      if (dev.cat === 'bridge') {
+        return `
+          <svg viewBox="0 0 180 96" class="w-36 h-20">
+            <rect x="30" y="42" width="120" height="32" rx="7" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
+            <circle cx="52" cy="58" r="3" fill="#22c55e"/>
+            <circle cx="68" cy="58" r="3" fill="#22c55e"/>
+            <circle cx="84" cy="58" r="3" fill="#38bdf8"/>
+            <rect x="112" y="51" width="24" height="14" rx="2" fill="#1e293b" stroke="#64748b"/>
+            <text x="90" y="28" text-anchor="middle" fill="#7dd3fc" font-size="10" font-weight="700">ONU BRIDGE • ${esc(dev.brand.toUpperCase())}</text>
+          </svg>`;
+      }
+      const ants = dev.wifiStd.includes('Somente 2.4') ? [56, 124] : [42, 74, 106, 138];
+      return `
+        <svg viewBox="0 0 180 96" class="w-40 h-24">
+          ${ants.map(x => `<rect x="${x - 2.5}" y="12" width="5" height="38" rx="2.5" fill="#334155" stroke="#64748b" stroke-width="0.8"/>`).join('')}
+          <rect x="26" y="48" width="128" height="28" rx="7" fill="#0f172a" stroke="${dev.isFast ? '#f59e0b' : '#38bdf8'}" stroke-width="1.8"/>
+          <circle cx="46" cy="62" r="2.6" fill="#22c55e"/>
+          <circle cx="58" cy="62" r="2.6" fill="#22c55e"/>
+          <circle cx="70" cy="62" r="2.6" fill="#38bdf8"/>
+          <circle cx="82" cy="62" r="2.6" fill="#38bdf8"/>
+          <text x="122" y="65" text-anchor="middle" fill="#cbd5e1" font-size="8.5" font-weight="700">${esc(dev.brand.toUpperCase())}</text>
+        </svg>`;
+    }
+
+    function getPlanMatchStatus(dev, planObj) {
+      if (planObj.id === 'all') return null;
+      if (planObj.minMbps <= dev.maxMbpsRec) {
+        return { cls: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300', label: 'Ideal p/ este plano' };
+      }
+      if (planObj.minMbps <= dev.maxMbpsCap) {
+        return { cls: 'bg-amber-500/20 border-amber-400/50 text-amber-200', label: 'Suporta no cabo (Wi-Fi abaixo)' };
+      }
+      return null;
+    }
+
+    function render() {
+      const planObj = PLAN_FILTERS.find(p => p.id === state.plan) || PLAN_FILTERS[0];
+      const q = norm(state.q);
+
+      document.getElementById('clear-search').classList.toggle('hidden', !q);
+
+      document.getElementById('plan-filters').innerHTML = PLAN_FILTERS.map(p => `
+        <button type="button" data-plan="${p.id}" class="px-3 py-1.5 rounded-lg text-xs transition ${
+          p.id === state.plan
+            ? 'font-bold bg-sky-600 text-white border border-sky-400/50'
+            : 'font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800'
+        }">${esc(p.label)}</button>
+      `).join('');
+
+      document.getElementById('cat-filters').innerHTML = CAT_FILTERS.map(c => `
+        <button type="button" data-cat="${c.id}" class="px-2.5 py-1 rounded-lg text-[11px] transition ${
+          c.id === state.cat
+            ? 'font-bold bg-slate-800 text-sky-300 border border-sky-500/50'
+            : 'font-semibold bg-slate-950/70 text-slate-400 border border-slate-800 hover:bg-slate-800'
+        }">${esc(c.label)}</button>
+      `).join('');
+
+      const filtered = DEVICES.filter(d => {
+        if (state.cat !== 'all' && d.cat !== state.cat) return false;
+        if (planObj.minMbps > 0 && d.maxMbpsCap < planObj.minMbps) return false;
+        if (q) {
+          const hay = norm(`${d.id} ${d.name} ${d.brand} ${d.badge} ${d.wifiStd} ${d.planRec} ${d.planMax}`);
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('result-count').textContent = `${filtered.length} equipamento(s) compatível(is)`;
+
+      const grid = document.getElementById('cards-grid');
+      if (!filtered.length) {
+        grid.innerHTML = `
+          <div class="col-span-full glass-card rounded-xl p-8 text-center text-xs text-slate-400">
+            Nenhum equipamento encontrado para o filtro selecionado.
+          </div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(d => {
+        const matchBadge = getPlanMatchStatus(d, planObj);
+        return `
+          <article class="glass-card rounded-xl overflow-hidden flex flex-col justify-between transition">
+            <!-- Área da Foto Real do Equipamento (com fallback automático em SVG) -->
+            <div class="relative h-36 bg-slate-950/90 border-b border-slate-800 flex items-center justify-center p-3">
+              <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-[10px] font-bold text-slate-300">
+                #${String(d.id).padStart(2, '0')}
+              </span>
+              <span class="absolute top-2 right-2 px-2 py-0.5 rounded text-[10px] font-bold border ${
+                d.isFast
+                  ? 'bg-rose-950/80 border-rose-500/50 text-rose-200'
+                  : 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
+              }">
+                ${d.isFast ? 'Fast 100M' : 'Gigabit 1G'}
+              </span>
+
+              <img src="${esc(d.photo)}" alt="${esc(d.name)}"
+                class="max-h-28 max-w-full object-contain"
+                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+              <div style="display:none;" class="flex-col items-center justify-center gap-1">
+                ${buildDeviceFallbackSvg(d)}
+                <span class="text-[9px] text-slate-500 font-mono">Foto: ${esc(d.photo.replace('./', ''))}</span>
+              </div>
+            </div>
+
+            <!-- Conteúdo Técnico e Recomendações de Planos -->
+            <div class="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
+              <div class="space-y-1">
+                <div class="flex items-start justify-between gap-2">
+                  <h2 class="text-xs font-extrabold text-white leading-snug">${esc(d.name)}</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded bg-sky-950/70 border border-sky-700/50 text-[10px] font-semibold text-sky-300">${esc(d.badge)}</span>
+                  ${matchBadge ? `<span class="px-2 py-0.5 rounded border text-[10px] font-bold ${matchBadge.cls}">${esc(matchBadge.label)}</span>` : ''}
+                </div>
+              </div>
+
+              <!-- Bloco Destaque: Recomendação de Planos -->
+              <div class="grid grid-cols-1 gap-1.5 text-[11px]">
+                <div class="rounded-lg bg-emerald-950/35 border border-emerald-700/45 px-2.5 py-1.5">
+                  <span class="block text-[9px] font-bold uppercase text-emerald-400">Plano Recomendado</span>
+                  <strong class="text-emerald-100">${esc(d.planRec)}</strong>
+                </div>
+                <div class="rounded-lg ${d.isFast ? 'bg-rose-950/35 border-rose-700/50' : 'bg-amber-950/30 border-amber-700/40'} border px-2.5 py-1.5">
+                  <span class="block text-[9px] font-bold uppercase ${d.isFast ? 'text-rose-300' : 'text-amber-300'}">Plano Máximo Suportado</span>
+                  <strong class="${d.isFast ? 'text-rose-100' : 'text-amber-100'}">${esc(d.planMax)}</strong>
+                </div>
+              </div>
+
+              <!-- Especificações Técnicas -->
+              <dl class="space-y-1 text-[11px] border-t border-slate-800/90 pt-2">
+                <div class="flex justify-between gap-2">
+                  <dt class="text-slate-400 shrink-0">Portas:</dt>
+                  <dd class="text-slate-200 font-semibold text-right">${esc(d.ports)}</dd>
+                </div>
+                <div class="flex justify-between gap-2">
+                  <dt class="text-slate-400 shrink-0">Cabo Máx.:</dt>
+                  <dd class="text-slate-200 font-semibold text-right">${esc(d.cableMax)}</dd>
+                </div>
+                <div class="flex justify-between gap-2">
+                  <dt class="text-slate-400 shrink-0">Wi-Fi Real:</dt>
+                  <dd class="text-sky-200 font-semibold text-right">${esc(d.wifiMax)}</dd>
+                </div>
+                <div class="flex justify-between gap-2">
+                  <dt class="text-slate-400 shrink-0">Padrão:</dt>
+                  <dd class="text-slate-200 text-right">${esc(d.wifiStd)}</dd>
+                </div>
+                <div class="flex justify-between gap-2">
+                  <dt class="text-slate-400 shrink-0">Alcance Est.:</dt>
+                  <dd class="text-slate-300 text-right">${esc(d.coverage)}</dd>
+                </div>
+              </dl>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('plan-filters').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-plan]');
+      if (b) { state.plan = b.dataset.plan; render(); }
+    });
+    document.getElementById('cat-filters').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cat]');
+      if (b) { state.cat = b.dataset.cat; render(); }
+    });
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      state.q = e.target.value;
+      render();
+    });
+    document.getElementById('clear-search').addEventListener('click', () => {
+      state.q = '';
+      document.getElementById('search-input').value = '';
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
