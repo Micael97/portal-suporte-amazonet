@@ -9,7 +9,7 @@ const TOOLS = [
     id: 'terminal',
     label: 'Terminal',
     file: 'terminal.html',
-    desc: 'Simulador de terminal PuTTY, acesso à OLT e os 13 comandos padrão passo a passo.'
+    desc: ''
   },
   {
     id: 'compatibilidade_planos',
@@ -39,12 +39,10 @@ export function initFerramentas(container) {
         </a>
       </div>
 
-      <p id="tool-desc" class="hidden text-xs text-slate-400"></p>
-
-      <div class="w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shadow-xl">
+      <div class="w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-xl">
         <iframe id="tool-iframe"
           title="Ferramenta Técnica"
-          class="w-full h-[78vh] min-h-[580px] bg-white border-0"
+          class="w-full h-[80vh] min-h-[600px] bg-slate-950 border-0"
           loading="lazy"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
           allowfullscreen>
@@ -54,7 +52,6 @@ export function initFerramentas(container) {
   `;
 
   const tabsEl = container.querySelector('#tools-tabs');
-  const descEl = container.querySelector('#tool-desc');
   const iframeEl = container.querySelector('#tool-iframe');
   const extLinkEl = container.querySelector('#tool-open-external');
 
@@ -72,8 +69,6 @@ export function initFerramentas(container) {
       </button>
     `).join('');
 
-    descEl.textContent = tool.desc || '';
-    descEl.classList.toggle('hidden', !tool.desc);
     extLinkEl.href = `./${tool.file}`;
 
     if (loadedFile !== tool.file) {
