@@ -2,1032 +2,714 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>POP — Potência de RF (dB, dBm, dBi e EIRP) no Wi-Fi</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MANUAL-RF-01 — Potência de RF (dB, dBm, dBi e EIRP)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <style>
     * {
       box-sizing: border-box;
-      margin: 0;
-      padding: 0;
       -webkit-font-smoothing: antialiased;
     }
+    html {
+      scroll-behavior: smooth;
+    }
     html, body {
-      width: 100vw;
-      height: 100vh;
-      max-width: 100vw;
-      max-height: 100vh;
-      overflow: hidden !important;
+      margin: 0;
+      padding: 0;
+      background-color: #02040a;
+      color: #e2e8f0;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background-color: #F4F6F9;
-      color: #0F2342;
+    }
+    body {
+      background-image:
+        radial-gradient(ellipse 65% 40% at 85% 0%, rgba(14, 165, 233, 0.16), transparent 70%),
+        radial-gradient(ellipse 55% 40% at 10% 100%, rgba(29, 78, 216, 0.16), transparent 70%);
+      min-height: 100vh;
     }
     .font-mono-num {
-      font-family: 'JetBrains Mono', monospace;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    #pop-root {
-      width: 100vw;
-      height: 100vh;
-      overflow: hidden !important;
-      display: flex;
-      flex-direction: column;
-      padding: clamp(5px, 0.8vh, 10px) clamp(8px, 1vw, 14px);
-      gap: clamp(5px, 0.75vh, 8px);
+    .glass-box {
+      background: rgba(7, 16, 34, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
     }
-    .bg-amz-navy { background-color: #132B4B; }
-    .bg-amz-navy-light { background-color: #1C3D6B; }
-    .bg-amz-red { background-color: #E30613; }
-    .text-amz-navy { color: #132B4B; }
-    .text-amz-red { color: #E30613; }
-    .border-amz-navy { border-color: #132B4B; }
-
-    .pop-tab-btn {
+    .sub-box {
+      background: rgba(3, 9, 22, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .toc-link {
+      border-left: 2px solid transparent;
       transition: all 0.15s ease;
-      white-space: nowrap;
     }
-    .pop-tab-btn.active-tab {
-      background-color: #132B4B;
-      color: #FFFFFF;
+    .toc-link:hover {
+      background: rgba(14, 165, 233, 0.10);
+      color: #e0f2fe;
+    }
+    .toc-link.active {
+      background: rgba(14, 165, 233, 0.18);
+      border-left-color: #38bdf8;
+      color: #7dd3fc;
       font-weight: 700;
-      box-shadow: 0 1px 3px rgba(19, 43, 75, 0.25);
     }
     input[type="range"] {
-      accent-color: #132B4B;
+      accent-color: #38bdf8;
     }
-    /* Flowchart Connector Styling */
-    .flow-node {
-      position: relative;
-      transition: transform 0.15s ease;
+    section[data-chapter] {
+      scroll-margin-top: 20px;
     }
-    .flow-node:hover {
-      transform: translateY(-1px);
-    }
-    .flow-arrow {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #64748B;
-      font-weight: 800;
-      font-size: 13px;
-      flex-shrink: 0;
-    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #02040a; }
+    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.48); }
   </style>
 </head>
-<body>
-  <div id="pop-root">
-    <!-- CABEÇALHO DO POP EM 2 LINHAS LIMPAS (CORRIGE SOBREPOSIÇÃO DO TÍTULO COM AS ABAS) -->
-    <header class="w-full bg-white rounded-xl shadow-sm border border-slate-200 px-3 py-1.5 flex flex-col gap-1.5 shrink-0">
-      <!-- Linha 1: Selo do Documento + Título Completo sem esmagar + Botão Ver Completo -->
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 min-w-0 flex-1">
-          <div class="bg-amz-navy text-white px-2.5 py-1 rounded-lg text-center shrink-0 shadow-sm flex items-center gap-1.5">
-            <span class="text-[9px] font-extrabold uppercase tracking-wider text-sky-300">POP-RF-01</span>
-            <span class="text-white/30">|</span>
-            <span class="text-[10px] font-bold text-white uppercase">Procedimento Operacional Padrão</span>
-          </div>
-          <h1 class="font-extrabold text-amz-navy text-xs sm:text-sm md:text-base tracking-tight truncate">
-            dB vs. dBm vs. dBi: Entendendo a Potência de RF Antes de Projetar Wi-Fi
-          </h1>
+<body class="p-3 sm:p-5">
+  <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- SUMÁRIO LATERAL FIXO (ORDEM LINEAR DE LEITURA) -->
+    <aside class="lg:col-span-3 lg:sticky lg:top-4 glass-box rounded-2xl p-3.5 space-y-3">
+      <div class="border-b border-slate-800 pb-2.5 space-y-1">
+        <span class="inline-block px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+          MANUAL-RF-01
+        </span>
+        <div class="text-xs font-extrabold text-white leading-snug">
+          Potência de RF: dB, dBm, dBi e EIRP
         </div>
-        <button id="btn-open-full-pop" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-[11px] cursor-pointer shadow-sm shrink-0 flex items-center gap-1" title="Abrir documento POP completo em uma nova guia">
-          <span>↗ Ver Completo</span>
-        </button>
+        <div class="text-[10px] text-slate-400">Sumário do Manual (ordem de leitura)</div>
       </div>
 
-      <!-- Linha 2: Barra de Abas Distribuída em 100% da Largura (Com Aba de Fluxogramas + Aba dBm em ISP CTO -> Casa) -->
-      <nav class="w-full grid grid-cols-7 gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200" aria-label="Etapas do POP">
-        <button data-step="1" class="pop-tab-btn active-tab py-1 px-1 rounded-md text-[10.5px] text-center cursor-pointer truncate">1. Fundamentos &amp; dB</button>
-        <button data-step="2" class="pop-tab-btn py-1 px-1 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">2. Potência Real (dBm)</button>
-        <button data-step="3" class="pop-tab-btn py-1 px-1 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">3. Ganho Antena (dBi)</button>
-        <button data-step="5" class="pop-tab-btn py-1 px-1 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">4. Cálculo EIRP</button>
-        <button data-step="6" class="pop-tab-btn py-1 px-1 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">5. Resumo &amp; Diretrizes</button>
-        <button data-step="4" class="pop-tab-btn py-1 px-1 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate">6. Fluxogramas RF</button>
-        <button data-step="7" class="pop-tab-btn py-1 px-1 rounded-md text-[10.5px] font-semibold text-emerald-800 bg-emerald-50/80 hover:bg-emerald-100 text-center cursor-pointer truncate" title="Explicação prática de dBm no Provedor (CTO no Poste até a Casa do Cliente)">7. dBm ISP (CTO ➔ Casa)</button>
+      <nav id="toc-nav" class="flex flex-col space-y-0.5 text-xs text-slate-300">
+        <a href="#cap-1" data-toc="cap-1" class="toc-link active px-2.5 py-2 rounded-r-lg">1. Fundamentos de RF</a>
+        <a href="#cap-2" data-toc="cap-2" class="toc-link px-2.5 py-2 rounded-r-lg">2. dB (Variação Relativa)</a>
+        <a href="#cap-3" data-toc="cap-3" class="toc-link px-2.5 py-2 rounded-r-lg">3. dBm (Potência Real + Simulador)</a>
+        <a href="#cap-4" data-toc="cap-4" class="toc-link px-2.5 py-2 rounded-r-lg">4. dBi (Ganho da Antena)</a>
+        <a href="#cap-5" data-toc="cap-5" class="toc-link px-2.5 py-2 rounded-r-lg">5. Cálculo EIRP (Calculadora)</a>
+        <a href="#cap-6" data-toc="cap-6" class="toc-link px-2.5 py-2 rounded-r-lg">6. Prática ISP: CTO → Casa</a>
+        <a href="#cap-7" data-toc="cap-7" class="toc-link px-2.5 py-2 rounded-r-lg">7. Diretrizes &amp; Resumo Oficial</a>
       </nav>
-    </header>
 
-    <!-- ÁREA CENTRAL PROPORCIONAL (ZERO SCROLL) -->
-    <main class="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
+      <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+        <span class="text-slate-400">Atalhos rápidos:</span>
+        <div class="flex gap-1.5">
+          <a href="#calc-eirp" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold transition">EIRP</a>
+          <a href="#sim-isp" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold transition">CTO→ONU</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- COLUNA PRINCIPAL DE LEITURA LINEAR (MANUAL REAL) -->
+    <main class="lg:col-span-9 space-y-6 pb-10">
+
+      <!-- CAPA / CABEÇALHO DO MANUAL -->
+      <header class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+            Manual Técnico • MANUAL-RF-01
+          </span>
+          <span class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-semibold text-slate-300">
+            Wi-Fi &amp; Fibra Óptica (FTTH)
+          </span>
+        </div>
+        <h1 class="text-lg sm:text-2xl font-extrabold text-white tracking-tight leading-snug">
+          dB vs. dBm vs. dBi: Entendendo a Potência de RF Antes de Projetar Wi-Fi e Diagnosticar Fibra
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
+          O Wi-Fi é frequentemente discutido em termos de cobertura: o alcance de um ponto de acesso (AP), se o sinal é forte o suficiente ou se outro AP é necessário. Termos como <strong class="text-white">dB, dBm e dBi</strong> parecem semelhantes e aparecem nos mesmos cálculos, mas descrevem grandezas completamente diferentes.
+        </p>
+      </header>
 
       <!-- =========================================================
-           ETAPA 1: INTRODUÇÃO, FUNDAMENTOS RF & 1. dB (PÁGS. 2, 3 e 4)
+           CAPÍTULO 1: FUNDAMENTOS DE RF
            ========================================================= -->
-      <section id="step-1" class="step-panel flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
-        <!-- Coluna Esquerda: Introdução + Os 3 Fundamentos do Sinal RF -->
-        <div class="col-span-12 md:col-span-6 flex flex-col gap-2 min-h-0 overflow-hidden">
-          <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm shrink-0">
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-[10px] font-extrabold uppercase tracking-wider bg-amz-navy text-white px-2 py-0.5 rounded">Introdução • O que estamos medindo?</span>
-              <span class="text-[10px] font-semibold text-slate-500">Base Técnica de RF</span>
-            </div>
-            <p class="text-[11px] text-slate-700 leading-snug">
-              O Wi-Fi é frequentemente discutido em termos de cobertura: o alcance de um ponto de acesso (AP), se o sinal é forte o suficiente ou se outro AP é necessário. Termos como <strong>dB, dBm e dBi</strong> parecem semelhantes, estão intimamente relacionados e são usados nos mesmos cálculos, mas descrevem coisas muito diferentes.
+      <section id="cap-1" data-chapter="cap-1" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 1</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">O que exatamente estamos medindo no sinal de RF?</h2>
+        </div>
+
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Um ponto de acesso Wi-Fi comunica-se transmitindo energia de radiofrequência (RF). Esse sinal possui três características relacionadas, mas que <strong class="text-white">não são a mesma coisa</strong>:
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sub-box rounded-xl p-3.5 space-y-1">
+            <div class="text-xs font-extrabold text-sky-300">1. Frequência</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Quantos ciclos a onda completa por segundo (<strong class="text-white">2.4 GHz</strong>, <strong class="text-white">5 GHz</strong> ou <strong class="text-white">6 GHz</strong>).
             </p>
           </div>
+          <div class="sub-box rounded-xl p-3.5 space-y-1">
+            <div class="text-xs font-extrabold text-sky-300">2. Comprimento de Onda (λ)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              A distância física percorrida por um ciclo completo da onda no espaço.
+            </p>
+          </div>
+          <div class="sub-box rounded-xl p-3.5 space-y-1">
+            <div class="text-xs font-extrabold text-sky-300">3. Potência de RF</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              A quantidade real de energia de radiofrequência que está sendo transmitida.
+            </p>
+          </div>
+        </div>
 
-          <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex-1 min-h-0 flex flex-col justify-between overflow-hidden">
+        <div class="rounded-xl bg-amber-950/30 border border-amber-500/35 p-3.5 text-xs text-amber-100 leading-relaxed">
+          <strong class="text-amber-300">Distinção essencial:</strong> Um sinal Wi-Fi de 5 GHz não se torna de 6 GHz simplesmente porque aumentamos sua potência de transmissão. Da mesma forma, alterar o ganho da antena não muda a frequência nem o comprimento de onda. A <strong class="text-white">potência de RF</strong> indica <em>quanta energia está envolvida</em>; a <strong class="text-white">antena</strong> influencia <em>como essa energia é distribuída pelo espaço</em>.
+        </div>
+      </section>
+
+      <!-- =========================================================
+           CAPÍTULO 2: dB (VARIAÇÃO RELATIVA)
+           ========================================================= -->
+      <section id="cap-2" data-chapter="cap-2" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-400">Capítulo 2</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">dB — Medindo uma Diferença (Relação Relativa)</h2>
+          </div>
+          <span class="font-mono-num text-xs bg-slate-950 border border-slate-700 px-3 py-1 rounded-lg text-rose-300 font-bold">
+            dB = 10 × log₁₀(P₂ / P₁)
+          </span>
+        </div>
+
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Um <strong class="text-white">decibel (dB)</strong> não mede a potência absoluta de um equipamento. Ele expressa apenas a <strong class="text-white">relação entre dois valores</strong> — descrevendo se um sinal sofreu ganho (<span class="text-emerald-300 font-mono-num">+dB</span>), perda (<span class="text-rose-300 font-mono-num">-dB</span>) ou permaneceu igual.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="rounded-xl bg-rose-950/30 border border-rose-500/35 p-3.5 text-center space-y-1">
+            <div class="font-mono-num text-base font-extrabold text-rose-300">-3 dB</div>
+            <div class="text-xs font-bold text-white">Perda no Cabo</div>
+            <p class="text-[11px] text-slate-300">Reduz a potência do sinal pela metade ao passar por um cabo ou conector.</p>
+          </div>
+          <div class="rounded-xl bg-emerald-950/30 border border-emerald-500/35 p-3.5 text-center space-y-1">
+            <div class="font-mono-num text-base font-extrabold text-emerald-300">+6 dB</div>
+            <div class="text-xs font-bold text-white">Amplificador Ativo</div>
+            <p class="text-[11px] text-slate-300">Adiciona ganho ativo de 6 dB (aproximadamente 4× mais potência).</p>
+          </div>
+          <div class="rounded-xl bg-sky-950/35 border border-sky-500/35 p-3.5 text-center space-y-1">
+            <div class="font-mono-num text-base font-extrabold text-sky-300">+10 dB</div>
+            <div class="text-xs font-bold text-white">Comparação Direta</div>
+            <p class="text-[11px] text-slate-300">Indica que um sinal está 10 vezes mais forte do que outro.</p>
+          </div>
+        </div>
+
+        <!-- Fluxo do dB -->
+        <div class="sub-box rounded-xl p-4 space-y-2.5">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Como o dB funciona na prática</div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-center text-xs">
+            <div class="rounded-lg bg-slate-900 border border-slate-700 p-2.5">
+              <div class="text-[10px] text-slate-400 uppercase">1. Valor Inicial (P₁)</div>
+              <div class="font-mono-num font-bold text-white mt-0.5">10 mW</div>
+            </div>
+            <div class="rounded-lg bg-rose-950/40 border border-rose-500/40 p-2.5">
+              <div class="text-[10px] text-rose-300 uppercase">2. Variação no Meio</div>
+              <div class="font-mono-num font-bold text-rose-200 mt-0.5">-3 dB ou +10 dB</div>
+            </div>
+            <div class="rounded-lg bg-sky-950/40 border border-sky-500/40 p-2.5">
+              <div class="text-[10px] text-sky-300 uppercase">3. Resultado (P₂)</div>
+              <div class="font-mono-num font-bold text-sky-200 mt-0.5">5 mW ou 100 mW</div>
+            </div>
+            <div class="rounded-lg bg-amber-950/40 border border-amber-500/40 p-2.5">
+              <div class="text-[10px] text-amber-300 uppercase">4. Limitação</div>
+              <div class="font-bold text-amber-100 mt-0.5">Exige dBm p/ valor real</div>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Se sabemos apenas que um cabo gerou perda de <strong class="text-slate-200">3 dB</strong>, sabemos que o sinal ficou 3 dB mais fraco, mas não sabemos qual era a potência inicial nem a final. Para medir o valor real, precisamos do <strong class="text-sky-300">dBm</strong>.
+          </p>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           CAPÍTULO 3: dBm (POTÊNCIA REAL + SIMULADOR WI-FI)
+           ========================================================= -->
+      <section id="cap-3" data-chapter="cap-3" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 3</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">dBm — Medindo a Potência Real Absoluta de RF</h2>
+          </div>
+          <span class="font-mono-num text-xs bg-slate-950 border border-slate-700 px-3 py-1 rounded-lg text-sky-300 font-bold">
+            dBm = 10 × log₁₀(P / 1 mW)
+          </span>
+        </div>
+
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          O <strong class="text-white">dBm</strong> expressa a potência real absoluta de RF tendo como referência fixa <strong class="text-white">1 miliwatt (0 dBm = 1 mW)</strong>. Ele é usado para medir: (1) potência de transmissão do AP, (2) intensidade do sinal recebido pelo cliente, (3) níveis de ruído e (4) sensibilidade do receptor.
+        </p>
+
+        <!-- Escala Logarítmica -->
+        <div class="space-y-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Escala Logarítmica (+10 dB = aumento de 10× na potência)</div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center font-mono-num">
+            <div class="rounded-xl bg-rose-950/35 border border-rose-500/35 p-2.5">
+              <div class="text-xs font-extrabold text-rose-300">-30 dBm</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">0,001 mW</div>
+            </div>
+            <div class="rounded-xl bg-slate-900 border border-slate-700 p-2.5">
+              <div class="text-xs font-extrabold text-white">0 dBm</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">1 mW (Ref.)</div>
+            </div>
+            <div class="rounded-xl bg-sky-950/35 border border-sky-500/35 p-2.5">
+              <div class="text-xs font-extrabold text-sky-300">10 dBm</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">10 mW</div>
+            </div>
+            <div class="rounded-xl bg-indigo-950/35 border border-indigo-500/35 p-2.5">
+              <div class="text-xs font-extrabold text-indigo-300">20 dBm</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">100 mW</div>
+            </div>
+            <div class="rounded-xl bg-amber-950/35 border border-amber-500/35 p-2.5 col-span-2 sm:col-span-1">
+              <div class="text-xs font-extrabold text-amber-300">30 dBm</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">1 W (1000 mW)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Regra de Ouro do Sinal Negativo -->
+        <div class="rounded-xl bg-sky-950/35 border border-sky-500/40 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-1 max-w-xl">
+            <div class="text-xs font-extrabold text-sky-300 uppercase">Regra de Ouro: Quanto mais perto de zero, mais forte é o sinal</div>
+            <p class="text-xs text-slate-200 leading-relaxed">
+              O sinal negativo em dBm <strong>não</strong> significa "potência negativa" — significa apenas que a potência recebida é menor que 1 mW (0 dBm). Por isso, <strong class="text-emerald-300">-50 dBm</strong> é muito mais forte do que <strong class="text-rose-300">-75 dBm</strong>.
+            </p>
+          </div>
+          <div class="font-mono-num text-sm bg-slate-950 border border-slate-700 px-3 py-2 rounded-xl shrink-0">
+            <span class="text-emerald-300 font-bold">-50 dBm</span>
+            <span class="text-slate-400 mx-1">&gt;</span>
+            <span class="text-rose-300 font-bold">-75 dBm</span>
+          </div>
+        </div>
+
+        <!-- Simulador Interativo de Sinal Wi-Fi Recebido -->
+        <div class="sub-box rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div class="flex items-center justify-between mb-1">
-                <h2 class="text-xs font-extrabold text-amz-navy uppercase">Características do Sinal de Radiofrequência (RF)</h2>
-                <span class="text-[9.5px] bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold px-1.5 py-0.2 rounded">Págs. 2 e 3</span>
-              </div>
-              <p class="text-[10.5px] text-slate-600 mb-1.5">
-                Um ponto de acesso Wi-Fi comunica-se transmitindo energia de radiofrequência, que possui três características relacionadas, mas que <strong>não são a mesma coisa</strong>:
-              </p>
-
-              <div class="grid grid-cols-3 gap-1.5">
-                <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                  <div class="font-extrabold text-[11px] text-amz-navy">1. Frequência</div>
-                  <p class="text-[10px] text-slate-600 leading-tight mt-0.5">
-                    Quantos ciclos a onda completa por segundo (<strong>2.4 GHz</strong>, <strong>5 GHz</strong> ou <strong>6 GHz</strong>).
-                  </p>
-                </div>
-                <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                  <div class="font-extrabold text-[11px] text-amz-navy">2. Compr. de Onda (λ)</div>
-                  <p class="text-[10px] text-slate-600 leading-tight mt-0.5">
-                    A distância física representada por um ciclo completo da onda.
-                  </p>
-                </div>
-                <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                  <div class="font-extrabold text-[11px] text-amz-navy">3. Potência</div>
-                  <p class="text-[10px] text-slate-600 leading-tight mt-0.5">
-                    A quantidade de energia de RF que está sendo transmitida.
-                  </p>
-                </div>
-              </div>
+              <div class="text-xs font-extrabold text-white">Simulador Prático: Nível de Sinal Wi-Fi Recebido (dBm)</div>
+              <div class="text-[11px] text-slate-400">Arraste o controle para visualizar a relação entre dBm e potência real em mW</div>
             </div>
+            <span id="lbl-sim-dbm" class="font-mono-num text-xs font-extrabold px-2.5 py-1 rounded-lg bg-emerald-950/70 text-emerald-300 border border-emerald-500/40">-50 dBm</span>
+          </div>
+          <input id="rng-dbm" type="range" min="-85" max="-30" step="1" value="-50" class="w-full cursor-pointer" />
+          <div class="flex justify-between text-[10px] font-mono-num text-slate-400">
+            <span>-85 dBm (Crítico)</span>
+            <span>-75 dBm (Fraco)</span>
+            <span>-65 dBm (Bom)</span>
+            <span>-50 dBm (Forte)</span>
+            <span>-30 dBm (Máximo)</span>
+          </div>
+          <div id="box-sim-dbm-status" class="rounded-lg bg-slate-900/90 border border-slate-800 p-3 text-xs text-slate-200 leading-relaxed"></div>
+        </div>
+      </section>
 
-            <div class="bg-amber-50 border border-amber-200 rounded-lg p-2 text-[10.5px] text-amber-950 leading-snug">
-              <strong>💡 Distinção Essencial:</strong> Um sinal Wi-Fi de 5 GHz não se torna de 6 GHz porque aumentamos sua potência de transmissão. Da mesma forma, alterar o ganho da antena não altera a frequência ou o comprimento de onda. A <strong>potência de RF</strong> indica <em>quanta energia está envolvida</em>; a <strong>antena</strong> influencia <em>como essa energia é distribuída pelo espaço</em>.
+      <!-- =========================================================
+           CAPÍTULO 4: dBi (GANHO DA ANTENA)
+           ========================================================= -->
+      <section id="cap-4" data-chapter="cap-4" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400">Capítulo 4</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">dBi — Ganho e Direcionamento da Antena</h2>
+          </div>
+          <span class="text-xs bg-indigo-950/60 border border-indigo-400/40 px-3 py-1 rounded-lg text-indigo-200 font-bold">
+            dBi = Foco / Redistribuição Passiva
+          </span>
+        </div>
+
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          O <strong class="text-white">dBi</strong> compara o ganho de uma antena real com um <strong class="text-white">radiador isotrópico ideal (0 dBi)</strong> — uma antena teórica que irradia igualmente em todas as direções (360° em esfera).
+        </p>
+
+        <!-- 3 Padrões de Antena -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sub-box rounded-xl p-3.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-extrabold text-white">1. Isotrópica</span>
+              <span class="font-mono-num text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">0 dBi</span>
             </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">
+              Referência teórica que irradia igualmente acima, abaixo e ao redor. Serve como base matemática de comparação.
+            </p>
+          </div>
+          <div class="sub-box rounded-xl p-3.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-extrabold text-sky-300">2. Omnidirecional</span>
+              <span class="font-mono-num text-[10px] px-1.5 py-0.5 rounded bg-sky-950 text-sky-300">2 a 5 dBi</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">
+              Padrão dos roteadores residenciais: espalha mais energia horizontalmente ao redor e menos diretamente acima e abaixo.
+            </p>
+          </div>
+          <div class="sub-box rounded-xl p-3.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-extrabold text-indigo-300">3. Direcional</span>
+              <span class="font-mono-num text-[10px] px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300">8 a 20+ dBi</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">
+              Concentra a energia em um feixe estreito e focado (ex.: enlaces externos ponto a ponto ou corredores longos).
+            </p>
           </div>
         </div>
 
-        <!-- Coluna Direita: 1. dB + Fluxograma Exclusivo do dB -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
-              <div class="flex items-center gap-2">
-                <span class="w-7 h-7 rounded-lg bg-amz-red text-white font-extrabold text-xs flex items-center justify-center">dB</span>
-                <div>
-                  <h2 class="text-xs font-extrabold text-amz-navy uppercase">1. dB: Medindo uma Diferença (Relação Relativa)</h2>
-                  <p class="text-[10px] text-slate-500">Descreve ganho (+dB), perda (-dB) ou mudança relativa entre dois valores</p>
-                </div>
-              </div>
-              <span class="font-mono-num text-[10.5px] bg-slate-100 border border-slate-300 px-2 py-0.5 rounded font-bold text-slate-800">
-                dB = 10 × log₁₀(P₂ / P₁)
-              </span>
-            </div>
+        <!-- O ganho não cria potência + Analogia do Balão -->
+        <div class="rounded-xl bg-indigo-950/30 border border-indigo-500/35 p-4 space-y-2">
+          <div class="text-xs font-extrabold text-indigo-200">O ganho da antena não cria potência nova (Analogia do Balão)</div>
+          <p class="text-xs text-slate-200 leading-relaxed">
+            Uma antena de <strong class="text-white">6 dBi</strong> não produz 6 dB de energia extra. Assim como apertar um balão no topo e na base faz ele expandir para os lados com a <strong>mesma quantidade de ar</strong>, a antena concentra a energia existente na direção principal reduzindo a irradiação nas outras direções.
+          </p>
+        </div>
 
-            <p class="text-[11px] text-slate-700 leading-snug mb-2">
-              Um <strong>decibel (dB)</strong> não é uma medida absoluta de potência de RF. Ele expressa o quanto um valor difere de outro (se ficou mais forte, mais fraco ou permaneceu igual):
+        <!-- Ganho Passivo vs Ativo -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="sub-box rounded-xl p-3.5 space-y-1">
+            <div class="text-xs font-extrabold text-sky-300">Ganho Passivo (Antena)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Não possui alimentação elétrica nem circuito ativo. Apenas <strong class="text-white">redistribui</strong> a energia já gerada pelo rádio, alterando a direção de cobertura.
             </p>
-
-            <div class="grid grid-cols-3 gap-1.5 mb-2">
-              <div class="bg-red-50 border border-red-200 rounded-lg p-1.5 text-center">
-                <div class="font-mono-num font-extrabold text-xs text-amz-red">-3 dB</div>
-                <div class="text-[10px] font-bold text-slate-800">Perda no Cabo</div>
-                <p class="text-[9.5px] text-slate-600">Um cabo pode introduzir perda de 3 dB.</p>
-              </div>
-              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-1.5 text-center">
-                <div class="font-mono-num font-extrabold text-xs text-emerald-700">+6 dB</div>
-                <div class="text-[10px] font-bold text-slate-800">Amplificador</div>
-                <p class="text-[9.5px] text-slate-600">Fornece um ganho ativo de 6 dB.</p>
-              </div>
-              <div class="bg-blue-50 border border-blue-200 rounded-lg p-1.5 text-center">
-                <div class="font-mono-num font-extrabold text-xs text-blue-700">+10 dB</div>
-                <div class="text-[10px] font-bold text-slate-800">Comparação</div>
-                <p class="text-[9.5px] text-slate-600">Sinal 10 dB (10×) mais forte que outro.</p>
-              </div>
-            </div>
           </div>
+          <div class="sub-box rounded-xl p-3.5 space-y-1">
+            <div class="text-xs font-extrabold text-emerald-300">Ganho Ativo (Amplificador)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Usa fonte de energia própria para <strong class="text-white">aumentar</strong> a potência real de RF do sinal.
+            </p>
+          </div>
+        </div>
 
-          <!-- FLUXOGRAMA DO dB -->
-          <div class="bg-slate-900 text-white rounded-xl p-2.5 border border-slate-700">
-            <div class="text-[10px] font-extrabold uppercase text-amber-300 mb-1.5 flex items-center justify-between">
-              <span>📊 Fluxograma Operacional do dB (Mudança Relativa)</span>
-              <span class="text-slate-400 font-mono-num">dB = Variação</span>
-            </div>
-            <div class="flex items-center justify-between gap-1 text-center">
-              <div class="flow-node flex-1 bg-slate-800 border border-slate-600 rounded-lg p-1.5">
-                <div class="text-[9px] text-slate-400 uppercase">1. Valor Inicial (P₁)</div>
-                <div class="font-mono-num text-[11px] font-bold text-white">Ex: 10 mW</div>
-                <div class="text-[9px] text-slate-400">Ponto de partida</div>
-              </div>
-              <div class="flow-arrow">➔</div>
-              <div class="flow-node flex-1 bg-red-950/80 border border-red-500/50 rounded-lg p-1.5">
-                <div class="text-[9px] text-red-300 uppercase">2. Ação / Variação</div>
-                <div class="font-mono-num text-[11px] font-bold text-red-300">-3 dB ou +10 dB</div>
-                <div class="text-[9px] text-slate-300">Cabo / Amplif.</div>
-              </div>
-              <div class="flow-arrow">➔</div>
-              <div class="flow-node flex-1 bg-slate-800 border border-slate-600 rounded-lg p-1.5">
-                <div class="text-[9px] text-sky-300 uppercase">3. Valor Final (P₂)</div>
-                <div class="font-mono-num text-[11px] font-bold text-sky-300">5 mW ou 100 mW</div>
-                <div class="text-[9px] text-slate-400">Proporção relativa</div>
-              </div>
-              <div class="flow-arrow">➔</div>
-              <div class="flow-node flex-1 bg-amber-950/80 border border-amber-500/50 rounded-lg p-1.5">
-                <div class="text-[9px] text-amber-300 uppercase">4. Limitação do dB</div>
-                <div class="text-[10px] font-bold text-amber-200">Sem valor fixo</div>
-                <div class="text-[9px] text-slate-300">Exige usar dBm!</div>
-              </div>
-            </div>
+        <!-- Perda real no cabo/conector -->
+        <div class="sub-box rounded-xl p-3.5 space-y-2">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Onde a potência é realmente perdida antes da antena</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center font-mono-num text-xs">
+            <div class="rounded-lg bg-slate-900 border border-slate-700 p-2.5 text-sky-300 font-bold">Rádio do AP: 17 dBm</div>
+            <div class="rounded-lg bg-rose-950/40 border border-rose-500/40 p-2.5 text-rose-300 font-bold">Cabo + Conector: -1 dB</div>
+            <div class="rounded-lg bg-emerald-950/40 border border-emerald-500/40 p-2.5 text-emerald-300 font-bold">Chega à Antena: 16 dBm</div>
           </div>
         </div>
       </section>
 
       <!-- =========================================================
-           ETAPA 2: 2. dBm — MEDINDO A POTÊNCIA REAL DE RF (PÁGS. 4 e 5)
+           CAPÍTULO 5: EIRP (COMBINANDO dB, dBm e dBi + CALCULADORA)
            ========================================================= -->
-      <section id="step-2" class="step-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
-        <!-- Coluna Esquerda: Conceito completo de dBm + Fluxograma do dBm -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
-              <div class="flex items-center gap-2">
-                <span class="w-8 h-7 rounded-lg bg-blue-700 text-white font-extrabold text-xs flex items-center justify-center">dBm</span>
-                <div>
-                  <h2 class="text-xs font-extrabold text-amz-navy uppercase">2. dBm: Medindo a Potência Real de RF</h2>
-                  <p class="text-[10px] text-slate-500">Potência absoluta de RF em relação a 1 miliwatt (1 mW)</p>
-                </div>
-              </div>
-              <span class="font-mono-num text-[10.5px] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded font-bold text-blue-900">
-                dBm = 10 × log₁₀(P / 1 mW)
-              </span>
-            </div>
-
-            <p class="text-[11px] text-slate-700 leading-snug mb-1.5">
-              Para descrever a potência real do sinal (antes e depois de um cabo ou no ar), usamos o <strong>dBm</strong>. Ele mede: <strong>(1)</strong> Potência de transmissão do AP, <strong>(2)</strong> Intensidade do sinal recebido, <strong>(3)</strong> Níveis de ruído e <strong>(4)</strong> Sensibilidade do receptor.
-            </p>
-
-            <!-- Escala Logarítmica Completa (Incluindo -30 dBm da imagem da pág 2) -->
-            <div class="text-[10px] font-bold text-amz-navy uppercase mb-1">Escala Logarítmica (+10 dB = aumento de 10× na potência):</div>
-            <div class="grid grid-cols-5 gap-1 text-center font-mono-num mb-2">
-              <div class="bg-rose-50 border border-rose-200 rounded p-1">
-                <div class="text-[10.5px] font-extrabold text-rose-800">-30 dBm</div>
-                <div class="text-[9px] text-slate-600">0.001 mW</div>
-              </div>
-              <div class="bg-slate-100 border border-slate-300 rounded p-1">
-                <div class="text-[10.5px] font-extrabold text-amz-navy">0 dBm</div>
-                <div class="text-[9px] text-slate-600">1 mW (Ref)</div>
-              </div>
-              <div class="bg-blue-50 border border-blue-200 rounded p-1">
-                <div class="text-[10.5px] font-extrabold text-blue-800">10 dBm</div>
-                <div class="text-[9px] text-slate-600">10 mW</div>
-              </div>
-              <div class="bg-indigo-50 border border-indigo-200 rounded p-1">
-                <div class="text-[10.5px] font-extrabold text-indigo-800">20 dBm</div>
-                <div class="text-[9px] text-slate-600">100 mW</div>
-              </div>
-              <div class="bg-amber-50 border border-amber-300 rounded p-1">
-                <div class="text-[10.5px] font-extrabold text-amber-900">30 dBm</div>
-                <div class="text-[9px] text-slate-600">1 W</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- FLUXOGRAMA DO dBm -->
-          <div class="bg-slate-900 text-white rounded-xl p-2.5 border border-slate-700">
-            <div class="text-[10px] font-extrabold uppercase text-sky-300 mb-1.5 flex items-center justify-between">
-              <span>📊 Fluxograma Operacional do dBm (Potência Real)</span>
-              <span class="text-slate-400 font-mono-num">Ref: 0 dBm = 1 mW</span>
-            </div>
-            <div class="flex items-center justify-between gap-1 text-center">
-              <div class="flow-node flex-1 bg-blue-950/90 border border-blue-500/50 rounded-lg p-1.5">
-                <div class="text-[9px] text-blue-300 uppercase">1. TX Ponto Acesso</div>
-                <div class="font-mono-num text-[11px] font-bold text-white">+20 dBm (100 mW)</div>
-                <div class="text-[9px] text-slate-300">dBm Positivo</div>
-              </div>
-              <div class="flow-arrow">➔</div>
-              <div class="flow-node flex-1 bg-slate-800 border border-slate-600 rounded-lg p-1.5">
-                <div class="text-[9px] text-slate-400 uppercase">2. Distância + Ar</div>
-                <div class="font-mono-num text-[10px] font-bold text-amber-300">Atenuação RF</div>
-                <div class="text-[9px] text-slate-400">Cai abaixo de 1 mW</div>
-              </div>
-              <div class="flow-arrow">➔</div>
-              <div class="flow-node flex-1 bg-emerald-950/90 border border-emerald-500/50 rounded-lg p-1.5">
-                <div class="text-[9px] text-emerald-300 uppercase">3. Perto do AP</div>
-                <div class="font-mono-num text-[11px] font-bold text-emerald-300">-50 dBm</div>
-                <div class="text-[9px] text-slate-300">Perto de 0 = Forte</div>
-              </div>
-              <div class="flow-arrow">➔</div>
-              <div class="flow-node flex-1 bg-rose-950/90 border border-rose-500/50 rounded-lg p-1.5">
-                <div class="text-[9px] text-rose-300 uppercase">4. Longe do AP</div>
-                <div class="font-mono-num text-[11px] font-bold text-rose-300">-75 dBm</div>
-                <div class="text-[9px] text-slate-300">Mais fraco que -50</div>
-              </div>
-            </div>
-          </div>
+      <section id="cap-5" data-chapter="cap-5" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">Capítulo 5</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Combinando dB, dBm e dBi — O que é EIRP?</h2>
         </div>
 
-        <!-- Coluna Direita: Regra de Ouro + Simulador Interativo de Sinal Wi-Fi (-50 dBm vs -75 dBm) -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <div class="bg-amz-navy text-white rounded-xl p-2.5 mb-2 flex items-center justify-between">
-              <div>
-                <div class="text-[9.5px] uppercase text-amber-300 font-extrabold tracking-wider">Regra Importante (Págs. 4 e 5)</div>
-                <div class="text-xs font-extrabold mt-0.5">Um valor em dBm mais próximo de zero = sinal mais forte!</div>
-              </div>
-              <div class="text-right font-mono-num text-[11px] bg-white/10 px-2 py-1 rounded shrink-0">
-                <span class="text-emerald-300 font-bold">-50 dBm</span> &gt; <span class="text-rose-300 font-bold">-75 dBm</span>
-              </div>
-            </div>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          <strong class="text-white">EIRP (Potência Isotrópica Radiada Equivalente)</strong> representa a potência efetivamente irradiada na direção principal do sistema sem fio em comparação a um radiador isotrópico:
+        </p>
 
-            <!-- Controle Deslizante Interativo -->
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
-              <div class="flex items-center justify-between">
-                <label for="rng-dbm" class="text-xs font-extrabold text-amz-navy">Simulador de Nível de Sinal Wi-Fi Recebido:</label>
-                <span id="lbl-sim-dbm" class="font-mono-num text-xs font-extrabold px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300">-50 dBm</span>
-              </div>
-              <input id="rng-dbm" type="range" min="-85" max="-30" step="1" value="-50" class="w-full cursor-pointer" />
-              <div class="flex justify-between text-[9.5px] font-mono-num text-slate-500">
-                <span>-85 dBm (Crítico)</span>
-                <span>-75 dBm (Fraco)</span>
-                <span>-65 dBm (Médio)</span>
-                <span>-50 dBm (Forte)</span>
-                <span>-30 dBm (Máximo)</span>
-              </div>
-              <div id="box-sim-dbm-status" class="bg-white border border-slate-200 rounded-lg p-2 text-[11px] text-slate-700 leading-snug"></div>
-            </div>
-          </div>
-
-          <div class="space-y-1.5">
-            <div class="bg-amber-50 border border-amber-200 rounded-lg p-1.5 text-[10px] text-amber-950 leading-snug">
-              <strong>O que significa o sinal negativo?</strong> Não significa "potência negativa"! Significa que a potência é <strong>menor que 1 mW (0 dBm)</strong>:
-              <span class="font-mono-num font-bold">0 dBm = 1 mW</span> •
-              <span class="font-mono-num font-bold">-50 dBm = muito menos que 1 mW</span> •
-              <span class="font-mono-num font-bold">-75 dBm = ainda menor que -50 dBm</span>.
-            </div>
-            <div class="bg-emerald-50 border border-emerald-300 rounded-lg p-1.5 flex items-center justify-between gap-2 text-[10px] text-emerald-950">
-              <div class="leading-tight">
-                <strong>🌐 Aplicação no Provedor (ISP):</strong> Na fibra óptica FTTH, o <strong>dBm</strong> também mede a luz que chega na <strong>CTO (poste: -15 a -22 dBm)</strong> e na <strong>ONU da casa do cliente (-16 a -25 dBm)</strong>.
-              </div>
-              <button id="btn-jump-isp" class="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10px] shrink-0 cursor-pointer">
-                Ver CTO ➔ Casa ➔
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ETAPA 3: 3. dBi & 4. GANHO DA ANTENA NÃO CRIA POTÊNCIA (PÁGS. 5, 6, 7 e 8)
-           ========================================================= -->
-      <section id="step-3" class="step-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
-        <!-- Coluna Esquerda: 3. dBi + 3 Padrões + Fluxograma do dBi -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
-              <div class="flex items-center gap-2">
-                <span class="w-8 h-7 rounded-lg bg-indigo-700 text-white font-extrabold text-xs flex items-center justify-center">dBi</span>
-                <div>
-                  <h2 class="text-xs font-extrabold text-amz-navy uppercase">3. dBi: Medindo o Ganho da Antena</h2>
-                  <p class="text-[10px] text-slate-500">Compara a radiação da antena com um radiador isotrópico ideal (0 dBi)</p>
-                </div>
-              </div>
-              <span class="text-[10px] bg-indigo-50 text-indigo-900 border border-indigo-200 px-2 py-0.5 rounded font-bold">dBi = Foco / Direção</span>
-            </div>
-
-            <p class="text-[11px] text-slate-700 leading-snug mb-1.5">
-              Separe duas ideias: <strong>(1)</strong> Quanta potência de RF o ponto de acesso produz? <strong>(2)</strong> Para onde a antena direciona essa energia? Clique para inspecionar os 3 padrões do documento:
-            </p>
-
-            <div class="grid grid-cols-3 gap-1.5 mb-1.5">
-              <button data-ant="iso" class="ant-btn bg-amz-navy text-white rounded-lg p-1.5 text-left border border-amz-navy cursor-pointer transition">
-                <div class="font-extrabold text-[11px]">1. Isotrópica</div>
-                <div class="text-[9.5px] opacity-85 font-mono-num">Referência (0 dBi)</div>
-              </button>
-              <button data-ant="omni" class="ant-btn bg-slate-50 text-slate-800 hover:bg-slate-100 rounded-lg p-1.5 text-left border border-slate-300 cursor-pointer transition">
-                <div class="font-extrabold text-[11px]">2. Omnidirecional</div>
-                <div class="text-[9.5px] text-slate-500 font-mono-num">Típico: 2 a 5 dBi</div>
-              </button>
-              <button data-ant="dir" class="ant-btn bg-slate-50 text-slate-800 hover:bg-slate-100 rounded-lg p-1.5 text-left border border-slate-300 cursor-pointer transition">
-                <div class="font-extrabold text-[11px]">3. Direcional</div>
-                <div class="text-[9.5px] text-slate-500 font-mono-num">Típico: 8 a 20+ dBi</div>
-              </button>
-            </div>
-
-            <div id="ant-detail-box" class="bg-slate-50 text-slate-800 rounded-lg p-2 border border-slate-200 mb-1.5"></div>
-          </div>
-
-          <!-- FLUXOGRAMA DO dBi -->
-          <div class="bg-slate-900 text-white rounded-xl p-2.5 border border-slate-700">
-            <div class="text-[10px] font-extrabold uppercase text-indigo-300 mb-1.5 flex items-center justify-between">
-              <span>📊 Fluxograma Operacional do dBi (Redistribuição Passiva)</span>
-              <span class="text-slate-400 font-mono-num">Mesma Energia Total</span>
-            </div>
-            <div class="flex items-center justify-between gap-1 text-center">
-              <div class="flow-node flex-1 bg-slate-800 border border-slate-600 rounded-lg p-1.5">
-                <div class="text-[9px] text-slate-400 uppercase">1. Rádio do AP</div>
-                <div class="text-[10px] font-bold text-white">Gera Potência</div>
-                <div class="text-[9px] text-slate-400">Mesma entrada</div>
-              </div>
-              <div class="flow-arrow">➔</div>
-              <div class="flow-node flex-1 bg-indigo-950/90 border border-indigo-400/50 rounded-lg p-1.5">
-                <div class="text-[9px] text-indigo-300 uppercase">2. Antena (ex: 6 dBi)</div>
-                <div class="text-[10px] font-bold text-indigo-200">Efeito Balão 🎈</div>
-                <div class="text-[9px] text-slate-300">Achata e direciona</div>
-              </div>
-              <div class="flow-arrow">➔</div>
-              <div class="flow-node flex-1 bg-emerald-950/90 border border-emerald-500/50 rounded-lg p-1.5">
-                <div class="text-[9px] text-emerald-300 uppercase">3. Direção Foco</div>
-                <div class="font-mono-num text-[10.5px] font-bold text-emerald-300">+6 dB mais forte</div>
-                <div class="text-[9px] text-slate-300">vs. Isotrópica 0 dBi</div>
-              </div>
-              <div class="flow-arrow">➔</div>
-              <div class="flow-node flex-1 bg-amber-950/90 border border-amber-500/50 rounded-lg p-1.5">
-                <div class="text-[9px] text-amber-300 uppercase">4. Outras Direções</div>
-                <div class="text-[10px] font-bold text-amber-200">Menos Radiação</div>
-                <div class="text-[9px] text-slate-300">Não cria energia!</div>
-              </div>
-            </div>
-          </div>
+        <div class="rounded-xl bg-slate-950 border border-sky-500/35 p-3.5 text-center font-mono-num text-xs sm:text-sm text-sky-200 font-bold">
+          EIRP = Potência de Transmissão (dBm) − Perdas do Sistema (dB) + Ganho da Antena (dBi)
         </div>
 
-        <!-- Coluna Direita: 4. O ganho não gera potência + Ganho Passivo vs Ativo + Onde a potência é perdida -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <h3 class="text-xs font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-1.5 mb-1.5">
-              4. O Ganho da Antena Não Gera Mais Potência de RF (Págs. 6 a 8)
-            </h3>
-            <p class="text-[11px] text-slate-700 leading-snug mb-2">
-              Quando uma antena tem classificação de <strong>6 dBi</strong>, isso <u>não significa</u> que ela gerou 6 dB de potência adicional: significa que, na direção de maior intensidade, o sinal é <strong>6 dB mais forte do que seria na referência isotrópica teórica</strong>. A analogia do balão explica: apertar o topo e a base faz o balão expandir para fora com a <strong>mesma quantidade de ar redistribuída</strong>.
-            </p>
-
-            <!-- Ganho Passivo vs Ganho Ativo -->
-            <div class="grid grid-cols-2 gap-2 mb-2">
-              <div class="bg-blue-50 border border-blue-200 rounded-lg p-2">
-                <div class="text-[11px] font-extrabold text-blue-950">📡 Ganho Passivo (Antena)</div>
-                <p class="text-[10px] text-slate-700 leading-tight mt-0.5">
-                  Não possui fonte de energia nem circuito ativo. Usa seu design físico para <strong>redistribuir</strong> a potência existente do rádio. Altera a <em>direção</em>.
-                </p>
-              </div>
-              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
-                <div class="text-[11px] font-extrabold text-emerald-950">⚡ Ganho Ativo (Amplificador)</div>
-                <p class="text-[10px] text-slate-700 leading-tight mt-0.5">
-                  Usa sua própria fonte de alimentação para produzir um sinal de maior potência. <strong>Aumenta</strong> a potência de RF real.
-                </p>
-              </div>
-            </div>
-
-            <!-- Onde a potência é realmente perdida -->
-            <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-              <div class="text-[10.5px] font-extrabold text-amz-navy uppercase mb-1">Onde a Potência de RF é Realmente Perdida:</div>
-              <p class="text-[10px] text-slate-600 leading-tight mb-1.5">
-                O cabo coaxial introduz atenuação e os conectores/adaptadores introduzem perda de inserção antes de chegar à antena:
-              </p>
-              <div class="flex items-center justify-between text-center font-mono-num text-[11px] bg-white p-1.5 rounded border border-slate-200">
-                <span class="font-bold text-amz-navy">Ponto de Acesso (17 dBm)</span>
-                <span class="text-slate-400">➔</span>
-                <span class="font-bold text-amz-red">Cabo + Conector (-1 dB)</span>
-                <span class="text-slate-400">➔</span>
-                <span class="font-bold text-emerald-700">Chega à Antena (16 dBm)</span>
-              </div>
-            </div>
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-4 text-xs text-slate-300 space-y-1.5">
+          <div class="font-extrabold text-white uppercase text-[11px]">Exemplo de referência</div>
+          <div>• Potência de transmissão do rádio AP: <strong class="text-sky-300 font-mono-num">17 dBm</strong></div>
+          <div>• Perda no cabo e conectores: <strong class="text-rose-300 font-mono-num">-1 dB</strong> (chegam 16 dBm na antena)</div>
+          <div>• Ganho da antena: <strong class="text-indigo-300 font-mono-num">+5 dBi</strong></div>
+          <div class="pt-1 font-mono-num text-sm font-extrabold text-emerald-300">
+            17 dBm − 1 dB + 5 dBi = 21 dBm EIRP
           </div>
-
-          <div class="bg-amber-50 border border-amber-200 rounded-lg p-2 text-[10.5px] text-amber-950 leading-snug">
-            <strong>Princípio Fundamental:</strong> Maior ganho em uma direção significa menos radiação em outras direções. A perda nos cabos reduz a potência disponível para a antena; o ganho da antena determina o quão concentrada essa energia restante será irradiada.
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ETAPA 4: ABA EXCLUSIVA — OS 3 FLUXOGRAMAS LADO A LADO (dB, dBm e dBi)
-           ========================================================= -->
-      <section id="step-4" class="step-panel hidden flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-        <!-- Fluxograma 1: dB -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-amz-red text-white font-extrabold text-xs">FLUXOGRAMA 1 • dB</span>
-              <span class="font-extrabold text-xs text-amz-navy uppercase">Medindo uma Diferença (Ganho ou Perda Relativa)</span>
-            </div>
-            <span class="font-mono-num text-[11px] font-bold text-slate-600">dB = 10 × log₁₀(P₂ / P₁) • Indica Variação</span>
-          </div>
-          <div class="grid grid-cols-9 items-center gap-1 text-center my-auto">
-            <div class="col-span-2 bg-slate-100 border border-slate-300 rounded-lg p-2">
-              <div class="text-[9.5px] font-bold text-slate-500 uppercase">Etapa 1 • Entrada (P₁)</div>
-              <div class="font-bold text-xs text-amz-navy mt-0.5">Sinal Original</div>
-              <div class="text-[10px] text-slate-600 font-mono-num">Ex: P₁ = 10 mW</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-red-50 border border-red-200 rounded-lg p-2">
-              <div class="text-[9.5px] font-bold text-amz-red uppercase">Etapa 2 • Variação no Meio</div>
-              <div class="font-bold text-xs text-slate-800 mt-0.5">Ganho ou Perda</div>
-              <div class="text-[10px] text-amz-red font-mono-num">Cabo -3 dB | Amplif. +6 dB</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-blue-50 border border-blue-200 rounded-lg p-2">
-              <div class="text-[9.5px] font-bold text-blue-800 uppercase">Etapa 3 • Saída (P₂)</div>
-              <div class="font-bold text-xs text-blue-900 mt-0.5">Proporção Relativa</div>
-              <div class="text-[10px] text-slate-700 font-mono-num">+10 dB = 10× mais forte (100 mW)</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 bg-amber-50 border border-amber-300 rounded-lg p-2">
-              <div class="text-[9px] font-extrabold text-amber-900 uppercase">Desfecho</div>
-              <div class="text-[10px] font-bold text-amber-950 leading-tight mt-0.5">Descreve a Mudança</div>
-            </div>
-          </div>
+          <p class="text-[11px] text-amber-200/90 pt-1">
+            Atenção: o rádio do AP continua produzindo <strong>17 dBm</strong>; a antena apenas foca o sinal de modo equivalente a 21 dBm na direção principal.
+          </p>
         </div>
 
-        <!-- Fluxograma 2: dBm -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-blue-700 text-white font-extrabold text-xs">FLUXOGRAMA 2 • dBm</span>
-              <span class="font-extrabold text-xs text-amz-navy uppercase">Medindo a Potência Real Absoluta de RF (Referenciada a 1 mW)</span>
+        <!-- Calculadora Interativa de EIRP -->
+        <div id="calc-eirp" class="sub-box rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-white uppercase">Calculadora Interativa de EIRP</div>
+              <div class="text-[11px] text-slate-400">Simule diferentes cenários de rádio, cabeamento e antena</div>
             </div>
-            <span class="font-mono-num text-[11px] font-bold text-slate-600">dBm = 10 × log₁₀(P / 1 mW) • Mais perto de 0 = Mais Forte</span>
+            <button id="btn-reset-eirp" type="button"
+              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">
+              Restaurar Exemplo (17 / 1 / 5)
+            </button>
           </div>
-          <div class="grid grid-cols-9 items-center gap-1 text-center my-auto">
-            <div class="col-span-2 bg-slate-100 border border-slate-300 rounded-lg p-2">
-              <div class="text-[9.5px] font-bold text-slate-500 uppercase">Etapa 1 • Referência Fixa</div>
-              <div class="font-bold text-xs text-amz-navy mt-0.5">0 dBm = 1 mW</div>
-              <div class="text-[10px] text-slate-600 font-mono-num">10 dBm=10mW | 20 dBm=100mW</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-blue-50 border border-blue-200 rounded-lg p-2">
-              <div class="text-[9.5px] font-bold text-blue-800 uppercase">Etapa 2 • Transmissão AP</div>
-              <div class="font-bold text-xs text-blue-900 mt-0.5">Potência Positiva</div>
-              <div class="text-[10px] text-blue-800 font-mono-num">AP transmite a +20 dBm</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-emerald-50 border border-emerald-200 rounded-lg p-2">
-              <div class="text-[9.5px] font-bold text-emerald-800 uppercase">Etapa 3 • Cliente Próximo</div>
-              <div class="font-bold text-xs text-emerald-900 mt-0.5">Recebe -50 dBm</div>
-              <div class="text-[10px] text-emerald-700 font-semibold">Próximo de 0 = Sinal Forte 📶</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 bg-rose-50 border border-rose-200 rounded-lg p-2">
-              <div class="text-[9px] font-extrabold text-rose-900 uppercase">Distante</div>
-              <div class="text-[10px] font-bold text-amz-red leading-tight mt-0.5">-75 dBm (Fraco)</div>
-            </div>
-          </div>
-        </div>
 
-        <!-- Fluxograma 3: dBi -->
-        <div class="flex-1 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-indigo-700 text-white font-extrabold text-xs">FLUXOGRAMA 3 • dBi</span>
-              <span class="font-extrabold text-xs text-amz-navy uppercase">Medindo o Ganho e Direcionamento da Antena (Comparado ao Isotrópico 0 dBi)</span>
-            </div>
-            <span class="font-mono-num text-[11px] font-bold text-slate-600">Ganho Passivo • Redistribui Energia (Não Cria Potência)</span>
-          </div>
-          <div class="grid grid-cols-9 items-center gap-1 text-center my-auto">
-            <div class="col-span-2 bg-slate-100 border border-slate-300 rounded-lg p-2">
-              <div class="text-[9.5px] font-bold text-slate-500 uppercase">Etapa 1 • Base Teórica</div>
-              <div class="font-bold text-xs text-amz-navy mt-0.5">Isotrópica (0 dBi)</div>
-              <div class="text-[10px] text-slate-600">Esfera: igual em 360°</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-indigo-50 border border-indigo-200 rounded-lg p-2">
-              <div class="text-[9.5px] font-bold text-indigo-800 uppercase">Etapa 2 • Analogia Balão</div>
-              <div class="font-bold text-xs text-indigo-900 mt-0.5">Ganho Passivo 🎈</div>
-              <div class="text-[10px] text-indigo-800">Moldagem sem criar energia</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-2 bg-emerald-50 border border-emerald-200 rounded-lg p-2">
-              <div class="text-[9.5px] font-bold text-emerald-800 uppercase">Etapa 3 • Padrão Antena</div>
-              <div class="font-bold text-xs text-emerald-900 mt-0.5">Omni vs Direcional</div>
-              <div class="text-[10px] text-emerald-800">Omni (2–5 dBi) | Dir (8–20+ dBi)</div>
-            </div>
-            <div class="flow-arrow">➔</div>
-            <div class="col-span-1 bg-amber-50 border border-amber-300 rounded-lg p-2">
-              <div class="text-[9px] font-extrabold text-amber-900 uppercase">Desfecho</div>
-              <div class="text-[10px] font-bold text-amber-950 leading-tight mt-0.5">Define o Foco</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================
-           ETAPA 5: 5. COMBINANDO dB, dBm e dBi & 6. O QUE É EIRP (PÁGS. 8 e 9)
-           ========================================================= -->
-      <section id="step-5" class="step-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
-        <!-- Coluna Esquerda: Seções 5 e 6 -->
-        <div class="col-span-12 md:col-span-5 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <span class="text-[10px] font-extrabold uppercase tracking-wider bg-amz-navy text-white px-2 py-0.5 rounded">Seções 5 &amp; 6 do POP (Págs. 8 e 9)</span>
-            <h2 class="text-xs md:text-sm font-extrabold text-amz-navy uppercase mt-1.5 mb-1">
-              Combinando dB, dBm e dBi — O que é EIRP?
-            </h2>
-            <p class="text-xs text-slate-700 leading-relaxed mb-2">
-              <strong>EIRP (Potência Isotrópica Radiada Equivalente)</strong> representa a potência irradiada efetiva de um sistema sem fio em relação a um radiador isotrópico ideal:
-            </p>
-
-            <div class="bg-slate-900 text-white rounded-xl p-2.5 font-mono-num text-center text-xs border border-slate-700 mb-2">
-              <div class="text-[10px] text-sky-300 uppercase font-sans font-bold mb-0.5">Equação Completa do Sistema</div>
-              EIRP = Potência de Transmissão − Perdas do Sistema + Ganho da Antena
-            </div>
-
-            <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5 space-y-1 text-xs">
-              <div class="font-extrabold text-blue-950 uppercase text-[11px]">Exemplo Clássico do Documento:</div>
-              <div>• Potência de transmissão do ponto de acesso: <strong>17 dBm</strong> (descreve a potência do rádio)</div>
-              <div>• Perda no cabo e no conector: <strong>1 dB</strong> (descreve a perda no percurso)</div>
-              <div>• Ganho da antena: <strong>5 dBi</strong> (descreve o foco em relação ao isotrópico)</div>
-              <div class="pt-1 font-mono-num font-extrabold text-amz-navy text-sm">
-                17 dBm − 1 dB + 5 dBi = 21 dBm EIRP
+          <div class="space-y-3">
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">1. Potência de Transmissão do Rádio (dBm)</span>
+                <span id="val-tx" class="font-mono-num text-sky-300 font-bold">17 dBm (50.1 mW)</span>
               </div>
+              <input id="inp-tx" type="range" min="0" max="30" step="1" value="17" class="w-full cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">2. Perdas do Sistema — Cabos e Conectores (dB)</span>
+                <span id="val-loss" class="font-mono-num text-rose-300 font-bold">-1 dB</span>
+              </div>
+              <input id="inp-loss" type="range" min="0" max="15" step="0.5" value="1" class="w-full cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">3. Ganho da Antena Wi-Fi (dBi)</span>
+                <span id="val-gain" class="font-mono-num text-indigo-300 font-bold">+5 dBi</span>
+              </div>
+              <input id="inp-gain" type="range" min="0" max="20" step="1" value="5" class="w-full cursor-pointer" />
             </div>
           </div>
 
-          <div class="bg-amber-50 border border-amber-200 rounded-lg p-2 text-[11px] text-amber-950 leading-snug">
-            <strong>Distinção Importante:</strong> O próprio ponto de acesso ainda está produzindo <strong>17 dBm</strong> (a antena não transformou o rádio em um transmissor de 21 dBm). Potência transmitida e potência irradiada efetiva (EIRP) não são a mesma coisa!
-          </div>
-        </div>
-
-        <!-- Coluna Direita: Calculadora Interativa de EIRP -->
-        <div class="col-span-12 md:col-span-7 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between border-b border-slate-200 pb-2 mb-2">
-              <div>
-                <h3 class="text-xs md:text-sm font-extrabold text-amz-navy uppercase">Calculadora e Fluxograma Interativo de EIRP</h3>
-                <p class="text-[11px] text-slate-500">Simule diferentes cenários de rádio, cabeamento e antena</p>
-              </div>
-              <button id="btn-reset-eirp" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold cursor-pointer">
-                Restaurar Exemplo (17 / 1 / 5)
-              </button>
-            </div>
-
-            <div class="space-y-2">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <div class="flex justify-between text-xs font-bold mb-1">
-                  <span class="text-amz-navy">1. Potência de Transmissão do Rádio AP (dBm):</span>
-                  <span id="val-tx" class="font-mono-num text-blue-700">17 dBm (50.1 mW)</span>
-                </div>
-                <input id="inp-tx" type="range" min="0" max="30" step="1" value="17" class="w-full cursor-pointer" />
-              </div>
-
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <div class="flex justify-between text-xs font-bold mb-1">
-                  <span class="text-amz-red">2. Perdas do Sistema — Cabos e Conectores (dB):</span>
-                  <span id="val-loss" class="font-mono-num text-amz-red">-1 dB</span>
-                </div>
-                <input id="inp-loss" type="range" min="0" max="15" step="0.5" value="1" class="w-full cursor-pointer" />
-              </div>
-
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <div class="flex justify-between text-xs font-bold mb-1">
-                  <span class="text-indigo-800">3. Ganho da Antena Wi-Fi (dBi):</span>
-                  <span id="val-gain" class="font-mono-num text-indigo-800">+5 dBi</span>
-                </div>
-                <input id="inp-gain" type="range" min="0" max="20" step="1" value="5" class="w-full cursor-pointer" />
-              </div>
-            </div>
-          </div>
-
-          <div class="bg-slate-900 text-white rounded-xl p-3 border border-slate-700">
+          <div class="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2">
             <div class="grid grid-cols-7 items-center text-center font-mono-num gap-1">
-              <div class="bg-slate-800 rounded-lg p-2 border border-slate-600">
-                <div class="text-[9px] font-sans text-slate-400 uppercase">1. TX Rádio</div>
-                <div id="card-tx" class="text-xs md:text-sm font-extrabold text-sky-300 mt-0.5">17 dBm</div>
+              <div class="rounded-lg bg-slate-900 border border-slate-700 p-2">
+                <div class="text-[9px] font-sans text-slate-400 uppercase">TX Rádio</div>
+                <div id="card-tx" class="text-xs sm:text-sm font-extrabold text-sky-300">17 dBm</div>
               </div>
-              <div class="text-slate-400 font-extrabold text-sm">−</div>
-              <div class="bg-slate-800 rounded-lg p-2 border border-red-500/40">
-                <div class="text-[9px] font-sans text-red-300 uppercase">2. Perdas</div>
-                <div id="card-loss" class="text-xs md:text-sm font-extrabold text-red-400 mt-0.5">1 dB</div>
+              <div class="text-slate-500 font-extrabold">−</div>
+              <div class="rounded-lg bg-slate-900 border border-rose-500/40 p-2">
+                <div class="text-[9px] font-sans text-rose-300 uppercase">Perdas</div>
+                <div id="card-loss" class="text-xs sm:text-sm font-extrabold text-rose-300">1 dB</div>
               </div>
-              <div class="text-slate-400 font-extrabold text-sm">+</div>
-              <div class="bg-slate-800 rounded-lg p-2 border border-indigo-400/40">
-                <div class="text-[9px] font-sans text-indigo-300 uppercase">3. Antena</div>
-                <div id="card-gain" class="text-xs md:text-sm font-extrabold text-indigo-300 mt-0.5">5 dBi</div>
+              <div class="text-slate-500 font-extrabold">+</div>
+              <div class="rounded-lg bg-slate-900 border border-indigo-500/40 p-2">
+                <div class="text-[9px] font-sans text-indigo-300 uppercase">Antena</div>
+                <div id="card-gain" class="text-xs sm:text-sm font-extrabold text-indigo-300">5 dBi</div>
               </div>
-              <div class="text-slate-400 font-extrabold text-sm">=</div>
-              <div class="bg-emerald-900/60 rounded-lg p-2 border border-emerald-400">
-                <div class="text-[9px] font-sans text-emerald-300 uppercase font-bold">4. EIRP Final</div>
-                <div id="card-eirp" class="text-xs md:text-sm font-extrabold text-emerald-300 mt-0.5">21 dBm</div>
+              <div class="text-slate-500 font-extrabold">=</div>
+              <div class="rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2">
+                <div class="text-[9px] font-sans text-emerald-300 uppercase font-bold">EIRP Final</div>
+                <div id="card-eirp" class="text-xs sm:text-sm font-extrabold text-emerald-300">21 dBm</div>
               </div>
             </div>
-            <div id="lbl-eirp-mw" class="text-center text-[11px] text-slate-300 mt-2">
-              Potência que chega na antena: <strong>16 dBm</strong> • Potência irradiada efetiva (EIRP): <strong>21 dBm (125.9 mW)</strong>
-            </div>
+            <div id="lbl-eirp-mw" class="text-center text-xs text-slate-300"></div>
           </div>
         </div>
       </section>
 
       <!-- =========================================================
-           ETAPA 6: 7. POR QUE IMPORTA NO DESIGN DE WI-FI & RESUMO (PÁGS. 9 e 10)
+           CAPÍTULO 6: PRÁTICA ISP (CTO NO POSTE → CASA DO CLIENTE)
            ========================================================= -->
-      <section id="step-6" class="step-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
-        <!-- Coluna Esquerda: Seção 7 -->
-        <div class="col-span-12 md:col-span-5 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
+      <section id="cap-6" data-chapter="cap-6" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span class="text-[10px] font-extrabold uppercase tracking-wider bg-amz-navy text-white px-2 py-0.5 rounded">Seção 7 do POP (Pág. 9)</span>
-            <h2 class="text-xs md:text-sm font-extrabold text-amz-navy uppercase mt-1.5 mb-1.5">
-              7. Por que isso é importante no Design de Wi-Fi?
-            </h2>
-            <p class="text-xs text-slate-700 leading-relaxed mb-2">
-              Um projetista de redes sem fio não está simplesmente decidindo quanta potência um ponto de acesso deve transmitir. Quatro fatores atuam em conjunto:
-            </p>
-
-            <div class="space-y-1.5 text-[11px]">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <strong class="text-amz-navy">• A potência de transmissão:</strong> determina quanta potência de radiofrequência o rádio produz.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <strong class="text-amz-red">• As perdas do sistema:</strong> determinam quanta dessa potência chega à antena.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <strong class="text-indigo-900">• O ganho da antena e o padrão de radiação:</strong> determinam para onde essa energia é direcionada.
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <strong class="text-emerald-900">• O ambiente físico:</strong> determina o que acontece depois que o sinal de radiofrequência sai da antena.
-              </div>
-            </div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">Capítulo 6 • Aplicação no Provedor (FTTH)</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">O dBm da OLT até a CTO (Poste) e a Casa do Cliente (ONU &amp; Wi-Fi)</h2>
           </div>
+          <span class="font-mono-num text-xs bg-emerald-950/60 border border-emerald-500/40 px-2.5 py-1 rounded-lg text-emerald-300 font-bold">
+            Padrão ONU: -16 a -25 dBm
+          </span>
+        </div>
 
-          <div class="bg-amz-navy text-white rounded-xl p-2.5 text-xs leading-snug">
-            <strong class="text-amber-300">Regra de Ouro do Projeto:</strong> Aumentar a potência de transmissão ou escolher a antena de maior ganho não produz automaticamente uma rede sem fio melhor. O objetivo é colocar a <strong>quantidade certa de energia de radiofrequência nos lugares certos</strong>.
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          No provedor de internet (ISP), o <strong class="text-white">dBm</strong> aparece em dois trechos distintos: na <strong class="text-emerald-300">fibra óptica (FTTH)</strong> medindo a luz laser da OLT até a ONU, e dentro da casa medindo o <strong class="text-sky-300">sinal Wi-Fi (RF)</strong> que chega aos aparelhos.
+        </p>
+
+        <!-- Fluxograma Completo FTTH -> Wi-Fi -->
+        <div class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-center">
+          <div class="rounded-xl bg-sky-950/40 border border-sky-500/40 p-2.5">
+            <div class="text-[10px] text-sky-300 uppercase font-bold">1. Saída OLT</div>
+            <div class="font-mono-num text-xs font-extrabold text-white mt-0.5">+3 a +7 dBm</div>
+            <div class="text-[10px] text-slate-400">Laser GBIC PON</div>
+          </div>
+          <div class="rounded-xl bg-indigo-950/40 border border-indigo-500/40 p-2.5">
+            <div class="text-[10px] text-indigo-300 uppercase font-bold">2. CTO (Poste)</div>
+            <div class="font-mono-num text-xs font-extrabold text-indigo-200 mt-0.5">-15 a -22 dBm</div>
+            <div class="text-[10px] text-slate-400">Pós-Splitters</div>
+          </div>
+          <div class="rounded-xl bg-amber-950/35 border border-amber-500/40 p-2.5">
+            <div class="text-[10px] text-amber-300 uppercase font-bold">3. Cabo Drop</div>
+            <div class="font-mono-num text-xs font-extrabold text-amber-200 mt-0.5">-0,5 a -1,5 dB</div>
+            <div class="text-[10px] text-slate-400">Poste → Casa</div>
+          </div>
+          <div class="rounded-xl bg-emerald-950/40 border border-emerald-500/40 p-2.5">
+            <div class="text-[10px] text-emerald-300 uppercase font-bold">4. ONU (Casa)</div>
+            <div class="font-mono-num text-xs font-extrabold text-emerald-200 mt-0.5">-16 a -25 dBm</div>
+            <div class="text-[10px] text-slate-400">Sinal Óptico RX</div>
+          </div>
+          <div class="rounded-xl bg-slate-900 border border-slate-700 p-2.5">
+            <div class="text-[10px] text-sky-300 uppercase font-bold">5. Wi-Fi Casa</div>
+            <div class="font-mono-num text-xs font-extrabold text-sky-200 mt-0.5">-50 a -75 dBm</div>
+            <div class="text-[10px] text-slate-400">Sinal RF Celular</div>
           </div>
         </div>
 
-        <!-- Coluna Direita: Tabela Resumo (Página 10) -->
-        <div class="col-span-12 md:col-span-7 bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <h2 class="text-xs md:text-sm font-extrabold text-amz-navy uppercase border-b border-slate-200 pb-2 mb-2">
-              dB, dBm e dBi em Resumo — Quadro Comparativo Oficial (Pág. 10)
-            </h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="sub-box rounded-xl p-3.5 space-y-1">
+            <div class="text-xs font-extrabold text-indigo-300">Na CTO (Caixa no Poste) • -15 a -22 dBm</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              A luz sai positiva da OLT (<strong class="text-white">+3 a +7 dBm</strong>) e passa pelos splitters ópticos (1:8 / 1:16), sofrendo atenuação natural (~18 a 22 dB). Na porta da CTO no poste, o sinal saudável mede entre <strong class="text-white">-15 e -22 dBm</strong>.
+            </p>
+          </div>
+          <div class="sub-box rounded-xl p-3.5 space-y-1">
+            <div class="text-xs font-extrabold text-emerald-300">Na Casa do Cliente (ONU) • -16 a -25 dBm</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Da CTO até a ONU, o cabo drop e os conectores devem perder apenas <strong class="text-white">0,5 a 1,5 dB</strong>. Leituras a partir de <strong class="text-rose-300">-26 dBm</strong> já indicam atenuação fora do padrão e exigem investigação/O.S.
+            </p>
+          </div>
+        </div>
 
-            <div class="overflow-hidden rounded-xl border border-slate-300 mb-2.5">
-              <table class="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr class="bg-amz-navy text-white uppercase text-[11px]">
-                    <th class="py-2 px-3 border-r border-slate-600 w-24">Unidade</th>
-                    <th class="py-2 px-3 border-r border-slate-600">O que descreve</th>
-                    <th class="py-2 px-3">Exemplo</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200">
-                  <tr class="bg-white">
-                    <td class="py-2 px-3 font-mono-num font-extrabold text-amz-red border-r border-slate-200">dB</td>
-                    <td class="py-2 px-3 font-semibold text-slate-800 border-r border-slate-200">Ganho ou perda relativa</td>
-                    <td class="py-2 px-3 text-slate-700">Perda de cabo de 3 dB</td>
-                  </tr>
-                  <tr class="bg-slate-50">
-                    <td class="py-2 px-3 font-mono-num font-extrabold text-blue-700 border-r border-slate-200">dBm</td>
-                    <td class="py-2 px-3 font-semibold text-slate-800 border-r border-slate-200">Potência absoluta de RF</td>
-                    <td class="py-2 px-3 text-slate-700">Potência de transmissão de 17 dBm</td>
-                  </tr>
-                  <tr class="bg-white">
-                    <td class="py-2 px-3 font-mono-num font-extrabold text-indigo-700 border-r border-slate-200">dBi</td>
-                    <td class="py-2 px-3 font-semibold text-slate-800 border-r border-slate-200">Ganho da antena em relação a um radiador isotrópico</td>
-                    <td class="py-2 px-3 text-slate-700">Ganho de antena de 5 dBi</td>
-                  </tr>
-                </tbody>
-              </table>
+        <div class="rounded-xl bg-amber-950/30 border border-amber-500/35 p-3.5 text-xs text-amber-100 leading-relaxed">
+          <strong class="text-amber-300">Diagnóstico comparativo no atendimento:</strong> Execute <code class="font-mono-num text-sky-300">show pon power onu-rx</code> no terminal. Se a CTO e os vizinhos estão em <strong class="text-white">-19 dBm</strong> e apenas a casa do cliente está em <strong class="text-rose-300">-28 dBm</strong>, a perda está no cabo drop ou conector da residência. Se todas as ONUs da CTO estão em <strong class="text-rose-300">-28 dBm</strong>, a falha é externa no ramal/CTO.
+        </div>
+
+        <!-- Simulador Interativo CTO -> ONU -->
+        <div id="sim-isp" class="sub-box rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-white uppercase">Simulador ISP: Sinal na CTO → Chegada na ONU</div>
+              <div class="text-[11px] text-slate-400">Avalie o impacto da potência no poste e da perda no cabo drop até a residência</div>
+            </div>
+            <button id="btn-reset-isp" type="button"
+              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">
+              Padrão (-19 dBm / -1 dB)
+            </button>
+          </div>
+
+          <div class="space-y-3">
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">1. Potência Óptica na Porta da CTO (Poste)</span>
+                <span id="val-isp-cto" class="font-mono-num text-indigo-300 font-bold">-19.0 dBm</span>
+              </div>
+              <input id="inp-isp-cto" type="range" min="-28" max="-14" step="0.5" value="-19" class="w-full cursor-pointer" />
+              <div class="flex justify-between text-[10px] font-mono-num text-slate-400">
+                <span>-28 dBm (CTO Atenuada)</span>
+                <span>-20 dBm (Normal)</span>
+                <span>-14 dBm (Forte)</span>
+              </div>
             </div>
 
-            <div class="grid grid-cols-3 gap-2 text-center">
-              <div class="bg-red-50 border border-red-200 rounded-xl p-2">
-                <div class="font-mono-num font-extrabold text-xs text-amz-red">dB = Variação</div>
-                <p class="text-[10px] text-slate-700 mt-0.5">dB descreve a mudança relativa.</p>
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-slate-200">2. Perda no Cabo Drop + Conectores (CTO → Casa)</span>
+                <span id="val-isp-drop" class="font-mono-num text-rose-300 font-bold">-1.0 dB</span>
               </div>
-              <div class="bg-blue-50 border border-blue-200 rounded-xl p-2">
-                <div class="font-mono-num font-extrabold text-xs text-blue-800">dBm = Potência</div>
-                <p class="text-[10px] text-slate-700 mt-0.5">dBm descreve a potência de RF real.</p>
-              </div>
-              <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-2">
-                <div class="font-mono-num font-extrabold text-xs text-indigo-800">dBi = Ganho/Foco</div>
-                <p class="text-[10px] text-slate-700 mt-0.5">dBi descreve o ganho da antena.</p>
+              <input id="inp-isp-drop" type="range" min="0.5" max="12" step="0.5" value="1.0" class="w-full cursor-pointer" />
+              <div class="flex justify-between text-[10px] font-mono-num text-slate-400">
+                <span>-0.5 dB (Ótimo)</span>
+                <span>-1.5 dB (Normal)</span>
+                <span>-6.0 dB (Fibra Dobrada)</span>
+                <span>-12.0 dB (Conector Ruim)</span>
               </div>
             </div>
           </div>
 
-          <div class="bg-slate-100 border border-slate-300 rounded-xl p-2 text-[11px] text-slate-700 leading-snug">
-            <strong>Síntese Final:</strong> dB, dBm e dBi descrevem diferentes partes do sistema de radiofrequência, mas juntos explicam como a energia sem fio é <strong>gerada, reduzida e direcionada</strong>. Compreender a diferença entre eles é essencial para avaliar a potência de transmissão, as perdas do sistema, o comportamento da antena e o desempenho geral da rede sem fio.
+          <div class="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2.5">
+            <div class="grid grid-cols-5 items-center text-center font-mono-num gap-1.5">
+              <div class="rounded-lg bg-slate-900 border border-indigo-500/40 p-2">
+                <div class="text-[9px] font-sans text-indigo-300 uppercase">CTO (Poste)</div>
+                <div id="card-isp-cto" class="text-xs sm:text-sm font-extrabold text-indigo-200">-19.0 dBm</div>
+              </div>
+              <div class="text-slate-500 font-extrabold">−</div>
+              <div class="rounded-lg bg-slate-900 border border-amber-500/40 p-2">
+                <div class="text-[9px] font-sans text-amber-300 uppercase">Perda Drop</div>
+                <div id="card-isp-drop" class="text-xs sm:text-sm font-extrabold text-amber-300">1.0 dB</div>
+              </div>
+              <div class="text-slate-500 font-extrabold">=</div>
+              <div id="card-isp-onu-wrap" class="rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2">
+                <div class="text-[9px] font-sans text-emerald-300 uppercase font-bold">ONU (Casa)</div>
+                <div id="card-isp-onu" class="text-xs sm:text-sm font-extrabold text-emerald-300">-20.0 dBm</div>
+              </div>
+            </div>
+            <div id="box-isp-diagnosis" class="rounded-lg bg-slate-900/90 border border-slate-800 p-3 text-xs text-slate-200 leading-relaxed"></div>
           </div>
+        </div>
+
+        <!-- Tabela de Referência na ONU -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
+                <th class="py-2.5 px-3 border-b border-slate-800">Faixa na ONU (Casa)</th>
+                <th class="py-2.5 px-3 border-b border-slate-800">Status do Sinal</th>
+                <th class="py-2.5 px-3 border-b border-slate-800">Conduta Operacional no Suporte</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">
+              <tr class="bg-emerald-950/20">
+                <td class="py-2.5 px-3 font-mono-num font-extrabold text-emerald-300 whitespace-nowrap">-16 a -25 dBm</td>
+                <td class="py-2.5 px-3 font-bold text-emerald-200 whitespace-nowrap">Padrão Saudável</td>
+                <td class="py-2.5 px-3 text-slate-300">Fibra dentro do padrão; se houver lentidão, analisar Wi-Fi (-50 vs -75 dBm) e capacidade do equipamento.</td>
+              </tr>
+              <tr class="bg-amber-950/20">
+                <td class="py-2.5 px-3 font-mono-num font-extrabold text-amber-300 whitespace-nowrap">-26 a -27 dBm</td>
+                <td class="py-2.5 px-3 font-bold text-amber-200 whitespace-nowrap">Atenuado (Alerta)</td>
+                <td class="py-2.5 px-3 text-slate-300">Fora do padrão (em Uruará O.S. a partir de -26 dBm). Comparar com o ramal e agendar O.S. de visita técnica.</td>
+              </tr>
+              <tr class="bg-rose-950/25">
+                <td class="py-2.5 px-3 font-mono-num font-extrabold text-rose-300 whitespace-nowrap">-28 a -32+ dBm</td>
+                <td class="py-2.5 px-3 font-bold text-rose-200 whitespace-nowrap">Crítico / Quedas</td>
+                <td class="py-2.5 px-3 text-slate-300">Risco iminente de LOS. Se a CTO estiver normal, há falha física no cabo drop ou conector da residência.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
-
       <!-- =========================================================
-           ETAPA 7: APLICAÇÃO PRÁTICA EM ISP — dBm NA CTO (POSTE) vs. CASA DO CLIENTE (ONU & WI-FI)
+           CAPÍTULO 7: DIRETRIZES DE DESIGN WI-FI & QUADRO RESUMO
            ========================================================= -->
-      <section id="step-7" class="step-panel hidden flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
-        <!-- Coluna Esquerda: Fluxograma Completo OLT -> CTO -> Casa do Cliente + 3 Cenários de Diagnóstico -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
-              <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-emerald-700 text-white font-extrabold text-[10.5px]">PRÁTICA ISP • FTTH &amp; WI-FI</span>
-                <h2 class="text-xs font-extrabold text-amz-navy uppercase">O dBm na CTO (Poste) e na Casa do Cliente</h2>
-              </div>
-              <span class="font-mono-num text-[10px] bg-slate-100 border border-slate-300 px-1.5 py-0.5 rounded font-bold text-slate-700">Padrão ONU: até -25 dBm</span>
-            </div>
-
-            <p class="text-[10.5px] text-slate-700 leading-snug mb-1.5">
-              Em um provedor de internet (ISP), o <strong>dBm</strong> é usado em dois momentos: na <strong>rede óptica (FTTH)</strong> para medir a luz laser que sai da OLT, passa pela <strong>CTO</strong> e chega na <strong>ONU do cliente</strong>, e dentro da residência para medir o <strong>sinal Wi-Fi</strong>:
-            </p>
-
-            <!-- FLUXOGRAMA VISUAL ISP: OLT -> CTO -> DROP -> CASA DO CLIENTE (ONU) -> WI-FI -->
-            <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700 mb-1.5">
-              <div class="text-[9.5px] font-extrabold uppercase text-emerald-300 mb-1 flex items-center justify-between">
-                <span>📊 Fluxograma do Sinal em dBm: Da OLT à CTO e até a Casa do Cliente</span>
-                <span class="text-slate-400 font-mono-num">Perto de 0 = Mais Forte</span>
-              </div>
-              <div class="flex items-center justify-between gap-1 text-center">
-                <div class="flow-node flex-1 bg-blue-950/90 border border-blue-500/50 rounded-lg p-1">
-                  <div class="text-[8.5px] text-blue-300 uppercase font-bold">1. Saída OLT</div>
-                  <div class="font-mono-num text-[10.5px] font-extrabold text-white">+3 a +7 dBm</div>
-                  <div class="text-[8.5px] text-slate-300">Laser GBIC PON</div>
-                </div>
-                <div class="flow-arrow text-xs">➔</div>
-                <div class="flow-node flex-1 bg-indigo-950/90 border border-indigo-400/60 rounded-lg p-1">
-                  <div class="text-[8.5px] text-indigo-300 uppercase font-bold">2. Sinal na CTO</div>
-                  <div class="font-mono-num text-[10.5px] font-extrabold text-indigo-200">-15 a -22 dBm</div>
-                  <div class="text-[8.5px] text-slate-300">Pós-Splitter Poste</div>
-                </div>
-                <div class="flow-arrow text-xs">➔</div>
-                <div class="flow-node flex-1 bg-amber-950/90 border border-amber-500/50 rounded-lg p-1">
-                  <div class="text-[8.5px] text-amber-300 uppercase font-bold">3. Cabo Drop</div>
-                  <div class="font-mono-num text-[10.5px] font-extrabold text-amber-300">-0.5 a -1.5 dB</div>
-                  <div class="text-[8.5px] text-slate-300">Poste ➔ Casa</div>
-                </div>
-                <div class="flow-arrow text-xs">➔</div>
-                <div class="flow-node flex-1 bg-emerald-950/90 border border-emerald-400/70 rounded-lg p-1">
-                  <div class="text-[8.5px] text-emerald-300 uppercase font-bold">4. Casa (ONU RX)</div>
-                  <div class="font-mono-num text-[10.5px] font-extrabold text-emerald-300">-16 a -25 dBm</div>
-                  <div class="text-[8.5px] text-slate-300">Sinal Óptico OK</div>
-                </div>
-                <div class="flow-arrow text-xs">➔</div>
-                <div class="flow-node flex-1 bg-slate-800 border border-slate-600 rounded-lg p-1">
-                  <div class="text-[8.5px] text-sky-300 uppercase font-bold">5. Wi-Fi Casa</div>
-                  <div class="font-mono-num text-[10.5px] font-extrabold text-sky-300">-50 a -75 dBm</div>
-                  <div class="text-[8.5px] text-slate-300">Sinal RF Celular</div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Explicação Detalhada: O que acontece na CTO vs Casa do Cliente -->
-            <div class="grid grid-cols-2 gap-1.5">
-              <div class="bg-indigo-50/80 border border-indigo-200 rounded-lg p-2">
-                <div class="text-[10.5px] font-extrabold text-indigo-950 flex items-center justify-between">
-                  <span>1º Na CTO (Caixa no Poste)</span>
-                  <span class="font-mono-num text-[9.5px] bg-indigo-200 text-indigo-900 px-1 rounded">-15 a -22 dBm</span>
-                </div>
-                <p class="text-[9.5px] text-slate-700 leading-tight mt-1">
-                  A luz sai da OLT positiva (<strong>+3 a +7 dBm</strong>) e passa pelos <strong>splitters ópticos</strong> (1:8 / 1:16) nas caixas de emenda e na CTO, sofrendo atenuação natural (~18 a 22 dB). Na porta da CTO no poste, o sinal saudável deve medir entre <strong>-15 dBm e -22 dBm</strong>.
-                </p>
-              </div>
-              <div class="bg-emerald-50/80 border border-emerald-200 rounded-lg p-2">
-                <div class="text-[10.5px] font-extrabold text-emerald-950 flex items-center justify-between">
-                  <span>2º Na Casa do Cliente (ONU)</span>
-                  <span class="font-mono-num text-[9.5px] bg-emerald-200 text-emerald-900 px-1 rounded">-16 a -25 dBm</span>
-                </div>
-                <p class="text-[9.5px] text-slate-700 leading-tight mt-1">
-                  Da CTO até a casa do cliente, o sinal percorre o <strong>cabo drop</strong>, conectores de campo e PTO/cordão óptico, perdendo apenas <strong>0,5 dB a 1,5 dB</strong>. Na ONU, o sinal deve chegar entre <strong>-16 dBm e -25 dBm</strong> (acima de <strong>-26 dBm</strong> já exige abertura de O.S.).
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Regra Prática de Diagnóstico no Atendimento -->
-          <div class="bg-amber-50 border border-amber-200 rounded-lg p-2 text-[10px] text-amber-950 leading-snug">
-            <strong>🔍 Como descobrir no suporte se o problema é na CTO ou na Casa do Cliente?</strong><br/>
-            Compare o cliente com os vizinhos da mesma porta PON (<span class="font-mono-num font-bold">show pon power onu-rx</span>): se a <strong>CTO/vizinhos estão em -19 dBm</strong> e só a <strong>casa do cliente está em -28 dBm</strong>, a perda está no <strong>cabo drop/conector da residência</strong>. Se todos na CTO estão em <strong>-28 dBm</strong>, a atenuação é externa na <strong>CTO/ramal</strong>.
-          </div>
+      <section id="cap-7" data-chapter="cap-7" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Capítulo 7</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Diretrizes de Projeto Wi-Fi &amp; Quadro Comparativo Oficial</h2>
         </div>
 
-        <!-- Coluna Direita: Simulador Interativo CTO (Poste) -> Casa do Cliente (ONU) + Tabela de Referência -->
-        <div class="col-span-12 md:col-span-6 bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between min-h-0 overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1.5">
-              <div>
-                <h3 class="text-xs font-extrabold text-amz-navy uppercase">Simulador ISP: Sinal na CTO ➔ Chegada na ONU do Cliente</h3>
-                <p class="text-[10px] text-slate-500">Teste o impacto da potência na CTO e da perda no cabo drop até a residência</p>
-              </div>
-              <button id="btn-reset-isp" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-bold cursor-pointer">
-                Padrão (-19 dBm / -1 dB)
-              </button>
-            </div>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Aumentar a potência de transmissão ao máximo ou escolher a antena de maior ganho não produz automaticamente uma rede Wi-Fi melhor. Quatro fatores atuam em conjunto:
+        </p>
 
-            <!-- Sliders do Simulador ISP -->
-            <div class="space-y-1.5 mb-2">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <div class="flex justify-between text-[11px] font-bold mb-0.5">
-                  <span class="text-indigo-900">1. Potência Óptica Entregue na Porta da CTO (Poste):</span>
-                  <span id="val-isp-cto" class="font-mono-num text-indigo-700 font-extrabold">-19.0 dBm</span>
-                </div>
-                <input id="inp-isp-cto" type="range" min="-28" max="-14" step="0.5" value="-19" class="w-full cursor-pointer" />
-                <div class="flex justify-between text-[9px] font-mono-num text-slate-500">
-                  <span>-28 dBm (CTO Atenuada)</span>
-                  <span>-20 dBm (CTO Normal)</span>
-                  <span>-14 dBm (CTO Forte)</span>
-                </div>
-              </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">1. Potência de transmissão:</strong> determina quanta energia de RF o rádio produz.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-rose-300">2. Perdas do sistema:</strong> determinam quanta dessa potência realmente chega à antena.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-indigo-300">3. Ganho e padrão da antena:</strong> determinam para onde essa energia é direcionada.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-emerald-300">4. Ambiente físico:</strong> paredes, distância e interferência definem o comportamento após o sinal sair da antena.</div>
+        </div>
 
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <div class="flex justify-between text-[11px] font-bold mb-0.5">
-                  <span class="text-amz-red">2. Perda no Drop + Conectores (CTO ➔ Casa do Cliente):</span>
-                  <span id="val-isp-drop" class="font-mono-num text-amz-red font-extrabold">-1.0 dB</span>
-                </div>
-                <input id="inp-isp-drop" type="range" min="0.5" max="12" step="0.5" value="1.0" class="w-full cursor-pointer" />
-                <div class="flex justify-between text-[9px] font-mono-num text-slate-500">
-                  <span>-0.5 dB (Drop Perfeito)</span>
-                  <span>-1.5 dB (Normal)</span>
-                  <span>-6 dB (Fibra Dobrada)</span>
-                  <span>-12 dB (Conector Ruim)</span>
-                </div>
-              </div>
-            </div>
+        <!-- Quadro Comparativo Oficial -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
+                <th class="py-2.5 px-3 border-b border-slate-800 w-24">Unidade</th>
+                <th class="py-2.5 px-3 border-b border-slate-800">O que descreve</th>
+                <th class="py-2.5 px-3 border-b border-slate-800">Exemplo prático</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">
+              <tr class="bg-slate-950/60">
+                <td class="py-2.5 px-3 font-mono-num font-extrabold text-rose-300">dB</td>
+                <td class="py-2.5 px-3 font-semibold text-white">Ganho ou perda relativa (variação)</td>
+                <td class="py-2.5 px-3 text-slate-300">Perda de 3 dB no cabo ou -1 dB no cabo drop</td>
+              </tr>
+              <tr class="bg-slate-900/40">
+                <td class="py-2.5 px-3 font-mono-num font-extrabold text-sky-300">dBm</td>
+                <td class="py-2.5 px-3 font-semibold text-white">Potência absoluta de RF/óptica (ref. 1 mW)</td>
+                <td class="py-2.5 px-3 text-slate-300">TX de 17 dBm no AP, -50 dBm no Wi-Fi ou -19 dBm na ONU</td>
+              </tr>
+              <tr class="bg-slate-950/60">
+                <td class="py-2.5 px-3 font-mono-num font-extrabold text-indigo-300">dBi</td>
+                <td class="py-2.5 px-3 font-semibold text-white">Ganho/foco da antena em relação ao radiador isotrópico</td>
+                <td class="py-2.5 px-3 text-slate-300">Antena omnidirecional de 5 dBi</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-            <!-- Resultado Calculado em Tempo Real -->
-            <div class="bg-slate-900 text-white rounded-xl p-2 border border-slate-700 mb-1.5">
-              <div class="grid grid-cols-5 items-center text-center font-mono-num gap-1">
-                <div class="bg-slate-800 rounded p-1.5 border border-indigo-400/40">
-                  <div class="text-[8.5px] font-sans text-indigo-300 uppercase">Sinal na CTO</div>
-                  <div id="card-isp-cto" class="text-xs font-extrabold text-indigo-200">-19.0 dBm</div>
-                </div>
-                <div class="text-slate-400 font-extrabold text-xs">−</div>
-                <div class="bg-slate-800 rounded p-1.5 border border-amber-400/40">
-                  <div class="text-[8.5px] font-sans text-amber-300 uppercase">Perda no Drop</div>
-                  <div id="card-isp-drop" class="text-xs font-extrabold text-amber-300">1.0 dB</div>
-                </div>
-                <div class="text-slate-400 font-extrabold text-xs">=</div>
-                <div id="card-isp-onu-wrap" class="bg-emerald-900/70 rounded p-1.5 border border-emerald-400">
-                  <div class="text-[8.5px] font-sans text-emerald-300 uppercase font-bold">Chega na ONU</div>
-                  <div id="card-isp-onu" class="text-xs font-extrabold text-emerald-300">-20.0 dBm</div>
-                </div>
-              </div>
-              <div id="box-isp-diagnosis" class="mt-1.5 bg-slate-800/90 rounded-lg p-1.5 text-[10px] font-sans text-slate-200 leading-snug border border-slate-700"></div>
-            </div>
-          </div>
-
-          <!-- Tabela Rápida de Faixas de dBm na ONU (Casa do Cliente) -->
-          <div class="overflow-hidden rounded-lg border border-slate-300">
-            <table class="w-full text-left border-collapse text-[10px]">
-              <thead>
-                <tr class="bg-amz-navy text-white uppercase text-[9.5px]">
-                  <th class="py-1 px-2 border-r border-slate-600">Faixa na ONU (Casa)</th>
-                  <th class="py-1 px-2 border-r border-slate-600">Status do Sinal</th>
-                  <th class="py-1 px-2">Conduta Operacional no Suporte</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-200">
-                <tr class="bg-emerald-50/70">
-                  <td class="py-1 px-2 font-mono-num font-extrabold text-emerald-800 border-r border-slate-200">-16 a -25 dBm</td>
-                  <td class="py-1 px-2 font-bold text-emerald-900 border-r border-slate-200">● Padrão Saudável</td>
-                  <td class="py-1 px-2 text-slate-700">Sinal óptico excelente; se houver lentidão, analisar Wi-Fi (-50 vs -75 dBm).</td>
-                </tr>
-                <tr class="bg-amber-50/70">
-                  <td class="py-1 px-2 font-mono-num font-extrabold text-amber-800 border-r border-slate-200">-26 a -27 dBm</td>
-                  <td class="py-1 px-2 font-bold text-amber-900 border-r border-slate-200">▲ Atenuado (Alerta)</td>
-                  <td class="py-1 px-2 text-slate-700">Fora do padrão (em Uruará O.S. a partir de -26 dBm). Verificar ramal e agendar O.S.</td>
-                </tr>
-                <tr class="bg-rose-50/70">
-                  <td class="py-1 px-2 font-mono-num font-extrabold text-amz-red border-r border-slate-200">-28 a -32+ dBm</td>
-                  <td class="py-1 px-2 font-bold text-rose-900 border-r border-slate-200">🚨 Crítico / Quedas</td>
-                  <td class="py-1 px-2 text-slate-700">Risco iminente de LOS. Se CTO normal, reparo no drop/conector do cliente.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+        <div class="rounded-xl bg-sky-950/35 border border-sky-500/35 p-4 text-xs text-slate-200 leading-relaxed flex flex-wrap items-center justify-between gap-3">
+          <p class="max-w-2xl">
+            <strong class="text-sky-300">Síntese final:</strong> <strong class="text-white">dB</strong> descreve a variação, <strong class="text-white">dBm</strong> descreve a potência real e <strong class="text-white">dBi</strong> descreve o foco da antena. O objetivo do projeto sem fio é colocar a <strong class="text-white">quantidade certa de energia nos lugares certos</strong>.
+          </p>
+          <a href="#cap-1" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
+            ↑ Voltar ao topo
+          </a>
         </div>
       </section>
 
     </main>
-
-    <!-- RODAPÉ DE NAVEGAÇÃO ENTRE ETAPAS DO POP -->
-    <footer class="w-full bg-white rounded-xl border border-slate-200 px-3.5 py-1 flex items-center justify-between text-xs shrink-0" style="height: clamp(34px, 5.2vh, 42px);">
-      <div class="flex items-center gap-2 text-slate-500">
-        <span id="lbl-footer-step" class="font-bold text-amz-navy">Etapa 1 de 6</span>
-        <span class="hidden sm:inline">• 100% do conteúdo técnico das páginas 2 a 10 incluído (páginas 1, 11, 12 e 13 removidas)</span>
-      </div>
-      <div class="flex items-center gap-1.5">
-        <button id="btn-prev-step" class="px-2.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer disabled:opacity-40">← Anterior</button>
-        <button id="btn-next-step" class="px-2.5 py-0.5 rounded bg-amz-navy hover:bg-blue-900 text-white font-bold cursor-pointer">Próxima Etapa →</button>
-      </div>
-    </footer>
   </div>
 
   <script>
-    const ANTENNA_DATA = {
-      iso: {
-        title: '1. Radiador Isotrópico (Referência: 0 dBi)',
-        desc: 'Antena de referência teórica que irradia energia de radiofrequência igualmente em todas as direções — acima, abaixo e ao redor de si mesma. Fornece base consistente para comparar antenas reais.',
-        badge: 'Esfera 360° • 0 dBi'
-      },
-      omni: {
-        title: '2. Antena Omnidirecional (Típico: 2 a 5 dBi)',
-        desc: 'Dispersa mais energia horizontalmente ao seu redor, enquanto irradia menos energia diretamente acima e abaixo (como um balão pressionado no topo e na base).',
-        badge: 'Horizontal 360° • 2–5 dBi'
-      },
-      dir: {
-        title: '3. Antena Direcional (Típico: 8 a 20+ dBi)',
-        desc: 'Concentra mais energia em direção a uma área específica (como ao longo de um corredor ou ligação externa), criando um padrão de radiação mais estreito e focado.',
-        badge: 'Feixe Focado • 8–20+ dBi'
-      }
-    };
-
     const state = {
-      step: 1,
-      antType: 'iso',
       simDbm: -50,
       tx: 17,
       loss: 1,
@@ -1035,29 +717,6 @@
       ispCto: -19.0,
       ispDrop: 1.0
     };
-
-    function renderStep() {
-      for (let i = 1; i <= 7; i++) {
-        const panel = document.getElementById('step-' + i);
-        if (panel) {
-          panel.classList.toggle('hidden', i !== state.step);
-        }
-      }
-
-      document.querySelectorAll('.pop-tab-btn').forEach(btn => {
-        const s = parseInt(btn.dataset.step, 10);
-        if (s === state.step) {
-          btn.className = 'pop-tab-btn active-tab py-1 px-1 rounded-md text-[10.5px] text-center cursor-pointer truncate';
-        } else {
-          btn.className = 'pop-tab-btn py-1 px-1 rounded-md text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 text-center cursor-pointer truncate';
-        }
-      });
-
-      document.getElementById('lbl-footer-step').textContent = `Etapa ${state.step} de 7`;
-      document.getElementById('btn-prev-step').disabled = (state.step === 1);
-      document.getElementById('btn-next-step').textContent =
-        state.step === 7 ? 'Voltar ao Início ↺' : 'Próxima Etapa →';
-    }
 
     function renderDbmSimulator() {
       const val = state.simDbm;
@@ -1068,38 +727,18 @@
       lbl.textContent = `${val} dBm`;
 
       if (val >= -55) {
-        lbl.className = 'font-mono-num text-xs font-extrabold px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300';
-        box.innerHTML = `<strong class="text-emerald-800">● Sinal Forte e Excelente (${val} dBm):</strong> Mais próximo de zero! Um cliente que recebe -50 dBm tem sinal significativamente mais forte que -75 dBm (<span class="font-mono-num">${mw.toExponential(2)} mW</span>).`;
+        lbl.className = 'font-mono-num text-xs font-extrabold px-2.5 py-1 rounded-lg bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
+        box.innerHTML = `<strong class="text-emerald-300">Sinal Forte e Excelente (${val} dBm):</strong> Muito próximo de zero — potência real de <span class="font-mono-num text-white">${mw.toExponential(2)} mW</span>. Ideal para máxima estabilidade e velocidade no Wi-Fi.`;
       } else if (val >= -67) {
-        lbl.className = 'font-mono-num text-xs font-extrabold px-2 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-300';
-        box.innerHTML = `<strong class="text-blue-800">● Sinal Bom / Operacional (${val} dBm):</strong> Sinal adequado após atenuação natural do ambiente.`;
+        lbl.className = 'font-mono-num text-xs font-extrabold px-2.5 py-1 rounded-lg bg-sky-950/70 text-sky-300 border border-sky-500/40';
+        box.innerHTML = `<strong class="text-sky-300">Sinal Bom / Operacional (${val} dBm):</strong> Faixa saudável de operação após atenuação normal do ambiente (<span class="font-mono-num text-white">${mw.toExponential(2)} mW</span>).`;
       } else if (val >= -74) {
-        lbl.className = 'font-mono-num text-xs font-extrabold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300';
-        box.innerHTML = `<strong class="text-amber-800">● Sinal Fraco / Atenuado (${val} dBm):</strong> Mais distante de zero. Sujeito a queda de desempenho pela distância/obstáculos.`;
+        lbl.className = 'font-mono-num text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-950/70 text-amber-300 border border-amber-500/40';
+        box.innerHTML = `<strong class="text-amber-300">Sinal Fraco / Atenuado (${val} dBm):</strong> Mais distante de zero (<span class="font-mono-num text-white">${mw.toExponential(2)} mW</span>). Sujeito a queda de taxa e instabilidade por paredes ou distância.`;
       } else {
-        lbl.className = 'font-mono-num text-xs font-extrabold px-2 py-0.5 rounded bg-rose-100 text-rose-900 border border-rose-300';
-        box.innerHTML = `<strong class="text-amz-red">● Sinal Muito Fraco (${val} dBm):</strong> Em -75 dBm ou menos, a potência é drasticamente menor que em -50 dBm.`;
+        lbl.className = 'font-mono-num text-xs font-extrabold px-2.5 py-1 rounded-lg bg-rose-950/70 text-rose-300 border border-rose-500/40';
+        box.innerHTML = `<strong class="text-rose-300">Sinal Crítico / Muito Fraco (${val} dBm):</strong> Em -75 dBm ou menos (<span class="font-mono-num text-white">${mw.toExponential(2)} mW</span>), a potência recebida é drasticamente inferior à de -50 dBm, causando travamentos e desconexões.`;
       }
-    }
-
-    function renderAntennaSelector() {
-      document.querySelectorAll('.ant-btn').forEach(btn => {
-        const isAct = btn.dataset.ant === state.antType;
-        if (isAct) {
-          btn.className = 'ant-btn bg-amz-navy text-white rounded-lg p-1.5 text-left border border-amz-navy cursor-pointer transition';
-        } else {
-          btn.className = 'ant-btn bg-slate-50 text-slate-800 hover:bg-slate-100 rounded-lg p-1.5 text-left border border-slate-300 cursor-pointer transition';
-        }
-      });
-
-      const info = ANTENNA_DATA[state.antType];
-      document.getElementById('ant-detail-box').innerHTML = `
-        <div class="flex items-center justify-between mb-0.5">
-          <span class="font-extrabold text-[11px] text-amz-navy uppercase">${info.title}</span>
-          <span class="text-[9.5px] bg-indigo-100 text-indigo-900 px-1.5 py-0.2 rounded font-mono-num font-bold">${info.badge}</span>
-        </div>
-        <p class="text-[10.5px] text-slate-700 leading-snug">${info.desc}</p>
-      `;
     }
 
     function renderEirpCalculator() {
@@ -1118,7 +757,7 @@
       document.getElementById('card-eirp').textContent = `${eirp} dBm`;
 
       document.getElementById('lbl-eirp-mw').innerHTML =
-        `Potência que chega na antena: <strong>${atAntenna} dBm</strong> • Potência irradiada efetiva (EIRP): <strong>${eirp} dBm (${eirpMw} mW)</strong>`;
+        `Chega na antena: <strong class="text-white font-mono-num">${atAntenna} dBm</strong> &nbsp;•&nbsp; Potência irradiada efetiva (EIRP): <strong class="text-emerald-300 font-mono-num">${eirp} dBm (${eirpMw} mW)</strong>`;
     }
 
     function renderIspSimulator() {
@@ -1136,115 +775,62 @@
       const onuEl = document.getElementById('card-isp-onu');
       const diag = document.getElementById('box-isp-diagnosis');
 
+      const ctoWeak = cto <= -24.5;
+      const dropHigh = drop > 2.0;
+
       if (onuRx >= -25.0) {
-        wrap.className = 'bg-emerald-900/70 rounded p-1.5 border border-emerald-400';
-        onuEl.className = 'text-xs font-extrabold text-emerald-300';
-        diag.innerHTML = `<strong class="text-emerald-300">● Sinal Óptico Dentro do Padrão (${onuRx.toFixed(1)} dBm):</strong> A CTO entrega <strong>${cto.toFixed(1)} dBm</strong> no poste e o cabo drop perde apenas <strong>${drop.toFixed(1)} dB</strong> até a residência. Fibra saudável! Se o cliente reclamar de lentidão, verifique o nível de dBm do Wi-Fi (-50 dBm perto vs -75 dBm longe).`;
-      } else if (cto <= -24.5) {
-        wrap.className = 'bg-rose-900/70 rounded p-1.5 border border-rose-400';
-        onuEl.className = 'text-xs font-extrabold text-rose-300';
-        diag.innerHTML = `<strong class="text-amber-300">🚨 Atenuação Externa na CTO / Ramal (CTO: ${cto.toFixed(1)} dBm ➔ ONU: ${onuRx.toFixed(1)} dBm):</strong> O sinal já chega fraco na caixa CTO do poste! No PuTTY (<span class="font-mono-num">show pon power onu-rx</span>), todos os vizinhos desta CTO estarão atenuados. Acionar manutenção de rede externa.`;
+        wrap.className = 'rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2';
+        onuEl.className = 'text-xs sm:text-sm font-extrabold text-emerald-300';
+        const dropWarn = dropHigh
+          ? ` <span class="text-amber-300">(Observação: embora a ONU ainda esteja dentro do limite, a perda de -${drop.toFixed(1)} dB no drop está acima do ideal de 0,5 a 1,5 dB.)</span>`
+          : '';
+        diag.innerHTML = `<strong class="text-emerald-300">Sinal Óptico Dentro do Padrão (${onuRx.toFixed(1)} dBm):</strong> A CTO entrega <strong>${cto.toFixed(1)} dBm</strong> e o drop perde <strong>-${drop.toFixed(1)} dB</strong> até a residência.${dropWarn} Se houver relato de lentidão, analise o Wi-Fi (-50 vs -75 dBm).`;
+      } else if (ctoWeak && dropHigh) {
+        wrap.className = 'rounded-lg bg-rose-950/70 border border-rose-500/60 p-2';
+        onuEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
+        diag.innerHTML = `<strong class="text-rose-300">Falha Combinada — CTO Atenuada + Perda Excessiva no Drop (CTO: ${cto.toFixed(1)} dBm → ONU: ${onuRx.toFixed(1)} dBm):</strong> Além de o sinal já chegar fraco na CTO do poste, há perda acima do normal (<strong>-${drop.toFixed(1)} dB</strong>) no drop até a residência. Validar ramal no PuTTY (<code class="font-mono-num text-sky-300">show pon power onu-rx</code>) e verificar também o drop/conectores do cliente.`;
+      } else if (ctoWeak) {
+        wrap.className = 'rounded-lg bg-rose-950/70 border border-rose-500/60 p-2';
+        onuEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
+        diag.innerHTML = `<strong class="text-amber-300">Atenuação Externa na CTO / Ramal (CTO: ${cto.toFixed(1)} dBm → ONU: ${onuRx.toFixed(1)} dBm):</strong> O sinal já chega fraco na CTO do poste, mesmo com perda normal no drop. No PuTTY (<code class="font-mono-num text-sky-300">show pon power onu-rx</code>), os vizinhos da mesma CTO também estarão atenuados — acionar manutenção de rede externa.`;
       } else {
-        wrap.className = 'bg-rose-900/70 rounded p-1.5 border border-rose-400';
-        onuEl.className = 'text-xs font-extrabold text-rose-300';
-        diag.innerHTML = `<strong class="text-rose-300">▲ Problema Individual no Drop / Casa do Cliente (CTO: ${cto.toFixed(1)} dBm ➔ ONU: ${onuRx.toFixed(1)} dBm):</strong> O sinal na CTO está bom, mas há perda excessiva de <strong>-${drop.toFixed(1)} dB</strong> no caminho até a casa (fibra drop dobrada, conector sujo ou cordão danificado). Abrir <strong>O.S. de Visita Técnica</strong>!`;
+        wrap.className = 'rounded-lg bg-rose-950/70 border border-rose-500/60 p-2';
+        onuEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
+        diag.innerHTML = `<strong class="text-rose-300">Atenuação Individual no Drop / Casa do Cliente (CTO: ${cto.toFixed(1)} dBm → ONU: ${onuRx.toFixed(1)} dBm):</strong> O sinal na CTO está saudável, mas há perda excessiva de <strong>-${drop.toFixed(1)} dB</strong> até a ONU (fibra dobrada, conector sujo ou cordão danificado). Abrir <strong>O.S. de Visita Técnica</strong>.`;
       }
     }
 
-    function openFullPopInNewTab() {
-      const htmlContent = `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <title>POP-RF-01 — dB vs. dBm vs. dBi: Entendendo a Potência de RF antes de projetar Wi-Fi</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"><\/script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <style>body { font-family: 'Inter', sans-serif; background: #F8FAFC; color: #0F2342; }</style>
-</head>
-<body class="p-8 max-w-4xl mx-auto space-y-6">
-  <header class="bg-[#132B4B] text-white p-6 rounded-2xl shadow">
-    <div class="text-xs font-extrabold uppercase text-sky-300">Procedimento Operacional Padrão • POP-RF-01</div>
-    <h1 class="text-2xl font-extrabold mt-1">dB vs. dBm vs. dBi: Entendendo a potência de RF antes de projetar Wi-Fi</h1>
-    <p class="text-xs text-slate-300 mt-1">Conteúdo Técnico Integral (Páginas 2 a 10) com Fluxogramas Operacionais</p>
-  </header>
+    function initScrollSpy() {
+      const chapters = Array.from(document.querySelectorAll('section[data-chapter]'));
+      const links = Array.from(document.querySelectorAll('#toc-nav a[data-toc]'));
+      if (!chapters.length || !links.length) return;
 
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">Introdução: O que exatamente estamos medindo?</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">O Wi-Fi é frequentemente discutido em termos de cobertura: o alcance de um ponto de acesso, se o sinal é forte o suficiente ou se outro ponto de acesso é necessário. Termos como <strong>dB, dBm e dBi</strong> aparecem constantemente em projetos sem fio. Eles parecem semelhantes, estão intimamente relacionados e são frequentemente usados nos mesmos cálculos, mas descrevem coisas muito diferentes.</p>
-    <p class="text-sm text-slate-700 leading-relaxed">Um ponto de acesso Wi-Fi comunica-se transmitindo energia de radiofrequência (RF), que possui diversas características: <strong>Frequência</strong> (quantos ciclos a onda completa por segundo: 2.4 GHz, 5 GHz, 6 GHz), <strong>Comprimento de onda</strong> (a distância física representada por um ciclo completo) e <strong>Potência</strong> (a quantidade de energia de RF transmitida). Um sinal de 5 GHz não se torna de 6 GHz simplesmente porque aumentamos sua potência. Da mesma forma, alterar o ganho da antena não altera a frequência ou o comprimento de onda. A potência indica <em>quanta energia está envolvida</em>, enquanto a antena influencia <em>como essa energia é distribuída pelo espaço</em>.</p>
-  </section>
+      const setActive = (id) => {
+        links.forEach(a => a.classList.toggle('active', a.dataset.toc === id));
+      };
 
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">1. dB: Medindo uma diferença (dB = 10 × log₁₀(P₂/P₁))</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">Um <strong>decibel (dB)</strong> não é uma medida absoluta de potência de RF. Ele expressa a relação entre dois valores, permitindo descrever um ganho, uma perda ou uma mudança relativa: um cabo pode introduzir uma perda de 3 dB; um amplificador pode fornecer um ganho de 6 dB; um sinal pode ser 10 dB mais forte que outro. Se um cabo causa perda de 3 dB, sabemos que o sinal ficou 3 dB mais fraco, mas não sabemos qual era a intensidade antes nem depois. Para isso precisamos do <strong>dBm</strong>.</p>
-  </section>
+      const observer = new IntersectionObserver((entries) => {
+        const visible = entries
+          .filter(e => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length) {
+          setActive(visible[0].target.dataset.chapter);
+        }
+      }, { rootMargin: '-10% 0px -65% 0px', threshold: 0.05 });
 
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">2. dBm: Medindo a potência real de RF (dBm = 10 × log₁₀(P / 1 mW))</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">O <strong>dBm</strong> expressa a potência absoluta de RF em relação a <strong>1 miliwatt (1 mW)</strong>. É usado para descrever: potência de transmissão do ponto de acesso, intensidade do sinal recebido, níveis de ruído e sensibilidade do receptor. Escala logarítmica (+10 dB = 10× na potência): <strong>0 dBm = 1 mW</strong>, <strong>10 dBm = 10 mW</strong>, <strong>20 dBm = 100 mW</strong>, <strong>30 dBm = 1 W</strong>.</p>
-    <p class="text-sm text-slate-700 leading-relaxed"><strong>Regra importante: Um valor em dBm mais próximo de zero representa um sinal mais forte.</strong> O sinal negativo significa apenas que a potência medida é menor que 1 mW (0 dBm = 1 mW; -50 dBm = muito menos que 1 mW; -75 dBm = potência ainda menor que -50 dBm). Portanto: <strong>-50 dBm é bom e mais forte. -75 dBm é mais fraco.</strong></p>
-  </section>
-
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">3 &amp; 4. dBi: Medindo o ganho da antena (O ganho não gera mais potência de RF)</h2>
-    <p class="text-sm text-slate-700 leading-relaxed">O <strong>dBi</strong> descreve o ganho de uma antena em comparação com um radiador isotrópico ideal (0 dBi). Uma antena omnidirecional (2–5 dBi) dispersa mais energia horizontalmente ao redor e menos acima/abaixo; uma antena direcional (8–20+ dBi) concentra mais energia em uma direção específica. Quando uma antena tem 6 dBi, na direção de maior intensidade o sinal é 6 dB mais forte que na referência isotrópica considerando a mesma potência de entrada.</p>
-    <p class="text-sm text-slate-700 leading-relaxed"><strong>Analogia do balão:</strong> Apertar um balão esférico faz com que ele se expanda para fora mantendo a mesma quantidade de ar redistribuída. Maior ganho em uma direção significa menos radiação em outras direções. <strong>Ganho passivo (antena)</strong> redistribui a potência existente; <strong>ganho ativo (amplificador)</strong> usa fonte de alimentação própria para adicionar potência. Já em <strong>Ponto de acesso → Cabo → Conector → Antena</strong>, ocorrem perdas reais (ex: 17 dBm no rádio com 1 dB de perda no cabo = 16 dBm na antena).</p>
-  </section>
-
-  <section class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">5, 6 &amp; 7. Combinando dB, dBm e dBi — EIRP, Design de Wi-Fi e Resumo</h2>
-    <p class="text-sm text-slate-700 leading-relaxed"><strong>EIRP = Potência de Transmissão − Perdas do Sistema + Ganho da Antena</strong>. Exemplo: <strong>17 dBm − 1 dB + 5 dBi = 21 dBm EIRP</strong>. O próprio AP ainda produz 17 dBm, mas na direção principal equivale a um radiador isotrópico de 21 dBm.</p>
-    <p class="text-sm text-slate-700 leading-relaxed">No design de Wi-Fi, 4 fatores atuam juntos: potência de transmissão, perdas do sistema, ganho/padrão da antena e ambiente físico. O objetivo é colocar a quantidade certa de energia de RF nos lugares certos. Em resumo: <strong>dB descreve a variação • dBm descreve a potência de RF real • dBi descreve o ganho da antena.</strong></p>
-  </section>
-
-  <section class="bg-white p-6 rounded-xl border border-emerald-300 shadow-sm space-y-3">
-    <h2 class="text-lg font-extrabold text-[#132B4B]">Aplicação Prática em ISP: O dBm na CTO (Poste) e na Casa do Cliente (ONU &amp; Wi-Fi)</h2>
-    <p class="text-sm text-slate-700 leading-relaxed"><strong>1. Na Saída da OLT e Caminho até a CTO:</strong> A porta PON da OLT transmite luz laser em potência positiva (tipicamente <strong>+3 dBm a +7 dBm</strong>). Ao passar pela fibra tronco e pelas divisões dos splitters ópticos (1:8 / 1:16), o sinal sofre atenuação (dB) e chega na <strong>CTO (Caixa de Terminação Óptica no poste)</strong> entre <strong>-15 dBm e -22 dBm</strong>.</p>
-    <p class="text-sm text-slate-700 leading-relaxed"><strong>2. Da CTO até a Casa do Cliente (ONU RX):</strong> O cabo drop óptico que sai da CTO até a residência do cliente (passando pelos conectores e roseta/PTO) acrescenta uma perda pequena de <strong>0,5 dB a 1,5 dB</strong> quando bem instalado. Assim, a potência que chega na <strong>ONU dentro da casa do cliente</strong> fica no padrão operacional entre <strong>-16 dBm e -25 dBm</strong> (sinais de <strong>-26 dBm ou piores</strong> indicam atenuação e exigem abertura de O.S.).</p>
-    <p class="text-sm text-slate-700 leading-relaxed"><strong>3. Diagnóstico Comparativo (CTO vs. Casa):</strong> Se a CTO (e os vizinhos da mesma PON) estão com <strong>-19 dBm</strong> e apenas a ONU do cliente está com <strong>-28 dBm</strong>, a perda está no cabo drop ou conector da casa do cliente. Se todas as ONUs da CTO estão com <strong>-28 dBm</strong>, a falha está na rede externa (tronco/splitter da CTO). E dentro da casa, a ONU transmite o Wi-Fi em RF (+17 a +20 dBm), chegando forte aos celulares próximos (<strong>-50 dBm</strong>) e mais fraco nos cômodos distantes (<strong>-75 dBm</strong>).</p>
-  </section>
-</body>
-</html>`;
-      const blob = new Blob([htmlContent], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
+      chapters.forEach(sec => observer.observe(sec));
+      links.forEach(a => a.addEventListener('click', () => setActive(a.dataset.toc)));
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-      renderStep();
       renderDbmSimulator();
-      renderAntennaSelector();
       renderEirpCalculator();
       renderIspSimulator();
-
-      document.querySelectorAll('.pop-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.step = parseInt(btn.dataset.step, 10);
-          renderStep();
-        });
-      });
-
-      document.getElementById('btn-prev-step').addEventListener('click', () => {
-        if (state.step > 1) {
-          state.step--;
-          renderStep();
-        }
-      });
-      document.getElementById('btn-next-step').addEventListener('click', () => {
-        state.step = state.step < 7 ? state.step + 1 : 1;
-        renderStep();
-      });
+      initScrollSpy();
 
       document.getElementById('rng-dbm').addEventListener('input', (e) => {
         state.simDbm = parseInt(e.target.value, 10);
         renderDbmSimulator();
-      });
-
-      document.querySelectorAll('.ant-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.antType = btn.dataset.ant;
-          renderAntennaSelector();
-        });
       });
 
       ['inp-tx', 'inp-loss', 'inp-gain'].forEach(id => {
@@ -1255,6 +841,7 @@
           renderEirpCalculator();
         });
       });
+
       document.getElementById('btn-reset-eirp').addEventListener('click', () => {
         state.tx = 17;
         state.loss = 1;
@@ -1280,13 +867,6 @@
         document.getElementById('inp-isp-drop').value = '1.0';
         renderIspSimulator();
       });
-
-      document.getElementById('btn-jump-isp').addEventListener('click', () => {
-        state.step = 7;
-        renderStep();
-      });
-
-      document.getElementById('btn-open-full-pop').addEventListener('click', openFullPopInNewTab);
     });
   </script>
 </body>
