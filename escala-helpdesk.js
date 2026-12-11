@@ -1,5 +1,6 @@
 import {
   doc,
+  getDoc,
   onSnapshot,
   setDoc,
   updateDoc,
@@ -13,13 +14,14 @@ const MONTHS_CONFIG = [
 ];
 
 const DOW_LETTERS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-const MONTH_SHORT = { 10: 'Nov', 11: 'Dez' };
-const MONTH_FULL = { 10: 'Novembro', 11: 'Dezembro' };
+const MONTH_SHORT = { 0: 'Jan', 1: 'Fev', 2: 'Mar', 3: 'Abr', 4: 'Mai', 5: 'Jun', 6: 'Jul', 7: 'Ago', 8: 'Set', 9: 'Out', 10: 'Nov', 11: 'Dez' };
+const MONTH_FULL = { 0: 'Janeiro', 1: 'Fevereiro', 2: 'Março', 3: 'Abril', 4: 'Maio', 5: 'Junho', 6: 'Julho', 7: 'Agosto', 8: 'Setembro', 9: 'Outubro', 10: 'Novembro', 11: 'Dezembro' };
 
 const HEARTBEAT_MS = 25000;
 const LOCK_TIMEOUT_MS = 90000;
 const OBSERVER_TIMEOUT_MS = 120000;
 const MAX_APPROVED_HISTORY = 200;
+const MAX_FEMALE_SUNDAYS_PER_COMPETENCE = 2;
 
 const SHIFT_HOURS = {
   M: '07:00 às 16:24',
@@ -52,16 +54,16 @@ const SECTORS = {
     shifts: ['M', 'Inter', 'N'],
     hasTeam: true,
     staff: [
-      { id: 'hd1', team: '01', turno: 'M', name: 'Lucas Mota Bentes' },
-      { id: 'hd2', team: '01', turno: 'Inter', name: 'Iane Brito de Azevedo' },
-      { id: 'hd3', team: '01', turno: 'N', name: 'Rodolfo Tavares da Silva' },
-      { id: 'hd4', team: '01', turno: 'N', name: 'Luis Henrique Leal Amaral' },
-      { id: 'hd5', team: '01', turno: 'N', name: 'Giovanna Seixas Galvao' },
-      { id: 'hd6', team: '02', turno: 'M', name: 'Murilo Marinho Costa' },
-      { id: 'hd7', team: '02', turno: 'Inter', name: 'Matheus de Medeiros Tavares' },
-      { id: 'hd8', team: '02→01', turno: 'N→Inter', name: 'Domingos Azevedo Farias' },
-      { id: 'hd9', team: '02', turno: 'N', name: 'Juan Victor Sousa dos Santos' },
-      { id: 'hd10', team: '02', turno: 'N', name: 'Jesue Rebelo Da Silva' }
+      { id: 'hd1', team: '01', turno: 'M', name: 'Lucas Mota Bentes', gender: 'M' },
+      { id: 'hd2', team: '01', turno: 'Inter', name: 'Iane Brito de Azevedo', gender: 'F' },
+      { id: 'hd3', team: '01', turno: 'N', name: 'Rodolfo Tavares da Silva', gender: 'M' },
+      { id: 'hd4', team: '01', turno: 'N', name: 'Luis Henrique Leal Amaral', gender: 'M' },
+      { id: 'hd5', team: '01', turno: 'N', name: 'Giovanna Seixas Galvao', gender: 'F' },
+      { id: 'hd6', team: '02', turno: 'M', name: 'Murilo Marinho Costa', gender: 'M' },
+      { id: 'hd7', team: '02', turno: 'Inter', name: 'Matheus de Medeiros Tavares', gender: 'M' },
+      { id: 'hd8', team: '02→01', turno: 'N→Inter', name: 'Domingos Azevedo Farias', gender: 'M' },
+      { id: 'hd9', team: '02', turno: 'N', name: 'Juan Victor Sousa dos Santos', gender: 'M' },
+      { id: 'hd10', team: '02', turno: 'N', name: 'Jesue Rebelo Da Silva', gender: 'M' }
     ]
   },
   teleoperadores: {
@@ -71,12 +73,12 @@ const SECTORS = {
     shifts: ['M1', 'M2', 'Inter1', 'Inter2', 'N1', 'Madrugada'],
     hasTeam: false,
     staff: [
-      { id: 'tp1', turno: 'Madrugada', name: 'Lucas Lobato da Fonseca' },
-      { id: 'tp2', turno: 'M1', name: 'Antonio David Palheta de Freitas' },
-      { id: 'tp3', turno: 'M2', name: 'Matheus Jovino da Costa Rodrigues' },
-      { id: 'tp4', turno: 'Inter1', name: 'Evely da Silva Castro' },
-      { id: 'tp5', turno: 'Inter2', name: 'Jean Batista Silva' },
-      { id: 'tp6', turno: 'N1', name: 'Vitoria Nogueira da Silva' }
+      { id: 'tp1', turno: 'Madrugada', name: 'Lucas Lobato da Fonseca', gender: 'M' },
+      { id: 'tp2', turno: 'M1', name: 'Antonio David Palheta de Freitas', gender: 'M' },
+      { id: 'tp3', turno: 'M2', name: 'Matheus Jovino da Costa Rodrigues', gender: 'M' },
+      { id: 'tp4', turno: 'Inter1', name: 'Evely da Silva Castro', gender: 'F' },
+      { id: 'tp5', turno: 'Inter2', name: 'Jean Batista Silva', gender: 'M' },
+      { id: 'tp6', turno: 'N1', name: 'Vitoria Nogueira da Silva', gender: 'F' }
     ]
   },
   sucesso_cliente: {
@@ -86,13 +88,13 @@ const SECTORS = {
     shifts: ['Comercial'],
     hasTeam: false,
     staff: [
-      { id: 'cs1', turno: 'Comercial', name: 'Adria Tamiles Lima Paulo' },
-      { id: 'cs2', turno: 'Comercial', name: 'Geraldo Figueira dos Santos' },
-      { id: 'cs3', turno: 'Comercial', name: 'Gisele Paz Alves' },
-      { id: 'cs4', turno: 'Comercial', name: 'José Neto Lemos Nascimento' },
-      { id: 'cs5', turno: 'Comercial', name: 'Phelipe Cunha Moreira' },
-      { id: 'cs6', turno: 'Comercial', name: 'Raíssa Victória Palheta de Freitas' },
-      { id: 'cs7', turno: 'Comercial', name: 'Rosenilda Vieira Lima' }
+      { id: 'cs1', turno: 'Comercial', name: 'Adria Tamiles Lima Paulo', gender: 'F' },
+      { id: 'cs2', turno: 'Comercial', name: 'Geraldo Figueira dos Santos', gender: 'M' },
+      { id: 'cs3', turno: 'Comercial', name: 'Gisele Paz Alves', gender: 'F' },
+      { id: 'cs4', turno: 'Comercial', name: 'José Neto Lemos Nascimento', gender: 'M' },
+      { id: 'cs5', turno: 'Comercial', name: 'Phelipe Cunha Moreira', gender: 'M' },
+      { id: 'cs6', turno: 'Comercial', name: 'Raíssa Victória Palheta de Freitas', gender: 'F' },
+      { id: 'cs7', turno: 'Comercial', name: 'Rosenilda Vieira Lima', gender: 'F' }
     ]
   },
   lideranca: {
@@ -102,9 +104,9 @@ const SECTORS = {
     shifts: ['M', 'N', 'Comercial'],
     hasTeam: false,
     staff: [
-      { id: 'ld1', turno: 'M', name: 'Micael Alexander' },
-      { id: 'ld2', turno: 'N', name: 'Leonardo Sarmento' },
-      { id: 'ld3', turno: 'Comercial', name: 'Lucas Gabriel Vieira Batisa' }
+      { id: 'ld1', turno: 'M', name: 'Micael Alexander', gender: 'M' },
+      { id: 'ld2', turno: 'N', name: 'Leonardo Sarmento', gender: 'M' },
+      { id: 'ld3', turno: 'Comercial', name: 'Lucas Gabriel Vieira Batisa', gender: 'M' }
     ]
   }
 };
@@ -205,6 +207,19 @@ function getGoogleWeekNumber(year, month, day) {
   return Math.floor((dayOfYear - 1 + jan1Dow) / 7) + 1;
 }
 
+function getAdjacentMonthInfo(year, month, delta) {
+  const dt = new Date(year, month + delta, 1);
+  const y = dt.getFullYear();
+  const m = dt.getMonth();
+  const daysCount = new Date(y, m + 1, 0).getDate();
+  return {
+    key: `${y}-${String(m + 1).padStart(2, '0')}`,
+    year: y,
+    month: m,
+    daysCount
+  };
+}
+
 function buildMonthDays(monthCfg) {
   const days = [];
   for (let d = 1; d <= monthCfg.daysCount; d++) {
@@ -222,6 +237,90 @@ function buildMonthDays(monthCfg) {
     });
   }
   return days;
+}
+
+// Avalia a regra: Mulher pode trabalhar (somente código 'E') no máximo 2 domingos por competência (21 a 20).
+// HE (Hora Extra 100%) NÃO entra na contagem.
+function evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, neighborGrids) {
+  const prevInfo = getAdjacentMonthInfo(monthCfg.year, monthCfg.month, -1);
+  const nextInfo = getAdjacentMonthInfo(monthCfg.year, monthCfg.month, +1);
+
+  const prevGrid = neighborGrids?.prev || {};
+  const nextGrid = neighborGrids?.next || {};
+
+  const comp1Label = `21/${String(prevInfo.month + 1).padStart(2, '0')} a 20/${String(monthCfg.month + 1).padStart(2, '0')}`;
+  const comp2Label = `21/${String(monthCfg.month + 1).padStart(2, '0')} a 20/${String(nextInfo.month + 1).padStart(2, '0')}`;
+
+  const violations = [];
+  const violatedCells = {}; // key: `${staffId}_${dayKey}` -> msg
+  const violatedStaff = {}; // key: staffId -> array de detalhes
+
+  const collectWorkedSundays = (gridObj, staffId, y, m, startD, endD, isCurrentMonth) => {
+    const pSched = (gridObj && gridObj[staffId]) || {};
+    const list = [];
+    for (let d = startD; d <= endD; d++) {
+      if (new Date(y, m, d).getDay() !== 0) continue;
+      const dk = String(d).padStart(2, '0');
+      if (pSched[dk] === 'E') {
+        list.push({
+          dayKey: dk,
+          dateLabel: `${dk}/${String(m + 1).padStart(2, '0')}`,
+          isCurrentMonth
+        });
+      }
+    }
+    return list;
+  };
+
+  sectorCfg.staff.forEach(person => {
+    if (person.gender !== 'F') return;
+
+    // Competência 1: 21/(mês anterior) a 20/(mês atual)
+    const c1Prev = collectWorkedSundays(prevGrid, person.id, prevInfo.year, prevInfo.month, 21, prevInfo.daysCount, false);
+    const c1Curr = collectWorkedSundays(activeGrid, person.id, monthCfg.year, monthCfg.month, 1, Math.min(20, monthCfg.daysCount), true);
+    const c1All = [...c1Prev, ...c1Curr];
+
+    if (c1All.length > MAX_FEMALE_SUNDAYS_PER_COMPETENCE) {
+      const detail = {
+        staffId: person.id,
+        staffName: person.name,
+        compLabel: comp1Label,
+        count: c1All.length,
+        dates: c1All.map(x => x.dateLabel)
+      };
+      violations.push(detail);
+      if (!violatedStaff[person.id]) violatedStaff[person.id] = [];
+      violatedStaff[person.id].push(detail);
+      c1Curr.forEach(item => {
+        violatedCells[`${person.id}_${item.dayKey}`] =
+          `Regra Violada: ${c1All.length} domingos (E) na competência ${comp1Label} (${detail.dates.join(', ')}). Limite: ${MAX_FEMALE_SUNDAYS_PER_COMPETENCE}.`;
+      });
+    }
+
+    // Competência 2: 21/(mês atual) a 20/(próximo mês)
+    const c2Curr = collectWorkedSundays(activeGrid, person.id, monthCfg.year, monthCfg.month, 21, monthCfg.daysCount, true);
+    const c2Next = collectWorkedSundays(nextGrid, person.id, nextInfo.year, nextInfo.month, 1, Math.min(20, nextInfo.daysCount), false);
+    const c2All = [...c2Curr, ...c2Next];
+
+    if (c2All.length > MAX_FEMALE_SUNDAYS_PER_COMPETENCE) {
+      const detail = {
+        staffId: person.id,
+        staffName: person.name,
+        compLabel: comp2Label,
+        count: c2All.length,
+        dates: c2All.map(x => x.dateLabel)
+      };
+      violations.push(detail);
+      if (!violatedStaff[person.id]) violatedStaff[person.id] = [];
+      violatedStaff[person.id].push(detail);
+      c2Curr.forEach(item => {
+        violatedCells[`${person.id}_${item.dayKey}`] =
+          `Regra Violada: ${c2All.length} domingos (E) na competência ${comp2Label} (${detail.dates.join(', ')}). Limite: ${MAX_FEMALE_SUNDAYS_PER_COMPETENCE}.`;
+      });
+    }
+  });
+
+  return { violations, violatedCells, violatedStaff };
 }
 
 function getWeekRanges(days) {
@@ -569,6 +668,7 @@ export function initEscalaHelpdesk({
   let clockCheckTimer = null;
   let observerTimer = null;
   let lastOpBlockedState = false;
+  let neighborFetchToken = 0;
 
   const state = {
     sector: initialSector,
@@ -578,11 +678,12 @@ export function initEscalaHelpdesk({
     codeFilter: null,
     shiftFilter: null,
     selectedDayKey: String(Math.min(new Date().getDate(), 31)).padStart(2, '0'),
-    focusedCell: null, // { staffId, dayKey } — navegação por setas/clique
-    hoveredCell: null, // { staffId, dayKey } — mouse em cima
+    focusedCell: null,
+    hoveredCell: null,
     docExists: false,
     officialGrid: {},
     draftGrid: null,
+    neighborGrids: { prev: {}, next: {} },
     hasPendingDraft: false,
     editSession: null,
     observers: {},
@@ -607,6 +708,9 @@ export function initEscalaHelpdesk({
 
       <!-- Notificação ao vivo de edição / trava / convite / manutenção (somente Líderes) -->
       <div id="esc-collab-bar" class="hidden rounded-xl border px-4 py-3 text-xs space-y-2"></div>
+
+      <!-- Alerta Visual de Regra Violada (Mulher > 2 domingos 'E' na competência 21 a 20) -->
+      <div id="esc-rule-alert" class="hidden rounded-xl border border-rose-500/60 bg-rose-950/45 px-4 py-3 text-xs text-rose-100 space-y-1.5"></div>
 
       <!-- Barra principal -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
@@ -729,6 +833,10 @@ export function initEscalaHelpdesk({
                     <span class="w-3 h-3 rounded bg-amber-900/70 border border-amber-400/50 shrink-0"></span>
                     <span>Limite 7º dia (7, 14, 21, 28)</span>
                   </div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded bg-rose-600/30 ring-1 ring-rose-400 shrink-0"></span>
+                    <span>Regra Violada (&gt;2 dom. E)</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -794,6 +902,7 @@ export function initEscalaHelpdesk({
   const saveStatusEl = container.querySelector('#esc-save-status');
   const prodBannerEl = container.querySelector('#esc-prod-banner');
   const collabBarEl = container.querySelector('#esc-collab-bar');
+  const ruleAlertEl = container.querySelector('#esc-rule-alert');
   const agentNoticeEl = container.querySelector('#esc-agent-notice');
   const blurTargetEl = container.querySelector('#esc-content-blur-target');
   const overlayEl = container.querySelector('#esc-content-overlay');
@@ -941,6 +1050,48 @@ export function initEscalaHelpdesk({
       clearInterval(observerTimer);
       observerTimer = null;
       state.lastPingDocKey = '';
+    }
+  }
+
+  // Carrega mês anterior e próximo em segundo plano para somar domingos na competência 21 a 20
+  async function loadNeighborMonths() {
+    const token = ++neighborFetchToken;
+    const monthCfg = getMonthCfg();
+    const sector = state.sector;
+    const prevKey = `${getAdjacentMonthInfo(monthCfg.year, monthCfg.month, -1).key}_${sector}`;
+    const nextKey = `${getAdjacentMonthInfo(monthCfg.year, monthCfg.month, +1).key}_${sector}`;
+
+    const extractGrid = (snap, fallbackKey) => {
+      if (snap && snap.exists()) {
+        const data = snap.data() || {};
+        if (canManageSector(sector) && data.draftGrid) return cloneObj(data.draftGrid);
+        if (data.grid) return cloneObj(data.grid);
+      }
+      return cloneObj(DEFAULT_SCHEDULES[fallbackKey] || {});
+    };
+
+    if (!db) {
+      state.neighborGrids = {
+        prev: cloneObj(DEFAULT_SCHEDULES[prevKey] || {}),
+        next: cloneObj(DEFAULT_SCHEDULES[nextKey] || {})
+      };
+      render();
+      return;
+    }
+
+    try {
+      const [prevSnap, nextSnap] = await Promise.all([
+        getDoc(getDocRef(prevKey)).catch(() => null),
+        getDoc(getDocRef(nextKey)).catch(() => null)
+      ]);
+      if (token !== neighborFetchToken) return;
+      state.neighborGrids = {
+        prev: extractGrid(prevSnap, prevKey),
+        next: extractGrid(nextSnap, nextKey)
+      };
+      render();
+    } catch (err) {
+      console.warn('Falha ao carregar meses vizinhos para competência:', err.message);
     }
   }
 
@@ -1208,7 +1359,6 @@ export function initEscalaHelpdesk({
     }
   }
 
-  // Aceita forcedCode (atalho de teclado E/F/H/Delete) ou cicla quando omitido (clique)
   async function applyCellChange(staffId, dayKey, forcedCode = undefined) {
     if (!db || !canIEditNow()) return;
     const sectorCfg = getSectorCfg();
@@ -1541,6 +1691,7 @@ export function initEscalaHelpdesk({
     state.docExists = false;
     state.officialGrid = cloneObj(DEFAULT_SCHEDULES[docKey] || {});
     state.draftGrid = null;
+    state.neighborGrids = { prev: {}, next: {} };
     state.hasPendingDraft = false;
     state.editSession = null;
     state.observers = {};
@@ -1554,6 +1705,7 @@ export function initEscalaHelpdesk({
     state.hoveredCell = null;
     if (!canManageSector()) state.showHistoryPanel = false;
     render();
+    loadNeighborMonths();
 
     if (!db) return;
     try {
@@ -1650,6 +1802,30 @@ export function initEscalaHelpdesk({
     if (modalEl && !modalEl.classList.contains('hidden')) {
       modalEl.classList.add('hidden');
     }
+  }
+
+  function renderRuleAlertBanner(violations, blockedOp) {
+    if (blockedOp || !violations.length) {
+      ruleAlertEl.classList.add('hidden');
+      return;
+    }
+    ruleAlertEl.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="font-extrabold text-rose-200 uppercase tracking-wide flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-400 animate-pulse"></span>
+          Regra Violada — Limite de ${MAX_FEMALE_SUNDAYS_PER_COMPETENCE} domingos (E) na competência 21 a 20
+        </p>
+        <span class="text-[11px] text-rose-200/80">HE (100%) não entra na contagem</span>
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        ${violations.map(v => `
+          <span class="px-2.5 py-1 rounded-lg bg-rose-950/80 border border-rose-500/50 text-[11px] text-rose-100">
+            <strong>${esc(v.staffName)}</strong>: ${v.count} domingos (${esc(v.dates.join(', '))}) na comp. <strong>${esc(v.compLabel)}</strong>
+          </span>
+        `).join('')}
+      </div>
+    `;
+    ruleAlertEl.classList.remove('hidden');
   }
 
   function renderAgentNotice() {
@@ -2146,6 +2322,12 @@ export function initEscalaHelpdesk({
     const liveCell = (canManageSector() && isSessionAlive() && state.editSession?.lastCell) ? state.editSession.lastCell : null;
     const editableNow = canIEditNow();
 
+    const { violations, violatedCells, violatedStaff } = blockedOp
+      ? { violations: [], violatedCells: {}, violatedStaff: {} }
+      : evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, state.neighborGrids);
+
+    renderRuleAlertBanner(violations, blockedOp);
+
     if (!visibleDays.some(d => d.key === state.selectedDayKey)) {
       state.selectedDayKey = visibleDays[0].key;
     }
@@ -2215,6 +2397,7 @@ export function initEscalaHelpdesk({
 
     sectorCfg.staff.forEach((person) => {
       const pSched = blockedOp ? {} : (activeGrid[person.id] || {});
+      const personViolations = violatedStaff[person.id] || [];
       if (!blockedOp) {
         visibleDays.forEach(d => {
           const c = pSched[d.key];
@@ -2230,38 +2413,47 @@ export function initEscalaHelpdesk({
       const isVisible = matchSearch && matchShift && matchCode;
       const dimmed = isVisible ? '' : 'dimmed-row';
 
+      const staffAlertBadge = personViolations.length
+        ? `<span class="ml-1 px-1 py-0.2 rounded bg-rose-600/30 border border-rose-400/60 text-[8.5px] font-extrabold text-rose-200 uppercase" title="${esc(personViolations.map(v => `Comp. ${v.compLabel}: ${v.count} domingos (${v.dates.join(', ')})`).join(' | '))}">Regra Violada</span>`
+        : '';
+
       html += `<tr class="${dimmed} transition-opacity">`;
       if (sectorCfg.hasTeam) {
         html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-slate-400 text-[10px] truncate px-0.5">${esc(person.team)}</td>`;
       }
       html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-blue-300 text-[10px] truncate px-0.5" title="${esc(SHIFT_HOURS[person.turno] || '')}">${esc(person.turno)}</td>`;
-      html += `<td data-staffid="${person.id}" class="esc-staff-cell border border-slate-800 bg-slate-900 hover:bg-slate-800 text-left px-2 py-1.5 font-semibold text-slate-100 text-[11px] truncate cursor-pointer" title="${esc(person.name)}">${esc(person.name)}</td>`;
+      html += `<td data-staffid="${person.id}" class="esc-staff-cell border border-slate-800 bg-slate-900 hover:bg-slate-800 text-left px-2 py-1.5 font-semibold text-slate-100 text-[11px] truncate cursor-pointer" title="${esc(person.name)}">${esc(person.name)}${staffAlertBadge}</td>`;
 
       visibleDays.forEach(d => {
         const code = blockedOp ? '' : (pSched[d.key] || '');
-        const cls = getCellBadgeClasses(code);
+        const violationMsg = violatedCells[`${person.id}_${d.key}`];
+        const cls = violationMsg
+          ? 'bg-rose-600/35 text-rose-100 font-extrabold'
+          : getCellBadgeClasses(code);
         const isFocused = editableNow && state.focusedCell && state.focusedCell.staffId === person.id && state.focusedCell.dayKey === d.key;
         const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
         const sel = isFocused
           ? 'ring-2 ring-inset ring-cyan-400'
-          : (isLiveFocus
-            ? 'ring-2 ring-inset ring-sky-400 animate-pulse'
-            : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-inset ring-amber-400' : ''));
+          : (violationMsg
+            ? 'ring-2 ring-inset ring-rose-400'
+            : (isLiveFocus
+              ? 'ring-2 ring-inset ring-sky-400 animate-pulse'
+              : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-inset ring-amber-400' : '')));
         const hi = (!blockedOp && state.codeFilter && code === state.codeFilter) ? 'ring-1 ring-blue-400' : '';
         const disp = blockedOp ? '·' : (isCompactMonth && code === 'FER' ? 'FR' : code);
         const titleTxt = blockedOp
           ? 'Em produção / manutenção'
-          : `${person.name} • ${d.d}/${d.m}: ${CODE_LABELS[code] || code || 'Vazio'}`;
+          : (violationMsg || `${person.name} • ${d.d}/${d.m}: ${CODE_LABELS[code] || code || 'Vazio'}`);
         html += `<td data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(titleTxt)}" class="esc-cell border border-slate-800 text-center py-1 ${cls} ${sel} ${hi} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer hover:brightness-125 select-none">${esc(disp)}</td>`;
       });
       html += '</tr>';
 
       if (isVisible) {
         mobileCards.push(`
-          <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5">
+          <div class="rounded-xl border ${personViolations.length ? 'border-rose-500/60' : 'border-slate-800'} bg-slate-950/70 p-3 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <button type="button" data-staffid="${person.id}" class="esc-staff-cell text-left min-w-0">
-                <p class="text-xs font-bold text-white truncate">${esc(person.name)}</p>
+                <p class="text-xs font-bold text-white truncate">${esc(person.name)}${staffAlertBadge}</p>
                 <p class="text-[10px] text-slate-400">${person.team ? `Eq. ${esc(person.team)} • ` : ''}Turno <strong class="text-blue-300">${esc(person.turno)}</strong></p>
               </button>
               <span class="text-[10px] px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 shrink-0">
@@ -2271,14 +2463,19 @@ export function initEscalaHelpdesk({
             <div class="grid grid-cols-7 gap-1">
               ${visibleDays.map(d => {
                 const code = blockedOp ? '' : (pSched[d.key] || '');
-                const cls = code ? getCellBadgeClasses(code) : 'bg-slate-900 text-slate-400';
+                const violationMsg = violatedCells[`${person.id}_${d.key}`];
+                const cls = violationMsg
+                  ? 'bg-rose-600/35 text-rose-100 font-extrabold'
+                  : (code ? getCellBadgeClasses(code) : 'bg-slate-900 text-slate-400');
                 const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
-                const sel = isLiveFocus
-                  ? 'ring-2 ring-sky-400 animate-pulse'
-                  : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-amber-400' : '');
+                const sel = violationMsg
+                  ? 'ring-2 ring-rose-400'
+                  : (isLiveFocus
+                    ? 'ring-2 ring-sky-400 animate-pulse'
+                    : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-amber-400' : ''));
                 const borderClr = d.red ? 'border-rose-900/70' : (d.seventh ? 'border-amber-600/70' : 'border-slate-800');
                 return `
-                  <button type="button" data-daykey="${d.key}" data-staffid="${person.id}"
+                  <button type="button" data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(violationMsg || '')}"
                     class="esc-cell rounded-md border ${borderClr} ${cls} ${sel} py-1 flex flex-col items-center justify-center leading-tight">
                     <span class="text-[9px] opacity-75">${d.d}${d.dow}</span>
                     <span class="text-[10px] font-extrabold">${esc(code || '·')}</span>
@@ -2399,6 +2596,9 @@ export function initEscalaHelpdesk({
       ? (byCode.E.length + byCode.HE.length)
       : (days.length - byCode.F.length - byCode.FE.length - byCode.FER.length);
 
+    const { violatedStaff } = evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, state.neighborGrids);
+    const pViolations = violatedStaff[person.id] || [];
+
     modalTitleEl.textContent = `${person.name} — Turno ${person.turno}`;
     modalBodyEl.innerHTML = `
       <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5 text-slate-300">
@@ -2413,7 +2613,14 @@ export function initEscalaHelpdesk({
         <p><strong class="text-amber-300">Horas Extras (HE):</strong> ${byCode.HE.join(', ') || 'Nenhuma'}</p>
         <p><strong class="text-blue-300">Feriados (FE):</strong> ${byCode.FE.join(', ') || 'Nenhum'}</p>
         <p><strong class="text-purple-300">Férias (FER):</strong> ${byCode.FER.length ? `${byCode.FER.length} dias (${byCode.FER[0]} a ${byCode.FER[byCode.FER.length - 1]})` : 'Nenhuma'}</p>
-      </div>`;
+      </div>
+      ${pViolations.length ? `
+        <div class="sm:col-span-2 rounded-lg border border-rose-500/60 bg-rose-950/40 p-3 space-y-1 text-rose-100">
+          <p class="font-extrabold text-rose-300 uppercase">Regra Violada — Domingos Trabalhados (E)</p>
+          ${pViolations.map(v => `
+            <p>Competência <strong>${esc(v.compLabel)}</strong>: <strong>${v.count} domingos</strong> (${esc(v.dates.join(', '))}) — limite de ${MAX_FEMALE_SUNDAYS_PER_COMPETENCE} domingos (HE 100% não conta).</p>
+          `).join('')}
+        </div>` : ''}`;
     modalEl.classList.remove('hidden');
   }
 
@@ -2444,7 +2651,6 @@ export function initEscalaHelpdesk({
     }
   }
 
-  // Rastreia hover do mouse para atalhos rápidos de teclado
   tableEl.addEventListener('mouseover', (e) => {
     const cell = e.target.closest('.esc-cell');
     if (cell) {
@@ -2455,7 +2661,6 @@ export function initEscalaHelpdesk({
     state.hoveredCell = null;
   });
 
-  // Atalhos de teclado: Setas (navegação) + E / F / H / Delete (edição direta no hover ou foco)
   const onKeyDown = (e) => {
     if (!canIEditNow()) return;
     if (modalEl && !modalEl.classList.contains('hidden')) return;
@@ -2490,7 +2695,7 @@ export function initEscalaHelpdesk({
       else if (key === 'ArrowRight') cIdx = Math.min(visibleDays.length - 1, cIdx + 1);
 
       state.focusedCell = { staffId: sectorCfg.staff[rIdx].id, dayKey: visibleDays[cIdx].key };
-      state.hoveredCell = null; // Teclado assume prioridade até o mouse voltar a se mover
+      state.hoveredCell = null;
       state.selectedDayKey = visibleDays[cIdx].key;
       render();
       return;
