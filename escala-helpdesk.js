@@ -217,7 +217,8 @@ function buildMonthDays(monthCfg) {
       dowIdx,
       weekNum: getGoogleWeekNumber(monthCfg.year, monthCfg.month, d),
       m: MONTH_SHORT[monthCfg.month],
-      red: dowIdx === 0 || (monthCfg.month === 11 && d === 25)
+      red: dowIdx === 0 || (monthCfg.month === 11 && d === 25),
+      seventh: d % 7 === 0
     });
   }
   return days;
@@ -303,6 +304,22 @@ function extractVacationDays(raw) {
   return m ? parseInt(m[1], 10) : 1;
 }
 
+function fillImportedGridWithE(rawGrid, staffList, monthCfg) {
+  const validStaffIds = new Set(staffList.map(p => p.id));
+  const out = {};
+  Object.entries(rawGrid || {}).forEach(([staffId, dayMap]) => {
+    if (!validStaffIds.has(staffId) || !dayMap || typeof dayMap !== 'object') return;
+    out[staffId] = {};
+    for (let d = 1; d <= monthCfg.daysCount; d++) {
+      const dk = String(d).padStart(2, '0');
+      const rawVal = dayMap[dk] ?? dayMap[String(d)] ?? '';
+      const code = normalizeScheduleCode(rawVal);
+      out[staffId][dk] = code || 'E';
+    }
+  });
+  return out;
+}
+
 function selectBestMonthSegment(headerRow, dowRow, titleRow, monthCfg) {
   const cells = [];
   (headerRow || []).forEach((cell, cIdx) => {
@@ -311,7 +328,6 @@ function selectBestMonthSegment(headerRow, dowRow, titleRow, monthCfg) {
   });
   if (cells.length < 5) return null;
 
-  // Divide em blocos contínuos de mês sempre que a numeração reinicia (ex.: 30 -> 1 ou 31 -> 1)
   const segments = [];
   let cur = [];
   cells.forEach(item => {
@@ -328,7 +344,6 @@ function selectBestMonthSegment(headerRow, dowRow, titleRow, monthCfg) {
   let bestScore = -Infinity;
 
   segments.forEach(seg => {
-    // Ignora apenas dias inexistentes no mês alvo (ex.: dia 31 em mês de 30 dias)
     const validSeg = seg.filter(item => item.dayNum >= 1 && item.dayNum <= monthCfg.daysCount);
     if (validSeg.length < 5) return;
 
@@ -416,7 +431,7 @@ function mapRowsToSchedule(rows, staffList, monthCfg) {
         (c.length >= 6 && firstLast.every(pt => c.includes(pt)))
       );
     });
-    if (!person) continue; // Ignora linhas sem agente
+    if (!person) continue;
 
     matchedIds.add(person.id);
     if (!newGrid[person.id]) newGrid[person.id] = {};
@@ -452,29 +467,21 @@ function mapRowsToSchedule(rows, staffList, monthCfg) {
           vacRemain = 0;
         }
       } else {
-        // Célula vazia em dia válido do mês -> preenche automaticamente com E (Escalado)
         newGrid[person.id][dk] = 'E';
       }
     });
-
-    // Garante preenchimento com E em todos os dias válidos do mês (01..daysCount) para colaboradores identificados
-    for (let d = 1; d <= monthCfg.daysCount; d++) {
-      const dk = String(d).padStart(2, '0');
-      if (!newGrid[person.id][dk]) {
-        newGrid[person.id][dk] = 'E';
-      }
-    }
   }
 
   if (!matchedIds.size) {
     throw new Error('Nenhum colaborador deste setor foi identificado no arquivo enviado.');
   }
 
+  const normalizedGrid = fillImportedGridWithE(newGrid, staffList, monthCfg);
   const dayRangeLabel = minDaySeen <= maxDaySeen
     ? `dias ${String(minDaySeen).padStart(2, '0')} a ${String(maxDaySeen).padStart(2, '0')}`
     : '';
 
-  return { grid: newGrid, matchedStaff: matchedIds.size, dayRangeLabel };
+  return { grid: normalizedGrid, matchedStaff: matchedIds.size, dayRangeLabel };
 }
 
 function csvCell(val) {
@@ -506,7 +513,6 @@ function buildScheduleCSV(sectorCfg, monthCfg, grid) {
 
     days.forEach(d => {
       const raw = pSched[d.key] || '';
-      // Se for escala legada sem nenhum E explícito, exporta vazio como E; caso contrário preserva exatamente o status (E, F, HE, FE, FER ou vazio)
       const exportVal = (!raw && !hasExplicitE) ? 'E' : raw;
       row.push(exportVal);
     });
@@ -572,6 +578,8 @@ export function initEscalaHelpdesk({
     codeFilter: null,
     shiftFilter: null,
     selectedDayKey: String(Math.min(new Date().getDate(), 31)).padStart(2, '0'),
+    focusedCell: null, // { staffId, dayKey } — navegação por setas/clique
+    hoveredCell: null, // { staffId, dayKey } — mouse em cima
     docExists: false,
     officialGrid: {},
     draftGrid: null,
@@ -672,7 +680,7 @@ export function initEscalaHelpdesk({
         <div id="esc-upload-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
 
-      <!-- Grade + Legenda (com camada de bloqueio/blur para operadores quando em produção ou manutenção) -->
+      <!-- Grade + Legenda -->
       <div class="relative w-full">
         <div id="esc-content-blur-target" class="flex flex-col xl:flex-row gap-3 items-start w-full transition duration-200">
           <div class="w-full xl:flex-1 min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
@@ -712,6 +720,16 @@ export function initEscalaHelpdesk({
                   <span class="text-slate-300 flex-1 text-left pl-2">Férias</span>
                   <span id="esc-cnt-FER" class="text-[11px] font-bold text-slate-400">0</span>
                 </button>
+                <div class="pt-1.5 mt-1 border-t border-slate-800 space-y-1 text-[10px] text-slate-400">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded bg-rose-900/80 border border-rose-500/40 shrink-0"></span>
+                    <span>Domingo / Feriado</span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded bg-amber-900/70 border border-amber-400/50 shrink-0"></span>
+                    <span>Limite 7º dia (7, 14, 21, 28)</span>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1190,7 +1208,8 @@ export function initEscalaHelpdesk({
     }
   }
 
-  async function applyCellChange(staffId, dayKey) {
+  // Aceita forcedCode (atalho de teclado E/F/H/Delete) ou cicla quando omitido (clique)
+  async function applyCellChange(staffId, dayKey, forcedCode = undefined) {
     if (!db || !canIEditNow()) return;
     const sectorCfg = getSectorCfg();
     const monthCfg = getMonthCfg();
@@ -1201,7 +1220,9 @@ export function initEscalaHelpdesk({
     const baseDraft = state.draftGrid ? cloneObj(state.draftGrid) : cloneObj(state.officialGrid);
     if (!baseDraft[staffId]) baseDraft[staffId] = {};
     const prevCode = baseDraft[staffId][dayKey] || '';
-    const nextCode = getNextCode(prevCode);
+    const nextCode = forcedCode !== undefined ? forcedCode : getNextCode(prevCode);
+
+    if (nextCode === prevCode) return;
 
     if (nextCode) baseDraft[staffId][dayKey] = nextCode;
     else delete baseDraft[staffId][dayKey];
@@ -1529,6 +1550,8 @@ export function initEscalaHelpdesk({
     state.maintenanceMode = false;
     state.maintenanceBy = '';
     state.maintenanceAt = '';
+    state.focusedCell = null;
+    state.hoveredCell = null;
     if (!canManageSector()) state.showHistoryPanel = false;
     render();
 
@@ -1773,7 +1796,7 @@ export function initEscalaHelpdesk({
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="space-y-0.5">
             <p class="font-extrabold text-amber-200">
-              ✏️ Modo Edição Ao Vivo (Rascunho) — Clique nas células para alterar (Vazio → E → F → HE → FE → FER → Vazio) ${maintTagHtml}
+              ✏️ Modo Edição Ao Vivo (Rascunho) — Clique ou use teclado (<strong class="text-emerald-300">E</strong>=Escalado, <strong class="text-rose-300">F</strong>=Folga, <strong class="text-amber-300">H</strong>=HE, <strong class="text-slate-200">Del</strong>=Vazio, <strong class="text-sky-300">Setas</strong>=Mover) ${maintTagHtml}
             </p>
             <p class="text-[11px] text-slate-300">
               Operadores veem a escala borrada como <strong>Em Produção</strong> enquanto você edita. Ao clicar em <strong>Aprovar e Publicar</strong>, a escala é liberada e a manutenção encerrada.
@@ -1823,7 +1846,7 @@ export function initEscalaHelpdesk({
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p class="font-extrabold text-emerald-300">
-              ✅ Você foi convidado por ${esc(sess.holderName)} para editar esta escala ao vivo ${maintTagHtml}
+              ✅ Você foi convidado por ${esc(sess.holderName)} para editar ao vivo (Atalhos: E, F, H, Del e Setas) ${maintTagHtml}
             </p>
             <p class="text-[11px] text-slate-300">
               Operadores veem a escala borrada como <strong>Em Produção</strong>. A publicação final fica sob controle de <strong>${esc(sess.holderName)}</strong>${isCreator ? ' (ou O Criador)' : ''}.
@@ -2121,6 +2144,7 @@ export function initEscalaHelpdesk({
     const activeGrid = getDisplayedGrid();
     const hasExplicitE = gridUsesExplicitE(activeGrid);
     const liveCell = (canManageSector() && isSessionAlive() && state.editSession?.lastCell) ? state.editSession.lastCell : null;
+    const editableNow = canIEditNow();
 
     if (!visibleDays.some(d => d.key === state.selectedDayKey)) {
       state.selectedDayKey = visibleDays[0].key;
@@ -2171,13 +2195,18 @@ export function initEscalaHelpdesk({
     html += '<th rowspan="2" class="border border-slate-700 py-1 text-[10px] font-bold">Turno</th>';
     html += '<th rowspan="2" class="border border-slate-700 py-1 px-2 text-left text-[10px] font-bold">Colaborador</th>';
     visibleDays.forEach(d => {
-      const bg = d.red ? 'bg-rose-900/70 text-rose-200' : 'bg-slate-800 text-slate-200';
+      const bg = d.red
+        ? (d.seventh ? 'bg-rose-900/70 text-rose-200 border-b-amber-400' : 'bg-rose-900/70 text-rose-200')
+        : (d.seventh ? 'bg-amber-900/60 text-amber-200' : 'bg-slate-800 text-slate-200');
       const sel = (!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-inset ring-amber-400' : '';
-      html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-1 ${bg} ${sel} cursor-pointer hover:brightness-125 text-[10px] font-bold" title="Ver plantão ${d.d}/${d.m}">${d.d}</th>`;
+      const hdrTitle = d.seventh ? `Ver plantão ${d.d}/${d.m} (Limite 7º dia)` : `Ver plantão ${d.d}/${d.m}`;
+      html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-1 ${bg} ${sel} cursor-pointer hover:brightness-125 text-[10px] font-bold" title="${hdrTitle}">${d.d}</th>`;
     });
     html += '</tr><tr class="bg-slate-800/80 text-slate-400">';
     visibleDays.forEach(d => {
-      const bg = d.red ? 'bg-rose-900/50 text-rose-300' : 'bg-slate-800/80 text-slate-400';
+      const bg = d.red
+        ? 'bg-rose-900/50 text-rose-300'
+        : (d.seventh ? 'bg-amber-900/45 text-amber-300' : 'bg-slate-800/80 text-slate-400');
       html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-0.5 ${bg} cursor-pointer text-[9px]">${d.dow}</th>`;
     });
     html += '</tr></thead><tbody>';
@@ -2211,10 +2240,13 @@ export function initEscalaHelpdesk({
       visibleDays.forEach(d => {
         const code = blockedOp ? '' : (pSched[d.key] || '');
         const cls = getCellBadgeClasses(code);
+        const isFocused = editableNow && state.focusedCell && state.focusedCell.staffId === person.id && state.focusedCell.dayKey === d.key;
         const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
-        const sel = isLiveFocus
-          ? 'ring-2 ring-inset ring-sky-400 animate-pulse'
-          : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-inset ring-amber-400' : '');
+        const sel = isFocused
+          ? 'ring-2 ring-inset ring-cyan-400'
+          : (isLiveFocus
+            ? 'ring-2 ring-inset ring-sky-400 animate-pulse'
+            : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-inset ring-amber-400' : ''));
         const hi = (!blockedOp && state.codeFilter && code === state.codeFilter) ? 'ring-1 ring-blue-400' : '';
         const disp = blockedOp ? '·' : (isCompactMonth && code === 'FER' ? 'FR' : code);
         const titleTxt = blockedOp
@@ -2244,9 +2276,10 @@ export function initEscalaHelpdesk({
                 const sel = isLiveFocus
                   ? 'ring-2 ring-sky-400 animate-pulse'
                   : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-amber-400' : '');
+                const borderClr = d.red ? 'border-rose-900/70' : (d.seventh ? 'border-amber-600/70' : 'border-slate-800');
                 return `
                   <button type="button" data-daykey="${d.key}" data-staffid="${person.id}"
-                    class="esc-cell rounded-md border ${d.red ? 'border-rose-900/70' : 'border-slate-800'} ${cls} ${sel} py-1 flex flex-col items-center justify-center leading-tight">
+                    class="esc-cell rounded-md border ${borderClr} ${cls} ${sel} py-1 flex flex-col items-center justify-center leading-tight">
                     <span class="text-[9px] opacity-75">${d.d}${d.dow}</span>
                     <span class="text-[10px] font-extrabold">${esc(code || '·')}</span>
                   </button>`;
@@ -2401,6 +2434,7 @@ export function initEscalaHelpdesk({
     const cell = target.closest('.esc-cell');
     if (cell) {
       const { staffid, daykey } = cell.dataset;
+      state.focusedCell = { staffId: staffid, dayKey: daykey };
       if (canIEditNow()) {
         applyCellChange(staffid, daykey);
       } else {
@@ -2409,6 +2443,77 @@ export function initEscalaHelpdesk({
       }
     }
   }
+
+  // Rastreia hover do mouse para atalhos rápidos de teclado
+  tableEl.addEventListener('mouseover', (e) => {
+    const cell = e.target.closest('.esc-cell');
+    if (cell) {
+      state.hoveredCell = { staffId: cell.dataset.staffid, dayKey: cell.dataset.daykey };
+    }
+  });
+  tableEl.addEventListener('mouseleave', () => {
+    state.hoveredCell = null;
+  });
+
+  // Atalhos de teclado: Setas (navegação) + E / F / H / Delete (edição direta no hover ou foco)
+  const onKeyDown = (e) => {
+    if (!canIEditNow()) return;
+    if (modalEl && !modalEl.classList.contains('hidden')) return;
+    if (inviteModalEl && !inviteModalEl.classList.contains('hidden')) return;
+
+    const activeEl = document.activeElement;
+    if (activeEl && (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) || activeEl.isContentEditable)) {
+      return;
+    }
+
+    const key = e.key;
+    const isArrow = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key);
+
+    if (isArrow) {
+      e.preventDefault();
+      const sectorCfg = getSectorCfg();
+      const visibleDays = getVisibleDays();
+      if (!sectorCfg.staff.length || !visibleDays.length) return;
+
+      const base = state.focusedCell || state.hoveredCell || {
+        staffId: sectorCfg.staff[0].id,
+        dayKey: visibleDays[0].key
+      };
+      let rIdx = sectorCfg.staff.findIndex(p => p.id === base.staffId);
+      let cIdx = visibleDays.findIndex(d => d.key === base.dayKey);
+      if (rIdx < 0) rIdx = 0;
+      if (cIdx < 0) cIdx = 0;
+
+      if (key === 'ArrowUp') rIdx = Math.max(0, rIdx - 1);
+      else if (key === 'ArrowDown') rIdx = Math.min(sectorCfg.staff.length - 1, rIdx + 1);
+      else if (key === 'ArrowLeft') cIdx = Math.max(0, cIdx - 1);
+      else if (key === 'ArrowRight') cIdx = Math.min(visibleDays.length - 1, cIdx + 1);
+
+      state.focusedCell = { staffId: sectorCfg.staff[rIdx].id, dayKey: visibleDays[cIdx].key };
+      state.hoveredCell = null; // Teclado assume prioridade até o mouse voltar a se mover
+      state.selectedDayKey = visibleDays[cIdx].key;
+      render();
+      return;
+    }
+
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const lower = key.toLowerCase();
+    let targetCode;
+    if (lower === 'e') targetCode = 'E';
+    else if (lower === 'f') targetCode = 'F';
+    else if (lower === 'h') targetCode = 'HE';
+    else if (key === 'Delete' || key === 'Backspace') targetCode = '';
+    else return;
+
+    const targetCell = state.hoveredCell || state.focusedCell;
+    if (!targetCell) return;
+
+    e.preventDefault();
+    state.focusedCell = { staffId: targetCell.staffId, dayKey: targetCell.dayKey };
+    applyCellChange(targetCell.staffId, targetCell.dayKey, targetCode);
+  };
+  window.addEventListener('keydown', onKeyDown);
 
   container.querySelector('#esc-sector-tabs').addEventListener('click', async (e) => {
     const btn = e.target.closest('.esc-sector-btn');
@@ -2533,9 +2638,10 @@ export function initEscalaHelpdesk({
 
         if (ext === 'json') {
           const parsed = JSON.parse(await file.text());
-          const newGrid = parsed.grid || parsed;
-          await saveBulkDraft(newGrid, `Importou arquivo JSON "${file.name}"`);
-          showFeedback('ok', `Arquivo JSON "${file.name}" carregado no rascunho. Clique em "Aprovar e Publicar" para notificar os agentes.`);
+          const rawGrid = parsed.grid || parsed;
+          const newGrid = fillImportedGridWithE(rawGrid, sectorCfg.staff, monthCfg);
+          await saveBulkDraft(newGrid, `Importou arquivo JSON "${file.name}" (células vazias preenchidas com E)`);
+          showFeedback('ok', `Arquivo JSON "${file.name}" carregado no rascunho (células vazias preenchidas como E). Clique em "Aprovar e Publicar" para notificar os agentes.`);
           return;
         }
 
@@ -2584,6 +2690,7 @@ export function initEscalaHelpdesk({
     if (typeof unsubSnapshot === 'function') { unsubSnapshot(); unsubSnapshot = null; }
     stopTimers();
     if (clockCheckTimer) { clearInterval(clockCheckTimer); clockCheckTimer = null; }
+    window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('beforeunload', onBeforeUnload);
     if (getMyRoleInSession() === 'holder') {
       return pauseEditSession(getDocKey());
