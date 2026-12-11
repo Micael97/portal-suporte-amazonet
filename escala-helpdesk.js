@@ -36,7 +36,8 @@ const SHIFT_HOURS = {
 };
 
 const CODE_LABELS = {
-  '': 'Escalado',
+  '': 'Vazio',
+  E: 'E (Escalado)',
   F: 'F (Folga)',
   HE: 'HE (Hora Extra)',
   FE: 'FE (Feriado)',
@@ -114,8 +115,20 @@ function makeRange(start, end, code) {
   return obj;
 }
 
+function fillDefaultWithE(scheduleMap, daysCount) {
+  const filled = {};
+  Object.entries(scheduleMap).forEach(([staffId, overrides]) => {
+    filled[staffId] = {};
+    for (let d = 1; d <= daysCount; d++) {
+      const dk = String(d).padStart(2, '0');
+      filled[staffId][dk] = overrides[dk] || 'E';
+    }
+  });
+  return filled;
+}
+
 const DEFAULT_SCHEDULES = {
-  '2026-12_helpdesk': {
+  '2026-12_helpdesk': fillDefaultWithE({
     hd1: { '06': 'F', '07': 'F', '13': 'F', '18': 'F', '20': 'F', '21': 'F', '25': 'F', '28': 'F' },
     hd2: { '01': 'F', '06': 'F', '10': 'F', '13': 'F', ...makeRange(15, 31, 'FER') },
     hd3: { '03': 'F', '06': 'F', '07': 'F', '11': 'F', '13': 'F', ...makeRange(15, 31, 'FER') },
@@ -126,16 +139,18 @@ const DEFAULT_SCHEDULES = {
     hd8: { '04': 'F', '10': 'F', '13': 'F', '17': 'F', '20': 'F', '24': 'F', '29': 'F' },
     hd9: { '01': 'F', '05': 'F', '11': 'F', '13': 'F', '15': 'F', '19': 'F', '22': 'F', '27': 'F', '28': 'F' },
     hd10: { '02': 'F', '03': 'F', '10': 'F', '13': 'F', '16': 'F', '19': 'F', '23': 'F', '27': 'F', '31': 'F' }
-  }
+  }, 31)
 };
 
 function cloneObj(obj) {
   return JSON.parse(JSON.stringify(obj || {}));
 }
 
+// Ciclo: Vazio → E → F → HE → FE → FER → Vazio
 function getNextCode(currentCode) {
   const c = String(currentCode || '').trim().toUpperCase();
-  if (!c) return 'F';
+  if (!c) return 'E';
+  if (c === 'E') return 'F';
   if (c === 'F') return 'HE';
   if (c === 'HE') return 'FE';
   if (c === 'FE') return 'FER';
@@ -273,6 +288,7 @@ async function ensureXLSX() {
 function normalizeScheduleCode(raw) {
   const v = norm(raw).toUpperCase();
   if (!v) return '';
+  if (v === 'E' || v === 'ESC' || v === 'ESCALADO') return 'E';
   if (v === 'F' || v === 'FOLGA') return 'F';
   if (v === 'HE' || v.includes('EXTRA')) return 'HE';
   if (v === 'FE' || v.includes('FERIADO')) return 'FE';
@@ -312,11 +328,13 @@ function selectBestMonthSegment(headerRow, dowRow, titleRow, monthCfg) {
   let bestScore = -Infinity;
 
   segments.forEach(seg => {
-    if (seg.some(item => item.dayNum > monthCfg.daysCount)) return;
+    // Ignora apenas dias inexistentes no mês alvo (ex.: dia 31 em mês de 30 dias)
+    const validSeg = seg.filter(item => item.dayNum >= 1 && item.dayNum <= monthCfg.daysCount);
+    if (validSeg.length < 5) return;
 
     let dowMatches = 0;
     let dowTotal = 0;
-    seg.forEach(({ cIdx, dayNum }) => {
+    validSeg.forEach(({ cIdx, dayNum }) => {
       const lbl = dowRow && cIdx < dowRow.length ? norm(dowRow[cIdx]).toUpperCase() : '';
       if (['D', 'S', 'T', 'Q'].includes(lbl)) {
         dowTotal++;
@@ -325,7 +343,7 @@ function selectBestMonthSegment(headerRow, dowRow, titleRow, monthCfg) {
       }
     });
 
-    let score = seg.length * 2;
+    let score = validSeg.length * 2;
     if (dowTotal > 0) {
       if (dowMatches === dowTotal) {
         score += 100 + dowMatches * 5;
@@ -333,9 +351,8 @@ function selectBestMonthSegment(headerRow, dowRow, titleRow, monthCfg) {
         score -= (dowTotal - dowMatches) * 30;
       }
     } else if (titleRow && targetMonthName) {
-      // Desempate por nome do mês no título somente quando não há linha de dia da semana
-      const minCol = seg[0].cIdx;
-      const maxCol = seg[seg.length - 1].cIdx;
+      const minCol = validSeg[0].cIdx;
+      const maxCol = validSeg[validSeg.length - 1].cIdx;
       const hasTitleMatch = titleRow.some((txt, idx) =>
         idx >= Math.max(0, minCol - 2) && idx <= maxCol && norm(txt).includes(targetMonthName)
       );
@@ -344,7 +361,7 @@ function selectBestMonthSegment(headerRow, dowRow, titleRow, monthCfg) {
 
     if (score > bestScore) {
       bestScore = score;
-      bestSeg = seg;
+      bestSeg = validSeg;
     }
   });
 
@@ -399,13 +416,14 @@ function mapRowsToSchedule(rows, staffList, monthCfg) {
         (c.length >= 6 && firstLast.every(pt => c.includes(pt)))
       );
     });
-    if (!person) continue;
+    if (!person) continue; // Ignora linhas sem agente
 
     matchedIds.add(person.id);
     if (!newGrid[person.id]) newGrid[person.id] = {};
 
     const sortedDays = Object.entries(activeDayMap)
       .map(([d, cIdx]) => [parseInt(d, 10), cIdx])
+      .filter(([d]) => d >= 1 && d <= monthCfg.daysCount)
       .sort((a, b) => a[0] - b[0]);
 
     if (sortedDays.length) {
@@ -433,8 +451,19 @@ function mapRowsToSchedule(rows, staffList, monthCfg) {
         } else {
           vacRemain = 0;
         }
+      } else {
+        // Célula vazia em dia válido do mês -> preenche automaticamente com E (Escalado)
+        newGrid[person.id][dk] = 'E';
       }
     });
+
+    // Garante preenchimento com E em todos os dias válidos do mês (01..daysCount) para colaboradores identificados
+    for (let d = 1; d <= monthCfg.daysCount; d++) {
+      const dk = String(d).padStart(2, '0');
+      if (!newGrid[person.id][dk]) {
+        newGrid[person.id][dk] = 'E';
+      }
+    }
   }
 
   if (!matchedIds.size) {
@@ -446,6 +475,50 @@ function mapRowsToSchedule(rows, staffList, monthCfg) {
     : '';
 
   return { grid: newGrid, matchedStaff: matchedIds.size, dayRangeLabel };
+}
+
+function csvCell(val) {
+  const s = String(val ?? '');
+  if (/[;"\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function buildScheduleCSV(sectorCfg, monthCfg, grid) {
+  const days = buildMonthDays(monthCfg);
+  const hasExplicitE = Object.values(grid || {}).some(r => Object.values(r || {}).includes('E'));
+
+  const header1 = [];
+  const header2 = [];
+  if (sectorCfg.hasTeam) { header1.push('Equipe'); header2.push(''); }
+  header1.push('Turno', 'Colaborador', ...days.map(d => d.key));
+  header2.push('', `${MONTH_FULL[monthCfg.month]} ${monthCfg.year}`, ...days.map(d => d.dow));
+
+  const lines = [
+    header1.map(csvCell).join(';'),
+    header2.map(csvCell).join(';')
+  ];
+
+  sectorCfg.staff.forEach(person => {
+    const pSched = grid[person.id] || {};
+    const row = [];
+    if (sectorCfg.hasTeam) row.push(person.team || '');
+    row.push(person.turno || '', person.name || '');
+
+    days.forEach(d => {
+      const raw = pSched[d.key] || '';
+      // Se for escala legada sem nenhum E explícito, exporta vazio como E; caso contrário preserva exatamente o status (E, F, HE, FE, FER ou vazio)
+      const exportVal = (!raw && !hasExplicitE) ? 'E' : raw;
+      row.push(exportVal);
+    });
+
+    lines.push(row.map(csvCell).join(';'));
+  });
+
+  return '\uFEFF' + lines.join('\r\n');
+}
+
+function gridUsesExplicitE(grid) {
+  return Object.values(grid || {}).some(row => Object.values(row || {}).includes('E'));
 }
 
 let activeStopper = null;
@@ -481,7 +554,6 @@ export function initEscalaHelpdesk({
   const normalizedSector = String(userSector || '').trim().toLowerCase();
   const isSupervisor = normalizedRole === 'supervisor';
 
-  // Abre automaticamente no setor do usuário (operadores e líder de CS caem direto no próprio setor)
   const initialSector = (normalizedSector && SECTORS[normalizedSector] && normalizedSector !== 'lideranca')
     ? normalizedSector
     : 'helpdesk';
@@ -567,6 +639,11 @@ export function initEscalaHelpdesk({
                 class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition">
                 Upload Arquivo
               </button>
+              <button id="esc-export-csv-btn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-xs font-semibold text-white transition"
+                title="Exportar a escala exibida em CSV (com E para Escalado)">
+                Exportar CSV
+              </button>
               <button id="esc-history-btn" type="button"
                 class="px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 transition">
                 Histórico (0)
@@ -610,6 +687,11 @@ export function initEscalaHelpdesk({
               <div class="bg-slate-800/90 text-white text-center font-extrabold text-xs py-1.5 uppercase tracking-wider">Legenda</div>
               <div class="bg-blue-600/20 border-b border-slate-800 text-blue-300 text-center font-semibold text-[10px] py-1">Clique para filtrar</div>
               <div class="p-2 space-y-1.5">
+                <button data-code="E" class="esc-code-btn w-full flex items-center justify-between px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:bg-slate-800 text-xs transition">
+                  <span class="font-extrabold text-emerald-300 w-8 text-center bg-emerald-500/15 rounded border border-emerald-500/35">E</span>
+                  <span class="text-slate-300 flex-1 text-left pl-2">Escalado</span>
+                  <span id="esc-cnt-E" class="text-[11px] font-bold text-slate-400">0</span>
+                </button>
                 <button data-code="F" class="esc-code-btn w-full flex items-center justify-between px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:bg-slate-800 text-xs transition">
                   <span class="font-extrabold text-rose-400 w-8 text-center bg-rose-500/15 rounded border border-rose-500/30">F</span>
                   <span class="text-slate-300 flex-1 text-left pl-2">Folga</span>
@@ -705,6 +787,7 @@ export function initEscalaHelpdesk({
   const editBtn = container.querySelector('#esc-toggle-edit');
   const maintBtn = container.querySelector('#esc-maintenance-btn');
   const uploadBtn = container.querySelector('#esc-upload-btn');
+  const exportCsvBtn = container.querySelector('#esc-export-csv-btn');
   const uploadInput = container.querySelector('#esc-upload-input');
   const modalEl = container.querySelector('#esc-modal');
   const modalTitleEl = container.querySelector('#esc-modal-title');
@@ -717,10 +800,6 @@ export function initEscalaHelpdesk({
   const getMonthCfg = () => MONTHS_CONFIG.find(m => m.key === state.monthKey) || MONTHS_CONFIG[0];
   const getSectorCfg = () => SECTORS[state.sector] || SECTORS.helpdesk;
 
-  // Regra de governança por setor (espelhada nas Regras do Firestore):
-  // - O Criador e Supervisor editam qualquer setor
-  // - Líder de CS (sector: 'sucesso_cliente') edita SOMENTE 'sucesso_cliente'
-  // - Líderes de Relacionamento editam Helpdesk, Teleoperadores e Liderança (NÃO editam CS)
   function canManageSector(sectorKey = state.sector) {
     if (!isLeader) return false;
     if (isCreator || isSupervisor) return true;
@@ -770,7 +849,6 @@ export function initEscalaHelpdesk({
     return getMyRoleInSession() !== 'observer';
   }
 
-  // Gestores autorizados do setor veem o rascunho ao vivo; demais veem apenas a escala oficial aprovada
   function getDisplayedGrid() {
     if (canManageSector() && state.draftGrid) return state.draftGrid;
     return state.officialGrid;
@@ -1133,8 +1211,8 @@ export function initEscalaHelpdesk({
     render();
 
     const nowISO = new Date().toISOString();
-    const fromLbl = CODE_LABELS[prevCode] || prevCode || 'Escalado';
-    const toLbl = CODE_LABELS[nextCode] || nextCode || 'Escalado';
+    const fromLbl = CODE_LABELS[prevCode] ?? (prevCode || 'Vazio');
+    const toLbl = CODE_LABELS[nextCode] ?? (nextCode || 'Vazio');
     const actionText = `${staffName} (${dayLabel}): ${fromLbl} → ${toLbl}`;
 
     const logEntry = {
@@ -1170,7 +1248,6 @@ export function initEscalaHelpdesk({
     }
   }
 
-  // Substitui integralmente o draftGrid (sem merge profundo de células antigas)
   async function saveBulkDraft(newGrid, summaryText) {
     if (!db || !canManageSector()) return;
     if (isSessionAlive() && !canIEditNow()) {
@@ -1254,7 +1331,6 @@ export function initEscalaHelpdesk({
     }
   }
 
-  // Substitui integralmente o grid oficial (evita permanência de células apagadas no rascunho)
   async function approveAndPublish() {
     if (!db || !canManageSector()) return;
     const role = getMyRoleInSession();
@@ -1397,6 +1473,23 @@ export function initEscalaHelpdesk({
     } catch (err) {
       showFeedback('err', `Erro ao descartar rascunho: ${err.message}`);
     }
+  }
+
+  function exportCurrentScheduleCSV() {
+    const sectorCfg = getSectorCfg();
+    const monthCfg = getMonthCfg();
+    const activeGrid = getDisplayedGrid();
+    const csvContent = buildScheduleCSV(sectorCfg, monthCfg, activeGrid);
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `escala_${state.sector}_${state.monthKey}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showFeedback('ok', `CSV exportado (${a.download}) com o status E para os dias escalados.`);
   }
 
   function populatePeriodOptions() {
@@ -1581,11 +1674,10 @@ export function initEscalaHelpdesk({
     }
 
     const canManage = canManageSector();
-    [editBtn, maintBtn, uploadBtn, historyBtn].forEach(btn => {
+    [editBtn, maintBtn, uploadBtn, exportCsvBtn, historyBtn].forEach(btn => {
       if (btn) btn.classList.toggle('hidden', !canManage);
     });
 
-    // Líder de outro setor visualizando em modo somente leitura
     if (!canManage) {
       const ownerDesc = state.sector === 'sucesso_cliente'
         ? 'Liderança de Sucesso do Cliente, Supervisão e O Criador'
@@ -1614,7 +1706,6 @@ export function initEscalaHelpdesk({
     const stale = isSessionStale(sess);
     const maintAllowed = canToggleMaintenance();
 
-    // Atualiza botão de edição
     if (editBtn) {
       if (role === 'holder') {
         editBtn.disabled = false;
@@ -1641,7 +1732,6 @@ export function initEscalaHelpdesk({
       }
     }
 
-    // Atualiza botão clique único de Manutenção
     if (maintBtn) {
       maintBtn.disabled = !maintAllowed;
       if (!maintAllowed) {
@@ -1673,7 +1763,6 @@ export function initEscalaHelpdesk({
       ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-[10px] font-bold text-rose-200 ml-1">🚧 Manutenção ativa p/ operadores</span>`
       : '';
 
-    // 1. Titular da edição ao vivo
     if (role === 'holder') {
       const inviteBadge = reqs.length
         ? `<span class="ml-1 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px]">${reqs.length}</span>`
@@ -1684,7 +1773,7 @@ export function initEscalaHelpdesk({
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="space-y-0.5">
             <p class="font-extrabold text-amber-200">
-              ✏️ Modo Edição Ao Vivo (Rascunho) — Clique nas células para alterar (Vazio → F → HE → FE → FER → Vazio) ${maintTagHtml}
+              ✏️ Modo Edição Ao Vivo (Rascunho) — Clique nas células para alterar (Vazio → E → F → HE → FE → FER → Vazio) ${maintTagHtml}
             </p>
             <p class="text-[11px] text-slate-300">
               Operadores veem a escala borrada como <strong>Em Produção</strong> enquanto você edita. Ao clicar em <strong>Aprovar e Publicar</strong>, a escala é liberada e a manutenção encerrada.
@@ -1728,7 +1817,6 @@ export function initEscalaHelpdesk({
       return;
     }
 
-    // 2. Coeditor convidado
     if (role === 'coeditor') {
       collabBarEl.className = 'rounded-xl border border-emerald-500/45 bg-emerald-950/35 px-4 py-3 text-xs text-emerald-100 space-y-1';
       collabBarEl.innerHTML = `
@@ -1758,7 +1846,6 @@ export function initEscalaHelpdesk({
       return;
     }
 
-    // 3. Outro gestor autorizado editando — Observador bloqueado ao vivo
     if (role === 'observer') {
       const alreadyRequested = reqs.some(r => r.uid === myUid);
       collabBarEl.className = 'rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-3 text-xs text-rose-100 space-y-1.5';
@@ -1796,7 +1883,6 @@ export function initEscalaHelpdesk({
       return;
     }
 
-    // 4. Sessão expirada, Rascunho pendente ou Manutenção manual ativa com sessão ociosa
     if (stale || state.hasPendingDraft || state.maintenanceMode) {
       const isOnlyMaint = state.maintenanceMode && !stale && !state.hasPendingDraft;
       collabBarEl.className = isOnlyMaint
@@ -2014,6 +2100,7 @@ export function initEscalaHelpdesk({
   }
 
   function getCellBadgeClasses(code) {
+    if (code === 'E') return 'bg-emerald-500/20 text-emerald-300 font-extrabold';
     if (code === 'F') return 'bg-rose-500/20 text-rose-300 font-extrabold';
     if (code === 'HE') return 'bg-amber-500/20 text-amber-300 font-extrabold';
     if (code === 'FE') return 'bg-blue-500/20 text-blue-300 font-extrabold';
@@ -2032,6 +2119,7 @@ export function initEscalaHelpdesk({
     const sectorCfg = getSectorCfg();
     const visibleDays = getVisibleDays();
     const activeGrid = getDisplayedGrid();
+    const hasExplicitE = gridUsesExplicitE(activeGrid);
     const liveCell = (canManageSector() && isSessionAlive() && state.editSession?.lastCell) ? state.editSession.lastCell : null;
 
     if (!visibleDays.some(d => d.key === state.selectedDayKey)) {
@@ -2063,7 +2151,7 @@ export function initEscalaHelpdesk({
         </button>`;
     }).join('');
 
-    const counts = { F: 0, HE: 0, FE: 0, FER: 0 };
+    const counts = { E: 0, F: 0, HE: 0, FE: 0, FER: 0 };
     const isCompactMonth = visibleDays.length > 15;
 
     const turnoColPct = sectorCfg.hasTeam ? 6 : 9;
@@ -2129,7 +2217,9 @@ export function initEscalaHelpdesk({
           : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-inset ring-amber-400' : '');
         const hi = (!blockedOp && state.codeFilter && code === state.codeFilter) ? 'ring-1 ring-blue-400' : '';
         const disp = blockedOp ? '·' : (isCompactMonth && code === 'FER' ? 'FR' : code);
-        const titleTxt = blockedOp ? 'Em produção / manutenção' : `${person.name} • ${d.d}/${d.m}: ${code || 'Escalado'}`;
+        const titleTxt = blockedOp
+          ? 'Em produção / manutenção'
+          : `${person.name} • ${d.d}/${d.m}: ${CODE_LABELS[code] || code || 'Vazio'}`;
         html += `<td data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(titleTxt)}" class="esc-cell border border-slate-800 text-center py-1 ${cls} ${sel} ${hi} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer hover:brightness-125 select-none">${esc(disp)}</td>`;
       });
       html += '</tr>';
@@ -2173,7 +2263,7 @@ export function initEscalaHelpdesk({
       ? mobileCards.join('')
       : '<p class="text-center text-xs text-slate-500 py-6">Nenhum colaborador encontrado para este filtro.</p>';
 
-    ['F', 'HE', 'FE', 'FER'].forEach(c => {
+    ['E', 'F', 'HE', 'FE', 'FER'].forEach(c => {
       const el = container.querySelector(`#esc-cnt-${c}`);
       if (el) el.textContent = blockedOp ? '—' : counts[c];
     });
@@ -2189,13 +2279,16 @@ export function initEscalaHelpdesk({
     if (blockedOp) {
       container.querySelector('#esc-day-stats').textContent = 'Em Produção';
     } else {
-      let work = 0, off = 0;
+      let work = 0, off = 0, empty = 0;
       sectorCfg.staff.forEach(p => {
         const c = (activeGrid[p.id] || {})[dObj.key] || '';
         if (c === 'F' || c === 'FE' || c === 'FER') off++;
-        else work++;
+        else if (c === 'E' || c === 'HE' || !hasExplicitE) work++;
+        else empty++;
       });
-      container.querySelector('#esc-day-stats').textContent = `${work} Escalados • ${off} Ausentes`;
+      container.querySelector('#esc-day-stats').textContent = empty > 0
+        ? `${work} Escalados • ${off} Ausentes • ${empty} Vazios`
+        : `${work} Escalados • ${off} Ausentes`;
     }
 
     const hasFilters = Boolean(state.search || state.codeFilter || state.shiftFilter);
@@ -2207,26 +2300,28 @@ export function initEscalaHelpdesk({
     const monthCfg = getMonthCfg();
     const sectorCfg = getSectorCfg();
     const activeGrid = getDisplayedGrid();
+    const hasExplicitE = gridUsesExplicitE(activeGrid);
     const dObj = buildMonthDays(monthCfg).find(d => d.key === dayKey);
     if (!dObj) return;
 
-    const working = [], off = [];
+    const working = [], off = [], emptyList = [];
     sectorCfg.staff.forEach(p => {
       const code = (activeGrid[p.id] || {})[dayKey] || '';
       const item = { ...p, code, hours: SHIFT_HOURS[p.turno] || '' };
       if (code === 'F' || code === 'FE' || code === 'FER') off.push(item);
-      else working.push(item);
+      else if (code === 'E' || code === 'HE' || !hasExplicitE) working.push(item);
+      else emptyList.push(item);
     });
 
     modalTitleEl.textContent = `Plantão ${sectorCfg.label} — ${dObj.d} de ${MONTH_FULL[monthCfg.month]} (${dObj.dow})`;
     modalBodyEl.innerHTML = `
       <div class="rounded-lg border border-emerald-800/60 bg-emerald-950/20 p-3 space-y-1.5">
         <p class="font-bold text-emerald-300">Em Operação (${working.length})</p>
-        ${working.map(w => `
+        ${working.length ? working.map(w => `
           <div class="flex items-center justify-between bg-slate-950/70 px-2 py-1.5 rounded border border-slate-800">
             <span class="font-semibold text-slate-100 truncate">${esc(w.name)}</span>
-            <span class="text-[11px] text-slate-400 shrink-0 ml-2">${w.code === 'HE' ? '<strong class="text-amber-300 mr-1">HE</strong>' : ''}${esc(w.turno)}</span>
-          </div>`).join('')}
+            <span class="text-[11px] text-slate-400 shrink-0 ml-2">${w.code === 'HE' ? '<strong class="text-amber-300 mr-1">HE</strong>' : (w.code === 'E' ? '<strong class="text-emerald-300 mr-1">E</strong>' : '')}${esc(w.turno)}</span>
+          </div>`).join('') : '<p class="text-slate-500 italic">Nenhum escalado registrado.</p>'}
       </div>
       <div class="rounded-lg border border-rose-800/60 bg-rose-950/20 p-3 space-y-1.5">
         <p class="font-bold text-rose-300">Folga / Férias (${off.length})</p>
@@ -2235,7 +2330,18 @@ export function initEscalaHelpdesk({
             <span class="font-semibold text-slate-100 truncate">${esc(o.name)}</span>
             <span class="font-bold text-rose-300 shrink-0 ml-2">${esc(o.code)}</span>
           </div>`).join('') : '<p class="text-slate-500 italic">Nenhuma ausência registrada.</p>'}
-      </div>`;
+      </div>
+      ${emptyList.length ? `
+        <div class="sm:col-span-2 rounded-lg border border-slate-700 bg-slate-950/50 p-3 space-y-1.5">
+          <p class="font-bold text-slate-300">Sem Definição / Vazio (${emptyList.length})</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            ${emptyList.map(u => `
+              <div class="flex items-center justify-between bg-slate-900 px-2 py-1 rounded border border-slate-800">
+                <span class="font-semibold text-slate-300 truncate">${esc(u.name)}</span>
+                <span class="text-[11px] text-slate-500 shrink-0 ml-2">${esc(u.turno)}</span>
+              </div>`).join('')}
+          </div>
+        </div>` : ''}`;
     modalEl.classList.remove('hidden');
   }
 
@@ -2244,16 +2350,21 @@ export function initEscalaHelpdesk({
     const monthCfg = getMonthCfg();
     const sectorCfg = getSectorCfg();
     const activeGrid = getDisplayedGrid();
+    const hasExplicitE = gridUsesExplicitE(activeGrid);
     const person = sectorCfg.staff.find(p => p.id === staffId);
     if (!person) return;
 
     const days = buildMonthDays(monthCfg);
     const pSched = activeGrid[person.id] || {};
-    const byCode = { F: [], HE: [], FE: [], FER: [] };
+    const byCode = { E: [], F: [], HE: [], FE: [], FER: [] };
     days.forEach(d => {
       const c = pSched[d.key];
       if (byCode[c]) byCode[c].push(`${d.d}/${d.m}`);
     });
+
+    const workedDays = hasExplicitE
+      ? (byCode.E.length + byCode.HE.length)
+      : (days.length - byCode.F.length - byCode.FE.length - byCode.FER.length);
 
     modalTitleEl.textContent = `${person.name} — Turno ${person.turno}`;
     modalBodyEl.innerHTML = `
@@ -2261,9 +2372,10 @@ export function initEscalaHelpdesk({
         <p class="font-bold text-blue-300 uppercase">Resumo — ${MONTH_FULL[monthCfg.month]} ${monthCfg.year}</p>
         <p><strong>Setor:</strong> ${esc(sectorCfg.label)}${person.team ? ` (Equipe ${person.team})` : ''}</p>
         <p><strong>Horário:</strong> ${esc(SHIFT_HOURS[person.turno] || person.turno)}</p>
-        <p><strong>Dias trabalhados:</strong> ${days.length - byCode.F.length - byCode.FE.length - byCode.FER.length}</p>
+        <p><strong>Dias trabalhados:</strong> ${workedDays}</p>
       </div>
       <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5 text-slate-300">
+        <p><strong class="text-emerald-300">Escalado (E):</strong> ${byCode.E.length} dia(s)</p>
         <p><strong class="text-rose-400">Folgas (F):</strong> ${byCode.F.join(', ') || 'Nenhuma'}</p>
         <p><strong class="text-amber-300">Horas Extras (HE):</strong> ${byCode.HE.join(', ') || 'Nenhuma'}</p>
         <p><strong class="text-blue-300">Feriados (FE):</strong> ${byCode.FE.join(', ') || 'Nenhum'}</p>
@@ -2370,6 +2482,13 @@ export function initEscalaHelpdesk({
     maintBtn.addEventListener('click', () => toggleMaintenanceMode());
   }
 
+  if (exportCsvBtn) {
+    exportCsvBtn.addEventListener('click', () => {
+      if (!canManageSector()) return;
+      exportCurrentScheduleCSV();
+    });
+  }
+
   if (historyBtn) {
     historyBtn.addEventListener('click', () => {
       if (!canManageSector()) return;
@@ -2434,7 +2553,7 @@ export function initEscalaHelpdesk({
         const { grid, matchedStaff, dayRangeLabel } = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg);
         const rangeInfo = dayRangeLabel ? ` • ${dayRangeLabel}` : '';
         await saveBulkDraft(grid, `Importou "${file.name}" (${matchedStaff} colaboradores de ${sectorCfg.label}${rangeInfo})`);
-        showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}). Clique em "Aprovar e Publicar" para liberar aos agentes.`);
+        showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}, células vazias preenchidas como E). Clique em "Aprovar e Publicar" para liberar aos agentes.`);
       } catch (err) {
         console.error('Erro no upload da escala:', err);
         showFeedback('err', `Falha ao importar "${file.name}": ${err.message}`);
@@ -2446,7 +2565,6 @@ export function initEscalaHelpdesk({
   container.querySelector('#esc-modal-close').addEventListener('click', () => modalEl.classList.add('hidden'));
   modalEl.addEventListener('click', (e) => { if (e.target === modalEl) modalEl.classList.add('hidden'); });
 
-  // Reavalia trava expirada (> 90s sem heartbeat) tanto para gestores quanto para operadores
   clockCheckTimer = setInterval(() => {
     if (canManageSector() && state.editSession?.active) {
       renderCollabBar();
