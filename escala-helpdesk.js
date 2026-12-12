@@ -88,13 +88,13 @@ const SECTORS = {
     shifts: ['Comercial'],
     hasTeam: false,
     staff: [
-      { id: 'cs1', turno: 'Comercial', name: 'Adria Tamiles Lima Paulo', gender: 'F' },
-      { id: 'cs2', turno: 'Comercial', name: 'Geraldo Figueira dos Santos', gender: 'M' },
-      { id: 'cs3', turno: 'Comercial', name: 'Gisele Paz Alves', gender: 'F' },
-      { id: 'cs4', turno: 'Comercial', name: 'José Neto Lemos Nascimento', gender: 'M' },
-      { id: 'cs5', turno: 'Comercial', name: 'Phelipe Cunha Moreira', gender: 'M' },
-      { id: 'cs6', turno: 'Comercial', name: 'Raíssa Victória Palheta de Freitas', gender: 'F' },
-      { id: 'cs7', turno: 'Comercial', name: 'Rosenilda Vieira Lima', gender: 'F' }
+      { id: 'cs1', turno: 'Comercial', name: 'Adria Tamiles Lima Paulo', aliases: ['Adria Paulo', 'Adria'], gender: 'F' },
+      { id: 'cs2', turno: 'Comercial', name: 'Geraldo Figueira dos Santos', aliases: ['Geraldo'], gender: 'M' },
+      { id: 'cs3', turno: 'Comercial', name: 'Gisele Paz Alves', aliases: ['Gisele Paz', 'Gisele'], gender: 'F' },
+      { id: 'cs4', turno: 'Comercial', name: 'José Neto Lemos Nascimento', aliases: ['Neto Nascimento', 'Jose Neto', 'Neto'], gender: 'M' },
+      { id: 'cs5', turno: 'Comercial', name: 'Phelipe Cunha Moreira', aliases: ['Phelipe Moreira', 'Phelipe'], gender: 'M' },
+      { id: 'cs6', turno: 'Comercial', name: 'Raíssa Victória Palheta de Freitas', aliases: ['Raissa', 'Raissa Victoria'], gender: 'F' },
+      { id: 'cs7', turno: 'Comercial', name: 'Rosenilda Vieira Lima', aliases: ['Rosenilda'], gender: 'F' }
     ]
   },
   lideranca: {
@@ -104,9 +104,9 @@ const SECTORS = {
     shifts: ['M', 'N', 'Comercial'],
     hasTeam: false,
     staff: [
-      { id: 'ld1', turno: 'M', name: 'Micael Alexander', gender: 'M' },
-      { id: 'ld2', turno: 'N', name: 'Leonardo Sarmento', gender: 'M' },
-      { id: 'ld3', turno: 'Comercial', name: 'Lucas Gabriel Vieira Batisa', gender: 'M' }
+      { id: 'ld1', turno: 'M', name: 'Micael Alexander', aliases: ['Micael'], gender: 'M' },
+      { id: 'ld2', turno: 'N', name: 'Leonardo Sarmento', aliases: ['Leonardo'], gender: 'M' },
+      { id: 'ld3', turno: 'Comercial', name: 'Lucas Gabriel Vieira Batisa', aliases: ['Lucas Gabriel', 'Lucas Batista'], gender: 'M' }
     ]
   }
 };
@@ -494,6 +494,36 @@ function selectBestMonthSegment(headerRow, dowRow, titleRow, monthCfg) {
   return dayColMap;
 }
 
+function findMatchingStaffInRow(rowNormCells, staffList) {
+  const candidateCells = rowNormCells.filter(c => c && c.length >= 4 && !/^\d+$/.test(c));
+  if (!candidateCells.length) return null;
+
+  // 1. Correspondência exata por nome completo ou alias cadastrado
+  for (const person of staffList) {
+    const exactTargets = [norm(person.name), ...(person.aliases || []).map(norm)].filter(Boolean);
+    if (candidateCells.some(c => exactTargets.includes(c))) {
+      return person;
+    }
+  }
+
+  // 2. Correspondência por subconjunto de palavras (só aceita se casar de forma única no setor)
+  for (const cell of candidateCells) {
+    const cellTokens = cell.split(' ').filter(t => t.length >= 3);
+    if (!cellTokens.length) continue;
+
+    const matches = staffList.filter(person => {
+      const nameTokens = norm(person.name).split(' ').filter(Boolean);
+      return cellTokens.every(ct => nameTokens.includes(ct));
+    });
+
+    if (matches.length === 1) {
+      return matches[0];
+    }
+  }
+
+  return null;
+}
+
 function mapRowsToSchedule(rows, staffList, monthCfg) {
   const headerMaps = new Map();
 
@@ -527,15 +557,7 @@ function mapRowsToSchedule(rows, staffList, monthCfg) {
 
     const r = rows[i];
     const rowNormCells = r.map(norm);
-    const person = staffList.find(p => {
-      const pNorm = norm(p.name);
-      const parts = pNorm.split(' ').filter(Boolean);
-      const firstLast = parts.length >= 2 ? [parts[0], parts[parts.length - 1]] : parts;
-      return rowNormCells.some(c =>
-        c === pNorm ||
-        (c.length >= 6 && firstLast.every(pt => c.includes(pt)))
-      );
-    });
+    const person = findMatchingStaffInRow(rowNormCells, staffList);
     if (!person) continue;
 
     matchedIds.add(person.id);
