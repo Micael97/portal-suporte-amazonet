@@ -28,12 +28,12 @@ const SHIFT_HOURS = {
   Inter: '09:00 às 18:24',
   N: '12:36 às 22:00',
   'N→Inter': '12:36–22:00 (até 14/12) / 09:00–18:24 (15/12+)',
-  M1: '07:00 às 13:00',
-  M2: '08:00 às 14:00',
-  Inter1: '12:00 às 18:00',
-  Inter2: '13:00 às 19:00',
-  N1: '14:00 às 20:00',
-  Madrugada: '00:00 às 06:00',
+  M1: '07:00 às 13:20',
+  M2: '08:00 às 14:20',
+  Inter1: '12:00 às 18:20',
+  Inter2: '12:40 às 19:00',
+  N1: '14:00 às 20:20',
+  Madrugada: '00:00 às 06:20',
   Comercial: '08:00 às 18:00'
 };
 
@@ -76,7 +76,7 @@ const SECTORS = {
       { id: 'tp1', turno: 'Madrugada', name: 'Lucas Lobato da Fonseca', gender: 'M' },
       { id: 'tp2', turno: 'M1', name: 'Antonio David Palheta de Freitas', gender: 'M' },
       { id: 'tp3', turno: 'M2', name: 'Matheus Jovino da Costa Rodrigues', gender: 'M' },
-      { id: 'tp4', turno: 'Inter1', name: 'Evely da Silva Castro', gender: 'F' },
+      { id: 'tp4', turno: 'M2', name: 'Evely da Silva Castro', gender: 'F' },
       { id: 'tp5', turno: 'Inter2', name: 'Jean Batista Silva', gender: 'M' },
       { id: 'tp6', turno: 'N1', name: 'Vitoria Nogueira da Silva', gender: 'F' }
     ]
@@ -141,6 +141,14 @@ const DEFAULT_SCHEDULES = {
     hd8: { '04': 'F', '10': 'F', '13': 'F', '17': 'F', '20': 'F', '24': 'F', '29': 'F' },
     hd9: { '01': 'F', '05': 'F', '11': 'F', '13': 'F', '15': 'F', '19': 'F', '22': 'F', '27': 'F', '28': 'F' },
     hd10: { '02': 'F', '03': 'F', '10': 'F', '13': 'F', '16': 'F', '19': 'F', '23': 'F', '27': 'F', '31': 'F' }
+  }, 31),
+  '2026-12_teleoperadores': fillDefaultWithE({
+    tp1: { '06': 'F', '08': 'HE', '13': 'F', '16': 'F', '20': 'F', ...makeRange(22, 31, 'FER') },
+    tp2: { '06': 'F', '08': 'HE', '13': 'F', ...makeRange(15, 31, 'FER') },
+    tp3: { '06': 'F', '08': 'HE', '13': 'F', '15': 'F', '20': 'F', '21': 'F', '25': 'HE', '27': 'F', '30': 'F' },
+    tp4: { '06': 'F', '08': 'HE', '13': 'F', '16': 'F', '20': 'F', '23': 'F', '25': 'HE', '27': 'F', '31': 'F' },
+    tp5: { '06': 'F', '08': 'HE', '13': 'F', '18': 'F', '20': 'F', '25': 'HE', '26': 'F', '27': 'F', '29': 'F' },
+    tp6: { '06': 'F', '08': 'HE', '13': 'F', '19': 'F', '20': 'F', '22': 'F', '25': 'HE', '27': 'F', '28': 'F' }
   }, 31)
 };
 
@@ -252,8 +260,8 @@ function evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, neighbo
   const comp2Label = `21/${String(monthCfg.month + 1).padStart(2, '0')} a 20/${String(nextInfo.month + 1).padStart(2, '0')}`;
 
   const violations = [];
-  const violatedCells = {}; // key: `${staffId}_${dayKey}` -> msg
-  const violatedStaff = {}; // key: staffId -> array de detalhes
+  const violatedCells = {};
+  const violatedStaff = {};
 
   const collectWorkedSundays = (gridObj, staffId, y, m, startD, endD, isCurrentMonth) => {
     const pSched = (gridObj && gridObj[staffId]) || {};
@@ -275,7 +283,6 @@ function evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, neighbo
   sectorCfg.staff.forEach(person => {
     if (person.gender !== 'F') return;
 
-    // Competência 1: 21/(mês anterior) a 20/(mês atual)
     const c1Prev = collectWorkedSundays(prevGrid, person.id, prevInfo.year, prevInfo.month, 21, prevInfo.daysCount, false);
     const c1Curr = collectWorkedSundays(activeGrid, person.id, monthCfg.year, monthCfg.month, 1, Math.min(20, monthCfg.daysCount), true);
     const c1All = [...c1Prev, ...c1Curr];
@@ -297,7 +304,6 @@ function evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, neighbo
       });
     }
 
-    // Competência 2: 21/(mês atual) a 20/(próximo mês)
     const c2Curr = collectWorkedSundays(activeGrid, person.id, monthCfg.year, monthCfg.month, 21, monthCfg.daysCount, true);
     const c2Next = collectWorkedSundays(nextGrid, person.id, nextInfo.year, nextInfo.month, 1, Math.min(20, nextInfo.daysCount), false);
     const c2All = [...c2Curr, ...c2Next];
@@ -1053,7 +1059,6 @@ export function initEscalaHelpdesk({
     }
   }
 
-  // Carrega mês anterior e próximo em segundo plano para somar domingos na competência 21 a 20
   async function loadNeighborMonths() {
     const token = ++neighborFetchToken;
     const monthCfg = getMonthCfg();
@@ -2152,8 +2157,8 @@ export function initEscalaHelpdesk({
         showFeedback('warn', 'Não há base padrão pré-cadastrada para este mês/setor.');
         return;
       }
-      if (!window.confirm('Restaurar a tabela padrão fixa de Dezembro/2026 no rascunho atual?')) return;
-      saveBulkDraft(def, 'Restaurou a escala padrão fixa de Dezembro/2026');
+      if (!window.confirm(`Restaurar a tabela padrão fixa de Dezembro/2026 (${getSectorCfg().label}) no rascunho atual?`)) return;
+      saveBulkDraft(def, `Restaurou a escala padrão fixa de Dezembro/2026 (${getSectorCfg().label})`);
     });
     collabBarEl.querySelectorAll('.esc-quick-accept').forEach(btn => {
       btn.addEventListener('click', () => inviteLeaderToEdit(btn.dataset.acceptUid, btn.dataset.acceptName));
