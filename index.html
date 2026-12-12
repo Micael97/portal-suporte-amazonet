@@ -21,7 +21,6 @@
       background-color: var(--amz-bg-base);
     }
 
-    /* Tabelas de Escala e Mural de Aniversários alinhados ao tema */
     .sched-table { width: 100%; border-collapse: collapse; }
     .sched-table th, .sched-table td { border: 1px solid var(--amz-border); text-align: center; padding: 6px 4px; font-size: 12px; }
     .cell-f { background: rgba(239, 68, 68, 0.2); color: #fca5a5; font-weight: 800; }
@@ -45,7 +44,6 @@
       letter-spacing: 0.04em;
     }
 
-    /* Tela de Login - Estética Dark Glass + Feixes Azuis */
     .login-bg {
       background-color: #02040a;
       position: relative;
@@ -100,7 +98,6 @@
       transform: scale(1.04);
     }
 
-    /* Corrige o fundo branco do autopreenchimento (Chrome/Edge) no Login e demais inputs */
     input:-webkit-autofill,
     input:-webkit-autofill:hover,
     input:-webkit-autofill:focus {
@@ -111,9 +108,6 @@
       transition: background-color 5000s ease-in-out 0s;
     }
 
-    /* =====================================================================
-       PAINEL LOGADO (#app-view) — Padrão Dark Glass + Feixes Ciano/Azul
-       ===================================================================== */
     #app-view.portal-bg {
       background-color: var(--amz-bg-base);
       background-image:
@@ -184,7 +178,6 @@
       border-color: rgba(56, 189, 248, 0.10);
     }
 
-    /* Botões ativos e abas selecionadas em azul-ciano luminoso com alto contraste */
     #app-view .bg-blue-600 {
       background-color: #0284c7;
       background-image: linear-gradient(135deg, #0ea5e9 0%, #0284c7 55%, #0369a1 100%);
@@ -448,9 +441,11 @@
           <div class="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
             <button data-subtab="helpdesk" class="subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white">Escalas da Equipe</button>
             <button data-subtab="atividades" class="subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">Atividades Teleoperadores</button>
+            <button data-subtab="especiais" class="subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">Escalas Especiais</button>
           </div>
           <div id="subtab-helpdesk"></div>
           <div id="subtab-atividades" class="hidden"></div>
+          <div id="subtab-especiais" class="hidden"></div>
         </div>
 
         <div id="tab-pops" class="tab-content hidden"></div>
@@ -685,8 +680,9 @@
     document.querySelectorAll('.subtab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const target = btn.dataset.subtab;
-        document.getElementById('subtab-helpdesk').classList.toggle('hidden', target !== 'helpdesk');
-        document.getElementById('subtab-atividades').classList.toggle('hidden', target !== 'atividades');
+        ['helpdesk', 'atividades', 'especiais'].forEach(key => {
+          document.getElementById(`subtab-${key}`)?.classList.toggle('hidden', target !== key);
+        });
         document.querySelectorAll('.subtab-btn').forEach(b => {
           const act = b.dataset.subtab === target;
           b.className = act
@@ -720,7 +716,7 @@
         document.getElementById('nav-relatorio-lideranca')?.classList.add('hidden');
         document.getElementById('nav-tickets-avaliados')?.classList.add('hidden');
         [
-          'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'tab-pops',
+          'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'subtab-especiais', 'tab-pops',
           'tab-ferramentas', 'tab-native', 'tab-gameficacao', 'tab-ipc',
           'tab-relatorio', 'tab-relatorio-lideranca', 'tab-tickets-avaliados', 'tab-aniversario'
         ].forEach(id => {
@@ -809,9 +805,18 @@
       loadModule('atividades.js', document.getElementById('subtab-atividades'), 'initAtividades', 'stopAtividades', {
         db, container: document.getElementById('subtab-atividades'), isLeader, isCreator
       });
+      loadModule('escalas-especiais.js', document.getElementById('subtab-especiais'), 'initEscalasEspeciais', 'stopEscalasEspeciais', {
+        db,
+        container: document.getElementById('subtab-especiais'),
+        isLeader,
+        isCreator,
+        userRole: currentUserRole,
+        userSector: currentUserSector,
+        userName: currentUserName,
+        userEmail: currentUserEmail
+      });
     });
 
-    // Login com E-mail e Senha
     document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       loginError.classList.add('hidden');
@@ -826,7 +831,6 @@
       }
     });
 
-    // Recuperação de senha
     document.getElementById('forgot-btn').addEventListener('click', async () => {
       const email = document.getElementById('email').value.trim();
       if (!email) {
@@ -841,7 +845,6 @@
       }
     });
 
-    // Login com Google
     googleBtn.addEventListener('click', async () => {
       loginError.classList.add('hidden');
       loginInfo.classList.add('hidden');
@@ -857,7 +860,6 @@
       }
     });
 
-    // Aguarda cleanups (liberação da trava da escala) antes de encerrar o token de autenticação
     logoutBtn.addEventListener('click', async () => {
       logoutBtn.disabled = true;
       try {
