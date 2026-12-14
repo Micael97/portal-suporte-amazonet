@@ -15,6 +15,18 @@ const DEFAULT_LEADERS = [
   'Toda a Liderança'
 ];
 
+const PRIORITY_META = {
+  alta: { lbl: 'Alta', weight: 0, cls: 'bg-rose-500/20 text-rose-300 border-rose-500/45' },
+  normal: { lbl: 'Normal', weight: 1, cls: 'bg-sky-500/15 text-sky-300 border-sky-500/35' },
+  baixa: { lbl: 'Baixa', weight: 2, cls: 'bg-slate-800 text-slate-300 border-slate-700' }
+};
+
+const STATUS_META = {
+  pendente: { lbl: 'Pendente', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
+  em_andamento: { lbl: 'Em andamento', cls: 'bg-sky-500/20 text-sky-300 border-sky-500/40' },
+  concluido: { lbl: 'Concluída', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' }
+};
+
 const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[m]));
@@ -42,6 +54,11 @@ function isOverdue(ymd, status) {
   const today = new Date();
   const todayYmd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   return String(ymd) < todayYmd;
+}
+
+function getPriorityKey(val) {
+  const k = String(val || 'normal').trim().toLowerCase();
+  return PRIORITY_META[k] ? k : 'normal';
 }
 
 let activeStopper = null;
@@ -76,8 +93,10 @@ export function initReuniaoSemanal({
 
   const state = {
     items: [],
+    viewMode: 'mural', // 'mural' | 'kanban'
     filterStatus: 'todos',
     filterOwner: 'todos',
+    filterPriority: 'todas',
     editingTaskId: null
   };
 
@@ -98,9 +117,23 @@ export function initReuniaoSemanal({
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs">
+          <!-- Alternador Mural / Kanban -->
+          <div class="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5">
+            <button id="rs-view-mural" type="button" class="px-3 py-1 rounded-md text-xs font-bold transition">Mural</button>
+            <button id="rs-view-kanban" type="button" class="px-3 py-1 rounded-md text-xs font-bold transition">Kanban</button>
+          </div>
+
           <select id="rs-filter-owner" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
             <option value="todos">Todos os responsáveis</option>
           </select>
+
+          <select id="rs-filter-priority" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
+            <option value="todas">Todas as prioridades</option>
+            <option value="alta">Prioridade Alta</option>
+            <option value="normal">Prioridade Normal</option>
+            <option value="baixa">Prioridade Baixa</option>
+          </select>
+
           <select id="rs-filter-status" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
             <option value="todos">Todos os status</option>
             <option value="pendente">Pendentes</option>
@@ -112,8 +145,8 @@ export function initReuniaoSemanal({
 
       <div id="rs-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
 
-      <!-- Mural em 2 Colunas -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <!-- MODO MURAL (2 Colunas: Pauta + Tarefas) -->
+      <div id="rs-mural-view" class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <!-- COLUNA 1: TÓPICOS DA REUNIÃO -->
         <section class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl flex flex-col">
           <div class="px-4 py-3 bg-slate-800/80 border-b border-slate-800 flex items-center justify-between">
@@ -152,52 +185,111 @@ export function initReuniaoSemanal({
               <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
                 Tarefas e Atividades Atribuídas
               </h3>
-              <p class="text-[11px] text-slate-400">Defina a tarefa, o responsável, o prazo e o andamento</p>
+              <p class="text-[11px] text-slate-400">Defina a tarefa, prioridade, responsável, prazo e andamento</p>
             </div>
             <span id="rs-count-tasks" class="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-[11px] font-bold text-slate-300">0</span>
           </div>
 
-          <form id="rs-task-form" class="p-3 border-b border-slate-800 bg-slate-950/40 space-y-2 text-xs">
-            <input id="rs-task-title" type="text" required placeholder="Título da tarefa a ser realizada..."
-              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 placeholder-slate-500" />
-            <textarea id="rs-task-desc" rows="2" placeholder="Descrição / andamento inicial da tarefa (opcional)..."
-              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 resize-y"></textarea>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
-              <div>
-                <label for="rs-task-owner" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Responsável</label>
-                <select id="rs-task-owner" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
-                  ${DEFAULT_LEADERS.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('')}
-                  <option value="__outro__">Outro (digitar)...</option>
-                </select>
-              </div>
-              <div>
-                <label for="rs-task-due" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Prazo para finalizar</label>
-                <input id="rs-task-due" type="date"
-                  class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200" />
-              </div>
-              <button type="submit" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-bold text-white transition">
-                + Criar Tarefa
-              </button>
-            </div>
-            <input id="rs-task-owner-custom" type="text" placeholder="Digite o nome do responsável..."
-              class="hidden w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-sky-500/60 text-slate-100 placeholder-slate-500" />
-          </form>
-
+          <div id="rs-task-form-slot"></div>
           <div id="rs-tasks-list" class="p-3 space-y-2.5"></div>
         </section>
+      </div>
+
+      <!-- MODO KANBAN (3 Colunas de Tarefas com Drag & Drop) -->
+      <div id="rs-kanban-view" class="hidden space-y-4">
+        <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
+          <div class="px-4 py-2.5 bg-slate-800/80 border-b border-slate-800 flex items-center justify-between">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-300">Nova Tarefa</span>
+            <span class="text-[11px] text-slate-400">Arraste os cartões entre as colunas ou use os botões de status</span>
+          </div>
+          <div id="rs-kanban-form-slot"></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          <div data-kanban-col="pendente" class="rs-kanban-col rounded-xl border border-amber-500/30 bg-slate-900 overflow-hidden min-h-[260px] transition">
+            <div class="px-3.5 py-2.5 bg-amber-950/35 border-b border-amber-500/25 flex items-center justify-between">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Pendente</span>
+              <span id="rs-kb-cnt-pendente" class="px-2 py-0.5 rounded bg-slate-950 border border-amber-500/30 text-[11px] font-bold text-amber-200">0</span>
+            </div>
+            <div id="rs-kb-list-pendente" class="p-3 space-y-2.5"></div>
+          </div>
+
+          <div data-kanban-col="em_andamento" class="rs-kanban-col rounded-xl border border-sky-500/30 bg-slate-900 overflow-hidden min-h-[260px] transition">
+            <div class="px-3.5 py-2.5 bg-sky-950/35 border-b border-sky-500/25 flex items-center justify-between">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-sky-300">Em andamento</span>
+              <span id="rs-kb-cnt-em_andamento" class="px-2 py-0.5 rounded bg-slate-950 border border-sky-500/30 text-[11px] font-bold text-sky-200">0</span>
+            </div>
+            <div id="rs-kb-list-em_andamento" class="p-3 space-y-2.5"></div>
+          </div>
+
+          <div data-kanban-col="concluido" class="rs-kanban-col rounded-xl border border-emerald-500/30 bg-slate-900 overflow-hidden min-h-[260px] transition">
+            <div class="px-3.5 py-2.5 bg-emerald-950/35 border-b border-emerald-500/25 flex items-center justify-between">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-300">Concluída</span>
+              <span id="rs-kb-cnt-concluido" class="px-2 py-0.5 rounded bg-slate-950 border border-emerald-500/30 text-[11px] font-bold text-emerald-200">0</span>
+            </div>
+            <div id="rs-kb-list-concluido" class="p-3 space-y-2.5"></div>
+          </div>
+        </div>
       </div>
     </div>
   `;
 
+  // Formulário único de criação de tarefas (movido entre Mural e Kanban sem perder estado)
+  const taskFormEl = document.createElement('form');
+  taskFormEl.id = 'rs-task-form';
+  taskFormEl.className = 'p-3 border-b border-slate-800 bg-slate-950/40 space-y-2 text-xs';
+  taskFormEl.innerHTML = `
+    <input id="rs-task-title" type="text" required placeholder="Título da tarefa a ser realizada..."
+      class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 placeholder-slate-500" />
+    <textarea id="rs-task-desc" rows="2" placeholder="Descrição / andamento inicial da tarefa (opcional)..."
+      class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 resize-y"></textarea>
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 items-end">
+      <div>
+        <label for="rs-task-owner" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Responsável</label>
+        <select id="rs-task-owner" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
+          ${DEFAULT_LEADERS.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('')}
+          <option value="__outro__">Outro (digitar)...</option>
+        </select>
+      </div>
+      <div>
+        <label for="rs-task-priority" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Prioridade</label>
+        <select id="rs-task-priority" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
+          <option value="baixa">Baixa</option>
+          <option value="normal" selected>Normal</option>
+          <option value="alta">Alta</option>
+        </select>
+      </div>
+      <div>
+        <label for="rs-task-due" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Prazo para finalizar</label>
+        <input id="rs-task-due" type="date"
+          class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200" />
+      </div>
+      <button type="submit" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-bold text-white transition">
+        + Criar Tarefa
+      </button>
+    </div>
+    <input id="rs-task-owner-custom" type="text" placeholder="Digite o nome do responsável..."
+      class="hidden w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-sky-500/60 text-slate-100 placeholder-slate-500" />
+  `;
+
+  const muralFormSlot = container.querySelector('#rs-task-form-slot');
+  const kanbanFormSlot = container.querySelector('#rs-kanban-form-slot');
+  muralFormSlot.appendChild(taskFormEl);
+
   const feedbackEl = container.querySelector('#rs-feedback');
+  const viewMuralBtn = container.querySelector('#rs-view-mural');
+  const viewKanbanBtn = container.querySelector('#rs-view-kanban');
+  const muralViewEl = container.querySelector('#rs-mural-view');
+  const kanbanViewEl = container.querySelector('#rs-kanban-view');
   const filterOwnerEl = container.querySelector('#rs-filter-owner');
+  const filterPriorityEl = container.querySelector('#rs-filter-priority');
   const filterStatusEl = container.querySelector('#rs-filter-status');
   const topicsListEl = container.querySelector('#rs-topics-list');
   const tasksListEl = container.querySelector('#rs-tasks-list');
   const countTopicsEl = container.querySelector('#rs-count-topics');
   const countTasksEl = container.querySelector('#rs-count-tasks');
-  const ownerSelectEl = container.querySelector('#rs-task-owner');
-  const ownerCustomEl = container.querySelector('#rs-task-owner-custom');
+  const ownerSelectEl = taskFormEl.querySelector('#rs-task-owner');
+  const ownerCustomEl = taskFormEl.querySelector('#rs-task-owner-custom');
 
   function showFeedback(type, msg) {
     const styles = {
@@ -222,150 +314,219 @@ export function initReuniaoSemanal({
     state.filterOwner = filterOwnerEl.value;
   }
 
+  function renderTaskCard(tk, isKanban) {
+    const isDone = tk.status === 'concluido';
+    const st = STATUS_META[tk.status] || STATUS_META.pendente;
+    const prioKey = getPriorityKey(tk.priority);
+    const prio = PRIORITY_META[prioKey];
+    const late = isOverdue(tk.dueDate, tk.status);
+    const isEditing = state.editingTaskId === tk.id;
+
+    const dueBadge = tk.dueDate
+      ? `<span class="px-2 py-0.5 rounded border font-bold ${
+          late
+            ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
+            : 'bg-slate-800 border-slate-700 text-amber-200'
+        }">📅 ${esc(fmtDateOnlyBR(tk.dueDate))}${late ? ' (Atrasada)' : ''}</span>`
+      : '<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-500">Sem prazo</span>';
+
+    const descBlock = (tk.description && !isEditing)
+      ? `<div class="rounded-lg bg-slate-900/90 border border-slate-800 p-2.5 space-y-1">
+          <div class="text-[10px] font-bold uppercase tracking-wide text-sky-300 leading-none">Andamento / Descrição:</div>
+          <p class="text-[11px] text-slate-300 leading-relaxed whitespace-pre-wrap break-words">${esc(tk.description)}</p>
+        </div>`
+      : '';
+
+    const editBlock = isEditing
+      ? `<div class="rounded-lg bg-slate-900 border border-sky-500/40 p-2.5 space-y-2 text-xs mt-1">
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-sky-300 mb-1">Andamento / Descrição</label>
+            <textarea id="rs-edit-desc-${esc(tk.id)}" rows="3" placeholder="Informe o andamento atual desta tarefa..."
+              class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs resize-y">${esc(tk.description || '')}</textarea>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Prioridade</label>
+              <select id="rs-edit-prio-${esc(tk.id)}" class="w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 text-xs">
+                <option value="baixa" ${prioKey === 'baixa' ? 'selected' : ''}>Baixa</option>
+                <option value="normal" ${prioKey === 'normal' ? 'selected' : ''}>Normal</option>
+                <option value="alta" ${prioKey === 'alta' ? 'selected' : ''}>Alta</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Prazo para finalizar</label>
+              <input id="rs-edit-due-${esc(tk.id)}" type="date" value="${esc(tk.dueDate || '')}"
+                class="w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 text-xs" />
+            </div>
+          </div>
+          <div class="flex items-center justify-end gap-1.5">
+            <button type="button" class="rs-cancel-edit px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 font-semibold">
+              Cancelar
+            </button>
+            <button type="button" data-save-edit="${esc(tk.id)}" class="rs-save-edit px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] text-white font-bold">
+              Salvar
+            </button>
+          </div>
+        </div>`
+      : '';
+
+    const dragAttrs = isKanban && !isEditing ? `draggable="true" data-drag-id="${esc(tk.id)}"` : '';
+    const dragCursor = isKanban && !isEditing ? 'cursor-grab active:cursor-grabbing' : '';
+
+    return `
+      <div ${dragAttrs} class="rs-task-card ${dragCursor} rounded-xl border ${isDone ? 'border-slate-800 bg-slate-950/40 opacity-70' : (late ? 'border-rose-500/45 bg-slate-950/85' : 'border-slate-700/80 bg-slate-950/80')} p-3 space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <div class="space-y-1.5 min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${prio.cls}">${prio.lbl}</span>
+              <p class="text-xs font-bold ${isDone ? 'line-through text-slate-400' : 'text-white'}">${esc(tk.title)}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+              <span class="px-2 py-0.5 rounded bg-blue-600/20 border border-blue-500/40 text-blue-200 font-bold">
+                👤 ${esc(tk.owner || 'Sem responsável')}
+              </span>
+              ${dueBadge}
+              ${!isKanban ? `<span class="px-2 py-0.5 rounded border font-bold ${st.cls}">${st.lbl}</span>` : ''}
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-edit-task="${esc(tk.id)}"
+              class="rs-edit-task px-2 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600 border border-sky-500/40 text-[10px] font-bold text-sky-300 hover:text-white transition"
+              title="Informar andamento, prioridade ou prazo">
+              ${isEditing ? 'Fechar' : 'Andamento'}
+            </button>
+            <button type="button" data-cycle-task="${esc(tk.id)}" data-cur-status="${esc(tk.status)}"
+              class="rs-cycle-task px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-200 transition"
+              title="Avançar status da tarefa">
+              ${tk.status === 'pendente' ? 'Iniciar ▶' : (tk.status === 'em_andamento' ? 'Concluir ✓' : 'Reabrir')}
+            </button>
+            <button type="button" data-del-id="${esc(tk.id)}" title="Excluir"
+              class="rs-del-btn px-2 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-700 text-rose-300 hover:text-white text-[10px] font-bold transition">
+              ✕
+            </button>
+          </div>
+        </div>
+        ${descBlock}
+        ${editBlock}
+        <p class="text-[10px] text-slate-500">
+          Criada por ${esc(tk.createdBy)} • ${esc(fmtDateTimeBR(tk.createdAt))}
+          ${tk.updatedBy && tk.updatedAt ? ` • Atualizada por ${esc(tk.updatedBy)} (${esc(fmtDateTimeBR(tk.updatedAt))})` : ''}
+        </p>
+      </div>`;
+  }
+
   function render() {
     refreshOwnerFilterOptions();
 
-    const matchesFilters = (it) => {
-      if (state.filterStatus !== 'todos' && it.status !== state.filterStatus) return false;
-      if (state.filterOwner !== 'todos' && it.type === 'tarefa' && it.owner !== state.filterOwner) return false;
-      return true;
+    const isKanban = state.viewMode === 'kanban';
+    viewMuralBtn.className = !isKanban
+      ? 'px-3 py-1 rounded-md text-xs font-bold bg-blue-600 text-white transition'
+      : 'px-3 py-1 rounded-md text-xs font-bold text-slate-400 hover:text-white transition';
+    viewKanbanBtn.className = isKanban
+      ? 'px-3 py-1 rounded-md text-xs font-bold bg-blue-600 text-white transition'
+      : 'px-3 py-1 rounded-md text-xs font-bold text-slate-400 hover:text-white transition';
+
+    muralViewEl.classList.toggle('hidden', isKanban);
+    kanbanViewEl.classList.toggle('hidden', !isKanban);
+    filterStatusEl.classList.toggle('hidden', isKanban);
+
+    // Move o formulário de tarefa para o slot da visualização ativa
+    if (isKanban && taskFormEl.parentElement !== kanbanFormSlot) {
+      kanbanFormSlot.appendChild(taskFormEl);
+    } else if (!isKanban && taskFormEl.parentElement !== muralFormSlot) {
+      muralFormSlot.appendChild(taskFormEl);
+    }
+
+    const sortTasks = (a, b) => {
+      const doneA = a.status === 'concluido' ? 1 : 0;
+      const doneB = b.status === 'concluido' ? 1 : 0;
+      if (doneA !== doneB) return doneA - doneB;
+      const wA = PRIORITY_META[getPriorityKey(a.priority)].weight;
+      const wB = PRIORITY_META[getPriorityKey(b.priority)].weight;
+      if (wA !== wB) return wA - wB;
+      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
     };
 
-    const sortItems = (a, b) => {
+    const sortTopics = (a, b) => {
       const doneA = a.status === 'concluido' ? 1 : 0;
       const doneB = b.status === 'concluido' ? 1 : 0;
       if (doneA !== doneB) return doneA - doneB;
       return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
     };
 
-    const topics = state.items.filter(i => i.type === 'topico' && matchesFilters(i)).sort(sortItems);
-    const tasks = state.items.filter(i => i.type === 'tarefa' && matchesFilters(i)).sort(sortItems);
+    const topics = state.items.filter(i => {
+      if (i.type !== 'topico') return false;
+      if (state.filterStatus !== 'todos' && i.status !== state.filterStatus) return false;
+      if (state.filterPriority !== 'todas' && getPriorityKey(i.priority) !== state.filterPriority) return false;
+      return true;
+    }).sort(sortTopics);
 
-    countTopicsEl.textContent = `${topics.length}`;
-    countTasksEl.textContent = `${tasks.length}`;
+    const baseTasks = state.items.filter(i => {
+      if (i.type !== 'tarefa') return false;
+      if (state.filterOwner !== 'todos' && i.owner !== state.filterOwner) return false;
+      if (state.filterPriority !== 'todas' && getPriorityKey(i.priority) !== state.filterPriority) return false;
+      return true;
+    }).sort(sortTasks);
 
-    topicsListEl.innerHTML = topics.length ? topics.map(t => {
-      const isDone = t.status === 'concluido';
-      const prioBadge = t.priority === 'alta'
-        ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-[10px] font-bold text-rose-300">Alta</span>'
-        : '';
-      return `
-        <div class="rounded-xl border ${isDone ? 'border-slate-800 bg-slate-950/40 opacity-65' : 'border-slate-700/80 bg-slate-950/80'} p-3 space-y-2">
-          <div class="flex items-start justify-between gap-2">
-            <div class="space-y-1 min-w-0">
-              <div class="flex flex-wrap items-center gap-1.5">
-                ${prioBadge}
-                <p class="text-xs font-bold ${isDone ? 'line-through text-slate-400' : 'text-white'}">${esc(t.title)}</p>
+    if (!isKanban) {
+      const muralTasks = baseTasks.filter(i => state.filterStatus === 'todos' || i.status === state.filterStatus);
+      countTopicsEl.textContent = `${topics.length}`;
+      countTasksEl.textContent = `${muralTasks.length}`;
+
+      topicsListEl.innerHTML = topics.length ? topics.map(t => {
+        const isDone = t.status === 'concluido';
+        const prioBadge = t.priority === 'alta'
+          ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-[10px] font-bold text-rose-300">Alta</span>'
+          : '';
+        return `
+          <div class="rounded-xl border ${isDone ? 'border-slate-800 bg-slate-950/40 opacity-65' : 'border-slate-700/80 bg-slate-950/80'} p-3 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="space-y-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${prioBadge}
+                  <p class="text-xs font-bold ${isDone ? 'line-through text-slate-400' : 'text-white'}">${esc(t.title)}</p>
+                </div>
+                ${t.notes ? `<p class="text-[11px] text-slate-400">${esc(t.notes)}</p>` : ''}
+                <p class="text-[10px] text-slate-500">Por ${esc(t.createdBy)} • ${esc(fmtDateTimeBR(t.createdAt))}</p>
               </div>
-              ${t.notes ? `<p class="text-[11px] text-slate-400">${esc(t.notes)}</p>` : ''}
-              <p class="text-[10px] text-slate-500">Por ${esc(t.createdBy)} • ${esc(fmtDateTimeBR(t.createdAt))}</p>
-            </div>
-            <div class="flex items-center gap-1 shrink-0">
-              <button type="button" data-toggle-topic="${esc(t.id)}"
-                class="rs-toggle-topic px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
-                  isDone
-                    ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-                    : 'bg-sky-600/20 border-sky-500/40 text-sky-300 hover:bg-sky-600 hover:text-white'
-                }">
-                ${isDone ? 'Reabrir' : 'Discutido ✓'}
-              </button>
-              <button type="button" data-del-id="${esc(t.id)}" title="Excluir"
-                class="rs-del-btn px-2 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-700 text-rose-300 hover:text-white text-[10px] font-bold transition">
-                ✕
-              </button>
-            </div>
-          </div>
-        </div>`;
-    }).join('') : '<p class="text-center text-xs text-slate-500 py-6">Nenhum tópico cadastrado para este filtro.</p>';
-
-    const statusMeta = {
-      pendente: { lbl: 'Pendente', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
-      em_andamento: { lbl: 'Em andamento', cls: 'bg-sky-500/20 text-sky-300 border-sky-500/40' },
-      concluido: { lbl: 'Concluída', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' }
-    };
-
-    tasksListEl.innerHTML = tasks.length ? tasks.map(tk => {
-      const isDone = tk.status === 'concluido';
-      const st = statusMeta[tk.status] || statusMeta.pendente;
-      const late = isOverdue(tk.dueDate, tk.status);
-      const isEditing = state.editingTaskId === tk.id;
-
-      const dueBadge = tk.dueDate
-        ? `<span class="px-2 py-0.5 rounded border font-bold ${
-            late
-              ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
-              : 'bg-slate-800 border-slate-700 text-amber-200'
-          }">📅 Prazo: ${esc(fmtDateOnlyBR(tk.dueDate))}${late ? ' (Atrasada)' : ''}</span>`
-        : '<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-500">Sem prazo</span>';
-
-      return `
-        <div class="rounded-xl border ${isDone ? 'border-slate-800 bg-slate-950/40 opacity-65' : (late ? 'border-rose-500/45 bg-slate-950/85' : 'border-slate-700/80 bg-slate-950/80')} p-3 space-y-2">
-          <div class="flex items-start justify-between gap-2">
-            <div class="space-y-1.5 min-w-0 flex-1">
-              <p class="text-xs font-bold ${isDone ? 'line-through text-slate-400' : 'text-white'}">${esc(tk.title)}</p>
-              <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
-                <span class="px-2 py-0.5 rounded bg-blue-600/20 border border-blue-500/40 text-blue-200 font-bold">
-                  👤 ${esc(tk.owner || 'Sem responsável')}
-                </span>
-                ${dueBadge}
-                <span class="px-2 py-0.5 rounded border font-bold ${st.cls}">${st.lbl}</span>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-toggle-topic="${esc(t.id)}"
+                  class="rs-toggle-topic px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
+                    isDone
+                      ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                      : 'bg-sky-600/20 border-sky-500/40 text-sky-300 hover:bg-sky-600 hover:text-white'
+                  }">
+                  ${isDone ? 'Reabrir' : 'Discutido ✓'}
+                </button>
+                <button type="button" data-del-id="${esc(t.id)}" title="Excluir"
+                  class="rs-del-btn px-2 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-700 text-rose-300 hover:text-white text-[10px] font-bold transition">
+                  ✕
+                </button>
               </div>
-
-              ${tk.description && !isEditing ? `
-                <div class="rounded-lg bg-slate-900/90 border border-slate-800 px-2.5 py-2 text-[11px] text-slate-300 whitespace-pre-wrap">
-                  <span class="text-[10px] font-bold uppercase text-sky-300 block mb-0.5">Andamento / Descrição:</span>
-                  ${esc(tk.description)}
-                </div>` : ''}
-
-              ${isEditing ? `
-                <div class="rounded-lg bg-slate-900 border border-sky-500/40 p-2.5 space-y-2 text-xs mt-1">
-                  <div>
-                    <label class="block text-[10px] font-bold uppercase text-sky-300 mb-1">Descrição / Andamento</label>
-                    <textarea id="rs-edit-desc-${esc(tk.id)}" rows="3" placeholder="Informe o andamento atual desta tarefa..."
-                      class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs resize-y">${esc(tk.description || '')}</textarea>
-                  </div>
-                  <div class="flex flex-wrap items-end justify-between gap-2">
-                    <div>
-                      <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Prazo para finalizar</label>
-                      <input id="rs-edit-due-${esc(tk.id)}" type="date" value="${esc(tk.dueDate || '')}"
-                        class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 text-xs" />
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                      <button type="button" class="rs-cancel-edit px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 font-semibold">
-                        Cancelar
-                      </button>
-                      <button type="button" data-save-edit="${esc(tk.id)}" class="rs-save-edit px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] text-white font-bold">
-                        Salvar Andamento
-                      </button>
-                    </div>
-                  </div>
-                </div>` : ''}
-
-              <p class="text-[10px] text-slate-500">
-                Criada por ${esc(tk.createdBy)} • ${esc(fmtDateTimeBR(tk.createdAt))}
-                ${tk.updatedBy && tk.updatedAt ? ` • Atualizada por ${esc(tk.updatedBy)} (${esc(fmtDateTimeBR(tk.updatedAt))})` : ''}
-              </p>
             </div>
-            <div class="flex flex-col sm:flex-row items-end sm:items-center gap-1 shrink-0">
-              <button type="button" data-edit-task="${esc(tk.id)}"
-                class="rs-edit-task px-2 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600 border border-sky-500/40 text-[10px] font-bold text-sky-300 hover:text-white transition"
-                title="Informar andamento ou alterar prazo">
-                ${isEditing ? 'Fechar' : 'Andamento'}
-              </button>
-              <button type="button" data-cycle-task="${esc(tk.id)}" data-cur-status="${esc(tk.status)}"
-                class="rs-cycle-task px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-200 transition"
-                title="Avançar status da tarefa">
-                ${tk.status === 'pendente' ? 'Iniciar ▶' : (tk.status === 'em_andamento' ? 'Concluir ✓' : 'Reabrir')}
-              </button>
-              <button type="button" data-del-id="${esc(tk.id)}" title="Excluir"
-                class="rs-del-btn px-2 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-700 text-rose-300 hover:text-white text-[10px] font-bold transition">
-                ✕
-              </button>
-            </div>
-          </div>
-        </div>`;
-    }).join('') : '<p class="text-center text-xs text-slate-500 py-6">Nenhuma tarefa cadastrada para este filtro.</p>';
+          </div>`;
+      }).join('') : '<p class="text-center text-xs text-slate-500 py-6">Nenhum tópico cadastrado para este filtro.</p>';
+
+      tasksListEl.innerHTML = muralTasks.length
+        ? muralTasks.map(tk => renderTaskCard(tk, false)).join('')
+        : '<p class="text-center text-xs text-slate-500 py-6">Nenhuma tarefa cadastrada para este filtro.</p>';
+    } else {
+      ['pendente', 'em_andamento', 'concluido'].forEach(stKey => {
+        const colTasks = baseTasks.filter(t => (t.status || 'pendente') === stKey);
+        const cntEl = container.querySelector(`#rs-kb-cnt-${stKey}`);
+        const listEl = container.querySelector(`#rs-kb-list-${stKey}`);
+        if (cntEl) cntEl.textContent = `${colTasks.length}`;
+        if (listEl) {
+          listEl.innerHTML = colTasks.length
+            ? colTasks.map(tk => renderTaskCard(tk, true)).join('')
+            : '<p class="text-center text-[11px] text-slate-500 py-6 italic">Arraste uma tarefa para cá</p>';
+        }
+      });
+    }
   }
+
+  viewMuralBtn.addEventListener('click', () => { state.viewMode = 'mural'; render(); });
+  viewKanbanBtn.addEventListener('click', () => { state.viewMode = 'kanban'; render(); });
 
   ownerSelectEl.addEventListener('change', () => {
     const isCustom = ownerSelectEl.value === '__outro__';
@@ -374,7 +535,54 @@ export function initReuniaoSemanal({
   });
 
   filterOwnerEl.addEventListener('change', (e) => { state.filterOwner = e.target.value; render(); });
+  filterPriorityEl.addEventListener('change', (e) => { state.filterPriority = e.target.value; render(); });
   filterStatusEl.addEventListener('change', (e) => { state.filterStatus = e.target.value; render(); });
+
+  // Drag & Drop no Kanban
+  container.addEventListener('dragstart', (e) => {
+    const card = e.target.closest('.rs-task-card[data-drag-id]');
+    if (!card) return;
+    e.dataTransfer.setData('text/plain', card.dataset.dragId);
+    e.dataTransfer.effectAllowed = 'move';
+    card.classList.add('opacity-50');
+  });
+
+  container.addEventListener('dragend', (e) => {
+    const card = e.target.closest('.rs-task-card[data-drag-id]');
+    if (card) card.classList.remove('opacity-50');
+    container.querySelectorAll('.rs-kanban-col').forEach(c => c.classList.remove('ring-2', 'ring-sky-400'));
+  });
+
+  container.querySelectorAll('.rs-kanban-col').forEach(col => {
+    col.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      col.classList.add('ring-2', 'ring-sky-400');
+    });
+    col.addEventListener('dragleave', (e) => {
+      if (!col.contains(e.relatedTarget)) {
+        col.classList.remove('ring-2', 'ring-sky-400');
+      }
+    });
+    col.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      col.classList.remove('ring-2', 'ring-sky-400');
+      const id = e.dataTransfer.getData('text/plain');
+      const nextStatus = col.dataset.kanbanCol;
+      if (!id || !nextStatus) return;
+      const item = state.items.find(x => x.id === id);
+      if (!item || item.status === nextStatus) return;
+      try {
+        await updateDoc(doc(db, 'reuniao_semanal', id), {
+          status: nextStatus,
+          updatedBy: myName,
+          updatedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        showFeedback('err', `Erro ao mover tarefa: ${err.message}`);
+      }
+    });
+  });
 
   container.querySelector('#rs-topic-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -405,11 +613,12 @@ export function initReuniaoSemanal({
     }
   });
 
-  container.querySelector('#rs-task-form').addEventListener('submit', async (e) => {
+  taskFormEl.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const titleEl = container.querySelector('#rs-task-title');
-    const descEl = container.querySelector('#rs-task-desc');
-    const dueEl = container.querySelector('#rs-task-due');
+    const titleEl = taskFormEl.querySelector('#rs-task-title');
+    const descEl = taskFormEl.querySelector('#rs-task-desc');
+    const prioEl = taskFormEl.querySelector('#rs-task-priority');
+    const dueEl = taskFormEl.querySelector('#rs-task-due');
     const title = titleEl.value.trim();
     const owner = ownerSelectEl.value === '__outro__' ? ownerCustomEl.value.trim() : ownerSelectEl.value;
     if (!title || !owner) {
@@ -424,6 +633,7 @@ export function initReuniaoSemanal({
         type: 'tarefa',
         title,
         description: descEl.value.trim(),
+        priority: prioEl.value || 'normal',
         owner,
         dueDate: dueEl.value || '',
         status: 'pendente',
@@ -432,6 +642,7 @@ export function initReuniaoSemanal({
       });
       titleEl.value = '';
       descEl.value = '';
+      prioEl.value = 'normal';
       dueEl.value = '';
       ownerCustomEl.value = '';
       feedbackEl.classList.add('hidden');
@@ -459,10 +670,12 @@ export function initReuniaoSemanal({
     if (saveEditBtn) {
       const id = saveEditBtn.dataset.saveEdit;
       const descVal = container.querySelector(`#rs-edit-desc-${id}`)?.value.trim() || '';
+      const prioVal = container.querySelector(`#rs-edit-prio-${id}`)?.value || 'normal';
       const dueVal = container.querySelector(`#rs-edit-due-${id}`)?.value || '';
       try {
         await updateDoc(doc(db, 'reuniao_semanal', id), {
           description: descVal,
+          priority: prioVal,
           dueDate: dueVal,
           updatedBy: myName,
           updatedAt: new Date().toISOString()
@@ -470,7 +683,7 @@ export function initReuniaoSemanal({
         state.editingTaskId = null;
         feedbackEl.classList.add('hidden');
       } catch (err) {
-        showFeedback('err', `Erro ao atualizar andamento: ${err.message}`);
+        showFeedback('err', `Erro ao atualizar tarefa: ${err.message}`);
       }
       return;
     }
