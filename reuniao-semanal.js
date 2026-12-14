@@ -10,7 +10,7 @@ import {
 const DEFAULT_LEADERS = [
   'Micael Alexander',
   'Leonardo Sarmento',
-  'Lucas Gabriel Vieira Batista',
+  'Lucas Gabriel',
   'Supervisão',
   'Toda a Liderança'
 ];
@@ -35,6 +35,13 @@ function fmtDateOnlyBR(ymd) {
   const parts = String(ymd).split('-');
   if (parts.length !== 3) return ymd;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+function isOverdue(ymd, status) {
+  if (!ymd || status === 'concluido') return false;
+  const today = new Date();
+  const todayYmd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  return String(ymd) < todayYmd;
 }
 
 let activeStopper = null;
@@ -70,7 +77,8 @@ export function initReuniaoSemanal({
   const state = {
     items: [],
     filterStatus: 'todos',
-    filterOwner: 'todos'
+    filterOwner: 'todos',
+    editingTaskId: null
   };
 
   container.innerHTML = `
@@ -125,8 +133,8 @@ export function initReuniaoSemanal({
               <input id="rs-topic-notes" type="text" placeholder="Contexto breve (opcional)..."
                 class="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500" />
               <select id="rs-topic-priority" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
-                <option value="normal">Prioridade Normal</option>
-                <option value="alta">Alta Prioridade</option>
+                <option value="normal">Normal</option>
+                <option value="alta">Alta</option>
               </select>
               <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 font-bold text-white transition">
                 + Adicionar Tópico
@@ -144,22 +152,30 @@ export function initReuniaoSemanal({
               <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
                 Tarefas e Atividades Atribuídas
               </h3>
-              <p class="text-[11px] text-slate-400">Defina a tarefa, o responsável e o prazo</p>
+              <p class="text-[11px] text-slate-400">Defina a tarefa, o responsável, o prazo e o andamento</p>
             </div>
             <span id="rs-count-tasks" class="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-[11px] font-bold text-slate-300">0</span>
           </div>
 
           <form id="rs-task-form" class="p-3 border-b border-slate-800 bg-slate-950/40 space-y-2 text-xs">
-            <input id="rs-task-title" type="text" required placeholder="Descreva a tarefa a ser realizada..."
+            <input id="rs-task-title" type="text" required placeholder="Título da tarefa a ser realizada..."
               class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 placeholder-slate-500" />
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <select id="rs-task-owner" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
-                ${DEFAULT_LEADERS.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('')}
-                <option value="__outro__">Outro (digitar)...</option>
-              </select>
-              <input id="rs-task-due" type="date" title="Prazo (opcional)"
-                class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200" />
-              <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-bold text-white transition">
+            <textarea id="rs-task-desc" rows="2" placeholder="Descrição / andamento inicial da tarefa (opcional)..."
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 resize-y"></textarea>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+              <div>
+                <label for="rs-task-owner" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Responsável</label>
+                <select id="rs-task-owner" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
+                  ${DEFAULT_LEADERS.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('')}
+                  <option value="__outro__">Outro (digitar)...</option>
+                </select>
+              </div>
+              <div>
+                <label for="rs-task-due" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Prazo para finalizar</label>
+                <input id="rs-task-due" type="date"
+                  class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200" />
+              </div>
+              <button type="submit" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-bold text-white transition">
                 + Criar Tarefa
               </button>
             </div>
@@ -271,21 +287,71 @@ export function initReuniaoSemanal({
     tasksListEl.innerHTML = tasks.length ? tasks.map(tk => {
       const isDone = tk.status === 'concluido';
       const st = statusMeta[tk.status] || statusMeta.pendente;
+      const late = isOverdue(tk.dueDate, tk.status);
+      const isEditing = state.editingTaskId === tk.id;
+
+      const dueBadge = tk.dueDate
+        ? `<span class="px-2 py-0.5 rounded border font-bold ${
+            late
+              ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
+              : 'bg-slate-800 border-slate-700 text-amber-200'
+          }">📅 Prazo: ${esc(fmtDateOnlyBR(tk.dueDate))}${late ? ' (Atrasada)' : ''}</span>`
+        : '<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-500">Sem prazo</span>';
+
       return `
-        <div class="rounded-xl border ${isDone ? 'border-slate-800 bg-slate-950/40 opacity-65' : 'border-slate-700/80 bg-slate-950/80'} p-3 space-y-2">
+        <div class="rounded-xl border ${isDone ? 'border-slate-800 bg-slate-950/40 opacity-65' : (late ? 'border-rose-500/45 bg-slate-950/85' : 'border-slate-700/80 bg-slate-950/80')} p-3 space-y-2">
           <div class="flex items-start justify-between gap-2">
-            <div class="space-y-1 min-w-0">
+            <div class="space-y-1.5 min-w-0 flex-1">
               <p class="text-xs font-bold ${isDone ? 'line-through text-slate-400' : 'text-white'}">${esc(tk.title)}</p>
               <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
                 <span class="px-2 py-0.5 rounded bg-blue-600/20 border border-blue-500/40 text-blue-200 font-bold">
                   👤 ${esc(tk.owner || 'Sem responsável')}
                 </span>
-                ${tk.dueDate ? `<span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300">📅 ${esc(fmtDateOnlyBR(tk.dueDate))}</span>` : ''}
+                ${dueBadge}
                 <span class="px-2 py-0.5 rounded border font-bold ${st.cls}">${st.lbl}</span>
               </div>
-              <p class="text-[10px] text-slate-500">Criada por ${esc(tk.createdBy)} • ${esc(fmtDateTimeBR(tk.createdAt))}</p>
+
+              ${tk.description && !isEditing ? `
+                <div class="rounded-lg bg-slate-900/90 border border-slate-800 px-2.5 py-2 text-[11px] text-slate-300 whitespace-pre-wrap">
+                  <span class="text-[10px] font-bold uppercase text-sky-300 block mb-0.5">Andamento / Descrição:</span>
+                  ${esc(tk.description)}
+                </div>` : ''}
+
+              ${isEditing ? `
+                <div class="rounded-lg bg-slate-900 border border-sky-500/40 p-2.5 space-y-2 text-xs mt-1">
+                  <div>
+                    <label class="block text-[10px] font-bold uppercase text-sky-300 mb-1">Descrição / Andamento</label>
+                    <textarea id="rs-edit-desc-${esc(tk.id)}" rows="3" placeholder="Informe o andamento atual desta tarefa..."
+                      class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs resize-y">${esc(tk.description || '')}</textarea>
+                  </div>
+                  <div class="flex flex-wrap items-end justify-between gap-2">
+                    <div>
+                      <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Prazo para finalizar</label>
+                      <input id="rs-edit-due-${esc(tk.id)}" type="date" value="${esc(tk.dueDate || '')}"
+                        class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 text-xs" />
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" class="rs-cancel-edit px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 font-semibold">
+                        Cancelar
+                      </button>
+                      <button type="button" data-save-edit="${esc(tk.id)}" class="rs-save-edit px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] text-white font-bold">
+                        Salvar Andamento
+                      </button>
+                    </div>
+                  </div>
+                </div>` : ''}
+
+              <p class="text-[10px] text-slate-500">
+                Criada por ${esc(tk.createdBy)} • ${esc(fmtDateTimeBR(tk.createdAt))}
+                ${tk.updatedBy && tk.updatedAt ? ` • Atualizada por ${esc(tk.updatedBy)} (${esc(fmtDateTimeBR(tk.updatedAt))})` : ''}
+              </p>
             </div>
-            <div class="flex items-center gap-1 shrink-0">
+            <div class="flex flex-col sm:flex-row items-end sm:items-center gap-1 shrink-0">
+              <button type="button" data-edit-task="${esc(tk.id)}"
+                class="rs-edit-task px-2 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600 border border-sky-500/40 text-[10px] font-bold text-sky-300 hover:text-white transition"
+                title="Informar andamento ou alterar prazo">
+                ${isEditing ? 'Fechar' : 'Andamento'}
+              </button>
               <button type="button" data-cycle-task="${esc(tk.id)}" data-cur-status="${esc(tk.status)}"
                 class="rs-cycle-task px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-200 transition"
                 title="Avançar status da tarefa">
@@ -335,18 +401,19 @@ export function initReuniaoSemanal({
       prioEl.value = 'normal';
       feedbackEl.classList.add('hidden');
     } catch (err) {
-      showFeedback('err', `Erro ao salvar tópico (verifique regras do Firestore para "reuniao_semanal"): ${err.message}`);
+      showFeedback('err', `Erro ao salvar tópico: ${err.message}`);
     }
   });
 
   container.querySelector('#rs-task-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const titleEl = container.querySelector('#rs-task-title');
+    const descEl = container.querySelector('#rs-task-desc');
     const dueEl = container.querySelector('#rs-task-due');
     const title = titleEl.value.trim();
     const owner = ownerSelectEl.value === '__outro__' ? ownerCustomEl.value.trim() : ownerSelectEl.value;
     if (!title || !owner) {
-      showFeedback('warn', 'Informe a descrição da tarefa e o responsável.');
+      showFeedback('warn', 'Informe o título da tarefa e o responsável.');
       return;
     }
 
@@ -356,6 +423,7 @@ export function initReuniaoSemanal({
         id,
         type: 'tarefa',
         title,
+        description: descEl.value.trim(),
         owner,
         dueDate: dueEl.value || '',
         status: 'pendente',
@@ -363,15 +431,50 @@ export function initReuniaoSemanal({
         createdAt: new Date().toISOString()
       });
       titleEl.value = '';
+      descEl.value = '';
       dueEl.value = '';
       ownerCustomEl.value = '';
       feedbackEl.classList.add('hidden');
     } catch (err) {
-      showFeedback('err', `Erro ao salvar tarefa (verifique regras do Firestore para "reuniao_semanal"): ${err.message}`);
+      showFeedback('err', `Erro ao salvar tarefa: ${err.message}`);
     }
   });
 
   container.addEventListener('click', async (e) => {
+    const editBtn = e.target.closest('.rs-edit-task');
+    if (editBtn) {
+      const id = editBtn.dataset.editTask;
+      state.editingTaskId = state.editingTaskId === id ? null : id;
+      render();
+      return;
+    }
+
+    if (e.target.closest('.rs-cancel-edit')) {
+      state.editingTaskId = null;
+      render();
+      return;
+    }
+
+    const saveEditBtn = e.target.closest('.rs-save-edit');
+    if (saveEditBtn) {
+      const id = saveEditBtn.dataset.saveEdit;
+      const descVal = container.querySelector(`#rs-edit-desc-${id}`)?.value.trim() || '';
+      const dueVal = container.querySelector(`#rs-edit-due-${id}`)?.value || '';
+      try {
+        await updateDoc(doc(db, 'reuniao_semanal', id), {
+          description: descVal,
+          dueDate: dueVal,
+          updatedBy: myName,
+          updatedAt: new Date().toISOString()
+        });
+        state.editingTaskId = null;
+        feedbackEl.classList.add('hidden');
+      } catch (err) {
+        showFeedback('err', `Erro ao atualizar andamento: ${err.message}`);
+      }
+      return;
+    }
+
     const toggleBtn = e.target.closest('.rs-toggle-topic');
     if (toggleBtn) {
       const id = toggleBtn.dataset.toggleTopic;
@@ -379,7 +482,11 @@ export function initReuniaoSemanal({
       if (!item) return;
       const nextStatus = item.status === 'concluido' ? 'pendente' : 'concluido';
       try {
-        await updateDoc(doc(db, 'reuniao_semanal', id), { status: nextStatus, updatedAt: new Date().toISOString() });
+        await updateDoc(doc(db, 'reuniao_semanal', id), {
+          status: nextStatus,
+          updatedBy: myName,
+          updatedAt: new Date().toISOString()
+        });
       } catch (err) {
         showFeedback('err', `Erro ao atualizar tópico: ${err.message}`);
       }
@@ -392,7 +499,11 @@ export function initReuniaoSemanal({
       const cur = cycleBtn.dataset.curStatus;
       const next = cur === 'pendente' ? 'em_andamento' : (cur === 'em_andamento' ? 'concluido' : 'pendente');
       try {
-        await updateDoc(doc(db, 'reuniao_semanal', id), { status: next, updatedAt: new Date().toISOString() });
+        await updateDoc(doc(db, 'reuniao_semanal', id), {
+          status: next,
+          updatedBy: myName,
+          updatedAt: new Date().toISOString()
+        });
       } catch (err) {
         showFeedback('err', `Erro ao atualizar tarefa: ${err.message}`);
       }
