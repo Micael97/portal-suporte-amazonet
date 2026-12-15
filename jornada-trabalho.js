@@ -5,23 +5,23 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const DEFAULT_JORNADA = [
-  { id: 'jt1',  name: 'Lucas Lobato da Fonseca',           funcao: 'Ligação',    turno: 'Madrugada', entrada: '00:00', saida: '06:00', intervalo: '1º: 01:00–01:10 | 2º: 03:00–03:20 | 3º: 05:00–05:10' },
-  { id: 'jt2',  name: 'Micael Alexander Brito Sousa',      funcao: 'Líder',      turno: 'Comercial', entrada: '07:00', saida: '15:20', intervalo: 'Almoço: 11:00–12:00' },
-  { id: 'jt3',  name: 'Antonio David Palheta de Freitas',  funcao: 'Ligação',    turno: 'Manhã',     entrada: '07:00', saida: '13:00', intervalo: '1º: 07:30–07:40 ou 08:10–08:20 | 2º: 10:20–10:40 | 3º: 11:50–12:00' },
-  { id: 'jt4',  name: 'Lucas Mota Bentes',                 funcao: 'Helpdesk',   turno: 'Manhã',     entrada: '07:00', saida: '15:20', intervalo: 'Almoço: 11:00–12:00' },
-  { id: 'jt5',  name: 'Murilo Marinho Costa',              funcao: 'Helpdesk',   turno: 'Manhã',     entrada: '07:00', saida: '15:20', intervalo: 'Almoço: 10:00–11:00' },
-  { id: 'jt6',  name: 'Matheus Jovino da Costa Rodrigues', funcao: 'Ligação',    turno: 'Manhã',     entrada: '08:00', saida: '14:00', intervalo: '1º: 09:00–09:10 | 2º: 11:00–11:20 | 3º: 12:50–13:00' },
-  { id: 'jt7',  name: 'Evely da Silva Castro',             funcao: 'Ligação',    turno: 'Manhã',     entrada: '08:00', saida: '14:00', intervalo: '1º: 09:20–09:30 | 2º: 11:40–12:00 | 3º: 13:10–13:20' },
+  { id: 'jt1',  name: 'Lucas Lobato da Fonseca',           funcao: 'Ligação',    turno: 'Madrugada', entrada: '00:00', saida: '06:20', intervalo: '1º: 01:00–01:10 | 2º: 03:00–03:20 | 3º: 05:00–05:10' },
+  { id: 'jt2',  name: 'Micael Alexander Brito Sousa',      funcao: 'Líder',      turno: 'Manhã',     entrada: '07:00', saida: '16:24', intervalo: 'Almoço: 11:00–12:00' },
+  { id: 'jt3',  name: 'Antonio David Palheta de Freitas',  funcao: 'Ligação',    turno: 'Manhã',     entrada: '07:00', saida: '13:20', intervalo: '1º: 07:30–07:40 ou 08:10–08:20 | 2º: 10:20–10:40 | 3º: 11:50–12:00' },
+  { id: 'jt4',  name: 'Lucas Mota Bentes',                 funcao: 'Helpdesk',   turno: 'Manhã',     entrada: '07:00', saida: '16:24', intervalo: 'Almoço: 11:00–12:00' },
+  { id: 'jt5',  name: 'Murilo Marinho Costa',              funcao: 'Helpdesk',   turno: 'Manhã',     entrada: '07:00', saida: '16:24', intervalo: 'Almoço: 10:00–11:00' },
+  { id: 'jt6',  name: 'Matheus Jovino da Costa Rodrigues', funcao: 'Ligação',    turno: 'Manhã',     entrada: '08:00', saida: '14:20', intervalo: '1º: 09:00–09:10 | 2º: 11:00–11:20 | 3º: 12:50–13:00' },
+  { id: 'jt7',  name: 'Evely da Silva Castro',             funcao: 'Ligação',    turno: 'Manhã',     entrada: '08:00', saida: '14:20', intervalo: '1º: 09:20–09:30 | 2º: 11:40–12:00 | 3º: 13:10–13:20' },
   { id: 'jt8',  name: 'Wilken',                            funcao: 'Supervisor', turno: 'Comercial', entrada: '08:00', saida: '18:00', intervalo: 'Almoço: 12:00–14:00' },
-  { id: 'jt9',  name: 'Iane Brito de Azevedo',             funcao: 'Helpdesk',   turno: 'Manhã',     entrada: '09:00', saida: '17:20', intervalo: 'Almoço: 12:00–13:00' },
-  { id: 'jt10', name: 'Matheus de Medeiros Tavares',       funcao: 'Helpdesk',   turno: 'Manhã',     entrada: '09:00', saida: '17:20', intervalo: 'Almoço: 13:00–14:00' },
-  { id: 'jt11', name: 'Agape Gabriely Mota Miranda',       funcao: 'Ligação',    turno: 'Tarde',     entrada: '12:00', saida: '18:00', intervalo: '1º: 13:00–13:10 | 2º: 15:40–16:00 | 3º: 17:00–17:10' },
-  { id: 'jt12', name: 'Jean Batista Silva',                funcao: 'Ligação',    turno: 'Tarde',     entrada: '13:00', saida: '19:00', intervalo: '1º: 14:00–14:10 | 2º: 16:00–16:10 | 3º: 18:00–18:10' },
-  { id: 'jt13', name: 'Leonardo dos Santos Sarmento',      funcao: 'Analista',   turno: 'Comercial', entrada: '13:40', saida: '22:00', intervalo: 'Almoço: 16:00–17:00' },
-  { id: 'jt14', name: 'Rodolfo Tavares da Silva',          funcao: 'Helpdesk',   turno: 'Noite',     entrada: '13:40', saida: '22:00', intervalo: 'Almoço: 18:00–19:00' },
-  { id: 'jt15', name: 'Domingos Azevedo Farias',           funcao: 'Helpdesk',   turno: 'Noite',     entrada: '13:40', saida: '22:00', intervalo: 'Almoço: 17:00–18:00' },
-  { id: 'jt16', name: 'Luis Henrique Leal Amaral',         funcao: 'Helpdesk',   turno: 'Noite',     entrada: '13:40', saida: '22:00', intervalo: 'Almoço: 19:00–20:00' },
-  { id: 'jt17', name: 'Vitoria Nogueira da Silva',         funcao: 'Ligação',    turno: 'Tarde',     entrada: '14:00', saida: '20:00', intervalo: '1º: 15:00–15:10 | 2º: 17:00–17:20 | 3º: 18:50–19:00' }
+  { id: 'jt9',  name: 'Iane Brito de Azevedo',             funcao: 'Helpdesk',   turno: 'Inter',     entrada: '09:00', saida: '18:24', intervalo: 'Almoço: 12:00–13:00' },
+  { id: 'jt10', name: 'Matheus de Medeiros Tavares',       funcao: 'Helpdesk',   turno: 'Inter',     entrada: '09:00', saida: '18:24', intervalo: 'Almoço: 13:00–14:00' },
+  { id: 'jt11', name: 'Agape Gabriely Mota Miranda',       funcao: 'Ligação',    turno: 'Tarde',     entrada: '12:00', saida: '18:20', intervalo: '1º: 13:00–13:10 | 2º: 15:40–16:00 | 3º: 17:00–17:10' },
+  { id: 'jt12', name: 'Jean Batista Silva',                funcao: 'Ligação',    turno: 'Tarde',     entrada: '12:40', saida: '19:00', intervalo: '1º: 14:00–14:10 | 2º: 16:00–16:10 | 3º: 18:00–18:10' },
+  { id: 'jt13', name: 'Leonardo dos Santos Sarmento',      funcao: 'Líder',      turno: 'Noite',     entrada: '12:36', saida: '22:00', intervalo: 'Almoço: 16:00–17:00' },
+  { id: 'jt14', name: 'Rodolfo Tavares da Silva',          funcao: 'Helpdesk',   turno: 'Noite',     entrada: '12:36', saida: '22:00', intervalo: 'Almoço: 18:00–19:00' },
+  { id: 'jt15', name: 'Domingos Azevedo Farias',           funcao: 'Helpdesk',   turno: 'Noite',     entrada: '12:36', saida: '22:00', intervalo: 'Almoço: 17:00–18:00' },
+  { id: 'jt16', name: 'Luis Henrique Leal Amaral',         funcao: 'Helpdesk',   turno: 'Noite',     entrada: '12:36', saida: '22:00', intervalo: 'Almoço: 19:00–20:00' },
+  { id: 'jt17', name: 'Vitoria Nogueira da Silva',         funcao: 'Ligação',    turno: 'Tarde',     entrada: '14:00', saida: '20:20', intervalo: '1º: 15:00–15:10 | 2º: 17:00–17:20 | 3º: 18:50–19:00' }
 ];
 
 const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
@@ -84,7 +84,7 @@ export function initJornadaTrabalho({
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 class="text-sm sm:text-base font-extrabold text-white">Jornada de Trabalho — Horários e Intervalos</h2>
+            <h2 class="text-sm sm:text-base font-extrabold text-white">Jornada de Trabalho — Horários e Intervalos (Base 5x2)</h2>
             <p id="jt-subtitle" class="text-[11px] text-slate-400">Consulta de entrada, saída e intervalos da equipe</p>
           </div>
 
@@ -96,13 +96,13 @@ export function initJornadaTrabalho({
               <option value="Helpdesk">Helpdesk</option>
               <option value="Ligação">Ligação</option>
               <option value="Líder">Líder</option>
-              <option value="Analista">Analista</option>
               <option value="Supervisor">Supervisor</option>
             </select>
             <select id="jt-filter-turno" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
               <option value="todos">Todos os turnos</option>
               <option value="Madrugada">Madrugada</option>
               <option value="Manhã">Manhã</option>
+              <option value="Inter">Inter</option>
               <option value="Tarde">Tarde</option>
               <option value="Noite">Noite</option>
               <option value="Comercial">Comercial</option>
@@ -125,7 +125,7 @@ export function initJornadaTrabalho({
       <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
         <div class="px-4 py-2.5 bg-slate-800/80 border-b border-slate-800 flex items-center justify-between text-xs">
           <span id="jt-count" class="font-bold text-slate-200">0 colaboradores</span>
-          <span class="text-[11px] text-slate-400">Horários em formato 24h</span>
+          <span class="text-[11px] text-slate-400">Base 5x2 • Horários em formato 24h</span>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs">
@@ -270,7 +270,7 @@ export function initJornadaTrabalho({
     if (editBtn) editBtn.textContent = state.editMode ? 'Fechar Editor' : 'Editar Jornada';
     subtitleEl.textContent = state.updatedAt
       ? `Atualizado por ${state.updatedBy || 'Liderança'} em ${fmtDateTimeBR(state.updatedAt)}`
-      : 'Base fixa carregada • Consulta de entrada, saída e intervalos';
+      : 'Base fixa 5x2 carregada • Consulta de entrada, saída e intervalos';
 
     renderEditor();
 
@@ -324,7 +324,6 @@ export function initJornadaTrabalho({
       }
       render();
     }, () => {
-      // Se ainda não houver regra no Firestore, mantém a base fixa do código sem quebrar a tela
       render();
     });
   } else {
