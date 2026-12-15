@@ -4,52 +4,67 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const SPECIAL_SECTORS = {
-  helpdesk: {
-    label: 'Helpdesk',
-    defaultStaff: [
-      'Lucas Mota Bentes',
-      'Iane Brito de Azevedo',
-      'Rodolfo Tavares da Silva',
-      'Luis Henrique Leal Amaral',
-      'Giovanna Seixas Galvao',
-      'Murilo Marinho Costa',
-      'Matheus de Medeiros Tavares',
-      'Domingos Azevedo Farias',
-      'Juan Victor Sousa dos Santos',
-      'Jesue Rebelo Da Silva'
-    ]
-  },
-  teleoperadores: {
-    label: 'Teleoperadores',
-    defaultStaff: [
-      'Lucas Lobato da Fonseca',
-      'Antonio David Palheta de Freitas',
-      'Matheus Jovino da Costa Rodrigues',
-      'Evely da Silva Castro',
-      'Jean Batista Silva',
-      'Vitoria Nogueira da Silva'
-    ]
+const DOC_SECTORS = {
+  relacionamento: {
+    label: 'Relacionamento ao Cliente',
+    hasTwoTables: true,
+    defaultData: {
+      active: true,
+      sectorTitle: 'Setor: Relacionamento ao Cliente',
+      title: 'ESCALA DE TRABALHO - SÁBADO',
+      description:
+        'Escala de trabalho para o dia 12/12/2026. Serão escalados os colaboradores abaixo para atender às demandas operacionais do dia, garantindo a continuidade do atendimento aos clientes e o funcionamento dos serviços essenciais. Solicitamos que todos os colaboradores escalados cumpram rigorosamente os horários estabelecidos e comuniquem previamente qualquer impossibilidade de comparecimento.',
+      helpdeskRows: [
+        { id: 'h1', name: 'Lucas Bentes', entrada: '07:00:00', saida: '14:00:00' },
+        { id: 'h2', name: 'Murilo Marinho', entrada: '07:00:00', saida: '14:00:00' },
+        { id: 'h3', name: 'Iane Brito', entrada: '09:00:00', saida: '14:00:00' },
+        { id: 'h4', name: 'Giovanna Galvão', entrada: '09:00:00', saida: '14:00:00' },
+        { id: 'h5', name: 'Domingos Farias', entrada: '09:00:00', saida: '14:00:00' },
+        { id: 'h6', name: 'Juan Victor', entrada: '09:00:00', saida: '14:00:00' },
+        { id: 'h7', name: 'Jesue Leão', entrada: '09:00:00', saida: '14:00:00' },
+        { id: 'h8', name: 'Rodolfo Tavares', entrada: '09:00:00', saida: '14:00:00' }
+      ],
+      teleRows: [
+        { id: 't1', name: 'Antônio Freitas', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00' },
+        { id: 't2', name: 'Evely Castro', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00' },
+        { id: 't3', name: 'Matheus Jovino', entrada: '08:00:00', int1: '09:10:00', int2: '11:20:00', int3: '13:10:00', saida: '14:00:00' },
+        { id: 't4', name: 'Jean Silva', entrada: '08:00:00', int1: '09:20:00', int2: '11:30:00', int3: '13:20:00', saida: '14:00:00' },
+        { id: 't5', name: 'Victória Nogueira', entrada: '08:00:00', int1: '09:20:00', int2: '11:30:00', int3: '13:20:00', saida: '14:00:00' }
+      ],
+      sigLeftTitle: 'Líder do Setor',
+      sigLeftSub: 'Relacionamento ao Cliente',
+      sigRightTitle: 'Wilkem Duarte',
+      sigRightSub: 'Supervisor de Atendimento Pleno',
+      updatedAt: '',
+      updatedBy: ''
+    }
   },
   sucesso_cliente: {
     label: 'Sucesso do Cliente',
-    defaultStaff: [
-      'Adria Tamiles Lima Paulo',
-      'Geraldo Figueira dos Santos',
-      'Gisele Paz Alves',
-      'José Neto Lemos Nascimento',
-      'Phelipe Cunha Moreira',
-      'Raíssa Victória Palheta de Freitas',
-      'Rosenilda Vieira Lima'
-    ]
-  },
-  lideranca: {
-    label: 'Liderança',
-    defaultStaff: [
-      'Micael Alexander',
-      'Leonardo Sarmento',
-      'Lucas Gabriel Vieira Batisa'
-    ]
+    hasTwoTables: false,
+    defaultData: {
+      active: false,
+      sectorTitle: 'Setor: Sucesso do Cliente',
+      title: 'ESCALA DE TRABALHO - ESPECIAL',
+      description:
+        'Escala especial de atendimento do setor Sucesso do Cliente. Solicitamos que todos os colaboradores escalados cumpram rigorosamente os horários estabelecidos e comuniquem previamente qualquer impossibilidade de comparecimento.',
+      helpdeskRows: [
+        { id: 'cs1', name: 'Adria Tamiles Lima Paulo', entrada: '08:00:00', saida: '14:00:00' },
+        { id: 'cs2', name: 'Geraldo Figueira dos Santos', entrada: '08:00:00', saida: '14:00:00' },
+        { id: 'cs3', name: 'Gisele Paz Alves', entrada: '08:00:00', saida: '14:00:00' },
+        { id: 'cs4', name: 'José Neto Lemos Nascimento', entrada: '08:00:00', saida: '14:00:00' },
+        { id: 'cs5', name: 'Phelipe Cunha Moreira', entrada: '08:00:00', saida: '14:00:00' },
+        { id: 'cs6', name: 'Raíssa Victória Palheta de Freitas', entrada: '08:00:00', saida: '14:00:00' },
+        { id: 'cs7', name: 'Rosenilda Vieira Lima', entrada: '08:00:00', saida: '14:00:00' }
+      ],
+      teleRows: [],
+      sigLeftTitle: 'Líder do Setor',
+      sigLeftSub: 'Sucesso do Cliente',
+      sigRightTitle: 'Wilkem Duarte',
+      sigRightSub: 'Supervisor de Atendimento Pleno',
+      updatedAt: '',
+      updatedBy: ''
+    }
   }
 };
 
@@ -57,11 +72,13 @@ const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[m]));
 
-const norm = (str) => String(str ?? '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .trim();
+function clone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function makeId(prefix) {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+}
 
 function fmtDateTimeBR(iso) {
   if (!iso) return '—';
@@ -74,8 +91,149 @@ function fmtDateTimeBR(iso) {
   return `${d}/${m} às ${hh}:${mm}`;
 }
 
-function makeRowId() {
-  return `esp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+function getTopEmblemSVG() {
+  return `
+    <svg width="46" height="46" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="32" cy="32" r="30" fill="#0d1b66" />
+      <path d="M32 13 L45 45 L39 45 L35.5 36 L27 36 L23.5 45 L18 45 Z M32 22 L28.5 31.5 L34.5 31.5 Z" fill="#ffffff"/>
+      <path d="M13 43 C24 33, 38 30, 51 34 C39 34, 27 38, 17 47 Z" fill="#e31e24"/>
+    </svg>
+  `;
+}
+
+function getFooterLogoSVG() {
+  return `
+    <div style="display:flex;align-items:center;gap:8px;">
+      <svg width="28" height="28" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+        <path d="M32 8 L50 52 L42 52 L37 40 L25 40 L20 52 L12 52 Z M32 20 L27.5 33 L35.5 33 Z" fill="#ffffff"/>
+        <path d="M8 49 C22 36, 40 32, 56 37 C41 37, 26 42, 13 54 Z" fill="#e31e24"/>
+      </svg>
+      <div style="line-height:1;">
+        <div style="color:#ffffff;font-weight:900;font-size:19px;letter-spacing:0.5px;font-family:Arial,sans-serif;">Amazonet</div>
+        <div style="color:#cbd5e1;font-size:7px;letter-spacing:2.2px;font-weight:700;margin-top:2px;">INTERNET SEM BUROCRACIA</div>
+      </div>
+    </div>
+  `;
+}
+
+function buildOfficialDocumentHTML(data, hasTwoTables) {
+  const hdRows = Array.isArray(data.helpdeskRows) ? data.helpdeskRows : [];
+  const tpRows = Array.isArray(data.teleRows) ? data.teleRows : [];
+  const mainTableTitle = hasTwoTables ? 'Helpdesk' : 'Equipe Escalada';
+
+  return `
+    <div class="amz-sheet" style="background:#ffffff;color:#0f172a;font-family:Arial,Helvetica,sans-serif;border-radius:10px;overflow:hidden;box-shadow:0 20px 45px rgba(0,0,0,0.45);border:1px solid #cbd5e1;max-width:860px;margin:0 auto;">
+      <!-- CABEÇALHO TIMBRADO AMAZONET -->
+      <div style="position:relative;background:#0d1b66;height:44px;border-bottom:6px solid #e31e24;">
+        <div style="position:absolute;left:28px;top:10px;background:#0d1b66;border-radius:999px;padding:3px;box-shadow:0 3px 8px rgba(0,0,0,0.25);">
+          ${getTopEmblemSVG()}
+        </div>
+      </div>
+
+      <!-- CORPO DO DOCUMENTO -->
+      <div style="padding:36px 40px 28px 40px;">
+        <div style="text-align:center;margin-bottom:18px;">
+          <div style="font-size:15px;font-weight:800;color:#0d1b66;letter-spacing:0.3px;">${esc(data.sectorTitle)}</div>
+          <h1 style="font-size:20px;font-weight:900;color:#0f172a;margin:6px 0 0 0;text-transform:uppercase;letter-spacing:0.6px;">
+            ${esc(data.title)}
+          </h1>
+        </div>
+
+        ${data.description ? `
+          <div style="font-size:12.5px;line-height:1.55;color:#1e293b;text-align:justify;margin-bottom:22px;padding:12px 14px;background:#f8fafc;border-left:4px solid #0d1b66;border-radius:4px;">
+            <strong style="color:#0d1b66;">Descrição:</strong> ${esc(data.description)}
+          </div>` : ''}
+
+        <!-- TABELA 1: HELPDESK / EQUIPE -->
+        <div style="margin-bottom:24px;">
+          <div style="font-size:14px;font-weight:800;color:#0d1b66;text-transform:uppercase;margin-bottom:6px;border-bottom:2px solid #e31e24;padding-bottom:3px;display:inline-block;">
+            ${esc(mainTableTitle)}
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px;">
+            <thead>
+              <tr style="background:#0d1b66;color:#ffffff;">
+                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:left;">Colaborador</th>
+                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:center;width:130px;">Entrada</th>
+                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:center;width:130px;">Saída</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${hdRows.length ? hdRows.map((r, i) => `
+                <tr style="background:${i % 2 === 0 ? '#ffffff' : '#f1f5f9'};">
+                  <td style="border:1px solid #cbd5e1;padding:7px 10px;font-weight:600;color:#0f172a;">${esc(r.name)}</td>
+                  <td style="border:1px solid #cbd5e1;padding:7px 10px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.entrada)}</td>
+                  <td style="border:1px solid #cbd5e1;padding:7px 10px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.saida)}</td>
+                </tr>`).join('') : `
+                <tr><td colspan="3" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;">Nenhum colaborador escalado.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- TABELA 2: TELEOPERADOR (quando aplicável) -->
+        ${hasTwoTables ? `
+          <div style="margin-bottom:28px;">
+            <div style="font-size:14px;font-weight:800;color:#0d1b66;text-transform:uppercase;margin-bottom:6px;border-bottom:2px solid #e31e24;padding-bottom:3px;display:inline-block;">
+              Teleoperador
+            </div>
+            <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:4px;">
+              <thead>
+                <tr style="background:#0d1b66;color:#ffffff;">
+                  <th style="border:1px solid #0d1b66;padding:8px 8px;text-align:left;">Colaborador</th>
+                  <th style="border:1px solid #0d1b66;padding:8px 6px;text-align:center;">Entrada</th>
+                  <th style="border:1px solid #0d1b66;padding:8px 6px;text-align:center;">1° Intervalo</th>
+                  <th style="border:1px solid #0d1b66;padding:8px 6px;text-align:center;">2° Intervalo</th>
+                  <th style="border:1px solid #0d1b66;padding:8px 6px;text-align:center;">3° Intervalo</th>
+                  <th style="border:1px solid #0d1b66;padding:8px 6px;text-align:center;">Saída</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${tpRows.length ? tpRows.map((r, i) => `
+                  <tr style="background:${i % 2 === 0 ? '#ffffff' : '#f1f5f9'};">
+                    <td style="border:1px solid #cbd5e1;padding:7px 8px;font-weight:600;color:#0f172a;">${esc(r.name)}</td>
+                    <td style="border:1px solid #cbd5e1;padding:7px 6px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.entrada)}</td>
+                    <td style="border:1px solid #cbd5e1;padding:7px 6px;text-align:center;font-family:monospace;color:#334155;">${esc(r.int1)}</td>
+                    <td style="border:1px solid #cbd5e1;padding:7px 6px;text-align:center;font-family:monospace;color:#334155;">${esc(r.int2)}</td>
+                    <td style="border:1px solid #cbd5e1;padding:7px 6px;text-align:center;font-family:monospace;color:#334155;">${esc(r.int3)}</td>
+                    <td style="border:1px solid #cbd5e1;padding:7px 6px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.saida)}</td>
+                  </tr>`).join('') : `
+                  <tr><td colspan="6" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;">Nenhum teleoperador escalado.</td></tr>`}
+              </tbody>
+            </table>
+          </div>` : ''}
+
+        <!-- ASSINATURAS -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:42px;margin-bottom:12px;text-align:center;">
+          <div>
+            <div style="border-top:1px solid #334155;padding-top:6px;font-size:12.5px;font-weight:800;color:#0f172a;">${esc(data.sigLeftTitle || 'Líder do Setor')}</div>
+            <div style="font-size:11px;color:#475569;">${esc(data.sigLeftSub || '')}</div>
+          </div>
+          <div>
+            <div style="border-top:1px solid #334155;padding-top:6px;font-size:12.5px;font-weight:800;color:#0f172a;">${esc(data.sigRightTitle || 'Wilkem Duarte')}</div>
+            <div style="font-size:11px;color:#475569;">${esc(data.sigRightSub || 'Supervisor de Atendimento Pleno')}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PRÉ-RODAPÉ (CNPJ E REDES) -->
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 32px;background:#ffffff;font-size:11px;font-weight:700;color:#0d1b66;">
+        <div>CNPJ: 17.854.435/0002-87</div>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;font-weight:600;">
+          <span>@amazonet_telecom</span>
+          <span>f/AmazonetStm</span>
+          <span>www.amazonett.com.br</span>
+        </div>
+      </div>
+
+      <!-- RODAPÉ TIMBRADO AMAZONET -->
+      <div style="background:#0d1b66;border-top:6px solid #e31e24;padding:14px 32px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+        ${getFooterLogoSVG()}
+        <div style="color:#ffffff;font-size:11px;line-height:1.4;text-align:right;">
+          <div style="font-weight:700;">Avenida Mendonça Furtado, 1782,</div>
+          <div style="color:#e2e8f0;">Bairro Santa Clara • Santarém - PA</div>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 let activeStopper = null;
@@ -105,25 +263,13 @@ export function initEscalasEspeciais({
   const isSupervisor = normalizedRole === 'supervisor';
   const myName = String(userName || userEmail || 'Líder').trim();
 
-  const initialSector = (normalizedSector && SPECIAL_SECTORS[normalizedSector] && normalizedSector !== 'lideranca')
-    ? normalizedSector
-    : 'helpdesk';
-
+  const initialSector = normalizedSector === 'sucesso_cliente' ? 'sucesso_cliente' : 'relacionamento';
   let unsub = null;
 
   const state = {
     sector: initialSector,
-    search: '',
     editMode: false,
-    data: {
-      active: false,
-      title: 'Cobertura Matriz — Escala Especial',
-      period: '',
-      notes: '',
-      rows: [],
-      updatedAt: '',
-      updatedBy: ''
-    },
+    data: clone(DOC_SECTORS[initialSector].defaultData),
     draft: null
   };
 
@@ -135,12 +281,12 @@ export function initEscalasEspeciais({
   }
 
   container.innerHTML = `
-    <div class="space-y-3 w-full max-w-full">
-      <!-- Barra superior -->
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+    <div class="space-y-4 w-full max-w-full">
+      <!-- Barra de Controle -->
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div id="esp-sector-tabs" class="flex flex-wrap items-center gap-1.5">
-            ${Object.entries(SPECIAL_SECTORS).map(([key, cfg]) => `
+            ${Object.entries(DOC_SECTORS).map(([key, cfg]) => `
               <button type="button" data-sector="${key}" class="esp-sector-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">
                 ${esc(cfg.label)}
               </button>
@@ -148,36 +294,38 @@ export function initEscalasEspeciais({
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <input id="esp-search" type="text" placeholder="Buscar agente ou horário..."
-              class="w-44 sm:w-56 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+            <button id="esp-print-btn" type="button"
+              class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
+              🖨️ Imprimir / Salvar PDF (RH)
+            </button>
             ${isLeader ? `
               <button id="esp-edit-btn" type="button"
-                class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">
+                class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">
                 Editar Escala Especial
               </button>
             ` : ''}
           </div>
         </div>
 
-        <div id="esp-header-summary" class="flex flex-wrap items-center justify-between gap-2"></div>
+        <div id="esp-meta-bar" class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400"></div>
         <div id="esp-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
 
-      <!-- Painel de Edição (somente Líder autorizado) -->
+      <!-- Editor (somente liderança autorizada) -->
       <div id="esp-editor-box" class="hidden rounded-xl border border-amber-500/40 bg-slate-900 p-4 space-y-4"></div>
 
-      <!-- Visualização da Escala Especial -->
-      <div id="esp-view-box" class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl"></div>
+      <!-- Folha Oficial Timbrada (padrão RH) -->
+      <div id="esp-doc-preview" class="w-full overflow-x-auto pb-2"></div>
     </div>
   `;
 
   const sectorTabsEl = container.querySelector('#esp-sector-tabs');
-  const searchInput = container.querySelector('#esp-search');
+  const printBtn = container.querySelector('#esp-print-btn');
   const editBtn = container.querySelector('#esp-edit-btn');
-  const summaryEl = container.querySelector('#esp-header-summary');
+  const metaBarEl = container.querySelector('#esp-meta-bar');
   const feedbackEl = container.querySelector('#esp-feedback');
   const editorBox = container.querySelector('#esp-editor-box');
-  const viewBox = container.querySelector('#esp-view-box');
+  const docPreviewEl = container.querySelector('#esp-doc-preview');
 
   function showFeedback(type, msg) {
     const styles = {
@@ -190,8 +338,33 @@ export function initEscalasEspeciais({
     feedbackEl.classList.remove('hidden');
   }
 
-  function cloneData(d) {
-    return JSON.parse(JSON.stringify(d));
+  function printOfficialPDF() {
+    const cfg = DOC_SECTORS[state.sector];
+    const htmlDoc = buildOfficialDocumentHTML(state.data, cfg.hasTwoTables);
+    const win = window.open('', '_blank', 'width=940,height=1050');
+    if (!win) {
+      showFeedback('warn', 'Pop-up bloqueado pelo navegador. Libere pop-ups para gerar o PDF.');
+      return;
+    }
+    win.document.write(`
+      <!DOCTYPE html>
+      <html lang="pt-BR">
+      <head>
+        <meta charset="UTF-8" />
+        <title>${esc(state.data.title || 'Escala Especial - Amazonet')}</title>
+        <style>
+          * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          @page { size: A4; margin: 8mm; }
+          body { margin: 0; padding: 0; background: #ffffff; }
+          .amz-sheet { box-shadow: none !important; border: none !important; max-width: 100% !important; border-radius: 0 !important; }
+        </style>
+      </head>
+      <body>${htmlDoc}</body>
+      </html>
+    `);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 300);
   }
 
   function subscribeSector() {
@@ -200,16 +373,8 @@ export function initEscalasEspeciais({
     state.draft = null;
     feedbackEl.classList.add('hidden');
 
-    const emptyDefault = {
-      active: false,
-      title: `Cobertura Matriz — ${SPECIAL_SECTORS[state.sector].label}`,
-      period: '',
-      notes: '',
-      rows: [],
-      updatedAt: '',
-      updatedBy: ''
-    };
-    state.data = cloneData(emptyDefault);
+    const def = clone(DOC_SECTORS[state.sector].defaultData);
+    state.data = def;
     render();
 
     if (!db) return;
@@ -217,44 +382,55 @@ export function initEscalasEspeciais({
       if (snap.exists()) {
         const d = snap.data() || {};
         state.data = {
-          active: Boolean(d.active),
-          title: String(d.title || emptyDefault.title),
-          period: String(d.period || ''),
-          notes: String(d.notes || ''),
-          rows: Array.isArray(d.rows) ? d.rows : [],
+          active: d.active !== undefined ? Boolean(d.active) : def.active,
+          sectorTitle: String(d.sectorTitle || def.sectorTitle),
+          title: String(d.title || def.title),
+          description: String(d.description ?? def.description),
+          helpdeskRows: Array.isArray(d.helpdeskRows) ? d.helpdeskRows : def.helpdeskRows,
+          teleRows: Array.isArray(d.teleRows) ? d.teleRows : def.teleRows,
+          sigLeftTitle: String(d.sigLeftTitle || def.sigLeftTitle),
+          sigLeftSub: String(d.sigLeftSub ?? def.sigLeftSub),
+          sigRightTitle: String(d.sigRightTitle || def.sigRightTitle),
+          sigRightSub: String(d.sigRightSub ?? def.sigRightSub),
           updatedAt: String(d.updatedAt || ''),
           updatedBy: String(d.updatedBy || '')
         };
       } else {
-        state.data = cloneData(emptyDefault);
+        state.data = clone(def);
       }
       render();
     }, (err) => {
-      console.warn('Erro ao ouvir escalas_especiais:', err.message);
       showFeedback('warn', `Aviso Firestore: ${err.message}`);
     });
   }
 
   async function saveSpecialSchedule() {
     if (!db || !canManageSector() || !state.draft) return;
-    const cleanRows = (state.draft.rows || [])
-      .map(r => ({
-        id: r.id || makeRowId(),
-        name: String(r.name || '').trim(),
-        horario: String(r.horario || '').trim(),
-        intervalo: String(r.intervalo || '').trim(),
-        dias: String(r.dias || '').trim(),
-        foco: String(r.foco || '').trim()
-      }))
-      .filter(r => r.name || r.horario);
-
+    const d = state.draft;
     const payload = {
       sector: state.sector,
-      active: Boolean(state.draft.active),
-      title: String(state.draft.title || '').trim() || `Escala Especial — ${SPECIAL_SECTORS[state.sector].label}`,
-      period: String(state.draft.period || '').trim(),
-      notes: String(state.draft.notes || '').trim(),
-      rows: cleanRows,
+      active: Boolean(d.active),
+      sectorTitle: String(d.sectorTitle || '').trim(),
+      title: String(d.title || '').trim() || 'ESCALA DE TRABALHO - ESPECIAL',
+      description: String(d.description || '').trim(),
+      helpdeskRows: (d.helpdeskRows || [])
+        .map(r => ({ id: r.id || makeId('h'), name: String(r.name || '').trim(), entrada: String(r.entrada || '').trim(), saida: String(r.saida || '').trim() }))
+        .filter(r => r.name),
+      teleRows: (d.teleRows || [])
+        .map(r => ({
+          id: r.id || makeId('t'),
+          name: String(r.name || '').trim(),
+          entrada: String(r.entrada || '').trim(),
+          int1: String(r.int1 || '').trim(),
+          int2: String(r.int2 || '').trim(),
+          int3: String(r.int3 || '').trim(),
+          saida: String(r.saida || '').trim()
+        }))
+        .filter(r => r.name),
+      sigLeftTitle: String(d.sigLeftTitle || '').trim(),
+      sigLeftSub: String(d.sigLeftSub || '').trim(),
+      sigRightTitle: String(d.sigRightTitle || '').trim(),
+      sigRightSub: String(d.sigRightSub || '').trim(),
       updatedAt: new Date().toISOString(),
       updatedBy: myName
     };
@@ -263,10 +439,10 @@ export function initEscalasEspeciais({
       await setDoc(doc(db, 'escalas_especiais', state.sector), payload);
       state.editMode = false;
       state.draft = null;
-      showFeedback('ok', `Escala Especial de ${SPECIAL_SECTORS[state.sector].label} salva e atualizada em tempo real.`);
+      showFeedback('ok', 'Escala Especial salva e atualizada no documento oficial.');
       render();
     } catch (err) {
-      showFeedback('err', `Erro ao salvar (verifique as regras do Firestore para "escalas_especiais"): ${err.message}`);
+      showFeedback('err', `Erro ao salvar: ${err.message}`);
     }
   }
 
@@ -277,161 +453,156 @@ export function initEscalasEspeciais({
     }
 
     const d = state.draft;
+    const hasTwo = DOC_SECTORS[state.sector].hasTwoTables;
+
     editorBox.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <div>
-          <h3 class="text-xs font-extrabold uppercase text-amber-300">
-            ✏️ Editando Escala Especial — ${esc(SPECIAL_SECTORS[state.sector].label)}
-          </h3>
-          <p class="text-[11px] text-slate-400">Defina horários diferenciados para suprir a demanda da matriz.</p>
-        </div>
+        <span class="text-xs font-extrabold uppercase text-amber-300">✏️ Editando Documento Oficial — ${esc(DOC_SECTORS[state.sector].label)}</span>
         <div class="flex flex-wrap items-center gap-2">
-          <label class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs cursor-pointer select-none">
-            <input id="esp-inp-active" type="checkbox" ${d.active ? 'checked' : ''} class="accent-emerald-500" />
-            <span class="font-bold ${d.active ? 'text-emerald-300' : 'text-slate-400'}">Escala Especial Ativa</span>
-          </label>
-          <button id="esp-load-team" type="button"
-            class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-sky-300 transition">
-            + Carregar Equipe do Setor
-          </button>
-          <button id="esp-add-row" type="button"
-            class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white transition">
-            + Adicionar Linha
-          </button>
+          <button id="esp-cancel" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-semibold">Cancelar</button>
+          <button id="esp-save" type="button" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs text-white font-bold">Salvar Documento</button>
         </div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div>
-          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Título / Motivo da Operação</label>
-          <input id="esp-inp-title" type="text" value="${esc(d.title)}" placeholder="Ex.: Cobertura Matriz — Plantão Especial"
-            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Cabeçalho do Setor</label>
+          <input id="esp-sector-title" value="${esc(d.sectorTitle)}" class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
         </div>
         <div>
-          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Período de Vigência</label>
-          <input id="esp-inp-period" type="text" value="${esc(d.period)}" placeholder="Ex.: 14/12/2026 a 20/12/2026"
-            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Título da Escala</label>
+          <input id="esp-title" value="${esc(d.title)}" class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
         </div>
         <div class="md:col-span-2">
-          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Orientações Gerais (opcional)</label>
-          <input id="esp-inp-notes" type="text" value="${esc(d.notes)}" placeholder="Ex.: Priorizar fila Matriz; pausas escalonadas de 2 em 2."
-            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Descrição (enviada ao RH)</label>
+          <textarea id="esp-desc" rows="3" class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 resize-y">${esc(d.description)}</textarea>
         </div>
       </div>
 
-      <div class="overflow-x-auto rounded-lg border border-slate-800">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr class="bg-slate-950 text-[10px] uppercase text-slate-400 border-b border-slate-800">
-              <th class="p-2">Colaborador</th>
-              <th class="p-2 w-36">Horário Especial</th>
-              <th class="p-2 w-32">Intervalo / Almoço</th>
-              <th class="p-2 w-36">Dias / Vigência</th>
-              <th class="p-2">Foco / Obs. Matriz</th>
-              <th class="p-2 w-10 text-center">✕</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-800/70">
-            ${d.rows.length ? d.rows.map((r, idx) => `
-              <tr data-row-idx="${idx}" class="bg-slate-900/60">
-                <td class="p-1.5">
-                  <input type="text" data-field="name" value="${esc(r.name)}" placeholder="Nome do agente"
-                    class="esp-row-inp w-full px-2 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100" />
-                </td>
-                <td class="p-1.5">
-                  <input type="text" data-field="horario" value="${esc(r.horario)}" placeholder="07:00 às 16:24"
-                    class="esp-row-inp w-full px-2 py-1.5 rounded bg-slate-950 border border-slate-700 text-emerald-300 font-semibold" />
-                </td>
-                <td class="p-1.5">
-                  <input type="text" data-field="intervalo" value="${esc(r.intervalo)}" placeholder="12:00 às 13:00"
-                    class="esp-row-inp w-full px-2 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-200" />
-                </td>
-                <td class="p-1.5">
-                  <input type="text" data-field="dias" value="${esc(r.dias)}" placeholder="Seg a Sáb"
-                    class="esp-row-inp w-full px-2 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-200" />
-                </td>
-                <td class="p-1.5">
-                  <input type="text" data-field="foco" value="${esc(r.foco)}" placeholder="Ex.: Cobertura Matriz / Chat"
-                    class="esp-row-inp w-full px-2 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-200" />
-                </td>
-                <td class="p-1.5 text-center">
-                  <button type="button" data-del-idx="${idx}" class="esp-del-row text-rose-400 hover:text-rose-300 font-bold px-2 py-1">✕</button>
-                </td>
+      <!-- Editor Tabela 1 -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase text-sky-300">${hasTwo ? 'Helpdesk' : 'Equipe Escalada'}</span>
+          <button id="esp-add-hd" type="button" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white">+ Adicionar Linha</button>
+        </div>
+        <div class="overflow-x-auto rounded-lg border border-slate-800">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-950 text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                <th class="p-2">Colaborador</th>
+                <th class="p-2 w-32">Entrada</th>
+                <th class="p-2 w-32">Saída</th>
+                <th class="p-2 w-8 text-center">✕</th>
               </tr>
-            `).join('') : `
-              <tr>
-                <td colspan="6" class="p-6 text-center text-slate-500">
-                  Nenhuma linha ainda. Clique em <strong>"+ Carregar Equipe do Setor"</strong> ou <strong>"+ Adicionar Linha"</strong>.
-                </td>
-              </tr>
-            `}
-          </tbody>
-        </table>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70">
+              ${d.helpdeskRows.map((r, idx) => `
+                <tr data-tbl="hd" data-idx="${idx}">
+                  <td class="p-1.5"><input data-f="name" value="${esc(r.name)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-100" /></td>
+                  <td class="p-1.5"><input data-f="entrada" value="${esc(r.entrada)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-emerald-300 font-mono" /></td>
+                  <td class="p-1.5"><input data-f="saida" value="${esc(r.saida)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-mono" /></td>
+                  <td class="p-1.5 text-center"><button type="button" data-del-tbl="hd" data-del-idx="${idx}" class="esp-del text-rose-400 hover:text-rose-300 font-bold">✕</button></td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800">
-        <button id="esp-cancel-edit" type="button"
-          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition">
-          Cancelar
-        </button>
-        <button id="esp-save-btn" type="button"
-          class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
-          Salvar Escala Especial
-        </button>
+      <!-- Editor Tabela 2 (Teleoperador) -->
+      ${hasTwo ? `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase text-sky-300">Teleoperador</span>
+            <button id="esp-add-tp" type="button" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white">+ Adicionar Linha</button>
+          </div>
+          <div class="overflow-x-auto rounded-lg border border-slate-800">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-950 text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                  <th class="p-2">Colaborador</th>
+                  <th class="p-2 w-24">Entrada</th>
+                  <th class="p-2 w-24">1° Int.</th>
+                  <th class="p-2 w-24">2° Int.</th>
+                  <th class="p-2 w-24">3° Int.</th>
+                  <th class="p-2 w-24">Saída</th>
+                  <th class="p-2 w-8 text-center">✕</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/70">
+                ${d.teleRows.map((r, idx) => `
+                  <tr data-tbl="tp" data-idx="${idx}">
+                    <td class="p-1.5"><input data-f="name" value="${esc(r.name)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-100" /></td>
+                    <td class="p-1.5"><input data-f="entrada" value="${esc(r.entrada)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-emerald-300 font-mono" /></td>
+                    <td class="p-1.5"><input data-f="int1" value="${esc(r.int1)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
+                    <td class="p-1.5"><input data-f="int2" value="${esc(r.int2)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
+                    <td class="p-1.5"><input data-f="int3" value="${esc(r.int3)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
+                    <td class="p-1.5"><input data-f="saida" value="${esc(r.saida)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-mono" /></td>
+                    <td class="p-1.5 text-center"><button type="button" data-del-tbl="tp" data-del-idx="${idx}" class="esp-del text-rose-400 hover:text-rose-300 font-bold">✕</button></td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>` : ''}
+
+      <!-- Assinaturas -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-800">
+        <div class="space-y-1.5">
+          <label class="block text-[10px] font-bold uppercase text-slate-400">Assinatura Esquerda</label>
+          <input id="esp-sig-lt" value="${esc(d.sigLeftTitle)}" placeholder="Ex.: Líder do Setor" class="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100" />
+          <input id="esp-sig-ls" value="${esc(d.sigLeftSub)}" placeholder="Cargo / Setor" class="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-300" />
+        </div>
+        <div class="space-y-1.5">
+          <label class="block text-[10px] font-bold uppercase text-slate-400">Assinatura Direita</label>
+          <input id="esp-sig-rt" value="${esc(d.sigRightTitle)}" placeholder="Ex.: Wilkem Duarte" class="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100" />
+          <input id="esp-sig-rs" value="${esc(d.sigRightSub)}" placeholder="Ex.: Supervisor de Atendimento Pleno" class="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-300" />
+        </div>
       </div>
     `;
     editorBox.classList.remove('hidden');
 
-    editorBox.querySelector('#esp-inp-active')?.addEventListener('change', (e) => {
-      state.draft.active = e.target.checked;
-      renderEditor();
-    });
-    editorBox.querySelector('#esp-inp-title')?.addEventListener('input', (e) => { state.draft.title = e.target.value; });
-    editorBox.querySelector('#esp-inp-period')?.addEventListener('input', (e) => { state.draft.period = e.target.value; });
-    editorBox.querySelector('#esp-inp-notes')?.addEventListener('input', (e) => { state.draft.notes = e.target.value; });
+    editorBox.querySelector('#esp-sector-title')?.addEventListener('input', e => { state.draft.sectorTitle = e.target.value; });
+    editorBox.querySelector('#esp-title')?.addEventListener('input', e => { state.draft.title = e.target.value; });
+    editorBox.querySelector('#esp-desc')?.addEventListener('input', e => { state.draft.description = e.target.value; });
+    editorBox.querySelector('#esp-sig-lt')?.addEventListener('input', e => { state.draft.sigLeftTitle = e.target.value; });
+    editorBox.querySelector('#esp-sig-ls')?.addEventListener('input', e => { state.draft.sigLeftSub = e.target.value; });
+    editorBox.querySelector('#esp-sig-rt')?.addEventListener('input', e => { state.draft.sigRightTitle = e.target.value; });
+    editorBox.querySelector('#esp-sig-rs')?.addEventListener('input', e => { state.draft.sigRightSub = e.target.value; });
 
-    editorBox.querySelectorAll('.esp-row-inp').forEach(inp => {
-      inp.addEventListener('input', (e) => {
-        const idx = Number(e.target.closest('tr').dataset.rowIdx);
-        const field = e.target.dataset.field;
-        if (state.draft.rows[idx]) state.draft.rows[idx][field] = e.target.value;
+    editorBox.querySelectorAll('.esp-inp').forEach(inp => {
+      inp.addEventListener('input', e => {
+        const tr = e.target.closest('tr');
+        const list = tr.dataset.tbl === 'hd' ? state.draft.helpdeskRows : state.draft.teleRows;
+        list[Number(tr.dataset.idx)][e.target.dataset.f] = e.target.value;
       });
     });
 
-    editorBox.querySelectorAll('.esp-del-row').forEach(btn => {
+    editorBox.querySelectorAll('.esp-del').forEach(btn => {
       btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.delIdx);
-        state.draft.rows.splice(idx, 1);
+        const list = btn.dataset.delTbl === 'hd' ? state.draft.helpdeskRows : state.draft.teleRows;
+        list.splice(Number(btn.dataset.delIdx), 1);
         renderEditor();
       });
     });
 
-    editorBox.querySelector('#esp-add-row')?.addEventListener('click', () => {
-      state.draft.rows.push({ id: makeRowId(), name: '', horario: '', intervalo: '', dias: '', foco: '' });
+    editorBox.querySelector('#esp-add-hd')?.addEventListener('click', () => {
+      state.draft.helpdeskRows.push({ id: makeId('h'), name: '', entrada: '08:00:00', saida: '14:00:00' });
       renderEditor();
     });
-
-    editorBox.querySelector('#esp-load-team')?.addEventListener('click', () => {
-      const existingNames = new Set(state.draft.rows.map(r => norm(r.name)));
-      SPECIAL_SECTORS[state.sector].defaultStaff.forEach(name => {
-        if (!existingNames.has(norm(name))) {
-          state.draft.rows.push({ id: makeRowId(), name, horario: '', intervalo: '', dias: '', foco: '' });
-        }
-      });
+    editorBox.querySelector('#esp-add-tp')?.addEventListener('click', () => {
+      state.draft.teleRows.push({ id: makeId('t'), name: '', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00' });
       renderEditor();
     });
-
-    editorBox.querySelector('#esp-cancel-edit')?.addEventListener('click', () => {
+    editorBox.querySelector('#esp-cancel')?.addEventListener('click', () => {
       state.editMode = false;
       state.draft = null;
       render();
     });
-
-    editorBox.querySelector('#esp-save-btn')?.addEventListener('click', () => saveSpecialSchedule());
+    editorBox.querySelector('#esp-save')?.addEventListener('click', () => saveSpecialSchedule());
   }
 
   function render() {
     const canManage = canManageSector();
+    const cfg = DOC_SECTORS[state.sector];
 
     sectorTabsEl.querySelectorAll('.esp-sector-btn').forEach(btn => {
       const act = btn.dataset.sector === state.sector;
@@ -445,78 +616,13 @@ export function initEscalasEspeciais({
       editBtn.textContent = state.editMode ? 'Fechar Editor' : 'Editar Escala Especial';
     }
 
-    const d = state.data;
-    const statusBadge = d.active
-      ? '<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-extrabold uppercase text-emerald-300">Ativa</span>'
-      : '<span class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold uppercase text-slate-400">Inativa / Stand-by</span>';
-
-    summaryEl.innerHTML = `
-      <div class="space-y-0.5">
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 class="text-sm font-extrabold text-white">${esc(d.title)}</h2>
-          ${statusBadge}
-        </div>
-        <p class="text-[11px] text-slate-400">
-          ${d.period ? `Vigência: <strong class="text-amber-300">${esc(d.period)}</strong>` : 'Sem período definido'}
-          ${d.updatedAt ? ` • Atualizado por <strong>${esc(d.updatedBy || 'Liderança')}</strong> em ${esc(fmtDateTimeBR(d.updatedAt))}` : ''}
-        </p>
-        ${d.notes ? `<p class="text-[11px] text-sky-300 pt-0.5">📌 ${esc(d.notes)}</p>` : ''}
-      </div>
-      <span class="text-xs font-bold text-slate-400">${d.rows.length} agente(s)</span>
+    metaBarEl.innerHTML = `
+      <span>Documento oficial com papel timbrado Amazonet pronto para envio ao RH.</span>
+      <span>${state.data.updatedAt ? `Última atualização por <strong class="text-slate-200">${esc(state.data.updatedBy || 'Liderança')}</strong> em ${esc(fmtDateTimeBR(state.data.updatedAt))}` : 'Modelo padrão carregado'}</span>
     `;
 
     renderEditor();
-
-    const q = norm(state.search);
-    const filtered = (d.rows || []).filter(r => {
-      if (!q) return true;
-      return norm(`${r.name} ${r.horario} ${r.intervalo} ${r.dias} ${r.foco}`).includes(q);
-    });
-
-    if (!d.rows.length) {
-      viewBox.innerHTML = `
-        <div class="p-8 text-center space-y-1.5">
-          <p class="text-sm font-bold text-slate-300">Nenhuma Escala Especial cadastrada para ${esc(SPECIAL_SECTORS[state.sector].label)}.</p>
-          <p class="text-xs text-slate-500">Quando houver demanda diferenciada para atender a matriz, a liderança pode configurar os horários aqui.</p>
-        </div>
-      `;
-      return;
-    }
-
-    viewBox.innerHTML = `
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr class="bg-slate-800/80 text-[10px] uppercase text-slate-300 border-b border-slate-800">
-              <th class="py-2.5 px-3">Colaborador</th>
-              <th class="py-2.5 px-3">Horário Especial</th>
-              <th class="py-2.5 px-3">Intervalo / Almoço</th>
-              <th class="py-2.5 px-3">Dias / Vigência</th>
-              <th class="py-2.5 px-3">Foco / Observação Matriz</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-800/70">
-            ${filtered.length ? filtered.map(r => `
-              <tr class="hover:bg-slate-800/40 transition">
-                <td class="py-2.5 px-3 font-semibold text-slate-100">${esc(r.name || '—')}</td>
-                <td class="py-2.5 px-3">
-                  <span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold">
-                    ${esc(r.horario || 'A definir')}
-                  </span>
-                </td>
-                <td class="py-2.5 px-3 text-slate-300">${esc(r.intervalo || '—')}</td>
-                <td class="py-2.5 px-3 text-amber-200 font-medium">${esc(r.dias || '—')}</td>
-                <td class="py-2.5 px-3 text-slate-300">${esc(r.foco || '—')}</td>
-              </tr>
-            `).join('') : `
-              <tr>
-                <td colspan="5" class="py-6 text-center text-slate-500">Nenhum colaborador encontrado para "${esc(state.search)}".</td>
-              </tr>
-            `}
-          </tbody>
-        </table>
-      </div>
-    `;
+    docPreviewEl.innerHTML = buildOfficialDocumentHTML(state.data, cfg.hasTwoTables);
   }
 
   sectorTabsEl.addEventListener('click', (e) => {
@@ -527,16 +633,13 @@ export function initEscalasEspeciais({
     }
   });
 
-  searchInput.addEventListener('input', (e) => {
-    state.search = e.target.value;
-    render();
-  });
+  printBtn.addEventListener('click', () => printOfficialPDF());
 
   if (editBtn) {
     editBtn.addEventListener('click', () => {
       if (!canManageSector()) return;
       state.editMode = !state.editMode;
-      state.draft = state.editMode ? cloneData(state.data) : null;
+      state.draft = state.editMode ? clone(state.data) : null;
       render();
     });
   }
