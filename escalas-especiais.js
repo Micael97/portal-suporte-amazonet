@@ -15,14 +15,14 @@ const DOC_SECTORS = {
       description:
         'Escala de trabalho para o dia 12/12/2026. Serão escalados os colaboradores abaixo para atender às demandas operacionais do dia, garantindo a continuidade do atendimento aos clientes e o funcionamento dos serviços essenciais. Solicitamos que todos os colaboradores escalados cumpram rigorosamente os horários estabelecidos e comuniquem previamente qualquer impossibilidade de comparecimento.',
       helpdeskRows: [
-        { id: 'h1', name: 'Lucas Bentes', entrada: '07:00:00', saida: '14:00:00' },
-        { id: 'h2', name: 'Murilo Marinho', entrada: '07:00:00', saida: '14:00:00' },
-        { id: 'h3', name: 'Iane Brito', entrada: '09:00:00', saida: '14:00:00' },
-        { id: 'h4', name: 'Giovanna Galvão', entrada: '09:00:00', saida: '14:00:00' },
-        { id: 'h5', name: 'Domingos Farias', entrada: '09:00:00', saida: '14:00:00' },
-        { id: 'h6', name: 'Juan Victor', entrada: '09:00:00', saida: '14:00:00' },
-        { id: 'h7', name: 'Jesue Leão', entrada: '09:00:00', saida: '14:00:00' },
-        { id: 'h8', name: 'Rodolfo Tavares', entrada: '09:00:00', saida: '14:00:00' }
+        { id: 'h1', name: 'Lucas Bentes', entrada: '07:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'h2', name: 'Murilo Marinho', entrada: '07:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'h3', name: 'Iane Brito', entrada: '09:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'h4', name: 'Giovanna Galvão', entrada: '09:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'h5', name: 'Domingos Farias', entrada: '09:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'h6', name: 'Juan Victor', entrada: '09:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'h7', name: 'Jesue Leão', entrada: '09:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'h8', name: 'Rodolfo Tavares', entrada: '09:00:00', intervalo: '', saida: '14:00:00' }
       ],
       teleRows: [
         { id: 't1', name: 'Antônio Freitas', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00' },
@@ -34,7 +34,7 @@ const DOC_SECTORS = {
       sigLeftTitle: 'Líder do Setor',
       sigLeftSub: 'Relacionamento ao Cliente',
       sigRightTitle: 'Wilkem Duarte',
-      sigRightSub: 'Supervisor de Atendimento Pleno',
+      sigRightSub: 'Supervisor de Atendimento',
       updatedAt: '',
       updatedBy: ''
     }
@@ -49,19 +49,19 @@ const DOC_SECTORS = {
       description:
         'Escala especial de atendimento do setor Sucesso do Cliente. Solicitamos que todos os colaboradores escalados cumpram rigorosamente os horários estabelecidos e comuniquem previamente qualquer impossibilidade de comparecimento.',
       helpdeskRows: [
-        { id: 'cs1', name: 'Adria Tamiles Lima Paulo', entrada: '08:00:00', saida: '14:00:00' },
-        { id: 'cs2', name: 'Geraldo Figueira dos Santos', entrada: '08:00:00', saida: '14:00:00' },
-        { id: 'cs3', name: 'Gisele Paz Alves', entrada: '08:00:00', saida: '14:00:00' },
-        { id: 'cs4', name: 'José Neto Lemos Nascimento', entrada: '08:00:00', saida: '14:00:00' },
-        { id: 'cs5', name: 'Phelipe Cunha Moreira', entrada: '08:00:00', saida: '14:00:00' },
-        { id: 'cs6', name: 'Raíssa Victória Palheta de Freitas', entrada: '08:00:00', saida: '14:00:00' },
-        { id: 'cs7', name: 'Rosenilda Vieira Lima', entrada: '08:00:00', saida: '14:00:00' }
+        { id: 'cs1', name: 'Adria Tamiles Lima Paulo', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'cs2', name: 'Geraldo Figueira dos Santos', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'cs3', name: 'Gisele Paz Alves', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'cs4', name: 'José Neto Lemos Nascimento', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'cs5', name: 'Phelipe Cunha Moreira', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'cs6', name: 'Raíssa Victória Palheta de Freitas', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
+        { id: 'cs7', name: 'Rosenilda Vieira Lima', entrada: '08:00:00', intervalo: '', saida: '14:00:00' }
       ],
       teleRows: [],
       sigLeftTitle: 'Líder do Setor',
       sigLeftSub: 'Sucesso do Cliente',
       sigRightTitle: 'Wilkem Duarte',
-      sigRightSub: 'Supervisor de Atendimento Pleno',
+      sigRightSub: 'Supervisor de Atendimento',
       updatedAt: '',
       updatedBy: ''
     }
@@ -153,8 +153,9 @@ function buildOfficialDocumentHTML(data, hasTwoTables) {
             <thead>
               <tr style="background:#0d1b66;color:#ffffff;">
                 <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:left;">Colaborador</th>
-                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:center;width:130px;">Entrada</th>
-                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:center;width:130px;">Saída</th>
+                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:center;width:115px;">Entrada</th>
+                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:center;width:155px;">Intervalo</th>
+                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:center;width:115px;">Saída</th>
               </tr>
             </thead>
             <tbody>
@@ -162,9 +163,10 @@ function buildOfficialDocumentHTML(data, hasTwoTables) {
                 <tr style="background:${i % 2 === 0 ? '#ffffff' : '#f1f5f9'};">
                   <td style="border:1px solid #cbd5e1;padding:7px 10px;font-weight:600;color:#0f172a;">${esc(r.name)}</td>
                   <td style="border:1px solid #cbd5e1;padding:7px 10px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.entrada)}</td>
+                  <td style="border:1px solid #cbd5e1;padding:7px 10px;text-align:center;font-family:monospace;color:#334155;">${esc(r.intervalo || '—')}</td>
                   <td style="border:1px solid #cbd5e1;padding:7px 10px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.saida)}</td>
                 </tr>`).join('') : `
-                <tr><td colspan="3" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;">Nenhum colaborador escalado.</td></tr>`}
+                <tr><td colspan="4" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;">Nenhum colaborador escalado.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -209,7 +211,7 @@ function buildOfficialDocumentHTML(data, hasTwoTables) {
           </div>
           <div>
             <div style="border-top:1px solid #334155;padding-top:6px;font-size:12.5px;font-weight:800;color:#0f172a;">${esc(data.sigRightTitle || 'Wilkem Duarte')}</div>
-            <div style="font-size:11px;color:#475569;">${esc(data.sigRightSub || 'Supervisor de Atendimento Pleno')}</div>
+            <div style="font-size:11px;color:#475569;">${esc(data.sigRightSub || 'Supervisor de Atendimento')}</div>
           </div>
         </div>
       </div>
@@ -386,7 +388,15 @@ export function initEscalasEspeciais({
           sectorTitle: String(d.sectorTitle || def.sectorTitle),
           title: String(d.title || def.title),
           description: String(d.description ?? def.description),
-          helpdeskRows: Array.isArray(d.helpdeskRows) ? d.helpdeskRows : def.helpdeskRows,
+          helpdeskRows: Array.isArray(d.helpdeskRows)
+            ? d.helpdeskRows.map(r => ({
+                id: r.id || makeId('h'),
+                name: String(r.name || ''),
+                entrada: String(r.entrada || ''),
+                intervalo: String(r.intervalo || ''),
+                saida: String(r.saida || '')
+              }))
+            : def.helpdeskRows,
           teleRows: Array.isArray(d.teleRows) ? d.teleRows : def.teleRows,
           sigLeftTitle: String(d.sigLeftTitle || def.sigLeftTitle),
           sigLeftSub: String(d.sigLeftSub ?? def.sigLeftSub),
@@ -414,7 +424,13 @@ export function initEscalasEspeciais({
       title: String(d.title || '').trim() || 'ESCALA DE TRABALHO - ESPECIAL',
       description: String(d.description || '').trim(),
       helpdeskRows: (d.helpdeskRows || [])
-        .map(r => ({ id: r.id || makeId('h'), name: String(r.name || '').trim(), entrada: String(r.entrada || '').trim(), saida: String(r.saida || '').trim() }))
+        .map(r => ({
+          id: r.id || makeId('h'),
+          name: String(r.name || '').trim(),
+          entrada: String(r.entrada || '').trim(),
+          intervalo: String(r.intervalo || '').trim(),
+          saida: String(r.saida || '').trim()
+        }))
         .filter(r => r.name),
       teleRows: (d.teleRows || [])
         .map(r => ({
@@ -490,8 +506,9 @@ export function initEscalasEspeciais({
             <thead>
               <tr class="bg-slate-950 text-[10px] uppercase text-slate-400 border-b border-slate-800">
                 <th class="p-2">Colaborador</th>
-                <th class="p-2 w-32">Entrada</th>
-                <th class="p-2 w-32">Saída</th>
+                <th class="p-2 w-28">Entrada</th>
+                <th class="p-2 w-36">Intervalo</th>
+                <th class="p-2 w-28">Saída</th>
                 <th class="p-2 w-8 text-center">✕</th>
               </tr>
             </thead>
@@ -500,6 +517,7 @@ export function initEscalasEspeciais({
                 <tr data-tbl="hd" data-idx="${idx}">
                   <td class="p-1.5"><input data-f="name" value="${esc(r.name)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-100" /></td>
                   <td class="p-1.5"><input data-f="entrada" value="${esc(r.entrada)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-emerald-300 font-mono" /></td>
+                  <td class="p-1.5"><input data-f="intervalo" value="${esc(r.intervalo || '')}" placeholder="Ex.: 11:00–12:00" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
                   <td class="p-1.5"><input data-f="saida" value="${esc(r.saida)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-mono" /></td>
                   <td class="p-1.5 text-center"><button type="button" data-del-tbl="hd" data-del-idx="${idx}" class="esp-del text-rose-400 hover:text-rose-300 font-bold">✕</button></td>
                 </tr>`).join('')}
@@ -554,7 +572,7 @@ export function initEscalasEspeciais({
         <div class="space-y-1.5">
           <label class="block text-[10px] font-bold uppercase text-slate-400">Assinatura Direita</label>
           <input id="esp-sig-rt" value="${esc(d.sigRightTitle)}" placeholder="Ex.: Wilkem Duarte" class="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100" />
-          <input id="esp-sig-rs" value="${esc(d.sigRightSub)}" placeholder="Ex.: Supervisor de Atendimento Pleno" class="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-300" />
+          <input id="esp-sig-rs" value="${esc(d.sigRightSub)}" placeholder="Ex.: Supervisor de Atendimento" class="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-300" />
         </div>
       </div>
     `;
@@ -585,7 +603,7 @@ export function initEscalasEspeciais({
     });
 
     editorBox.querySelector('#esp-add-hd')?.addEventListener('click', () => {
-      state.draft.helpdeskRows.push({ id: makeId('h'), name: '', entrada: '08:00:00', saida: '14:00:00' });
+      state.draft.helpdeskRows.push({ id: makeId('h'), name: '', entrada: '08:00:00', intervalo: '', saida: '14:00:00' });
       renderEditor();
     });
     editorBox.querySelector('#esp-add-tp')?.addEventListener('click', () => {
