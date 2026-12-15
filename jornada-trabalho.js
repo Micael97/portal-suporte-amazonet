@@ -1,0 +1,337 @@
+import {
+  doc,
+  onSnapshot,
+  setDoc
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const DEFAULT_JORNADA = [
+  { id: 'jt1',  name: 'Lucas Lobato da Fonseca',           funcao: 'Ligação',    turno: 'Madrugada', entrada: '00:00', saida: '06:00', intervalo: '1º: 01:00–01:10 | 2º: 03:00–03:20 | 3º: 05:00–05:10' },
+  { id: 'jt2',  name: 'Micael Alexander Brito Sousa',      funcao: 'Líder',      turno: 'Comercial', entrada: '07:00', saida: '15:20', intervalo: 'Almoço: 11:00–12:00' },
+  { id: 'jt3',  name: 'Antonio David Palheta de Freitas',  funcao: 'Ligação',    turno: 'Manhã',     entrada: '07:00', saida: '13:00', intervalo: '1º: 07:30–07:40 ou 08:10–08:20 | 2º: 10:20–10:40 | 3º: 11:50–12:00' },
+  { id: 'jt4',  name: 'Lucas Mota Bentes',                 funcao: 'Helpdesk',   turno: 'Manhã',     entrada: '07:00', saida: '15:20', intervalo: 'Almoço: 11:00–12:00' },
+  { id: 'jt5',  name: 'Murilo Marinho Costa',              funcao: 'Helpdesk',   turno: 'Manhã',     entrada: '07:00', saida: '15:20', intervalo: 'Almoço: 10:00–11:00' },
+  { id: 'jt6',  name: 'Matheus Jovino da Costa Rodrigues', funcao: 'Ligação',    turno: 'Manhã',     entrada: '08:00', saida: '14:00', intervalo: '1º: 09:00–09:10 | 2º: 11:00–11:20 | 3º: 12:50–13:00' },
+  { id: 'jt7',  name: 'Evely da Silva Castro',             funcao: 'Ligação',    turno: 'Manhã',     entrada: '08:00', saida: '14:00', intervalo: '1º: 09:20–09:30 | 2º: 11:40–12:00 | 3º: 13:10–13:20' },
+  { id: 'jt8',  name: 'Wilken',                            funcao: 'Supervisor', turno: 'Comercial', entrada: '08:00', saida: '18:00', intervalo: 'Almoço: 12:00–14:00' },
+  { id: 'jt9',  name: 'Iane Brito de Azevedo',             funcao: 'Helpdesk',   turno: 'Manhã',     entrada: '09:00', saida: '17:20', intervalo: 'Almoço: 12:00–13:00' },
+  { id: 'jt10', name: 'Matheus de Medeiros Tavares',       funcao: 'Helpdesk',   turno: 'Manhã',     entrada: '09:00', saida: '17:20', intervalo: 'Almoço: 13:00–14:00' },
+  { id: 'jt11', name: 'Agape Gabriely Mota Miranda',       funcao: 'Ligação',    turno: 'Tarde',     entrada: '12:00', saida: '18:00', intervalo: '1º: 13:00–13:10 | 2º: 15:40–16:00 | 3º: 17:00–17:10' },
+  { id: 'jt12', name: 'Jean Batista Silva',                funcao: 'Ligação',    turno: 'Tarde',     entrada: '13:00', saida: '19:00', intervalo: '1º: 14:00–14:10 | 2º: 16:00–16:10 | 3º: 18:00–18:10' },
+  { id: 'jt13', name: 'Leonardo dos Santos Sarmento',      funcao: 'Analista',   turno: 'Comercial', entrada: '13:40', saida: '22:00', intervalo: 'Almoço: 16:00–17:00' },
+  { id: 'jt14', name: 'Rodolfo Tavares da Silva',          funcao: 'Helpdesk',   turno: 'Noite',     entrada: '13:40', saida: '22:00', intervalo: 'Almoço: 18:00–19:00' },
+  { id: 'jt15', name: 'Domingos Azevedo Farias',           funcao: 'Helpdesk',   turno: 'Noite',     entrada: '13:40', saida: '22:00', intervalo: 'Almoço: 17:00–18:00' },
+  { id: 'jt16', name: 'Luis Henrique Leal Amaral',         funcao: 'Helpdesk',   turno: 'Noite',     entrada: '13:40', saida: '22:00', intervalo: 'Almoço: 19:00–20:00' },
+  { id: 'jt17', name: 'Vitoria Nogueira da Silva',         funcao: 'Ligação',    turno: 'Tarde',     entrada: '14:00', saida: '20:00', intervalo: '1º: 15:00–15:10 | 2º: 17:00–17:20 | 3º: 18:50–19:00' }
+];
+
+const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[m]));
+
+const norm = (str) => String(str ?? '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .trim();
+
+function fmtDateTimeBR(iso) {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  const d = String(dt.getDate()).padStart(2, '0');
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${d}/${m} às ${hh}:${mm}`;
+}
+
+let activeStopper = null;
+
+export function stopJornadaTrabalho() {
+  if (typeof activeStopper === 'function') {
+    activeStopper();
+    activeStopper = null;
+  }
+}
+
+export function initJornadaTrabalho({
+  db,
+  container,
+  isLeader = false,
+  userName = '',
+  userEmail = ''
+}) {
+  if (!container) return;
+  stopJornadaTrabalho();
+
+  const myName = String(userName || userEmail || 'Líder').trim();
+  let unsub = null;
+
+  const state = {
+    rows: JSON.parse(JSON.stringify(DEFAULT_JORNADA)),
+    updatedAt: '',
+    updatedBy: '',
+    search: '',
+    filterTurno: 'todos',
+    filterFuncao: 'todas',
+    editMode: false,
+    draft: null
+  };
+
+  container.innerHTML = `
+    <div class="space-y-3 w-full max-w-full">
+      <!-- Cabeçalho e Filtros -->
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-white">Jornada de Trabalho — Horários e Intervalos</h2>
+            <p id="jt-subtitle" class="text-[11px] text-slate-400">Consulta de entrada, saída e intervalos da equipe</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <input id="jt-search" type="text" placeholder="Buscar colaborador..."
+              class="w-44 sm:w-52 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500" />
+            <select id="jt-filter-funcao" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
+              <option value="todas">Todas as funções</option>
+              <option value="Helpdesk">Helpdesk</option>
+              <option value="Ligação">Ligação</option>
+              <option value="Líder">Líder</option>
+              <option value="Analista">Analista</option>
+              <option value="Supervisor">Supervisor</option>
+            </select>
+            <select id="jt-filter-turno" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
+              <option value="todos">Todos os turnos</option>
+              <option value="Madrugada">Madrugada</option>
+              <option value="Manhã">Manhã</option>
+              <option value="Tarde">Tarde</option>
+              <option value="Noite">Noite</option>
+              <option value="Comercial">Comercial</option>
+            </select>
+            ${isLeader ? `
+              <button id="jt-edit-btn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 font-bold text-white transition">
+                Editar Jornada
+              </button>
+            ` : ''}
+          </div>
+        </div>
+        <div id="jt-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
+      </div>
+
+      <!-- Editor (somente Liderança) -->
+      <div id="jt-editor-box" class="hidden rounded-xl border border-amber-500/40 bg-slate-900 p-4 space-y-3"></div>
+
+      <!-- Tabela de Visualização -->
+      <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
+        <div class="px-4 py-2.5 bg-slate-800/80 border-b border-slate-800 flex items-center justify-between text-xs">
+          <span id="jt-count" class="font-bold text-slate-200">0 colaboradores</span>
+          <span class="text-[11px] text-slate-400">Horários em formato 24h</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-950/70 text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                <th class="py-2.5 px-3">Colaborador</th>
+                <th class="py-2.5 px-3">Turno</th>
+                <th class="py-2.5 px-3 text-center">Entrada</th>
+                <th class="py-2.5 px-3 text-center">Saída</th>
+                <th class="py-2.5 px-3">Intervalo / Pausas</th>
+              </tr>
+            </thead>
+            <tbody id="jt-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const subtitleEl = container.querySelector('#jt-subtitle');
+  const feedbackEl = container.querySelector('#jt-feedback');
+  const searchEl = container.querySelector('#jt-search');
+  const filterFuncaoEl = container.querySelector('#jt-filter-funcao');
+  const filterTurnoEl = container.querySelector('#jt-filter-turno');
+  const editBtn = container.querySelector('#jt-edit-btn');
+  const editorBox = container.querySelector('#jt-editor-box');
+  const countEl = container.querySelector('#jt-count');
+  const tbodyEl = container.querySelector('#jt-tbody');
+
+  function showFeedback(type, msg) {
+    const styles = {
+      ok: 'bg-emerald-950/50 border-emerald-700 text-emerald-200',
+      warn: 'bg-amber-950/50 border-amber-700 text-amber-200',
+      err: 'bg-rose-950/50 border-rose-700 text-rose-200'
+    };
+    feedbackEl.className = `rounded-lg px-3 py-2 text-xs border ${styles[type] || styles.warn}`;
+    feedbackEl.textContent = msg;
+    feedbackEl.classList.remove('hidden');
+  }
+
+  async function saveChanges() {
+    if (!db || !isLeader || !state.draft) return;
+    const cleanRows = state.draft
+      .map((r, i) => ({
+        id: r.id || `jt_${Date.now()}_${i}`,
+        name: String(r.name || '').trim(),
+        funcao: String(r.funcao || '').trim(),
+        turno: String(r.turno || '').trim(),
+        entrada: String(r.entrada || '').trim(),
+        saida: String(r.saida || '').trim(),
+        intervalo: String(r.intervalo || '').trim()
+      }))
+      .filter(r => r.name);
+
+    try {
+      await setDoc(doc(db, 'jornada_trabalho', 'padrao'), {
+        rows: cleanRows,
+        updatedBy: myName,
+        updatedAt: new Date().toISOString()
+      });
+      state.editMode = false;
+      state.draft = null;
+      showFeedback('ok', 'Jornada de Trabalho salva e atualizada em tempo real.');
+      render();
+    } catch (err) {
+      showFeedback('err', `Erro ao salvar (adicione "jornada_trabalho" nas regras do Firestore): ${err.message}`);
+    }
+  }
+
+  function renderEditor() {
+    if (!state.editMode || !isLeader || !state.draft) {
+      editorBox.classList.add('hidden');
+      return;
+    }
+
+    editorBox.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+        <span class="text-xs font-extrabold uppercase text-amber-300">✏️ Editando Jornada de Trabalho</span>
+        <div class="flex items-center gap-2">
+          <button id="jt-add-row" type="button" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white">+ Adicionar Colaborador</button>
+          <button id="jt-cancel" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 font-semibold">Cancelar</button>
+          <button id="jt-save" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white">Salvar</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-lg border border-slate-800">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-950 text-[10px] uppercase text-slate-400 border-b border-slate-800">
+              <th class="p-2">Colaborador</th>
+              <th class="p-2 w-28">Função</th>
+              <th class="p-2 w-28">Turno</th>
+              <th class="p-2 w-20">Entrada</th>
+              <th class="p-2 w-20">Saída</th>
+              <th class="p-2">Intervalo / Pausas</th>
+              <th class="p-2 w-8 text-center">✕</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/70">
+            ${state.draft.map((r, idx) => `
+              <tr data-idx="${idx}">
+                <td class="p-1.5"><input data-f="name" value="${esc(r.name)}" class="jt-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-100" /></td>
+                <td class="p-1.5"><input data-f="funcao" value="${esc(r.funcao)}" class="jt-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200" /></td>
+                <td class="p-1.5"><input data-f="turno" value="${esc(r.turno)}" class="jt-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200" /></td>
+                <td class="p-1.5"><input data-f="entrada" value="${esc(r.entrada)}" class="jt-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-emerald-300 font-mono" /></td>
+                <td class="p-1.5"><input data-f="saida" value="${esc(r.saida)}" class="jt-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-mono" /></td>
+                <td class="p-1.5"><input data-f="intervalo" value="${esc(r.intervalo)}" class="jt-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200" /></td>
+                <td class="p-1.5 text-center"><button type="button" data-del="${idx}" class="jt-del text-rose-400 hover:text-rose-300 font-bold">✕</button></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    editorBox.classList.remove('hidden');
+
+    editorBox.querySelectorAll('.jt-inp').forEach(inp => {
+      inp.addEventListener('input', (e) => {
+        const idx = Number(e.target.closest('tr').dataset.idx);
+        state.draft[idx][e.target.dataset.f] = e.target.value;
+      });
+    });
+    editorBox.querySelectorAll('.jt-del').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.draft.splice(Number(btn.dataset.del), 1);
+        renderEditor();
+      });
+    });
+    editorBox.querySelector('#jt-add-row')?.addEventListener('click', () => {
+      state.draft.push({ id: `jt_${Date.now()}`, name: '', funcao: '', turno: '', entrada: '', saida: '', intervalo: '' });
+      renderEditor();
+    });
+    editorBox.querySelector('#jt-cancel')?.addEventListener('click', () => {
+      state.editMode = false;
+      state.draft = null;
+      render();
+    });
+    editorBox.querySelector('#jt-save')?.addEventListener('click', () => saveChanges());
+  }
+
+  function render() {
+    if (editBtn) editBtn.textContent = state.editMode ? 'Fechar Editor' : 'Editar Jornada';
+    subtitleEl.textContent = state.updatedAt
+      ? `Atualizado por ${state.updatedBy || 'Liderança'} em ${fmtDateTimeBR(state.updatedAt)}`
+      : 'Base fixa carregada • Consulta de entrada, saída e intervalos';
+
+    renderEditor();
+
+    const q = norm(state.search);
+    const filtered = state.rows.filter(r => {
+      if (state.filterFuncao !== 'todas' && norm(r.funcao) !== norm(state.filterFuncao)) return false;
+      if (state.filterTurno !== 'todos' && norm(r.turno) !== norm(state.filterTurno)) return false;
+      if (!q) return true;
+      return norm(`${r.name} ${r.funcao} ${r.turno} ${r.entrada} ${r.saida} ${r.intervalo}`).includes(q);
+    });
+
+    countEl.textContent = `${filtered.length} colaborador(es)`;
+
+    tbodyEl.innerHTML = filtered.length ? filtered.map(r => `
+      <tr class="hover:bg-slate-800/40 transition">
+        <td class="py-2.5 px-3">
+          <div class="font-semibold text-slate-100">${esc(r.name)}</div>
+          ${r.funcao ? `<div class="text-[10px] text-slate-400">${esc(r.funcao)}</div>` : ''}
+        </td>
+        <td class="py-2.5 px-3">
+          <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300">${esc(r.turno || '—')}</span>
+        </td>
+        <td class="py-2.5 px-3 text-center font-mono font-bold text-emerald-300">${esc(r.entrada || '—')}</td>
+        <td class="py-2.5 px-3 text-center font-mono font-bold text-amber-300">${esc(r.saida || '—')}</td>
+        <td class="py-2.5 px-3 text-slate-300">${esc(r.intervalo || '—')}</td>
+      </tr>
+    `).join('') : `
+      <tr><td colspan="5" class="py-6 text-center text-slate-500">Nenhum colaborador encontrado para este filtro.</td></tr>
+    `;
+  }
+
+  searchEl.addEventListener('input', (e) => { state.search = e.target.value; render(); });
+  filterFuncaoEl.addEventListener('change', (e) => { state.filterFuncao = e.target.value; render(); });
+  filterTurnoEl.addEventListener('change', (e) => { state.filterTurno = e.target.value; render(); });
+
+  if (editBtn) {
+    editBtn.addEventListener('click', () => {
+      state.editMode = !state.editMode;
+      state.draft = state.editMode ? JSON.parse(JSON.stringify(state.rows)) : null;
+      render();
+    });
+  }
+
+  if (db) {
+    unsub = onSnapshot(doc(db, 'jornada_trabalho', 'padrao'), (snap) => {
+      if (snap.exists() && Array.isArray(snap.data()?.rows) && snap.data().rows.length) {
+        const d = snap.data();
+        state.rows = d.rows;
+        state.updatedAt = d.updatedAt || '';
+        state.updatedBy = d.updatedBy || '';
+      }
+      render();
+    }, () => {
+      // Se ainda não houver regra no Firestore, mantém a base fixa do código sem quebrar a tela
+      render();
+    });
+  } else {
+    render();
+  }
+
+  activeStopper = () => {
+    if (typeof unsub === 'function') { unsub(); unsub = null; }
+  };
+}
