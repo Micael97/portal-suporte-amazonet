@@ -453,10 +453,12 @@
             <button data-subtab="helpdesk" class="subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white">Escalas da Equipe</button>
             <button data-subtab="atividades" class="subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">Atividades Teleoperadores</button>
             <button data-subtab="especiais" class="subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">Escalas Especiais</button>
+            <button data-subtab="jornada" class="subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">Jornada de Trabalho</button>
           </div>
           <div id="subtab-helpdesk"></div>
           <div id="subtab-atividades" class="hidden"></div>
           <div id="subtab-especiais" class="hidden"></div>
+          <div id="subtab-jornada" class="hidden"></div>
         </div>
 
         <div id="tab-pops" class="tab-content hidden"></div>
@@ -705,7 +707,7 @@
     document.querySelectorAll('.subtab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const target = btn.dataset.subtab;
-        ['helpdesk', 'atividades', 'especiais'].forEach(key => {
+        ['helpdesk', 'atividades', 'especiais', 'jornada'].forEach(key => {
           document.getElementById(`subtab-${key}`)?.classList.toggle('hidden', target !== key);
         });
         document.querySelectorAll('.subtab-btn').forEach(b => {
@@ -743,8 +745,8 @@
         document.getElementById('nav-tickets-avaliados')?.classList.add('hidden');
         document.getElementById('nav-reuniao-semanal')?.classList.add('hidden');
         [
-          'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'subtab-especiais', 'tab-pops',
-          'tab-ferramentas', 'tab-native', 'tab-gameficacao', 'tab-ipc',
+          'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'subtab-especiais', 'subtab-jornada',
+          'tab-pops', 'tab-ferramentas', 'tab-native', 'tab-gameficacao', 'tab-ipc',
           'tab-relatorio', 'tab-relatorio-lideranca', 'tab-tickets-avaliados', 'tab-reuniao-semanal', 'tab-aniversario'
         ].forEach(id => {
           const el = document.getElementById(id);
@@ -840,6 +842,13 @@
         isCreator,
         userRole: currentUserRole,
         userSector: currentUserSector,
+        userName: currentUserName,
+        userEmail: currentUserEmail
+      });
+      loadModule('jornada-trabalho.js', document.getElementById('subtab-jornada'), 'initJornadaTrabalho', 'stopJornadaTrabalho', {
+        db,
+        container: document.getElementById('subtab-jornada'),
+        isLeader,
         userName: currentUserName,
         userEmail: currentUserEmail
       });
