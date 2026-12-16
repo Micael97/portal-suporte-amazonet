@@ -9,7 +9,7 @@ const DOC_SECTORS = {
     label: 'Relacionamento ao Cliente',
     hasTwoTables: true,
     defaultData: {
-      active: true,
+      active: false,
       sectorTitle: 'Setor: Relacionamento ao Cliente',
       title: 'ESCALA DE TRABALHO - SÁBADO',
       description:
@@ -102,13 +102,9 @@ function getTopHeaderHTML() {
       <div style="position:absolute;left:42px;top:9px;width:74px;height:74px;border-radius:9999px;background:#0b1564;display:flex;align-items:center;justify-content:center;">
         <svg width="74" height="74" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
           <circle cx="50" cy="50" r="49" fill="#0b1564" />
-          <!-- Parte superior e perna esquerda em branco -->
           <path d="M50 18 L31 66 L38.5 63 L50 32.5 L56.5 49.5 L63 49.5 Z" fill="#ffffff" />
-          <!-- Arco superior branco -->
           <path d="M23 68 C37 54, 56 50, 76 52 C58 53, 41 58, 28 70 Z" fill="#ffffff" />
-          <!-- Arco inferior vermelho -->
           <path d="M24 71 C38 58, 57 54, 76 55 C59 56, 43 61, 30 73 Z" fill="#e51c23" />
-          <!-- Perna inferior direita em vermelho -->
           <path d="M58 56 L64.5 56 L70 71 L63.5 71 Z" fill="#e51c23" />
         </svg>
       </div>
@@ -140,10 +136,8 @@ function buildOfficialDocumentHTML(data, hasTwoTables) {
 
   return `
     <div class="amz-sheet" style="width:794px;min-height:1123px;margin:0 auto;background:#ffffff;color:#0f172a;font-family:Arial,Helvetica,sans-serif;box-shadow:0 20px 45px rgba(0,0,0,0.45);border-radius:4px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;">
-      <!-- CABEÇALHO EXATO DA IMAGEM -->
       ${getTopHeaderHTML()}
 
-      <!-- CORPO DO DOCUMENTO -->
       <div style="padding:8px 46px 24px 46px;flex:1;display:flex;flex-direction:column;">
         <div style="text-align:center;margin-bottom:14px;">
           <div style="font-size:14.5px;font-weight:800;color:#0b1564;letter-spacing:0.3px;">${esc(data.sectorTitle)}</div>
@@ -284,6 +278,7 @@ export function initEscalasEspeciais({
   const state = {
     sector: initialSector,
     editMode: false,
+    savingVisibility: false,
     data: clone(DOC_SECTORS[initialSector].defaultData),
     draft: null
   };
@@ -309,6 +304,12 @@ export function initEscalasEspeciais({
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
+            ${isLeader ? `
+              <button id="esp-toggle-vis-btn" type="button"
+                class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white transition">
+                Ocultar Escala
+              </button>
+            ` : ''}
             <button id="esp-print-btn" type="button"
               class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
               🖨️ Imprimir / Salvar PDF (RH)
@@ -329,12 +330,13 @@ export function initEscalasEspeciais({
       <!-- Editor (somente liderança autorizada) -->
       <div id="esp-editor-box" class="hidden rounded-xl border border-amber-500/40 bg-slate-900 p-4 space-y-4"></div>
 
-      <!-- Folha Oficial Timbrada (padrão RH) -->
+      <!-- Folha Oficial Timbrada (ou aviso quando oculta p/ agentes) -->
       <div id="esp-doc-preview" class="w-full overflow-x-auto pb-2"></div>
     </div>
   `;
 
   const sectorTabsEl = container.querySelector('#esp-sector-tabs');
+  const toggleVisBtn = container.querySelector('#esp-toggle-vis-btn');
   const printBtn = container.querySelector('#esp-print-btn');
   const editBtn = container.querySelector('#esp-edit-btn');
   const metaBarEl = container.querySelector('#esp-meta-bar');
@@ -353,7 +355,70 @@ export function initEscalasEspeciais({
     feedbackEl.classList.remove('hidden');
   }
 
+  function buildPayloadFrom(sourceObj, overrideActive = undefined) {
+    const d = sourceObj || {};
+    return {
+      sector: state.sector,
+      active: overrideActive !== undefined ? Boolean(overrideActive) : Boolean(d.active),
+      sectorTitle: String(d.sectorTitle || '').trim(),
+      title: String(d.title || '').trim() || 'ESCALA DE TRABALHO - ESPECIAL',
+      description: String(d.description || '').trim(),
+      helpdeskRows: (d.helpdeskRows || [])
+        .map(r => ({
+          id: r.id || makeId('h'),
+          name: String(r.name || '').trim(),
+          entrada: String(r.entrada || '').trim(),
+          intervalo: String(r.intervalo || '').trim(),
+          saida: String(r.saida || '').trim()
+        }))
+        .filter(r => r.name),
+      teleRows: (d.teleRows || [])
+        .map(r => ({
+          id: r.id || makeId('t'),
+          name: String(r.name || '').trim(),
+          entrada: String(r.entrada || '').trim(),
+          int1: String(r.int1 || '').trim(),
+          int2: String(r.int2 || '').trim(),
+          int3: String(r.int3 || '').trim(),
+          saida: String(r.saida || '').trim()
+        }))
+        .filter(r => r.name),
+      sigLeftTitle: String(d.sigLeftTitle || '').trim(),
+      sigLeftSub: String(d.sigLeftSub || '').trim(),
+      sigRightTitle: String(d.sigRightTitle || '').trim(),
+      sigRightSub: String(d.sigRightSub || '').trim(),
+      updatedAt: new Date().toISOString(),
+      updatedBy: myName
+    };
+  }
+
+  async function toggleAgentVisibility() {
+    if (!db || !canManageSector() || state.savingVisibility) return;
+    const nextActive = !state.data.active;
+    state.savingVisibility = true;
+    render();
+
+    const payload = buildPayloadFrom(state.data, nextActive);
+    try {
+      await setDoc(doc(db, 'escalas_especiais', state.sector), payload);
+      state.data.active = nextActive;
+      if (state.draft) state.draft.active = nextActive;
+      showFeedback(
+        nextActive ? 'ok' : 'warn',
+        nextActive
+          ? `Escala Especial de ${DOC_SECTORS[state.sector].label} liberada para visualização dos agentes.`
+          : `Escala Especial de ${DOC_SECTORS[state.sector].label} ocultada para os agentes (apenas a liderança visualiza e imprime).`
+      );
+    } catch (err) {
+      showFeedback('err', `Erro ao alterar visibilidade: ${err.message}`);
+    } finally {
+      state.savingVisibility = false;
+      render();
+    }
+  }
+
   function printOfficialPDF() {
+    if (!isLeader && !state.data.active) return;
     const cfg = DOC_SECTORS[state.sector];
     const htmlDoc = buildOfficialDocumentHTML(state.data, cfg.hasTwoTables);
     const win = window.open('', '_blank', 'width=860,height=1100');
@@ -436,40 +501,7 @@ export function initEscalasEspeciais({
 
   async function saveSpecialSchedule() {
     if (!db || !canManageSector() || !state.draft) return;
-    const d = state.draft;
-    const payload = {
-      sector: state.sector,
-      active: Boolean(d.active),
-      sectorTitle: String(d.sectorTitle || '').trim(),
-      title: String(d.title || '').trim() || 'ESCALA DE TRABALHO - ESPECIAL',
-      description: String(d.description || '').trim(),
-      helpdeskRows: (d.helpdeskRows || [])
-        .map(r => ({
-          id: r.id || makeId('h'),
-          name: String(r.name || '').trim(),
-          entrada: String(r.entrada || '').trim(),
-          intervalo: String(r.intervalo || '').trim(),
-          saida: String(r.saida || '').trim()
-        }))
-        .filter(r => r.name),
-      teleRows: (d.teleRows || [])
-        .map(r => ({
-          id: r.id || makeId('t'),
-          name: String(r.name || '').trim(),
-          entrada: String(r.entrada || '').trim(),
-          int1: String(r.int1 || '').trim(),
-          int2: String(r.int2 || '').trim(),
-          int3: String(r.int3 || '').trim(),
-          saida: String(r.saida || '').trim()
-        }))
-        .filter(r => r.name),
-      sigLeftTitle: String(d.sigLeftTitle || '').trim(),
-      sigLeftSub: String(d.sigLeftSub || '').trim(),
-      sigRightTitle: String(d.sigRightTitle || '').trim(),
-      sigRightSub: String(d.sigRightSub || '').trim(),
-      updatedAt: new Date().toISOString(),
-      updatedBy: myName
-    };
+    const payload = buildPayloadFrom(state.draft);
 
     try {
       await setDoc(doc(db, 'escalas_especiais', state.sector), payload);
@@ -641,6 +673,7 @@ export function initEscalasEspeciais({
   function render() {
     const canManage = canManageSector();
     const cfg = DOC_SECTORS[state.sector];
+    const isVisibleToAgents = Boolean(state.data.active);
 
     sectorTabsEl.querySelectorAll('.esp-sector-btn').forEach(btn => {
       const act = btn.dataset.sector === state.sector;
@@ -649,17 +682,61 @@ export function initEscalasEspeciais({
         : 'esp-sector-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
     });
 
+    if (toggleVisBtn) {
+      toggleVisBtn.classList.toggle('hidden', !canManage);
+      toggleVisBtn.disabled = state.savingVisibility;
+      if (isVisibleToAgents) {
+        toggleVisBtn.textContent = state.savingVisibility ? 'Atualizando...' : '🙈 Ocultar Escala';
+        toggleVisBtn.className = 'px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white transition';
+      } else {
+        toggleVisBtn.textContent = state.savingVisibility ? 'Atualizando...' : '👁️ Mostrar Escala';
+        toggleVisBtn.className = 'px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition';
+      }
+    }
+
     if (editBtn) {
       editBtn.classList.toggle('hidden', !canManage);
       editBtn.textContent = state.editMode ? 'Fechar Editor' : 'Editar Escala Especial';
     }
 
-    metaBarEl.innerHTML = `
-      <span>Documento oficial com cabeçalho e rodapé institucional Amazonet pronto para envio ao RH.</span>
-      <span>${state.data.updatedAt ? `Última atualização por <strong class="text-slate-200">${esc(state.data.updatedBy || 'Liderança')}</strong> em ${esc(fmtDateTimeBR(state.data.updatedAt))}` : 'Modelo padrão carregado'}</span>
-    `;
+    // Agentes só veem o botão de imprimir quando a escala estiver visível
+    if (printBtn) {
+      printBtn.classList.toggle('hidden', !isLeader && !isVisibleToAgents);
+    }
+
+    if (isLeader) {
+      const visBadge = isVisibleToAgents
+        ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-bold">👁️ Visível para agentes</span>'
+        : '<span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300 font-bold">🙈 Oculta para agentes (somente liderança)</span>';
+
+      metaBarEl.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2">
+          ${visBadge}
+          <span>Documento institucional Amazonet pronto para envio ao RH.</span>
+        </div>
+        <span>${state.data.updatedAt ? `Última atualização por <strong class="text-slate-200">${esc(state.data.updatedBy || 'Liderança')}</strong> em ${esc(fmtDateTimeBR(state.data.updatedAt))}` : 'Modelo padrão carregado'}</span>
+      `;
+    } else {
+      metaBarEl.innerHTML = isVisibleToAgents
+        ? `<span>Escala Especial — <strong>${esc(cfg.label)}</strong></span><span>${state.data.updatedAt ? `Atualizada em ${esc(fmtDateTimeBR(state.data.updatedAt))}` : ''}</span>`
+        : `<span>Escala Especial — <strong>${esc(cfg.label)}</strong></span><span>Aguardando liberação da liderança</span>`;
+    }
 
     renderEditor();
+
+    if (!isLeader && !isVisibleToAgents) {
+      docPreviewEl.innerHTML = `
+        <div class="rounded-xl border border-slate-800 bg-slate-900/80 p-10 text-center space-y-2 max-w-xl mx-auto my-6">
+          <div class="text-2xl">🔒</div>
+          <h3 class="text-sm font-extrabold text-white">Nenhuma Escala Especial disponível no momento</h3>
+          <p class="text-xs text-slate-400">
+            A Escala Especial do setor <strong>${esc(cfg.label)}</strong> está oculta ou em preparação pela liderança. Assim que for liberada, aparecerá automaticamente aqui.
+          </p>
+        </div>
+      `;
+      return;
+    }
+
     docPreviewEl.innerHTML = buildOfficialDocumentHTML(state.data, cfg.hasTwoTables);
   }
 
@@ -670,6 +747,10 @@ export function initEscalasEspeciais({
       subscribeSector();
     }
   });
+
+  if (toggleVisBtn) {
+    toggleVisBtn.addEventListener('click', () => toggleAgentVisibility());
+  }
 
   printBtn.addEventListener('click', () => printOfficialPDF());
 
