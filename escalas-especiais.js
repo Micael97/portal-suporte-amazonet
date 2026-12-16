@@ -15,21 +15,21 @@ const DOC_SECTORS = {
       description:
         'Escala de trabalho para o dia 12/12/2026. Serão escalados os colaboradores abaixo para atender às demandas operacionais do dia, garantindo a continuidade do atendimento aos clientes e o funcionamento dos serviços essenciais. Solicitamos que todos os colaboradores escalados cumpram rigorosamente os horários estabelecidos e comuniquem previamente qualquer impossibilidade de comparecimento.',
       helpdeskRows: [
-        { id: 'h1', name: 'Lucas Bentes', entrada: '07:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'h2', name: 'Murilo Marinho', entrada: '07:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'h3', name: 'Iane Brito', entrada: '09:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'h4', name: 'Giovanna Galvão', entrada: '09:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'h5', name: 'Domingos Farias', entrada: '09:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'h6', name: 'Juan Victor', entrada: '09:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'h7', name: 'Jesue Leão', entrada: '09:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'h8', name: 'Rodolfo Tavares', entrada: '09:00:00', intervalo: '', saida: '14:00:00' }
+        { id: 'h1', name: 'Lucas Bentes', entrada: '07:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'h2', name: 'Murilo Marinho', entrada: '07:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'h3', name: 'Iane Brito', entrada: '09:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'h4', name: 'Giovanna Galvão', entrada: '09:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'h5', name: 'Domingos Farias', entrada: '09:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'h6', name: 'Juan Victor', entrada: '09:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'h7', name: 'Jesue Leão', entrada: '09:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'h8', name: 'Rodolfo Tavares', entrada: '09:00:00', intervalo: '', saida: '14:00:00', hidden: false }
       ],
       teleRows: [
-        { id: 't1', name: 'Antônio Freitas', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00' },
-        { id: 't2', name: 'Evely Castro', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00' },
-        { id: 't3', name: 'Matheus Jovino', entrada: '08:00:00', int1: '09:10:00', int2: '11:20:00', int3: '13:10:00', saida: '14:00:00' },
-        { id: 't4', name: 'Jean Silva', entrada: '08:00:00', int1: '09:20:00', int2: '11:30:00', int3: '13:20:00', saida: '14:00:00' },
-        { id: 't5', name: 'Victória Nogueira', entrada: '08:00:00', int1: '09:20:00', int2: '11:30:00', int3: '13:20:00', saida: '14:00:00' }
+        { id: 't1', name: 'Antônio Freitas', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00', hidden: false },
+        { id: 't2', name: 'Evely Castro', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00', hidden: false },
+        { id: 't3', name: 'Matheus Jovino', entrada: '08:00:00', int1: '09:10:00', int2: '11:20:00', int3: '13:10:00', saida: '14:00:00', hidden: false },
+        { id: 't4', name: 'Jean Silva', entrada: '08:00:00', int1: '09:20:00', int2: '11:30:00', int3: '13:20:00', saida: '14:00:00', hidden: false },
+        { id: 't5', name: 'Victória Nogueira', entrada: '08:00:00', int1: '09:20:00', int2: '11:30:00', int3: '13:20:00', saida: '14:00:00', hidden: false }
       ],
       sigLeftTitle: 'Líder do Setor',
       sigLeftSub: 'Relacionamento ao Cliente',
@@ -49,13 +49,13 @@ const DOC_SECTORS = {
       description:
         'Escala especial de atendimento do setor Sucesso do Cliente. Solicitamos que todos os colaboradores escalados cumpram rigorosamente os horários estabelecidos e comuniquem previamente qualquer impossibilidade de comparecimento.',
       helpdeskRows: [
-        { id: 'cs1', name: 'Adria Tamiles Lima Paulo', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'cs2', name: 'Geraldo Figueira dos Santos', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'cs3', name: 'Gisele Paz Alves', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'cs4', name: 'José Neto Lemos Nascimento', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'cs5', name: 'Phelipe Cunha Moreira', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'cs6', name: 'Raíssa Victória Palheta de Freitas', entrada: '08:00:00', intervalo: '', saida: '14:00:00' },
-        { id: 'cs7', name: 'Rosenilda Vieira Lima', entrada: '08:00:00', intervalo: '', saida: '14:00:00' }
+        { id: 'cs1', name: 'Adria Tamiles Lima Paulo', entrada: '08:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'cs2', name: 'Geraldo Figueira dos Santos', entrada: '08:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'cs3', name: 'Gisele Paz Alves', entrada: '08:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'cs4', name: 'José Neto Lemos Nascimento', entrada: '08:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'cs5', name: 'Phelipe Cunha Moreira', entrada: '08:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'cs6', name: 'Raíssa Victória Palheta de Freitas', entrada: '08:00:00', intervalo: '', saida: '14:00:00', hidden: false },
+        { id: 'cs7', name: 'Rosenilda Vieira Lima', entrada: '08:00:00', intervalo: '', saida: '14:00:00', hidden: false }
       ],
       teleRows: [],
       sigLeftTitle: 'Líder do Setor',
@@ -130,8 +130,8 @@ function getFooterLogoSVG() {
 }
 
 function buildOfficialDocumentHTML(data, hasTwoTables) {
-  const hdRows = Array.isArray(data.helpdeskRows) ? data.helpdeskRows : [];
-  const tpRows = Array.isArray(data.teleRows) ? data.teleRows : [];
+  const hdRows = (Array.isArray(data.helpdeskRows) ? data.helpdeskRows : []).filter(r => !r.hidden);
+  const tpRows = (Array.isArray(data.teleRows) ? data.teleRows : []).filter(r => !r.hidden);
   const mainTableTitle = hasTwoTables ? 'Helpdesk' : 'Equipe Escalada';
 
   return `
@@ -369,7 +369,8 @@ export function initEscalasEspeciais({
           name: String(r.name || '').trim(),
           entrada: String(r.entrada || '').trim(),
           intervalo: String(r.intervalo || '').trim(),
-          saida: String(r.saida || '').trim()
+          saida: String(r.saida || '').trim(),
+          hidden: Boolean(r.hidden)
         }))
         .filter(r => r.name),
       teleRows: (d.teleRows || [])
@@ -380,7 +381,8 @@ export function initEscalasEspeciais({
           int1: String(r.int1 || '').trim(),
           int2: String(r.int2 || '').trim(),
           int3: String(r.int3 || '').trim(),
-          saida: String(r.saida || '').trim()
+          saida: String(r.saida || '').trim(),
+          hidden: Boolean(r.hidden)
         }))
         .filter(r => r.name),
       sigLeftTitle: String(d.sigLeftTitle || '').trim(),
@@ -419,6 +421,9 @@ export function initEscalasEspeciais({
 
   function printOfficialPDF() {
     if (!isLeader && !state.data.active) return;
+    if (state.editMode) {
+      showFeedback('warn', 'Atenção: o PDF utiliza a última versão salva. Clique em "Salvar Documento" se quiser incluir alterações feitas no editor.');
+    }
     const cfg = DOC_SECTORS[state.sector];
     const htmlDoc = buildOfficialDocumentHTML(state.data, cfg.hasTwoTables);
     const win = window.open('', '_blank', 'width=860,height=1100');
@@ -479,10 +484,22 @@ export function initEscalasEspeciais({
                 name: String(r.name || ''),
                 entrada: String(r.entrada || ''),
                 intervalo: String(r.intervalo || ''),
-                saida: String(r.saida || '')
+                saida: String(r.saida || ''),
+                hidden: Boolean(r.hidden)
               }))
             : def.helpdeskRows,
-          teleRows: Array.isArray(d.teleRows) ? d.teleRows : def.teleRows,
+          teleRows: Array.isArray(d.teleRows)
+            ? d.teleRows.map(r => ({
+                id: r.id || makeId('t'),
+                name: String(r.name || ''),
+                entrada: String(r.entrada || ''),
+                int1: String(r.int1 || ''),
+                int2: String(r.int2 || ''),
+                int3: String(r.int3 || ''),
+                saida: String(r.saida || ''),
+                hidden: Boolean(r.hidden)
+              }))
+            : def.teleRows,
           sigLeftTitle: String(d.sigLeftTitle || def.sigLeftTitle),
           sigLeftSub: String(d.sigLeftSub ?? def.sigLeftSub),
           sigRightTitle: String(d.sigRightTitle || def.sigRightTitle),
@@ -522,10 +539,17 @@ export function initEscalasEspeciais({
 
     const d = state.draft;
     const hasTwo = DOC_SECTORS[state.sector].hasTwoTables;
+    const hdVisibleCount = d.helpdeskRows.filter(r => !r.hidden).length;
+    const hdHiddenCount = d.helpdeskRows.length - hdVisibleCount;
+    const tpVisibleCount = d.teleRows.filter(r => !r.hidden).length;
+    const tpHiddenCount = d.teleRows.length - tpVisibleCount;
 
     editorBox.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <span class="text-xs font-extrabold uppercase text-amber-300">✏️ Editando Documento Oficial — ${esc(DOC_SECTORS[state.sector].label)}</span>
+        <div>
+          <span class="text-xs font-extrabold uppercase text-amber-300">✏️ Editando Documento Oficial — ${esc(DOC_SECTORS[state.sector].label)}</span>
+          <p class="text-[11px] text-slate-400">Use o botão <strong>Ocultar / Mostrar</strong> ao lado de cada agente para definir quem aparece na folha e no PDF sem apagar o cadastro.</p>
+        </div>
         <div class="flex flex-wrap items-center gap-2">
           <button id="esp-cancel" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-semibold">Cancelar</button>
           <button id="esp-save" type="button" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs text-white font-bold">Salvar Documento</button>
@@ -549,8 +573,13 @@ export function initEscalasEspeciais({
 
       <!-- Editor Tabela 1 -->
       <div class="space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold uppercase text-sky-300">${hasTwo ? 'Helpdesk' : 'Equipe Escalada'}</span>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold uppercase text-sky-300">${hasTwo ? 'Helpdesk' : 'Equipe Escalada'}</span>
+            <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] text-slate-300">
+              <strong class="text-emerald-300">${hdVisibleCount}</strong> na escala • <strong class="text-amber-300">${hdHiddenCount}</strong> oculto(s)
+            </span>
+          </div>
           <button id="esp-add-hd" type="button" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white">+ Adicionar Linha</button>
         </div>
         <div class="overflow-x-auto rounded-lg border border-slate-800">
@@ -561,18 +590,33 @@ export function initEscalasEspeciais({
                 <th class="p-2 w-28">Entrada</th>
                 <th class="p-2 w-36">Intervalo</th>
                 <th class="p-2 w-28">Saída</th>
+                <th class="p-2 w-28 text-center">Na Escala</th>
                 <th class="p-2 w-8 text-center">✕</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/70">
-              ${d.helpdeskRows.map((r, idx) => `
-                <tr data-tbl="hd" data-idx="${idx}">
-                  <td class="p-1.5"><input data-f="name" value="${esc(r.name)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-100" /></td>
-                  <td class="p-1.5"><input data-f="entrada" value="${esc(r.entrada)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-emerald-300 font-mono" /></td>
-                  <td class="p-1.5"><input data-f="intervalo" value="${esc(r.intervalo || '')}" placeholder="Ex.: 11:00–12:00" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
-                  <td class="p-1.5"><input data-f="saida" value="${esc(r.saida)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-mono" /></td>
-                  <td class="p-1.5 text-center"><button type="button" data-del-tbl="hd" data-del-idx="${idx}" class="esp-del text-rose-400 hover:text-rose-300 font-bold">✕</button></td>
-                </tr>`).join('')}
+              ${d.helpdeskRows.map((r, idx) => {
+                const isHidden = Boolean(r.hidden);
+                return `
+                  <tr data-tbl="hd" data-idx="${idx}" class="${isHidden ? 'bg-slate-950/75 opacity-55' : ''}">
+                    <td class="p-1.5"><input data-f="name" value="${esc(r.name)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 ${isHidden ? 'text-slate-400 line-through' : 'text-slate-100'}" /></td>
+                    <td class="p-1.5"><input data-f="entrada" value="${esc(r.entrada)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-emerald-300 font-mono" /></td>
+                    <td class="p-1.5"><input data-f="intervalo" value="${esc(r.intervalo || '')}" placeholder="Ex.: 11:00–12:00" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
+                    <td class="p-1.5"><input data-f="saida" value="${esc(r.saida)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-mono" /></td>
+                    <td class="p-1.5 text-center">
+                      <button type="button" data-tog-tbl="hd" data-tog-idx="${idx}"
+                        title="${isHidden ? 'Mostrar este agente na escala e no PDF' : 'Ocultar este agente da escala e do PDF'}"
+                        class="esp-toggle-row px-2.5 py-1 rounded-lg text-[10px] font-bold border transition whitespace-nowrap ${
+                          isHidden
+                            ? 'bg-sky-600/25 hover:bg-sky-600 border-sky-500/50 text-sky-200 hover:text-white'
+                            : 'bg-amber-600/20 hover:bg-amber-600 border-amber-500/45 text-amber-200 hover:text-white'
+                        }">
+                        ${isHidden ? '👁️ Mostrar' : '🙈 Ocultar'}
+                      </button>
+                    </td>
+                    <td class="p-1.5 text-center"><button type="button" data-del-tbl="hd" data-del-idx="${idx}" class="esp-del text-rose-400 hover:text-rose-300 font-bold" title="Excluir linha">✕</button></td>
+                  </tr>`;
+              }).join('')}
             </tbody>
           </table>
         </div>
@@ -581,8 +625,13 @@ export function initEscalasEspeciais({
       <!-- Editor Tabela 2 (Teleoperador) -->
       ${hasTwo ? `
         <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold uppercase text-sky-300">Teleoperador</span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold uppercase text-sky-300">Teleoperador</span>
+              <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] text-slate-300">
+                <strong class="text-emerald-300">${tpVisibleCount}</strong> na escala • <strong class="text-amber-300">${tpHiddenCount}</strong> oculto(s)
+              </span>
+            </div>
             <button id="esp-add-tp" type="button" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white">+ Adicionar Linha</button>
           </div>
           <div class="overflow-x-auto rounded-lg border border-slate-800">
@@ -595,20 +644,35 @@ export function initEscalasEspeciais({
                   <th class="p-2 w-24">2° Int.</th>
                   <th class="p-2 w-24">3° Int.</th>
                   <th class="p-2 w-24">Saída</th>
+                  <th class="p-2 w-28 text-center">Na Escala</th>
                   <th class="p-2 w-8 text-center">✕</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-800/70">
-                ${d.teleRows.map((r, idx) => `
-                  <tr data-tbl="tp" data-idx="${idx}">
-                    <td class="p-1.5"><input data-f="name" value="${esc(r.name)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-100" /></td>
-                    <td class="p-1.5"><input data-f="entrada" value="${esc(r.entrada)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-emerald-300 font-mono" /></td>
-                    <td class="p-1.5"><input data-f="int1" value="${esc(r.int1)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
-                    <td class="p-1.5"><input data-f="int2" value="${esc(r.int2)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
-                    <td class="p-1.5"><input data-f="int3" value="${esc(r.int3)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
-                    <td class="p-1.5"><input data-f="saida" value="${esc(r.saida)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-mono" /></td>
-                    <td class="p-1.5 text-center"><button type="button" data-del-tbl="tp" data-del-idx="${idx}" class="esp-del text-rose-400 hover:text-rose-300 font-bold">✕</button></td>
-                  </tr>`).join('')}
+                ${d.teleRows.map((r, idx) => {
+                  const isHidden = Boolean(r.hidden);
+                  return `
+                    <tr data-tbl="tp" data-idx="${idx}" class="${isHidden ? 'bg-slate-950/75 opacity-55' : ''}">
+                      <td class="p-1.5"><input data-f="name" value="${esc(r.name)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 ${isHidden ? 'text-slate-400 line-through' : 'text-slate-100'}" /></td>
+                      <td class="p-1.5"><input data-f="entrada" value="${esc(r.entrada)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-emerald-300 font-mono" /></td>
+                      <td class="p-1.5"><input data-f="int1" value="${esc(r.int1)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
+                      <td class="p-1.5"><input data-f="int2" value="${esc(r.int2)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
+                      <td class="p-1.5"><input data-f="int3" value="${esc(r.int3)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
+                      <td class="p-1.5"><input data-f="saida" value="${esc(r.saida)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-mono" /></td>
+                      <td class="p-1.5 text-center">
+                        <button type="button" data-tog-tbl="tp" data-tog-idx="${idx}"
+                          title="${isHidden ? 'Mostrar este agente na escala e no PDF' : 'Ocultar este agente da escala e do PDF'}"
+                          class="esp-toggle-row px-2.5 py-1 rounded-lg text-[10px] font-bold border transition whitespace-nowrap ${
+                            isHidden
+                              ? 'bg-sky-600/25 hover:bg-sky-600 border-sky-500/50 text-sky-200 hover:text-white'
+                              : 'bg-amber-600/20 hover:bg-amber-600 border-amber-500/45 text-amber-200 hover:text-white'
+                          }">
+                          ${isHidden ? '👁️ Mostrar' : '🙈 Ocultar'}
+                        </button>
+                      </td>
+                      <td class="p-1.5 text-center"><button type="button" data-del-tbl="tp" data-del-idx="${idx}" class="esp-del text-rose-400 hover:text-rose-300 font-bold" title="Excluir linha">✕</button></td>
+                    </tr>`;
+                }).join('')}
               </tbody>
             </table>
           </div>
@@ -646,6 +710,17 @@ export function initEscalasEspeciais({
       });
     });
 
+    editorBox.querySelectorAll('.esp-toggle-row').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const list = btn.dataset.togTbl === 'hd' ? state.draft.helpdeskRows : state.draft.teleRows;
+        const row = list[Number(btn.dataset.togIdx)];
+        if (row) {
+          row.hidden = !row.hidden;
+          renderEditor();
+        }
+      });
+    });
+
     editorBox.querySelectorAll('.esp-del').forEach(btn => {
       btn.addEventListener('click', () => {
         const list = btn.dataset.delTbl === 'hd' ? state.draft.helpdeskRows : state.draft.teleRows;
@@ -655,11 +730,11 @@ export function initEscalasEspeciais({
     });
 
     editorBox.querySelector('#esp-add-hd')?.addEventListener('click', () => {
-      state.draft.helpdeskRows.push({ id: makeId('h'), name: '', entrada: '08:00:00', intervalo: '', saida: '14:00:00' });
+      state.draft.helpdeskRows.push({ id: makeId('h'), name: '', entrada: '08:00:00', intervalo: '', saida: '14:00:00', hidden: false });
       renderEditor();
     });
     editorBox.querySelector('#esp-add-tp')?.addEventListener('click', () => {
-      state.draft.teleRows.push({ id: makeId('t'), name: '', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00' });
+      state.draft.teleRows.push({ id: makeId('t'), name: '', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00', hidden: false });
       renderEditor();
     });
     editorBox.querySelector('#esp-cancel')?.addEventListener('click', () => {
@@ -699,7 +774,6 @@ export function initEscalasEspeciais({
       editBtn.textContent = state.editMode ? 'Fechar Editor' : 'Editar Escala Especial';
     }
 
-    // Agentes só veem o botão de imprimir quando a escala estiver visível
     if (printBtn) {
       printBtn.classList.toggle('hidden', !isLeader && !isVisibleToAgents);
     }
