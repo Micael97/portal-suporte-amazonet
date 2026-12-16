@@ -8,10 +8,16 @@ import {
   arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const MONTHS_CONFIG = [
-  { key: '2026-12', label: 'Dezembro 2026 (Atual)', year: 2026, month: 11, daysCount: 31 },
-  { key: '2026-11', label: 'Novembro 2026 (Histórico)', year: 2026, month: 10, daysCount: 30 }
+const MONTHS_CONFIG_DOC_ID = '_config_meses';
+
+const BASE_MONTHS = [
+  { key: '2026-12', visibleNow: true },
+  { key: '2026-11', visibleNow: true }
 ];
+
+const FIXED_HOLIDAYS = new Set([
+  '01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'
+]);
 
 const DOW_LETTERS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const MONTH_SHORT = { 0: 'Jan', 1: 'Fev', 2: 'Mar', 3: 'Abr', 4: 'Mai', 5: 'Jun', 6: 'Jul', 7: 'Ago', 8: 'Set', 9: 'Out', 10: 'Nov', 11: 'Dez' };
@@ -111,6 +117,46 @@ const SECTORS = {
   }
 };
 
+function getCurrentYM() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function getNextYM(baseKey = getCurrentYM()) {
+  const [y, m] = String(baseKey).split('-').map(Number);
+  const dt = new Date(y, (m || 1), 1);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function buildMonthCfg(key, visibleNow = false) {
+  const m = String(key || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return null;
+  const year = parseInt(m[1], 10);
+  const monthIdx = parseInt(m[2], 10) - 1;
+  if (monthIdx < 0 || monthIdx > 11) return null;
+  const daysCount = new Date(year, monthIdx + 1, 0).getDate();
+  return {
+    key,
+    year,
+    month: monthIdx,
+    daysCount,
+    visibleNow: Boolean(visibleNow),
+    baseLabel: `${MONTH_FULL[monthIdx]} ${year}`
+  };
+}
+
+function formatMonthOptionLabel(mCfg, isLeaderView) {
+  const curYM = getCurrentYM();
+  if (mCfg.key === curYM) return `${mCfg.baseLabel} (Atual)`;
+  if (mCfg.key < curYM) return `${mCfg.baseLabel} (Histórico)`;
+  if (isLeaderView) {
+    return mCfg.visibleNow
+      ? `${mCfg.baseLabel} (Liberado p/ Operadores)`
+      : `${mCfg.baseLabel} (Em aprovação — Oculto)`;
+  }
+  return mCfg.baseLabel;
+}
+
 function makeRange(start, end, code) {
   const obj = {};
   for (let d = start; d <= end; d++) obj[String(d).padStart(2, '0')] = code;
@@ -156,7 +202,6 @@ function cloneObj(obj) {
   return JSON.parse(JSON.stringify(obj || {}));
 }
 
-// Ciclo: Vazio → E → F → HE → FE → FER → Vazio
 function getNextCode(currentCode) {
   const c = String(currentCode || '').trim().toUpperCase();
   if (!c) return 'E';
@@ -233,6 +278,7 @@ function buildMonthDays(monthCfg) {
   for (let d = 1; d <= monthCfg.daysCount; d++) {
     const dt = new Date(monthCfg.year, monthCfg.month, d);
     const dowIdx = dt.getDay();
+    const mmdd = `${String(monthCfg.month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     days.push({
       key: String(d).padStart(2, '0'),
       d: String(d),
@@ -240,15 +286,13 @@ function buildMonthDays(monthCfg) {
       dowIdx,
       weekNum: getGoogleWeekNumber(monthCfg.year, monthCfg.month, d),
       m: MONTH_SHORT[monthCfg.month],
-      red: dowIdx === 0 || (monthCfg.month === 11 && d === 25),
+      red: dowIdx === 0 || FIXED_HOLIDAYS.has(mmdd),
       seventh: d % 7 === 0
     });
   }
   return days;
 }
 
-// Avalia a regra: Mulher pode trabalhar (somente código 'E') no máximo 2 domingos por competência (21 a 20).
-// HE (Hora Extra 100%) NÃO entra na contagem.
 function evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, neighborGrids) {
   const prevInfo = getAdjacentMonthInfo(monthCfg.year, monthCfg.month, -1);
   const nextInfo = getAdjacentMonthInfo(monthCfg.year, monthCfg.month, +1);
@@ -498,7 +542,6 @@ function findMatchingStaffInRow(rowNormCells, staffList) {
   const candidateCells = rowNormCells.filter(c => c && c.length >= 4 && !/^\d+$/.test(c));
   if (!candidateCells.length) return null;
 
-  // 1. Correspondência exata por nome completo ou alias cadastrado
   for (const person of staffList) {
     const exactTargets = [norm(person.name), ...(person.aliases || []).map(norm)].filter(Boolean);
     if (candidateCells.some(c => exactTargets.includes(c))) {
@@ -506,7 +549,6 @@ function findMatchingStaffInRow(rowNormCells, staffList) {
     }
   }
 
-  // 2. Correspondência por subconjunto de palavras (só aceita se casar de forma única no setor)
   for (const cell of candidateCells) {
     const cellTokens = cell.split(' ').filter(t => t.length >= 3);
     if (!cellTokens.length) continue;
@@ -686,12 +728,14 @@ export function initEscalaHelpdesk({
   const normalizedRole = String(userRole || '').trim().toLowerCase();
   const normalizedSector = String(userSector || '').trim().toLowerCase();
   const isSupervisor = normalizedRole === 'supervisor';
+  const canManageMonthConfig = isLeader && (isCreator || isSupervisor || normalizedSector !== 'sucesso_cliente');
 
   const initialSector = (normalizedSector && SECTORS[normalizedSector] && normalizedSector !== 'lideranca')
     ? normalizedSector
     : 'helpdesk';
 
   let unsubSnapshot = null;
+  let unsubMonths = null;
   let heartbeatTimer = null;
   let clockCheckTimer = null;
   let observerTimer = null;
@@ -700,6 +744,7 @@ export function initEscalaHelpdesk({
 
   const state = {
     sector: initialSector,
+    monthsList: BASE_MONTHS.map(m => buildMonthCfg(m.key, m.visibleNow)).filter(Boolean),
     monthKey: '2026-12',
     periodFilter: 'all',
     search: '',
@@ -728,6 +773,9 @@ export function initEscalaHelpdesk({
 
   container.innerHTML = `
     <div class="space-y-3 w-full max-w-full overflow-x-hidden">
+      <!-- Banner de Mês Futuro (visibilidade p/ operadores — somente Liderança) -->
+      <div id="esc-future-month-bar" class="hidden rounded-xl border border-indigo-500/45 bg-indigo-950/40 px-4 py-2.5 text-xs text-indigo-100 flex flex-wrap items-center justify-between gap-2"></div>
+
       <!-- Banner de Em Produção / Manutenção (somente Operadores) -->
       <div id="esc-prod-banner" class="hidden rounded-xl border border-amber-400/50 bg-amber-950/50 px-4 py-3 text-xs text-amber-100"></div>
 
@@ -752,9 +800,15 @@ export function initEscalaHelpdesk({
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <select id="esc-month-select" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-200 focus:outline-none focus:border-blue-500">
-              ${MONTHS_CONFIG.map(m => `<option value="${m.key}">${esc(m.label)}</option>`).join('')}
-            </select>
+            <select id="esc-month-select" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-200 focus:outline-none focus:border-blue-500"></select>
+
+            ${canManageMonthConfig ? `
+              <button id="esc-add-month-btn" type="button"
+                class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition"
+                title="Criar escala para um novo mês (ex.: Janeiro 2027)">
+                + Novo Mês
+              </button>
+            ` : ''}
 
             <select id="esc-period-select" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-200 focus:outline-none focus:border-blue-500"></select>
 
@@ -890,7 +944,7 @@ export function initEscalaHelpdesk({
         </div>
       </div>
 
-      <!-- Painel de Histórico de Movimentação (somente gestores autorizados do setor) -->
+      <!-- Painel de Histórico de Movimentação -->
       ${isLeader ? `<div id="esc-history-panel" class="hidden rounded-xl border border-slate-800 bg-slate-900 overflow-hidden"></div>` : ''}
     </div>
 
@@ -905,7 +959,7 @@ export function initEscalaHelpdesk({
       </div>
     </div>
 
-    <!-- Modal de Convite para Coedição (somente Líderes) -->
+    <!-- Modal de Convite para Coedição -->
     ${isLeader ? `
       <div id="esc-invite-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-sky-500/35 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
@@ -917,10 +971,47 @@ export function initEscalaHelpdesk({
         </div>
       </div>
     ` : ''}
+
+    <!-- Modal + Novo Mês -->
+    ${canManageMonthConfig ? `
+      <div id="esc-new-month-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[65] flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-indigo-500/40 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+          <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
+            <h3 class="font-bold text-sm text-white">Adicionar Novo Mês de Escala</h3>
+            <button id="esc-nm-close" type="button" class="text-slate-400 hover:text-white font-bold text-base">✕</button>
+          </div>
+          <form id="esc-nm-form" class="p-4 space-y-3 text-xs">
+            <div>
+              <label for="esc-nm-input" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Selecione o Mês e Ano</label>
+              <input id="esc-nm-input" type="month" required
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
+            </div>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-800 bg-slate-950/60 cursor-pointer">
+              <input id="esc-nm-visible" type="checkbox" class="mt-0.5 accent-emerald-500" />
+              <span class="text-[11px] text-slate-300 leading-snug">
+                <strong class="text-white block">Liberar imediatamente para operadores</strong>
+                Desmarcado (padrão): o mês fica em aprovação apenas para a liderança e só aparece para operadores quando o mês começar ou quando você clicar em <strong>"Liberar p/ Operadores Agora"</strong>.
+              </span>
+            </label>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button id="esc-nm-cancel" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Cancelar</button>
+              <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold">Criar Mês</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    ` : ''}
   `;
 
   const tableEl = container.querySelector('#esc-table');
   const mobileEl = container.querySelector('#esc-mobile-cards');
+  const monthSelect = container.querySelector('#esc-month-select');
+  const addMonthBtn = container.querySelector('#esc-add-month-btn');
+  const newMonthModal = container.querySelector('#esc-new-month-modal');
+  const newMonthForm = container.querySelector('#esc-nm-form');
+  const newMonthInput = container.querySelector('#esc-nm-input');
+  const newMonthVisible = container.querySelector('#esc-nm-visible');
+  const futureMonthBarEl = container.querySelector('#esc-future-month-bar');
   const periodSelect = container.querySelector('#esc-period-select');
   const shiftsListEl = container.querySelector('#esc-shifts-list');
   const shiftsTitleEl = container.querySelector('#esc-shifts-title');
@@ -952,8 +1043,153 @@ export function initEscalaHelpdesk({
 
   const getDocKey = () => `${state.monthKey}_${state.sector}`;
   const getDocRef = (key = getDocKey()) => doc(db, 'escalas_mensais', key);
-  const getMonthCfg = () => MONTHS_CONFIG.find(m => m.key === state.monthKey) || MONTHS_CONFIG[0];
   const getSectorCfg = () => SECTORS[state.sector] || SECTORS.helpdesk;
+
+  function getAvailableMonthsForUser() {
+    const curYM = getCurrentYM();
+    const list = state.monthsList.filter(m => isLeader || m.key <= curYM || m.visibleNow);
+    return list.length ? list : [buildMonthCfg('2026-12', true)];
+  }
+
+  function getMonthCfg() {
+    const avail = getAvailableMonthsForUser();
+    return avail.find(m => m.key === state.monthKey) || avail[0];
+  }
+
+  function renderMonthSelector() {
+    const avail = getAvailableMonthsForUser();
+    if (!avail.some(m => m.key === state.monthKey)) {
+      state.monthKey = avail[0].key;
+    }
+    monthSelect.innerHTML = avail
+      .map(m => `<option value="${m.key}">${esc(formatMonthOptionLabel(m, isLeader))}</option>`)
+      .join('');
+    monthSelect.value = state.monthKey;
+  }
+
+  async function saveMonthsConfigToFirestore(nextMonthsArray) {
+    if (!db || !canManageMonthConfig) return;
+    const payload = {
+      months: nextMonthsArray.map(m => ({
+        key: m.key,
+        visibleNow: Boolean(m.visibleNow)
+      })),
+      updatedBy: myName,
+      updatedAt: new Date().toISOString()
+    };
+    await setDoc(doc(db, 'escalas_mensais', MONTHS_CONFIG_DOC_ID), payload, { merge: true });
+  }
+
+  async function createNewMonth(ymKey, visibleNow) {
+    const cfg = buildMonthCfg(ymKey, visibleNow);
+    if (!cfg) {
+      showFeedback('err', 'Mês inválido.');
+      return;
+    }
+    const map = new Map(state.monthsList.map(m => [m.key, m]));
+    map.set(cfg.key, cfg);
+    const merged = [...map.values()].sort((a, b) => b.key.localeCompare(a.key));
+
+    try {
+      await saveMonthsConfigToFirestore(merged);
+      state.monthsList = merged;
+      state.monthKey = cfg.key;
+      state.periodFilter = 'all';
+      renderMonthSelector();
+      subscribeCurrentSchedule();
+      showFeedback(
+        'ok',
+        visibleNow
+          ? `Mês ${cfg.baseLabel} adicionado e já liberado para os operadores.`
+          : `Mês ${cfg.baseLabel} adicionado em aprovação (oculto para operadores até o mês iniciar ou até você liberar).`
+      );
+    } catch (err) {
+      showFeedback('err', `Erro ao salvar novo mês: ${err.message}`);
+    }
+  }
+
+  async function toggleCurrentMonthVisibility() {
+    if (!canManageMonthConfig) return;
+    const mCfg = getMonthCfg();
+    const nextVal = !mCfg.visibleNow;
+    const updated = state.monthsList.map(m => (m.key === mCfg.key ? { ...m, visibleNow: nextVal } : m));
+    try {
+      await saveMonthsConfigToFirestore(updated);
+      state.monthsList = updated;
+      renderMonthSelector();
+      render();
+      showFeedback(
+        nextVal ? 'ok' : 'warn',
+        nextVal
+          ? `${mCfg.baseLabel} liberado imediatamente para visualização dos operadores.`
+          : `${mCfg.baseLabel} ocultado novamente para operadores (aparecerá automaticamente na virada do mês).`
+      );
+    } catch (err) {
+      showFeedback('err', `Erro ao alterar visibilidade do mês: ${err.message}`);
+    }
+  }
+
+  function subscribeMonthsConfig() {
+    renderMonthSelector();
+    if (!db) return;
+    unsubMonths = onSnapshot(doc(db, 'escalas_mensais', MONTHS_CONFIG_DOC_ID), (snap) => {
+      const map = new Map(BASE_MONTHS.map(m => [m.key, buildMonthCfg(m.key, m.visibleNow)]));
+      if (snap.exists() && Array.isArray(snap.data()?.months)) {
+        snap.data().months.forEach(item => {
+          const parsed = buildMonthCfg(item.key, item.visibleNow);
+          if (parsed) map.set(parsed.key, parsed);
+        });
+      }
+      state.monthsList = [...map.values()].sort((a, b) => b.key.localeCompare(a.key));
+      const prevKey = state.monthKey;
+      renderMonthSelector();
+      if (prevKey !== state.monthKey) {
+        subscribeCurrentSchedule();
+      } else {
+        render();
+      }
+    }, (err) => {
+      console.warn('Aviso ao ouvir _config_meses:', err.message);
+    });
+  }
+
+  function renderFutureMonthBar() {
+    if (!isLeader) {
+      futureMonthBarEl.classList.add('hidden');
+      return;
+    }
+    const mCfg = getMonthCfg();
+    const isFuture = mCfg.key > getCurrentYM();
+    if (!isFuture) {
+      futureMonthBarEl.classList.add('hidden');
+      return;
+    }
+
+    const firstDayLabel = `01/${String(mCfg.month + 1).padStart(2, '0')}/${mCfg.year}`;
+    if (mCfg.visibleNow) {
+      futureMonthBarEl.className = 'rounded-xl border border-emerald-500/45 bg-emerald-950/35 px-4 py-2.5 text-xs text-emerald-100 flex flex-wrap items-center justify-between gap-2';
+      futureMonthBarEl.innerHTML = `
+        <span>✅ <strong>${esc(mCfg.baseLabel)}</strong> está <strong>liberado antecipadamente</strong> no seletor dos operadores.</span>
+        ${canManageMonthConfig ? `
+          <button id="esc-toggle-month-vis" type="button"
+            class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-slate-200 transition">
+            Ocultar até ${firstDayLabel}
+          </button>` : ''}
+      `;
+    } else {
+      futureMonthBarEl.className = 'rounded-xl border border-indigo-500/45 bg-indigo-950/40 px-4 py-2.5 text-xs text-indigo-100 flex flex-wrap items-center justify-between gap-2';
+      futureMonthBarEl.innerHTML = `
+        <span>🔒 <strong>${esc(mCfg.baseLabel)} (Em aprovação)</strong> — Oculto para operadores. Aparecerá automaticamente em <strong>${firstDayLabel}</strong> ou quando você liberar.</span>
+        ${canManageMonthConfig ? `
+          <button id="esc-toggle-month-vis" type="button"
+            class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
+            Liberar p/ Operadores Agora
+          </button>` : ''}
+      `;
+    }
+    futureMonthBarEl.classList.remove('hidden');
+    futureMonthBarEl.querySelector('#esc-toggle-month-vis')?.addEventListener('click', () => toggleCurrentMonthVisibility());
+  }
 
   function canManageSector(sectorKey = state.sector) {
     if (!isLeader) return false;
@@ -1131,6 +1367,7 @@ export function initEscalaHelpdesk({
 
     const nextVal = !state.maintenanceMode;
     const nowISO = new Date().toISOString();
+    const mCfg = getMonthCfg();
     const logEntry = {
       id: `${Date.now()}_maint`,
       at: nowISO,
@@ -1138,11 +1375,11 @@ export function initEscalaHelpdesk({
       byName: myName,
       type: 'maintenance',
       staffName: 'Modo Manutenção',
-      dayLabel: getMonthCfg().label,
+      dayLabel: mCfg.baseLabel,
       from: state.maintenanceMode ? 'Ativo' : 'Desativado',
       to: nextVal ? 'Ativo' : 'Desativado',
       summary: nextVal
-        ? `Ativou o modo manutenção (visualização borrada para operadores em ${getSectorCfg().label} — ${getMonthCfg().label}).`
+        ? `Ativou o modo manutenção (visualização borrada para operadores em ${getSectorCfg().label} — ${mCfg.baseLabel}).`
         : `Desativou o modo manutenção e liberou a visualização para operadores.`
     };
 
@@ -1249,7 +1486,7 @@ export function initEscalaHelpdesk({
             byName: myName,
             type: 'takeover',
             staffName: 'Sessão de Edição',
-            dayLabel: getMonthCfg().label,
+            dayLabel: getMonthCfg().baseLabel,
             from: prevHolderName,
             to: myName,
             summary: actionMsg
@@ -1461,7 +1698,7 @@ export function initEscalaHelpdesk({
       byName: myName,
       type: 'bulk',
       staffName: 'Escala Completa',
-      dayLabel: getMonthCfg().label,
+      dayLabel: getMonthCfg().baseLabel,
       from: 'Anterior',
       to: 'Importado/Restaurado',
       summary: summaryText
@@ -1539,12 +1776,12 @@ export function initEscalaHelpdesk({
 
     const finalGrid = state.draftGrid ? cloneObj(state.draftGrid) : cloneObj(state.officialGrid);
     const pending = Array.isArray(state.pendingHistory) ? state.pendingHistory : [];
+    const mCfg = getMonthCfg();
     const maintNote = state.maintenanceMode ? '\nO modo Manutenção será desativado automaticamente.' : '';
 
     if (!window.confirm(
-      `Aprovar e publicar esta escala para todos os agentes?\n\n` +
-      `Alterações registradas neste lote: ${pending.length}.${maintNote}\n` +
-      `Os agentes receberão uma notificação de atualização na aba Escalas.`
+      `Aprovar e publicar esta escala (${mCfg.baseLabel})?\n\n` +
+      `Alterações registradas neste lote: ${pending.length}.${maintNote}`
     )) {
       return;
     }
@@ -1563,7 +1800,7 @@ export function initEscalaHelpdesk({
       byName: myName,
       type: 'approval',
       staffName: 'Publicação Oficial',
-      dayLabel: getMonthCfg().label,
+      dayLabel: mCfg.baseLabel,
       from: 'Rascunho',
       to: 'Aprovado',
       summary: `Escala aprovada e publicada por ${myName} (${pending.length} movimentação(ões))${state.maintenanceMode ? ' • Manutenção encerrada' : ''}.`,
@@ -1580,7 +1817,7 @@ export function initEscalaHelpdesk({
       approvedAt: nowISO,
       approvedBy: myName,
       sectorLabel: getSectorCfg().label,
-      monthLabel: getMonthCfg().label,
+      monthLabel: mCfg.baseLabel,
       changesCount: pending.length,
       affectedNames
     };
@@ -1633,7 +1870,7 @@ export function initEscalaHelpdesk({
       state.showInviteModal = false;
       if (inviteModalEl) inviteModalEl.classList.add('hidden');
       setStatusText('Aprovado e publicado ✓', 3000);
-      showFeedback('ok', 'Escala aprovada com sucesso! Visualização liberada e equipe notificada.');
+      showFeedback('ok', 'Escala aprovada com sucesso!');
     } catch (err) {
       showFeedback('err', `Erro ao aprovar e publicar: ${err.message}`);
       setStatusText('');
@@ -1796,7 +2033,7 @@ export function initEscalaHelpdesk({
 
     const isManualMaint = state.maintenanceMode;
     const sectorLbl = getSectorCfg().label;
-    const monthLbl = getMonthCfg().label;
+    const monthLbl = getMonthCfg().baseLabel;
     const descMsg = isManualMaint
       ? `A escala de ${sectorLbl} (${monthLbl}) está em manutenção pela liderança para correção de ajustes. A visualização será liberada automaticamente assim que for aprovada.`
       : `A escala de ${sectorLbl} (${monthLbl}) está sendo editada pela liderança neste momento. Aguarde a publicação oficial para visualizar.`;
@@ -2116,7 +2353,7 @@ export function initEscalaHelpdesk({
         : 'rounded-xl border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-xs text-sky-100';
 
       const headline = isOnlyMaint
-        ? `🚧 Modo Manutenção ATIVO para operadores (${esc(getSectorCfg().label)} — ${esc(getMonthCfg().label)})`
+        ? `🚧 Modo Manutenção ATIVO para operadores (${esc(getSectorCfg().label)} — ${esc(getMonthCfg().baseLabel)})`
         : stale
           ? `⚠️ A sessão de edição de ${esc(sess.holderName)} ficou inativa (sem sinal há mais de 90s). ${maintTagHtml}`
           : `📝 Rascunho salvo aguardando aprovação (${pendingCnt} movimentação(ões) pendente(s)). ${maintTagHtml}`;
@@ -2335,6 +2572,7 @@ export function initEscalaHelpdesk({
   }
 
   function render() {
+    renderFutureMonthBar();
     renderOperatorProductionState();
     renderAgentNotice();
     renderCollabBar();
@@ -2692,6 +2930,7 @@ export function initEscalaHelpdesk({
     if (!canIEditNow()) return;
     if (modalEl && !modalEl.classList.contains('hidden')) return;
     if (inviteModalEl && !inviteModalEl.classList.contains('hidden')) return;
+    if (newMonthModal && !newMonthModal.classList.contains('hidden')) return;
 
     const activeEl = document.activeElement;
     if (activeEl && (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) || activeEl.isContentEditable)) {
@@ -2758,13 +2997,34 @@ export function initEscalaHelpdesk({
     }
   });
 
-  container.querySelector('#esc-month-select').addEventListener('change', async (e) => {
+  monthSelect.addEventListener('change', async (e) => {
     if (getMyRoleInSession() === 'holder') await pauseEditSession(getDocKey());
     state.monthKey = e.target.value;
     state.periodFilter = 'all';
     feedbackEl.classList.add('hidden');
     subscribeCurrentSchedule();
   });
+
+  if (addMonthBtn && newMonthModal && newMonthForm) {
+    addMonthBtn.addEventListener('click', () => {
+      const latestKey = state.monthsList[0]?.key || getCurrentYM();
+      newMonthInput.value = getNextYM(latestKey);
+      newMonthVisible.checked = false;
+      newMonthModal.classList.remove('hidden');
+    });
+    const closeNM = () => newMonthModal.classList.add('hidden');
+    container.querySelector('#esc-nm-close')?.addEventListener('click', closeNM);
+    container.querySelector('#esc-nm-cancel')?.addEventListener('click', closeNM);
+    newMonthModal.addEventListener('click', (e) => { if (e.target === newMonthModal) closeNM(); });
+    newMonthForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ym = newMonthInput.value;
+      const vis = newMonthVisible.checked;
+      closeNM();
+      if (getMyRoleInSession() === 'holder') await pauseEditSession(getDocKey());
+      await createNewMonth(ym, vis);
+    });
+  }
 
   periodSelect.addEventListener('change', (e) => {
     state.periodFilter = e.target.value;
@@ -2873,7 +3133,7 @@ export function initEscalaHelpdesk({
           const rawGrid = parsed.grid || parsed;
           const newGrid = fillImportedGridWithE(rawGrid, sectorCfg.staff, monthCfg);
           await saveBulkDraft(newGrid, `Importou arquivo JSON "${file.name}" (células vazias preenchidas com E)`);
-          showFeedback('ok', `Arquivo JSON "${file.name}" carregado no rascunho (células vazias preenchidas como E). Clique em "Aprovar e Publicar" para notificar os agentes.`);
+          showFeedback('ok', `Arquivo JSON "${file.name}" carregado no rascunho (células vazias preenchidas como E). Clique em "Aprovar e Publicar" para salvar.`);
           return;
         }
 
@@ -2891,7 +3151,7 @@ export function initEscalaHelpdesk({
         const { grid, matchedStaff, dayRangeLabel } = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg);
         const rangeInfo = dayRangeLabel ? ` • ${dayRangeLabel}` : '';
         await saveBulkDraft(grid, `Importou "${file.name}" (${matchedStaff} colaboradores de ${sectorCfg.label}${rangeInfo})`);
-        showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}, células vazias preenchidas como E). Clique em "Aprovar e Publicar" para liberar aos agentes.`);
+        showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}, células vazias preenchidas como E). Clique em "Aprovar e Publicar" para salvar.`);
       } catch (err) {
         console.error('Erro no upload da escala:', err);
         showFeedback('err', `Falha ao importar "${file.name}": ${err.message}`);
@@ -2920,6 +3180,7 @@ export function initEscalaHelpdesk({
 
   activeStopper = () => {
     if (typeof unsubSnapshot === 'function') { unsubSnapshot(); unsubSnapshot = null; }
+    if (typeof unsubMonths === 'function') { unsubMonths(); unsubMonths = null; }
     stopTimers();
     if (clockCheckTimer) { clearInterval(clockCheckTimer); clockCheckTimer = null; }
     window.removeEventListener('keydown', onKeyDown);
@@ -2930,5 +3191,6 @@ export function initEscalaHelpdesk({
     return Promise.resolve();
   };
 
+  subscribeMonthsConfig();
   subscribeCurrentSchedule();
 }
