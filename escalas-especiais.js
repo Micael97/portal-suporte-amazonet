@@ -4,6 +4,8 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+const LETTERHEAD_IMG = './papel-timbrado.png';
+
 const DOC_SECTORS = {
   relacionamento: {
     label: 'Relacionamento ao Cliente',
@@ -91,147 +93,103 @@ function fmtDateTimeBR(iso) {
   return `${d}/${m} às ${hh}:${mm}`;
 }
 
-function getTopEmblemSVG() {
-  return `
-    <svg width="46" height="46" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="32" cy="32" r="30" fill="#0d1b66" />
-      <path d="M32 13 L45 45 L39 45 L35.5 36 L27 36 L23.5 45 L18 45 Z M32 22 L28.5 31.5 L34.5 31.5 Z" fill="#ffffff"/>
-      <path d="M13 43 C24 33, 38 30, 51 34 C39 34, 27 38, 17 47 Z" fill="#e31e24"/>
-    </svg>
-  `;
-}
-
-function getFooterLogoSVG() {
-  return `
-    <div style="display:flex;align-items:center;gap:8px;">
-      <svg width="28" height="28" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-        <path d="M32 8 L50 52 L42 52 L37 40 L25 40 L20 52 L12 52 Z M32 20 L27.5 33 L35.5 33 Z" fill="#ffffff"/>
-        <path d="M8 49 C22 36, 40 32, 56 37 C41 37, 26 42, 13 54 Z" fill="#e31e24"/>
-      </svg>
-      <div style="line-height:1;">
-        <div style="color:#ffffff;font-weight:900;font-size:19px;letter-spacing:0.5px;font-family:Arial,sans-serif;">Amazonet</div>
-        <div style="color:#cbd5e1;font-size:7px;letter-spacing:2.2px;font-weight:700;margin-top:2px;">INTERNET SEM BUROCRACIA</div>
-      </div>
-    </div>
-  `;
+function getLetterheadUrl() {
+  try {
+    return new URL(LETTERHEAD_IMG, window.location.href).href;
+  } catch {
+    return LETTERHEAD_IMG;
+  }
 }
 
 function buildOfficialDocumentHTML(data, hasTwoTables) {
   const hdRows = Array.isArray(data.helpdeskRows) ? data.helpdeskRows : [];
   const tpRows = Array.isArray(data.teleRows) ? data.teleRows : [];
   const mainTableTitle = hasTwoTables ? 'Helpdesk' : 'Equipe Escalada';
+  const bgUrl = getLetterheadUrl();
 
   return `
-    <div class="amz-sheet" style="background:#ffffff;color:#0f172a;font-family:Arial,Helvetica,sans-serif;border-radius:10px;overflow:hidden;box-shadow:0 20px 45px rgba(0,0,0,0.45);border:1px solid #cbd5e1;max-width:860px;margin:0 auto;">
-      <!-- CABEÇALHO TIMBRADO AMAZONET -->
-      <div style="position:relative;background:#0d1b66;height:44px;border-bottom:6px solid #e31e24;">
-        <div style="position:absolute;left:28px;top:10px;background:#0d1b66;border-radius:999px;padding:3px;box-shadow:0 3px 8px rgba(0,0,0,0.25);">
-          ${getTopEmblemSVG()}
-        </div>
+    <div class="amz-sheet" style="position:relative;width:794px;min-height:1123px;margin:0 auto;background-color:#ffffff;background-image:url('${esc(bgUrl)}');background-size:100% 100%;background-repeat:no-repeat;background-position:top center;color:#0f172a;font-family:Arial,Helvetica,sans-serif;box-shadow:0 20px 45px rgba(0,0,0,0.45);border-radius:4px;overflow:hidden;box-sizing:border-box;padding:86px 46px 142px 46px;display:flex;flex-direction:column;">
+      <!-- CABEÇALHO DO DOCUMENTO -->
+      <div style="text-align:center;margin-bottom:14px;">
+        <div style="font-size:14px;font-weight:800;color:#0d1b66;letter-spacing:0.3px;">${esc(data.sectorTitle)}</div>
+        <h1 style="font-size:19px;font-weight:900;color:#0f172a;margin:4px 0 0 0;text-transform:uppercase;letter-spacing:0.5px;">
+          ${esc(data.title)}
+        </h1>
       </div>
 
-      <!-- CORPO DO DOCUMENTO -->
-      <div style="padding:36px 40px 28px 40px;">
-        <div style="text-align:center;margin-bottom:18px;">
-          <div style="font-size:15px;font-weight:800;color:#0d1b66;letter-spacing:0.3px;">${esc(data.sectorTitle)}</div>
-          <h1 style="font-size:20px;font-weight:900;color:#0f172a;margin:6px 0 0 0;text-transform:uppercase;letter-spacing:0.6px;">
-            ${esc(data.title)}
-          </h1>
+      ${data.description ? `
+        <div style="font-size:11.5px;line-height:1.45;color:#1e293b;text-align:justify;margin-bottom:16px;padding:9px 12px;background:rgba(248,250,252,0.92);border-left:4px solid #0d1b66;border-radius:3px;">
+          <strong style="color:#0d1b66;">Descrição:</strong> ${esc(data.description)}
+        </div>` : ''}
+
+      <!-- TABELA 1: HELPDESK / EQUIPE -->
+      <div style="margin-bottom:18px;">
+        <div style="font-size:13px;font-weight:800;color:#0d1b66;text-transform:uppercase;margin-bottom:4px;border-bottom:2px solid #e31e24;padding-bottom:2px;display:inline-block;">
+          ${esc(mainTableTitle)}
         </div>
+        <table style="width:100%;border-collapse:collapse;font-size:11.5px;margin-top:3px;background:rgba(255,255,255,0.95);">
+          <thead>
+            <tr style="background:#0d1b66;color:#ffffff;">
+              <th style="border:1px solid #0d1b66;padding:6px 8px;text-align:left;">Colaborador</th>
+              <th style="border:1px solid #0d1b66;padding:6px 8px;text-align:center;width:105px;">Entrada</th>
+              <th style="border:1px solid #0d1b66;padding:6px 8px;text-align:center;width:145px;">Intervalo</th>
+              <th style="border:1px solid #0d1b66;padding:6px 8px;text-align:center;width:105px;">Saída</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${hdRows.length ? hdRows.map((r, i) => `
+              <tr style="background:${i % 2 === 0 ? 'rgba(255,255,255,0.95)' : 'rgba(241,245,249,0.95)'};">
+                <td style="border:1px solid #cbd5e1;padding:5px 8px;font-weight:600;color:#0f172a;">${esc(r.name)}</td>
+                <td style="border:1px solid #cbd5e1;padding:5px 8px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.entrada)}</td>
+                <td style="border:1px solid #cbd5e1;padding:5px 8px;text-align:center;font-family:monospace;color:#334155;">${esc(r.intervalo || '—')}</td>
+                <td style="border:1px solid #cbd5e1;padding:5px 8px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.saida)}</td>
+              </tr>`).join('') : `
+              <tr><td colspan="4" style="border:1px solid #cbd5e1;padding:10px;text-align:center;color:#64748b;">Nenhum colaborador escalado.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
 
-        ${data.description ? `
-          <div style="font-size:12.5px;line-height:1.55;color:#1e293b;text-align:justify;margin-bottom:22px;padding:12px 14px;background:#f8fafc;border-left:4px solid #0d1b66;border-radius:4px;">
-            <strong style="color:#0d1b66;">Descrição:</strong> ${esc(data.description)}
-          </div>` : ''}
-
-        <!-- TABELA 1: HELPDESK / EQUIPE -->
-        <div style="margin-bottom:24px;">
-          <div style="font-size:14px;font-weight:800;color:#0d1b66;text-transform:uppercase;margin-bottom:6px;border-bottom:2px solid #e31e24;padding-bottom:3px;display:inline-block;">
-            ${esc(mainTableTitle)}
+      <!-- TABELA 2: TELEOPERADOR (quando aplicável) -->
+      ${hasTwoTables ? `
+        <div style="margin-bottom:20px;">
+          <div style="font-size:13px;font-weight:800;color:#0d1b66;text-transform:uppercase;margin-bottom:4px;border-bottom:2px solid #e31e24;padding-bottom:2px;display:inline-block;">
+            Teleoperador
           </div>
-          <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px;">
+          <table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:3px;background:rgba(255,255,255,0.95);">
             <thead>
               <tr style="background:#0d1b66;color:#ffffff;">
-                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:left;">Colaborador</th>
-                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:center;width:115px;">Entrada</th>
-                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:center;width:155px;">Intervalo</th>
-                <th style="border:1px solid #0d1b66;padding:8px 10px;text-align:center;width:115px;">Saída</th>
+                <th style="border:1px solid #0d1b66;padding:6px 6px;text-align:left;">Colaborador</th>
+                <th style="border:1px solid #0d1b66;padding:6px 5px;text-align:center;">Entrada</th>
+                <th style="border:1px solid #0d1b66;padding:6px 5px;text-align:center;">1° Intervalo</th>
+                <th style="border:1px solid #0d1b66;padding:6px 5px;text-align:center;">2° Intervalo</th>
+                <th style="border:1px solid #0d1b66;padding:6px 5px;text-align:center;">3° Intervalo</th>
+                <th style="border:1px solid #0d1b66;padding:6px 5px;text-align:center;">Saída</th>
               </tr>
             </thead>
             <tbody>
-              ${hdRows.length ? hdRows.map((r, i) => `
-                <tr style="background:${i % 2 === 0 ? '#ffffff' : '#f1f5f9'};">
-                  <td style="border:1px solid #cbd5e1;padding:7px 10px;font-weight:600;color:#0f172a;">${esc(r.name)}</td>
-                  <td style="border:1px solid #cbd5e1;padding:7px 10px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.entrada)}</td>
-                  <td style="border:1px solid #cbd5e1;padding:7px 10px;text-align:center;font-family:monospace;color:#334155;">${esc(r.intervalo || '—')}</td>
-                  <td style="border:1px solid #cbd5e1;padding:7px 10px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.saida)}</td>
+              ${tpRows.length ? tpRows.map((r, i) => `
+                <tr style="background:${i % 2 === 0 ? 'rgba(255,255,255,0.95)' : 'rgba(241,245,249,0.95)'};">
+                  <td style="border:1px solid #cbd5e1;padding:5px 6px;font-weight:600;color:#0f172a;">${esc(r.name)}</td>
+                  <td style="border:1px solid #cbd5e1;padding:5px 5px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.entrada)}</td>
+                  <td style="border:1px solid #cbd5e1;padding:5px 5px;text-align:center;font-family:monospace;color:#334155;">${esc(r.int1)}</td>
+                  <td style="border:1px solid #cbd5e1;padding:5px 5px;text-align:center;font-family:monospace;color:#334155;">${esc(r.int2)}</td>
+                  <td style="border:1px solid #cbd5e1;padding:5px 5px;text-align:center;font-family:monospace;color:#334155;">${esc(r.int3)}</td>
+                  <td style="border:1px solid #cbd5e1;padding:5px 5px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.saida)}</td>
                 </tr>`).join('') : `
-                <tr><td colspan="4" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;">Nenhum colaborador escalado.</td></tr>`}
+                <tr><td colspan="6" style="border:1px solid #cbd5e1;padding:10px;text-align:center;color:#64748b;">Nenhum teleoperador escalado.</td></tr>`}
             </tbody>
           </table>
+        </div>` : ''}
+
+      <!-- ASSINATURAS -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:auto;padding-top:28px;text-align:center;">
+        <div>
+          <div style="border-top:1px solid #334155;padding-top:5px;font-size:12px;font-weight:800;color:#0f172a;">${esc(data.sigLeftTitle || 'Líder do Setor')}</div>
+          <div style="font-size:10.5px;color:#475569;">${esc(data.sigLeftSub || '')}</div>
         </div>
-
-        <!-- TABELA 2: TELEOPERADOR (quando aplicável) -->
-        ${hasTwoTables ? `
-          <div style="margin-bottom:28px;">
-            <div style="font-size:14px;font-weight:800;color:#0d1b66;text-transform:uppercase;margin-bottom:6px;border-bottom:2px solid #e31e24;padding-bottom:3px;display:inline-block;">
-              Teleoperador
-            </div>
-            <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:4px;">
-              <thead>
-                <tr style="background:#0d1b66;color:#ffffff;">
-                  <th style="border:1px solid #0d1b66;padding:8px 8px;text-align:left;">Colaborador</th>
-                  <th style="border:1px solid #0d1b66;padding:8px 6px;text-align:center;">Entrada</th>
-                  <th style="border:1px solid #0d1b66;padding:8px 6px;text-align:center;">1° Intervalo</th>
-                  <th style="border:1px solid #0d1b66;padding:8px 6px;text-align:center;">2° Intervalo</th>
-                  <th style="border:1px solid #0d1b66;padding:8px 6px;text-align:center;">3° Intervalo</th>
-                  <th style="border:1px solid #0d1b66;padding:8px 6px;text-align:center;">Saída</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${tpRows.length ? tpRows.map((r, i) => `
-                  <tr style="background:${i % 2 === 0 ? '#ffffff' : '#f1f5f9'};">
-                    <td style="border:1px solid #cbd5e1;padding:7px 8px;font-weight:600;color:#0f172a;">${esc(r.name)}</td>
-                    <td style="border:1px solid #cbd5e1;padding:7px 6px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.entrada)}</td>
-                    <td style="border:1px solid #cbd5e1;padding:7px 6px;text-align:center;font-family:monospace;color:#334155;">${esc(r.int1)}</td>
-                    <td style="border:1px solid #cbd5e1;padding:7px 6px;text-align:center;font-family:monospace;color:#334155;">${esc(r.int2)}</td>
-                    <td style="border:1px solid #cbd5e1;padding:7px 6px;text-align:center;font-family:monospace;color:#334155;">${esc(r.int3)}</td>
-                    <td style="border:1px solid #cbd5e1;padding:7px 6px;text-align:center;font-family:monospace;font-weight:700;color:#0d1b66;">${esc(r.saida)}</td>
-                  </tr>`).join('') : `
-                  <tr><td colspan="6" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;">Nenhum teleoperador escalado.</td></tr>`}
-              </tbody>
-            </table>
-          </div>` : ''}
-
-        <!-- ASSINATURAS -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:42px;margin-bottom:12px;text-align:center;">
-          <div>
-            <div style="border-top:1px solid #334155;padding-top:6px;font-size:12.5px;font-weight:800;color:#0f172a;">${esc(data.sigLeftTitle || 'Líder do Setor')}</div>
-            <div style="font-size:11px;color:#475569;">${esc(data.sigLeftSub || '')}</div>
-          </div>
-          <div>
-            <div style="border-top:1px solid #334155;padding-top:6px;font-size:12.5px;font-weight:800;color:#0f172a;">${esc(data.sigRightTitle || 'Wilkem Duarte')}</div>
-            <div style="font-size:11px;color:#475569;">${esc(data.sigRightSub || 'Supervisor de Atendimento')}</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- PRÉ-RODAPÉ (CNPJ E REDES) -->
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 32px;background:#ffffff;font-size:11px;font-weight:700;color:#0d1b66;">
-        <div>CNPJ: 17.854.435/0002-87</div>
-        <div style="display:flex;flex-wrap:wrap;gap:14px;font-weight:600;">
-          <span>@amazonet_telecom</span>
-          <span>f/AmazonetStm</span>
-          <span>www.amazonett.com.br</span>
-        </div>
-      </div>
-
-      <!-- RODAPÉ TIMBRADO AMAZONET -->
-      <div style="background:#0d1b66;border-top:6px solid #e31e24;padding:14px 32px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
-        ${getFooterLogoSVG()}
-        <div style="color:#ffffff;font-size:11px;line-height:1.4;text-align:right;">
-          <div style="font-weight:700;">Avenida Mendonça Furtado, 1782,</div>
-          <div style="color:#e2e8f0;">Bairro Santa Clara • Santarém - PA</div>
+        <div>
+          <div style="border-top:1px solid #334155;padding-top:5px;font-size:12px;font-weight:800;color:#0f172a;">${esc(data.sigRightTitle || 'Wilkem Duarte')}</div>
+          <div style="font-size:10.5px;color:#475569;">${esc(data.sigRightSub || 'Supervisor de Atendimento')}</div>
         </div>
       </div>
     </div>
@@ -343,7 +301,7 @@ export function initEscalasEspeciais({
   function printOfficialPDF() {
     const cfg = DOC_SECTORS[state.sector];
     const htmlDoc = buildOfficialDocumentHTML(state.data, cfg.hasTwoTables);
-    const win = window.open('', '_blank', 'width=940,height=1050');
+    const win = window.open('', '_blank', 'width=860,height=1100');
     if (!win) {
       showFeedback('warn', 'Pop-up bloqueado pelo navegador. Libere pop-ups para gerar o PDF.');
       return;
@@ -356,9 +314,16 @@ export function initEscalasEspeciais({
         <title>${esc(state.data.title || 'Escala Especial - Amazonet')}</title>
         <style>
           * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          @page { size: A4; margin: 8mm; }
-          body { margin: 0; padding: 0; background: #ffffff; }
-          .amz-sheet { box-shadow: none !important; border: none !important; max-width: 100% !important; border-radius: 0 !important; }
+          @page { size: A4 portrait; margin: 0; }
+          html, body { margin: 0; padding: 0; background: #ffffff; }
+          .amz-sheet {
+            width: 210mm !important;
+            min-height: 297mm !important;
+            box-shadow: none !important;
+            border: none !important;
+            border-radius: 0 !important;
+            margin: 0 !important;
+          }
         </style>
       </head>
       <body>${htmlDoc}</body>
@@ -366,7 +331,7 @@ export function initEscalasEspeciais({
     `);
     win.document.close();
     win.focus();
-    setTimeout(() => win.print(), 300);
+    setTimeout(() => win.print(), 450);
   }
 
   function subscribeSector() {
@@ -635,7 +600,7 @@ export function initEscalasEspeciais({
     }
 
     metaBarEl.innerHTML = `
-      <span>Documento oficial com papel timbrado Amazonet pronto para envio ao RH.</span>
+      <span>Documento oficial com papel timbrado Amazonet (papel-timbrado.png) pronto para envio ao RH.</span>
       <span>${state.data.updatedAt ? `Última atualização por <strong class="text-slate-200">${esc(state.data.updatedBy || 'Liderança')}</strong> em ${esc(fmtDateTimeBR(state.data.updatedAt))}` : 'Modelo padrão carregado'}</span>
     `;
 
