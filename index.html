@@ -365,6 +365,15 @@
           <span class="nav-label truncate">NATIVE</span>
         </button>
 
+        <button data-tab="valor-equipamentos" title="Valor dos Equipamentos"
+          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="1" x2="12" y2="23"></line>
+            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+          </svg>
+          <span class="nav-label truncate">Valor Equipamentos</span>
+        </button>
+
         <button data-tab="gameficacao" title="Gameficação"
           class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -464,6 +473,7 @@
         <div id="tab-pops" class="tab-content hidden"></div>
         <div id="tab-ferramentas" class="tab-content hidden"></div>
         <div id="tab-native" class="tab-content hidden"></div>
+        <div id="tab-valor-equipamentos" class="tab-content hidden"></div>
         <div id="tab-gameficacao" class="tab-content hidden"></div>
         <div id="tab-ipc" class="tab-content hidden"></div>
         <div id="tab-relatorio" class="tab-content hidden"></div>
@@ -533,6 +543,7 @@
     let anivIniciado = false;
     let ferrIniciado = false;
     let nativeIniciado = false;
+    let valorEquipIniciado = false;
     let popsIniciado = false;
     let gamefIniciado = false;
     let ipcIniciado = false;
@@ -642,6 +653,15 @@
         loadModule('native.js', container, 'initNative', null, container);
       }
 
+      if (tabName === 'valor-equipamentos' && !valorEquipIniciado) {
+        valorEquipIniciado = true;
+        const container = document.getElementById('tab-valor-equipamentos');
+        loadModule('valor-equipamentos.js', container, 'initValorEquipamentos', null, {
+          container,
+          isLeader: currentIsLeader
+        });
+      }
+
       if (tabName === 'gameficacao' && !gamefIniciado) {
         gamefIniciado = true;
         const container = document.getElementById('tab-gameficacao');
@@ -734,6 +754,7 @@
         anivIniciado = false;
         ferrIniciado = false;
         nativeIniciado = false;
+        valorEquipIniciado = false;
         popsIniciado = false;
         gamefIniciado = false;
         ipcIniciado = false;
@@ -746,7 +767,7 @@
         document.getElementById('nav-reuniao-semanal')?.classList.add('hidden');
         [
           'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'subtab-especiais', 'subtab-jornada',
-          'tab-pops', 'tab-ferramentas', 'tab-native', 'tab-gameficacao', 'tab-ipc',
+          'tab-pops', 'tab-ferramentas', 'tab-native', 'tab-valor-equipamentos', 'tab-gameficacao', 'tab-ipc',
           'tab-relatorio', 'tab-relatorio-lideranca', 'tab-tickets-avaliados', 'tab-reuniao-semanal', 'tab-aniversario'
         ].forEach(id => {
           const el = document.getElementById(id);
