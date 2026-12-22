@@ -1,52 +1,5 @@
-const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
-const SHEET_NAME = 'CHAT NOTA';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
-
-const norm = (s) => String(s ?? '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .replace(/\s+/g, ' ')
-  .trim();
-
-const toISO = (dt) => dt
-  ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
-  : '';
-
-const dayBR = (iso) => (iso && iso.includes('-')) ? iso.split('-').reverse().join('/') : '—';
-
-function addDaysISO(iso, delta) {
-  const [y, m, d] = iso.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  dt.setDate(dt.getDate() + delta);
-  return toISO(dt);
-}
-
-function parseGviz(text) {
-  const a = text.indexOf('{'), b = text.lastIndexOf('}');
-  if (a === -1 || b === -1) throw new Error('Resposta inválida do Google Sheets.');
-  const json = JSON.parse(text.slice(a, b + 1));
-  if (json.status === 'error') throw new Error(json.errors?.[0]?.detailed_message || 'Erro no Sheets.');
-  return json.table || { cols: [], rows: [] };
-}
-
-function parseDate(cell) {
-  if (!cell) return null;
-  if (typeof cell.v === 'string') {
-    const g = cell.v.match(/Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?\)/);
-    if (g) return new Date(+g[1], +g[2], +g[3], +(g[4] || 0), +(g[5] || 0), +(g[6] || 0));
-  }
-  const txt = String(cell.f || cell.v || '').trim();
-  const br = txt.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-  if (br) return new Date(br[3].length === 2 ? 2000 + +br[3] : +br[3], +br[2] - 1, +br[1]);
-  const iso = txt.match(/(\d{4})-(\d{2})-(\d{2})/);
-  return iso ? new Date(+iso[1], +iso[2] - 1, +iso[3]) : null;
-}
-
-const cTxt = (r, i) => (i < 0 || !r?.c?.[i]) ? '' : String(r.c[i].f ?? r.c[i].v ?? '').trim();
+import { esc, norm, toISO, dayBR, addDaysISO, validateDateRange } from './shared/utils.js';
+import { SHEETS, fetchSheetSmart, parseDate, cTxt, findHeaderIdx } from './shared/sheets-api.js';
 
 function parseNota(cell) {
   if (!cell) return null;
@@ -54,41 +7,6 @@ function parseNota(cell) {
   const txt = String(cell.f ?? cell.v ?? '').trim();
   const m = txt.match(/[1-5]/);
   return m ? Number(m[0]) : null;
-}
-
-function findColIdx(cols, keywords, fallback = -1) {
-  const labels = (cols || []).map(c => norm(c.label));
-  for (const kw of keywords) {
-    const idx = labels.findIndex(l => l.includes(kw));
-    if (idx >= 0) return idx;
-  }
-  return fallback;
-}
-
-async function fetchChatNotas(startISO, endISO, force = false) {
-  const bust = force ? `&_=${Date.now()}` : '';
-  const base = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEET_NAME)}`;
-
-  const metaRes = await fetch(`${base}&tq=${encodeURIComponent('select C limit 1')}${bust}`);
-  const dType = parseGviz(await metaRes.text()).cols?.[0]?.type || 'string';
-  const endNextISO = addDaysISO(endISO, 1);
-
-  let q = 'select *';
-  let serverFiltered = false;
-  if (dType === 'date') {
-    q = `select * where C >= date '${startISO}' and C <= date '${endISO}'`;
-    serverFiltered = true;
-  } else if (dType === 'datetime') {
-    q = `select * where C >= datetime '${startISO} 00:00:00' and C < datetime '${endNextISO} 00:00:00'`;
-    serverFiltered = true;
-  }
-
-  let table = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(q)}${bust}`)).text());
-  if (serverFiltered && !table.rows.length) {
-    const fb = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent('select * limit 15000')}${bust}`)).text());
-    if (fb.rows.length) table = fb;
-  }
-  return table;
 }
 
 function notaBadge(nota) {
@@ -99,7 +17,17 @@ function notaBadge(nota) {
   return '<span class="text-slate-500">—</span>';
 }
 
+let activeStopper = null;
+
+export function stopTicketsAvaliados() {
+  if (typeof activeStopper === 'function') {
+    activeStopper();
+    activeStopper = null;
+  }
+}
+
 export function initTicketsAvaliados({ container }) {
+  stopTicketsAvaliados();
   if (!container) return;
 
   const todayISO = toISO(new Date());
@@ -112,6 +40,14 @@ export function initTicketsAvaliados({ container }) {
     notaFilter: 'TODAS',
     search: '',
     records: []
+  };
+
+  let requestId = 0;
+  let disposed = false;
+
+  activeStopper = () => {
+    disposed = true;
+    requestId++;
   };
 
   container.innerHTML = `
@@ -251,19 +187,30 @@ export function initTicketsAvaliados({ container }) {
   }
 
   async function load(force = false) {
-    state.startISO = inpStart.value;
-    state.endISO = inpEnd.value;
-    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando tickets avaliados (${dayBR(state.startISO)} a ${dayBR(state.endISO)})...</div>`;
+    const startISO = inpStart.value;
+    const endISO = inpEnd.value;
+    const dateErr = validateDateRange(startISO, endISO);
+    if (dateErr) {
+      kpisEl.innerHTML = '';
+      bodyEl.innerHTML = `<div class="rounded-xl border border-amber-700 bg-amber-950/40 p-5 text-xs text-amber-200">${esc(dateErr)}</div>`;
+      return;
+    }
+
+    state.startISO = startISO;
+    state.endISO = endISO;
+    const myReq = ++requestId;
+    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando tickets avaliados (${dayBR(startISO)} a ${dayBR(endISO)})...</div>`;
 
     try {
-      const table = await fetchChatNotas(state.startISO, state.endISO, force);
-      const cols = table.cols || [];
+      const { table } = await fetchSheetSmart(SHEETS.chatNota, '*', 'C', 2, startISO, endISO, { force });
+      if (disposed || myReq !== requestId) return;
 
-      const idxAgente = findColIdx(cols, ['agente', 'atendente', 'analista', 'usuario', 'operador'], 0);
-      const idxData = findColIdx(cols, ['data', 'inicio', 'criacao', 'abertura'], 2);
-      const idxNota = findColIdx(cols, ['nota', 'avaliacao', 'estrela', 'csat'], 20);
-      const idxTicket = findColIdx(cols, ['protocolo', 'ticket', 'chamado', 'codigo', 'id'], 1);
-      const idxComent = findColIdx(cols, ['comentario', 'observacao', 'feedback', 'justificativa', 'mensagem'], -1);
+      const cols = table.cols || [];
+      const idxAgente = findHeaderIdx(cols, ['agente', 'atendente', 'analista', 'usuario', 'operador'], 0);
+      const idxData = findHeaderIdx(cols, ['data', 'inicio', 'criacao', 'abertura'], 2);
+      const idxNota = findHeaderIdx(cols, ['nota', 'avaliacao', 'estrela', 'csat'], 20);
+      const idxTicket = findHeaderIdx(cols, ['protocolo', 'ticket', 'chamado', 'codigo', 'id'], 1);
+      const idxComent = findHeaderIdx(cols, ['comentario', 'observacao', 'feedback', 'justificativa', 'mensagem'], -1);
 
       const records = [];
       const agentsSet = new Set();
@@ -271,7 +218,7 @@ export function initTicketsAvaliados({ container }) {
       (table.rows || []).forEach(r => {
         const dt = parseDate(r.c?.[idxData]);
         const iso = toISO(dt);
-        if (!iso || iso < state.startISO || iso > state.endISO) return;
+        if (!iso || iso < startISO || iso > endISO) return;
 
         const agente = cTxt(r, idxAgente);
         if (!agente || norm(agente) === 'bot service account') return;
@@ -302,6 +249,7 @@ export function initTicketsAvaliados({ container }) {
 
       renderTable();
     } catch (err) {
+      if (disposed || myReq !== requestId) return;
       kpisEl.innerHTML = '';
       bodyEl.innerHTML = `<div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200"><strong>Erro ao carregar Tickets Avaliados:</strong> ${esc(err.message)}</div>`;
     }

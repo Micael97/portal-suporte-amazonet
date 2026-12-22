@@ -79,16 +79,7 @@ const MANUALS = [
   }
 ].sort((a, b) => a.order - b.order);
 
-const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
-
-const norm = (str) => String(str || '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .replace(/\s+/g, ' ')
-  .trim();
+import { esc, norm } from './shared/utils.js';
 
 export function initPops(arg) {
   const container = (arg && arg.nodeType === 1) ? arg : arg?.container;

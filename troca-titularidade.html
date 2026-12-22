@@ -4,80 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MANUAL-SAC-02 — Guia de Troca de Titularidade | Amazonet</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-  <style>
-    * {
-      box-sizing: border-box;
-      -webkit-font-smoothing: antialiased;
-    }
-    html {
-      scroll-behavior: smooth;
-    }
-    html, body {
-      margin: 0;
-      padding: 0;
-      background-color: #02040a;
-      color: #e2e8f0;
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    }
-    body {
-      background-image:
-        radial-gradient(ellipse 65% 40% at 85% 0%, rgba(14, 165, 233, 0.16), transparent 70%),
-        radial-gradient(ellipse 55% 40% at 10% 100%, rgba(29, 78, 216, 0.16), transparent 70%);
-      min-height: 100vh;
-    }
-    .font-mono-code {
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-    .glass-box {
-      background: rgba(7, 16, 34, 0.86);
-      border: 1px solid rgba(56, 189, 248, 0.16);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-    }
-    .sub-box {
-      background: rgba(3, 9, 22, 0.78);
-      border: 1px solid rgba(148, 163, 184, 0.16);
-    }
-    .toc-link {
-      border-left: 2px solid transparent;
-      transition: all 0.15s ease;
-    }
-    .toc-link:hover {
-      background: rgba(14, 165, 233, 0.10);
-      color: #e0f2fe;
-    }
-    .toc-link.active {
-      background: rgba(14, 165, 233, 0.18);
-      border-left-color: #38bdf8;
-      color: #7dd3fc;
-      font-weight: 700;
-    }
-    .dark-input {
-      background-color: #040a18;
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      color: #f1f5f9;
-      border-radius: 0.5rem;
-    }
-    .dark-input:focus {
-      outline: none;
-      border-color: #38bdf8;
-      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
-    }
-    .dark-input option {
-      background-color: #061226;
-      color: #e2e8f0;
-    }
-    section[data-chapter] {
-      scroll-margin-top: 20px;
-    }
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: #02040a; }
-    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.48); }
-  </style>
+  <link rel="stylesheet" href="./shared/manual-common.css" />
 </head>
 <body class="p-3 sm:p-5">
   <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -117,7 +49,7 @@
     <main class="lg:col-span-9 space-y-6 pb-10">
 
       <!-- CAPA DO MANUAL -->
-      <header class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
+      <header id="top" class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
             Manual Operacional • MANUAL-SAC-02
@@ -271,7 +203,7 @@
           </div>
 
           <div class="sub-box rounded-xl p-4 space-y-2">
-            <div class="text-xs font-extrabold text-emerald-300 uppercase">Dados Obrigatórios — Novo Titular (8 itens)</div>
+            <div class="text-xs font-extrabold text-emerald-300 uppercase">Dados Obrigatórios — Novo Titular (9 itens)</div>
             <ul class="space-y-1 text-slate-300 list-disc pl-4">
               <li>Nome completo</li>
               <li>CPF (ou CNPJ, se migração para corporativo)</li>
@@ -553,7 +485,7 @@
             <tbody class="divide-y divide-slate-800/80 font-mono-code">
               <tr class="bg-slate-950/60">
                 <td class="py-2.5 px-3 font-sans text-slate-300">Status do Fechamento *</td>
-                <td class="py-2.5 px-3 font-bold text-emerald-300">Concluido</td>
+                <td class="py-2.5 px-3 font-bold text-emerald-300">Concluído</td>
               </tr>
               <tr class="bg-slate-900/40">
                 <td class="py-2.5 px-3 font-sans text-slate-300">Tipo de Atendimento *</td>
@@ -603,34 +535,34 @@
           <!-- Atual Titular -->
           <div class="sub-box rounded-xl p-4 space-y-2.5">
             <div class="text-xs font-extrabold text-sky-300 uppercase border-b border-slate-800 pb-1.5">1. Dados do Atual Titular</div>
-            <input id="m-atual-nome" type="text" placeholder="Nome completo do atual titular" class="dark-input w-full px-3 py-2 text-xs" />
+            <input id="m-atual-nome" type="text" aria-label="Nome completo do atual titular" placeholder="Nome completo do atual titular" class="dark-input w-full px-3 py-2 text-xs" />
             <div class="grid grid-cols-2 gap-2">
-              <input id="m-atual-cpf" type="text" placeholder="CPF" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
-              <input id="m-atual-rg" type="text" placeholder="RG" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
+              <input id="m-atual-cpf" type="text" aria-label="CPF do atual titular" placeholder="CPF" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
+              <input id="m-atual-rg" type="text" aria-label="RG do atual titular" placeholder="RG" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <input id="m-atual-dn" type="text" placeholder="Data Nasc. (DD/MM/AAAA)" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
-              <input id="m-atual-tel1" type="text" placeholder="Telefone 1 (válido)" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
+              <input id="m-atual-dn" type="text" aria-label="Data de nascimento do atual titular" placeholder="Data Nasc. (DD/MM/AAAA)" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
+              <input id="m-atual-tel1" type="text" aria-label="Telefone 1 do atual titular" placeholder="Telefone 1 (válido)" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
             </div>
-            <input id="m-atual-tel2" type="text" placeholder="Telefone 2 (válido p/ ligação)" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
+            <input id="m-atual-tel2" type="text" aria-label="Telefone 2 do atual titular" placeholder="Telefone 2 (válido p/ ligação)" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
           </div>
 
           <!-- Novo Titular -->
           <div class="sub-box rounded-xl p-4 space-y-2.5">
             <div class="text-xs font-extrabold text-emerald-300 uppercase border-b border-slate-800 pb-1.5">2. Dados do Novo Titular</div>
-            <input id="m-novo-nome" type="text" placeholder="Nome completo do novo titular" class="dark-input w-full px-3 py-2 text-xs" />
+            <input id="m-novo-nome" type="text" aria-label="Nome completo do novo titular" placeholder="Nome completo do novo titular" class="dark-input w-full px-3 py-2 text-xs" />
             <div class="grid grid-cols-3 gap-2">
-              <input id="m-novo-cpf" type="text" placeholder="CPF/CNPJ" class="dark-input w-full px-2.5 py-2 text-xs font-mono-code" />
-              <input id="m-novo-rg" type="text" placeholder="RG" class="dark-input w-full px-2.5 py-2 text-xs font-mono-code" />
-              <input id="m-novo-oe" type="text" placeholder="Órgão (PC)" class="dark-input w-full px-2.5 py-2 text-xs" />
+              <input id="m-novo-cpf" type="text" aria-label="CPF ou CNPJ do novo titular" placeholder="CPF/CNPJ" class="dark-input w-full px-2.5 py-2 text-xs font-mono-code" />
+              <input id="m-novo-rg" type="text" aria-label="RG do novo titular" placeholder="RG" class="dark-input w-full px-2.5 py-2 text-xs font-mono-code" />
+              <input id="m-novo-oe" type="text" aria-label="Órgão emissor do novo titular" placeholder="Órgão (PC)" class="dark-input w-full px-2.5 py-2 text-xs" />
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <input id="m-novo-dn" type="text" placeholder="Data Nasc. (DN)" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
-              <input id="m-novo-email" type="text" placeholder="E-mail do novo titular" class="dark-input w-full px-3 py-2 text-xs" />
+              <input id="m-novo-dn" type="text" aria-label="Data de nascimento do novo titular" placeholder="Data Nasc. (DN)" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
+              <input id="m-novo-email" type="text" aria-label="E-mail do novo titular" placeholder="E-mail do novo titular" class="dark-input w-full px-3 py-2 text-xs" />
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <input id="m-novo-tel1" type="text" placeholder="Contato 1" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
-              <input id="m-novo-tel2" type="text" placeholder="Contato 2" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
+              <input id="m-novo-tel1" type="text" aria-label="Contato 1 do novo titular" placeholder="Contato 1" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
+              <input id="m-novo-tel2" type="text" aria-label="Contato 2 do novo titular" placeholder="Contato 2" class="dark-input w-full px-3 py-2 text-xs font-mono-code" />
             </div>
           </div>
         </div>
@@ -643,7 +575,7 @@
               <option value="SIM">SIM (Não será necessário mudança de endereço)</option>
               <option value="NAO">NÃO (Haverá mudança de endereço — consultar Comercial)</option>
             </select>
-            <input id="m-end-novo" type="text" placeholder="Digite o novo endereço completo (com viabilidade confirmada)..."
+            <input id="m-end-novo" type="text" aria-label="Novo endereço completo" placeholder="Digite o novo endereço completo (com viabilidade confirmada)..."
               class="hidden dark-input w-full px-3 py-2 text-xs" />
           </div>
 
@@ -662,7 +594,7 @@
         <div class="space-y-1.5">
           <div class="flex items-center justify-between text-[11px] text-slate-400">
             <span class="font-bold uppercase tracking-wider">Prévia pronta para colar no Hubsoft</span>
-            <a href="#cap-1" class="text-sky-400 hover:text-sky-300 font-semibold">↑ Voltar ao topo</a>
+            <a href="#top" class="text-sky-400 hover:text-sky-300 font-semibold">↑ Voltar ao topo</a>
           </div>
           <textarea id="mask-preview" rows="16" readonly
             class="w-full bg-[#040812] text-emerald-300 font-mono-code text-xs p-3.5 rounded-xl border border-slate-700 resize-y focus:outline-none leading-relaxed"></textarea>
@@ -677,15 +609,8 @@
     ✓ Máscara SAC copiada!
   </div>
 
+  <script src="./shared/manual-common.js"></script>
   <script>
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      t.textContent = msg;
-      t.classList.remove('hidden');
-      clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
-    }
-
     function renderTriagemSimulator() {
       const sol = document.getElementById('sel-tri-solicitante').value;
       const fin = document.getElementById('sel-tri-fin-atual').value;
@@ -771,8 +696,8 @@
       const endNovo = endNovoInput.value.trim() || 'Informar endereço completo com viabilidade confirmada pelo Comercial';
 
       const obsEnd = endMesmo === 'SIM'
-        ? 'OBS: NÃO SERÁ NECESSÁRIO MUDANÇA DE ENDEREÇO:'
-        : `OBS: NECESSÁRIO MUDANÇA DE ENDEREÇO (NOVO ENDEREÇO: ${endNovo}):`;
+        ? 'OBS: NÃO SERÁ NECESSÁRIO MUDANÇA DE ENDEREÇO.'
+        : `OBS: NECESSÁRIO MUDANÇA DE ENDEREÇO (NOVO ENDEREÇO: ${endNovo}).`;
 
       const excecao = document.getElementById('m-excecao').value;
       const excMap = {
@@ -806,30 +731,9 @@ TEL 2: ${nTel2}`;
       document.getElementById('mask-preview').value = text;
     }
 
-    function initScrollSpy() {
-      const chapters = Array.from(document.querySelectorAll('section[data-chapter]'));
-      const links = Array.from(document.querySelectorAll('#toc-nav a[data-toc]'));
-      if (!chapters.length || !links.length) return;
-
-      const setActive = (id) => {
-        links.forEach(a => a.classList.toggle('active', a.dataset.toc === id));
-      };
-
-      const observer = new IntersectionObserver((entries) => {
-        const visible = entries
-          .filter(e => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length) setActive(visible[0].target.dataset.chapter);
-      }, { rootMargin: '-10% 0px -65% 0px', threshold: 0.05 });
-
-      chapters.forEach(sec => observer.observe(sec));
-      links.forEach(a => a.addEventListener('click', () => setActive(a.dataset.toc)));
-    }
-
     document.addEventListener('DOMContentLoaded', () => {
       renderTriagemSimulator();
       updateMaskPreview();
-      initScrollSpy();
 
       ['sel-tri-solicitante', 'sel-tri-fin-atual', 'sel-tri-cpf-novo', 'sel-tri-endereco'].forEach(id => {
         document.getElementById(id).addEventListener('change', renderTriagemSimulator);
@@ -850,8 +754,7 @@ TEL 2: ${nTel2}`;
       ];
       maskIds.forEach(id => {
         const el = document.getElementById(id);
-        el.addEventListener('input', updateMaskPreview);
-        el.addEventListener('change', updateMaskPreview);
+        el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', updateMaskPreview);
       });
 
       document.getElementById('btn-clear-mask').addEventListener('click', () => {
@@ -865,18 +768,14 @@ TEL 2: ${nTel2}`;
 
       document.getElementById('btn-copy-mask').addEventListener('click', () => {
         const ta = document.getElementById('mask-preview');
-        const done = () => showToast('✓ Máscara SAC copiada para o Hubsoft!');
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(ta.value).then(done).catch(() => {
-            ta.select();
-            document.execCommand('copy');
-            done();
-          });
-        } else {
-          ta.select();
-          document.execCommand('copy');
-          done();
-        }
+        const hasPlaceholders = ta.value.includes('[NOME DO') || ta.value.includes('000.000.000-00');
+        window.AMZManual.copyText(ta.value, () => {
+          if (hasPlaceholders) {
+            window.AMZManual.showToast('⚠ Máscara copiada, mas há campos de exemplo ainda não preenchidos!', true);
+          } else {
+            window.AMZManual.showToast('✓ Máscara SAC copiada para o Hubsoft!');
+          }
+        });
       });
     });
   </script>

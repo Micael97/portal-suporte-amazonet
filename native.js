@@ -185,37 +185,19 @@ const ALL_SECTORS = [
   'Lojas AM'
 ];
 
-const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
+import { esc, norm, copyText } from './shared/utils.js';
 
-const norm = (str) => String(str ?? '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .trim();
+let activeStopper = null;
 
-function copyText(text, onDone) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(onDone).catch(() => fallbackCopy(text, onDone));
-  } else {
-    fallbackCopy(text, onDone);
+export function stopNative() {
+  if (typeof activeStopper === 'function') {
+    activeStopper();
+    activeStopper = null;
   }
 }
 
-function fallbackCopy(text, cb) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  try { document.execCommand('copy'); } catch (_) {}
-  document.body.removeChild(ta);
-  cb();
-}
-
 export function initNative(container) {
+  stopNative();
   if (!container) return;
 
   const state = {
@@ -224,8 +206,10 @@ export function initNative(container) {
     onlyWithRamal: false
   };
 
+  let toastTimer = null;
+
   container.innerHTML = `
-    <div class="space-y-4 w-full max-w-full">
+    <div id="nat-root" class="space-y-4 w-full max-w-full">
       <!-- Cabeçalho -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -312,6 +296,7 @@ export function initNative(container) {
     </div>
   `;
 
+  const rootEl = container.querySelector('#nat-root');
   const searchInput = container.querySelector('#nat-search');
   const clearBtn = container.querySelector('#nat-clear-search');
   const onlyRamalChk = container.querySelector('#nat-only-ramal');
@@ -323,8 +308,8 @@ export function initNative(container) {
   function showToast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.remove('hidden');
-    clearTimeout(window.__natToastTimer);
-    window.__natToastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2000);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2000);
   }
 
   function render() {
@@ -431,13 +416,18 @@ export function initNative(container) {
     }
   });
 
-  container.addEventListener('click', (e) => {
+  rootEl.addEventListener('click', (e) => {
     const btn = e.target.closest('.nat-copy-btn');
     if (!btn) return;
     const ramal = btn.dataset.copyRamal;
     const label = btn.dataset.copyLabel;
     copyText(ramal, () => showToast(`✓ Ramal ${ramal} (${label}) copiado!`));
   });
+
+  activeStopper = () => {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+  };
 
   render();
 }

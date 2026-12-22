@@ -7,232 +7,43 @@ import {
   deleteField,
   arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-const MONTHS_CONFIG_DOC_ID = '_config_meses';
-
-const BASE_MONTHS = [
-  { key: '2026-12', visibleNow: true },
-  { key: '2026-11', visibleNow: true }
-];
-
-const FIXED_HOLIDAYS = new Set([
-  '01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'
-]);
-
-const DOW_LETTERS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-const MONTH_SHORT = { 0: 'Jan', 1: 'Fev', 2: 'Mar', 3: 'Abr', 4: 'Mai', 5: 'Jun', 6: 'Jul', 7: 'Ago', 8: 'Set', 9: 'Out', 10: 'Nov', 11: 'Dez' };
-const MONTH_FULL = { 0: 'Janeiro', 1: 'Fevereiro', 2: 'Março', 3: 'Abril', 4: 'Maio', 5: 'Junho', 6: 'Julho', 7: 'Agosto', 8: 'Setembro', 9: 'Outubro', 10: 'Novembro', 11: 'Dezembro' };
+import { esc, norm, fmtDateTimeBR } from './shared/utils.js';
+import {
+  MONTHS_CONFIG_DOC_ID,
+  BASE_MONTHS,
+  MONTH_SHORT,
+  MONTH_FULL,
+  MAX_FEMALE_SUNDAYS_PER_COMPETENCE,
+  SHIFT_HOURS,
+  CODE_LABELS,
+  SECTORS,
+  DEFAULT_SCHEDULES,
+  getCurrentYM,
+  getNextYM,
+  buildMonthCfg,
+  formatMonthOptionLabel,
+  getNextCode,
+  getAdjacentMonthInfo,
+  buildMonthDays,
+  getWeekRanges,
+  gridUsesExplicitE,
+  evaluateFemaleSundayViolations
+} from './shared/escala-data.js';
+import {
+  ensureXLSX,
+  parseDelimitedText,
+  fillImportedGridWithE,
+  mapRowsToSchedule,
+  buildScheduleCSV
+} from './shared/escala-io.js';
 
 const HEARTBEAT_MS = 25000;
 const LOCK_TIMEOUT_MS = 90000;
 const OBSERVER_TIMEOUT_MS = 120000;
 const MAX_APPROVED_HISTORY = 200;
-const MAX_FEMALE_SUNDAYS_PER_COMPETENCE = 2;
-
-const SHIFT_HOURS = {
-  M: '07:00 às 16:24',
-  Inter: '09:00 às 18:24',
-  N: '12:36 às 22:00',
-  'N→Inter': '12:36–22:00 (até 14/12) / 09:00–18:24 (15/12+)',
-  M1: '07:00 às 13:20',
-  M2: '08:00 às 14:20',
-  Inter1: '12:00 às 18:20',
-  Inter2: '12:40 às 19:00',
-  N1: '14:00 às 20:20',
-  Madrugada: '00:00 às 06:20',
-  Comercial: '08:00 às 18:00'
-};
-
-const CODE_LABELS = {
-  '': 'Vazio',
-  E: 'E (Escalado)',
-  F: 'F (Folga)',
-  HE: 'HE (Hora Extra)',
-  FE: 'FE (Feriado)',
-  FER: 'FER (Férias)'
-};
-
-const SECTORS = {
-  helpdesk: {
-    label: 'Helpdesk',
-    headerTitle: 'RELACIONAMENTO AO CLIENTE — SANTARÉM PA',
-    regime: 'BASE 5x2',
-    shifts: ['M', 'Inter', 'N'],
-    hasTeam: true,
-    staff: [
-      { id: 'hd1', team: '01', turno: 'M', name: 'Lucas Mota Bentes', gender: 'M' },
-      { id: 'hd2', team: '01', turno: 'Inter', name: 'Iane Brito de Azevedo', gender: 'F' },
-      { id: 'hd3', team: '01', turno: 'N', name: 'Rodolfo Tavares da Silva', gender: 'M' },
-      { id: 'hd4', team: '01', turno: 'N', name: 'Luis Henrique Leal Amaral', gender: 'M' },
-      { id: 'hd5', team: '01', turno: 'N', name: 'Giovanna Seixas Galvao', gender: 'F' },
-      { id: 'hd6', team: '02', turno: 'M', name: 'Murilo Marinho Costa', gender: 'M' },
-      { id: 'hd7', team: '02', turno: 'Inter', name: 'Matheus de Medeiros Tavares', gender: 'M' },
-      { id: 'hd8', team: '02→01', turno: 'N→Inter', name: 'Domingos Azevedo Farias', gender: 'M' },
-      { id: 'hd9', team: '02', turno: 'N', name: 'Juan Victor Sousa dos Santos', gender: 'M' },
-      { id: 'hd10', team: '02', turno: 'N', name: 'Jesue Rebelo Da Silva', gender: 'M' }
-    ]
-  },
-  teleoperadores: {
-    label: 'Teleoperadores',
-    headerTitle: 'RELACIONAMENTO AO CLIENTE — SANTARÉM PA',
-    regime: 'BASE 5x2',
-    shifts: ['M1', 'M2', 'Inter1', 'Inter2', 'N1', 'Madrugada'],
-    hasTeam: false,
-    staff: [
-      { id: 'tp1', turno: 'Madrugada', name: 'Lucas Lobato da Fonseca', gender: 'M' },
-      { id: 'tp2', turno: 'M1', name: 'Antonio David Palheta de Freitas', gender: 'M' },
-      { id: 'tp3', turno: 'M2', name: 'Matheus Jovino da Costa Rodrigues', gender: 'M' },
-      { id: 'tp4', turno: 'M2', name: 'Evely da Silva Castro', gender: 'F' },
-      { id: 'tp5', turno: 'Inter2', name: 'Jean Batista Silva', gender: 'M' },
-      { id: 'tp6', turno: 'N1', name: 'Vitoria Nogueira da Silva', gender: 'F' }
-    ]
-  },
-  sucesso_cliente: {
-    label: 'Sucesso do Cliente',
-    headerTitle: 'SUCESSO DO CLIENTE — SANTARÉM PA',
-    regime: 'HORÁRIO COMERCIAL (08:00–18:00)',
-    shifts: ['Comercial'],
-    hasTeam: false,
-    staff: [
-      { id: 'cs1', turno: 'Comercial', name: 'Adria Tamiles Lima Paulo', aliases: ['Adria Paulo', 'Adria'], gender: 'F' },
-      { id: 'cs2', turno: 'Comercial', name: 'Geraldo Figueira dos Santos', aliases: ['Geraldo'], gender: 'M' },
-      { id: 'cs3', turno: 'Comercial', name: 'Gisele Paz Alves', aliases: ['Gisele Paz', 'Gisele'], gender: 'F' },
-      { id: 'cs4', turno: 'Comercial', name: 'José Neto Lemos Nascimento', aliases: ['Neto Nascimento', 'Jose Neto', 'Neto'], gender: 'M' },
-      { id: 'cs5', turno: 'Comercial', name: 'Phelipe Cunha Moreira', aliases: ['Phelipe Moreira', 'Phelipe'], gender: 'M' },
-      { id: 'cs6', turno: 'Comercial', name: 'Raíssa Victória Palheta de Freitas', aliases: ['Raissa', 'Raissa Victoria'], gender: 'F' },
-      { id: 'cs7', turno: 'Comercial', name: 'Rosenilda Vieira Lima', aliases: ['Rosenilda'], gender: 'F' }
-    ]
-  },
-  lideranca: {
-    label: 'Liderança',
-    headerTitle: 'LIDERANÇA — SANTARÉM PA',
-    regime: 'BASE 5x2',
-    shifts: ['M', 'N', 'Comercial'],
-    hasTeam: false,
-    staff: [
-      { id: 'ld1', turno: 'M', name: 'Micael Alexander', aliases: ['Micael'], gender: 'M' },
-      { id: 'ld2', turno: 'N', name: 'Leonardo Sarmento', aliases: ['Leonardo'], gender: 'M' },
-      { id: 'ld3', turno: 'Comercial', name: 'Lucas Gabriel Vieira Batisa', aliases: ['Lucas Gabriel', 'Lucas Batista'], gender: 'M' }
-    ]
-  }
-};
-
-function getCurrentYM() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function getNextYM(baseKey = getCurrentYM()) {
-  const [y, m] = String(baseKey).split('-').map(Number);
-  const dt = new Date(y, (m || 1), 1);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function buildMonthCfg(key, visibleNow = false) {
-  const m = String(key || '').match(/^(\d{4})-(\d{2})$/);
-  if (!m) return null;
-  const year = parseInt(m[1], 10);
-  const monthIdx = parseInt(m[2], 10) - 1;
-  if (monthIdx < 0 || monthIdx > 11) return null;
-  const daysCount = new Date(year, monthIdx + 1, 0).getDate();
-  return {
-    key,
-    year,
-    month: monthIdx,
-    daysCount,
-    visibleNow: Boolean(visibleNow),
-    baseLabel: `${MONTH_FULL[monthIdx]} ${year}`
-  };
-}
-
-function formatMonthOptionLabel(mCfg, isLeaderView) {
-  const curYM = getCurrentYM();
-  if (mCfg.key === curYM) return `${mCfg.baseLabel} (Atual)`;
-  if (mCfg.key < curYM) return `${mCfg.baseLabel} (Histórico)`;
-  if (isLeaderView) {
-    return mCfg.visibleNow
-      ? `${mCfg.baseLabel} (Liberado p/ Operadores)`
-      : `${mCfg.baseLabel} (Em aprovação — Oculto)`;
-  }
-  return mCfg.baseLabel;
-}
-
-function makeRange(start, end, code) {
-  const obj = {};
-  for (let d = start; d <= end; d++) obj[String(d).padStart(2, '0')] = code;
-  return obj;
-}
-
-function fillDefaultWithE(scheduleMap, daysCount) {
-  const filled = {};
-  Object.entries(scheduleMap).forEach(([staffId, overrides]) => {
-    filled[staffId] = {};
-    for (let d = 1; d <= daysCount; d++) {
-      const dk = String(d).padStart(2, '0');
-      filled[staffId][dk] = overrides[dk] || 'E';
-    }
-  });
-  return filled;
-}
-
-const DEFAULT_SCHEDULES = {
-  '2026-12_helpdesk': fillDefaultWithE({
-    hd1: { '06': 'F', '07': 'F', '13': 'F', '18': 'F', '20': 'F', '21': 'F', '25': 'F', '28': 'F' },
-    hd2: { '01': 'F', '06': 'F', '10': 'F', '13': 'F', ...makeRange(15, 31, 'FER') },
-    hd3: { '03': 'F', '06': 'F', '07': 'F', '11': 'F', '13': 'F', ...makeRange(15, 31, 'FER') },
-    hd4: { '02': 'F', '06': 'F', '12': 'F', '13': 'F', '15': 'F', '20': 'F', '22': 'F', '31': 'F' },
-    hd5: { '04': 'F', '06': 'F', '10': 'F', '13': 'F', '17': 'F', '20': 'F', '21': 'F', '23': 'F' },
-    hd6: { '01': 'F', '05': 'F', '11': 'F', '13': 'F', '14': 'F', '18': 'F', '22': 'F', '27': 'F', '29': 'F' },
-    hd7: { '02': 'F', '03': 'F', '08': 'F', '13': 'F', '15': 'F', '19': 'F', '23': 'F', '27': 'F', '30': 'F' },
-    hd8: { '04': 'F', '10': 'F', '13': 'F', '17': 'F', '20': 'F', '24': 'F', '29': 'F' },
-    hd9: { '01': 'F', '05': 'F', '11': 'F', '13': 'F', '15': 'F', '19': 'F', '22': 'F', '27': 'F', '28': 'F' },
-    hd10: { '02': 'F', '03': 'F', '10': 'F', '13': 'F', '16': 'F', '19': 'F', '23': 'F', '27': 'F', '31': 'F' }
-  }, 31),
-  '2026-12_teleoperadores': fillDefaultWithE({
-    tp1: { '06': 'F', '08': 'HE', '13': 'F', '16': 'F', '20': 'F', ...makeRange(22, 31, 'FER') },
-    tp2: { '06': 'F', '08': 'HE', '13': 'F', ...makeRange(15, 31, 'FER') },
-    tp3: { '06': 'F', '08': 'HE', '13': 'F', '15': 'F', '20': 'F', '21': 'F', '25': 'HE', '27': 'F', '30': 'F' },
-    tp4: { '06': 'F', '08': 'HE', '13': 'F', '16': 'F', '20': 'F', '23': 'F', '25': 'HE', '27': 'F', '31': 'F' },
-    tp5: { '06': 'F', '08': 'HE', '13': 'F', '18': 'F', '20': 'F', '25': 'HE', '26': 'F', '27': 'F', '29': 'F' },
-    tp6: { '06': 'F', '08': 'HE', '13': 'F', '19': 'F', '20': 'F', '22': 'F', '25': 'HE', '27': 'F', '28': 'F' }
-  }, 31)
-};
 
 function cloneObj(obj) {
   return JSON.parse(JSON.stringify(obj || {}));
-}
-
-function getNextCode(currentCode) {
-  const c = String(currentCode || '').trim().toUpperCase();
-  if (!c) return 'E';
-  if (c === 'E') return 'F';
-  if (c === 'F') return 'HE';
-  if (c === 'HE') return 'FE';
-  if (c === 'FE') return 'FER';
-  if (c === 'FER' || c === 'FR') return '';
-  return '';
-}
-
-const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
-
-const norm = (str) => String(str ?? '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .replace(/\s+/g, ' ')
-  .trim();
-
-function fmtDateTimeBR(iso) {
-  if (!iso) return '—';
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return '—';
-  const d = String(dt.getDate()).padStart(2, '0');
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const mm = String(dt.getMinutes()).padStart(2, '0');
-  return `${d}/${m} às ${hh}:${mm}`;
 }
 
 function getFallbackUid() {
@@ -252,448 +63,13 @@ function safeMapKey(uid) {
   return String(uid || '').replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
-function getGoogleWeekNumber(year, month, day) {
-  const startUTC = Date.UTC(year, 0, 1);
-  const currentUTC = Date.UTC(year, month, day);
-  const dayOfYear = Math.floor((currentUTC - startUTC) / 86400000) + 1;
-  const jan1Dow = new Date(year, 0, 1).getDay();
-  return Math.floor((dayOfYear - 1 + jan1Dow) / 7) + 1;
-}
-
-function getAdjacentMonthInfo(year, month, delta) {
-  const dt = new Date(year, month + delta, 1);
-  const y = dt.getFullYear();
-  const m = dt.getMonth();
-  const daysCount = new Date(y, m + 1, 0).getDate();
-  return {
-    key: `${y}-${String(m + 1).padStart(2, '0')}`,
-    year: y,
-    month: m,
-    daysCount
-  };
-}
-
-function buildMonthDays(monthCfg) {
-  const days = [];
-  for (let d = 1; d <= monthCfg.daysCount; d++) {
-    const dt = new Date(monthCfg.year, monthCfg.month, d);
-    const dowIdx = dt.getDay();
-    const mmdd = `${String(monthCfg.month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    days.push({
-      key: String(d).padStart(2, '0'),
-      d: String(d),
-      dow: DOW_LETTERS[dowIdx],
-      dowIdx,
-      weekNum: getGoogleWeekNumber(monthCfg.year, monthCfg.month, d),
-      m: MONTH_SHORT[monthCfg.month],
-      red: dowIdx === 0 || FIXED_HOLIDAYS.has(mmdd),
-      seventh: d % 7 === 0
-    });
-  }
-  return days;
-}
-
-function evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, neighborGrids) {
-  const prevInfo = getAdjacentMonthInfo(monthCfg.year, monthCfg.month, -1);
-  const nextInfo = getAdjacentMonthInfo(monthCfg.year, monthCfg.month, +1);
-
-  const prevGrid = neighborGrids?.prev || {};
-  const nextGrid = neighborGrids?.next || {};
-
-  const comp1Label = `21/${String(prevInfo.month + 1).padStart(2, '0')} a 20/${String(monthCfg.month + 1).padStart(2, '0')}`;
-  const comp2Label = `21/${String(monthCfg.month + 1).padStart(2, '0')} a 20/${String(nextInfo.month + 1).padStart(2, '0')}`;
-
-  const violations = [];
-  const violatedCells = {};
-  const violatedStaff = {};
-
-  const collectWorkedSundays = (gridObj, staffId, y, m, startD, endD, isCurrentMonth) => {
-    const pSched = (gridObj && gridObj[staffId]) || {};
-    const list = [];
-    for (let d = startD; d <= endD; d++) {
-      if (new Date(y, m, d).getDay() !== 0) continue;
-      const dk = String(d).padStart(2, '0');
-      if (pSched[dk] === 'E') {
-        list.push({
-          dayKey: dk,
-          dateLabel: `${dk}/${String(m + 1).padStart(2, '0')}`,
-          isCurrentMonth
-        });
-      }
-    }
-    return list;
-  };
-
-  sectorCfg.staff.forEach(person => {
-    if (person.gender !== 'F') return;
-
-    const c1Prev = collectWorkedSundays(prevGrid, person.id, prevInfo.year, prevInfo.month, 21, prevInfo.daysCount, false);
-    const c1Curr = collectWorkedSundays(activeGrid, person.id, monthCfg.year, monthCfg.month, 1, Math.min(20, monthCfg.daysCount), true);
-    const c1All = [...c1Prev, ...c1Curr];
-
-    if (c1All.length > MAX_FEMALE_SUNDAYS_PER_COMPETENCE) {
-      const detail = {
-        staffId: person.id,
-        staffName: person.name,
-        compLabel: comp1Label,
-        count: c1All.length,
-        dates: c1All.map(x => x.dateLabel)
-      };
-      violations.push(detail);
-      if (!violatedStaff[person.id]) violatedStaff[person.id] = [];
-      violatedStaff[person.id].push(detail);
-      c1Curr.forEach(item => {
-        violatedCells[`${person.id}_${item.dayKey}`] =
-          `Regra Violada: ${c1All.length} domingos (E) na competência ${comp1Label} (${detail.dates.join(', ')}). Limite: ${MAX_FEMALE_SUNDAYS_PER_COMPETENCE}.`;
-      });
-    }
-
-    const c2Curr = collectWorkedSundays(activeGrid, person.id, monthCfg.year, monthCfg.month, 21, monthCfg.daysCount, true);
-    const c2Next = collectWorkedSundays(nextGrid, person.id, nextInfo.year, nextInfo.month, 1, Math.min(20, nextInfo.daysCount), false);
-    const c2All = [...c2Curr, ...c2Next];
-
-    if (c2All.length > MAX_FEMALE_SUNDAYS_PER_COMPETENCE) {
-      const detail = {
-        staffId: person.id,
-        staffName: person.name,
-        compLabel: comp2Label,
-        count: c2All.length,
-        dates: c2All.map(x => x.dateLabel)
-      };
-      violations.push(detail);
-      if (!violatedStaff[person.id]) violatedStaff[person.id] = [];
-      violatedStaff[person.id].push(detail);
-      c2Curr.forEach(item => {
-        violatedCells[`${person.id}_${item.dayKey}`] =
-          `Regra Violada: ${c2All.length} domingos (E) na competência ${comp2Label} (${detail.dates.join(', ')}). Limite: ${MAX_FEMALE_SUNDAYS_PER_COMPETENCE}.`;
-      });
-    }
-  });
-
-  return { violations, violatedCells, violatedStaff };
-}
-
-function getWeekRanges(days) {
-  const ranges = [];
-  let start = 0;
-  for (let i = 0; i < days.length; i++) {
-    if (days[i].dowIdx === 6 || i === days.length - 1) {
-      const wNum = days[start].weekNum;
-      ranges.push({
-        id: `w${wNum}`,
-        label: `Sem ${wNum} (${days[start].key}–${days[i].key})`,
-        days: days.slice(start, i + 1)
-      });
-      start = i + 1;
-    }
-  }
-  return ranges;
-}
-
-function parseDelimitedText(text) {
-  const firstLine = (text.split(/\r?\n/).find(l => l.trim()) || '');
-  const sep = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';'
-    : (firstLine.match(/\t/g) || []).length > 2 ? '\t' : ',';
-
-  const rows = [];
-  let row = [], field = '', inQuotes = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i], next = text[i + 1];
-    if (inQuotes) {
-      if (ch === '"' && next === '"') { field += '"'; i++; }
-      else if (ch === '"') inQuotes = false;
-      else field += ch;
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === sep) {
-      row.push(field.trim()); field = '';
-    } else if (ch === '\r' || ch === '\n') {
-      if (ch === '\r' && next === '\n') i++;
-      row.push(field.trim());
-      if (row.some(c => c !== '')) rows.push(row);
-      row = []; field = '';
-    } else {
-      field += ch;
-    }
-  }
-  if (field !== '' || row.length) {
-    row.push(field.trim());
-    if (row.some(c => c !== '')) rows.push(row);
-  }
-  return rows;
-}
-
-async function ensureXLSX() {
-  if (window.XLSX) return window.XLSX;
-  await new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.full.min.js';
-    s.onload = resolve;
-    s.onerror = () => reject(new Error('Falha ao carregar leitor de Excel (SheetJS).'));
-    document.head.appendChild(s);
-  });
-  return window.XLSX;
-}
-
-function normalizeScheduleCode(raw) {
-  const v = norm(raw).toUpperCase();
-  if (!v) return '';
-  if (v === 'E' || v === 'ESC' || v === 'ESCALADO') return 'E';
-  if (v === 'F' || v === 'FOLGA') return 'F';
-  if (v === 'HE' || v.includes('EXTRA')) return 'HE';
-  if (v === 'FE' || v.includes('FERIADO')) return 'FE';
-  if (v === 'FER' || v === 'FR' || v.includes('FERIA')) return 'FER';
-  return '';
-}
-
-function extractVacationDays(raw) {
-  const v = norm(raw);
-  if (!v.includes('feria')) return 0;
-  const m = v.match(/(\d{1,2})\s*dia/);
-  return m ? parseInt(m[1], 10) : 1;
-}
-
-function fillImportedGridWithE(rawGrid, staffList, monthCfg) {
-  const validStaffIds = new Set(staffList.map(p => p.id));
-  const out = {};
-  Object.entries(rawGrid || {}).forEach(([staffId, dayMap]) => {
-    if (!validStaffIds.has(staffId) || !dayMap || typeof dayMap !== 'object') return;
-    out[staffId] = {};
-    for (let d = 1; d <= monthCfg.daysCount; d++) {
-      const dk = String(d).padStart(2, '0');
-      const rawVal = dayMap[dk] ?? dayMap[String(d)] ?? '';
-      const code = normalizeScheduleCode(rawVal);
-      out[staffId][dk] = code || 'E';
-    }
-  });
-  return out;
-}
-
-function selectBestMonthSegment(headerRow, dowRow, titleRow, monthCfg) {
-  const cells = [];
-  (headerRow || []).forEach((cell, cIdx) => {
-    const m = String(cell ?? '').trim().match(/^0?([1-9]|[12]\d|3[01])$/);
-    if (m) cells.push({ cIdx, dayNum: parseInt(m[1], 10) });
-  });
-  if (cells.length < 5) return null;
-
-  const segments = [];
-  let cur = [];
-  cells.forEach(item => {
-    if (cur.length && item.dayNum <= cur[cur.length - 1].dayNum) {
-      segments.push(cur);
-      cur = [];
-    }
-    cur.push(item);
-  });
-  if (cur.length) segments.push(cur);
-
-  const targetMonthName = norm(MONTH_FULL[monthCfg.month] || '');
-  let bestSeg = null;
-  let bestScore = -Infinity;
-
-  segments.forEach(seg => {
-    const validSeg = seg.filter(item => item.dayNum >= 1 && item.dayNum <= monthCfg.daysCount);
-    if (validSeg.length < 5) return;
-
-    let dowMatches = 0;
-    let dowTotal = 0;
-    validSeg.forEach(({ cIdx, dayNum }) => {
-      const lbl = dowRow && cIdx < dowRow.length ? norm(dowRow[cIdx]).toUpperCase() : '';
-      if (['D', 'S', 'T', 'Q'].includes(lbl)) {
-        dowTotal++;
-        const expected = DOW_LETTERS[new Date(monthCfg.year, monthCfg.month, dayNum).getDay()];
-        if (lbl === expected) dowMatches++;
-      }
-    });
-
-    let score = validSeg.length * 2;
-    if (dowTotal > 0) {
-      if (dowMatches === dowTotal) {
-        score += 100 + dowMatches * 5;
-      } else {
-        score -= (dowTotal - dowMatches) * 30;
-      }
-    } else if (titleRow && targetMonthName) {
-      const minCol = validSeg[0].cIdx;
-      const maxCol = validSeg[validSeg.length - 1].cIdx;
-      const hasTitleMatch = titleRow.some((txt, idx) =>
-        idx >= Math.max(0, minCol - 2) && idx <= maxCol && norm(txt).includes(targetMonthName)
-      );
-      if (hasTitleMatch) score += 50;
-    }
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestSeg = validSeg;
-    }
-  });
-
-  if (!bestSeg || bestScore < 0) return null;
-
-  const dayColMap = {};
-  bestSeg.forEach(({ cIdx, dayNum }) => {
-    dayColMap[dayNum] = cIdx;
-  });
-  return dayColMap;
-}
-
-function findMatchingStaffInRow(rowNormCells, staffList) {
-  const candidateCells = rowNormCells.filter(c => c && c.length >= 4 && !/^\d+$/.test(c));
-  if (!candidateCells.length) return null;
-
-  for (const person of staffList) {
-    const exactTargets = [norm(person.name), ...(person.aliases || []).map(norm)].filter(Boolean);
-    if (candidateCells.some(c => exactTargets.includes(c))) {
-      return person;
-    }
-  }
-
-  for (const cell of candidateCells) {
-    const cellTokens = cell.split(' ').filter(t => t.length >= 3);
-    if (!cellTokens.length) continue;
-
-    const matches = staffList.filter(person => {
-      const nameTokens = norm(person.name).split(' ').filter(Boolean);
-      return cellTokens.every(ct => nameTokens.includes(ct));
-    });
-
-    if (matches.length === 1) {
-      return matches[0];
-    }
-  }
-
-  return null;
-}
-
-function mapRowsToSchedule(rows, staffList, monthCfg) {
-  const headerMaps = new Map();
-
-  for (let i = 0; i < rows.length; i++) {
-    const dowRow = i + 1 < rows.length ? rows[i + 1] : null;
-    const titleRow = i > 0 ? rows[i - 1] : null;
-    const dayColMap = selectBestMonthSegment(rows[i], dowRow, titleRow, monthCfg);
-    if (dayColMap) {
-      headerMaps.set(i, dayColMap);
-    }
-  }
-
-  if (!headerMaps.size) {
-    throw new Error(
-      `Não encontrei no arquivo colunas compatíveis com o calendário de ${MONTH_FULL[monthCfg.month]} de ${monthCfg.year}.`
-    );
-  }
-
-  const newGrid = {};
-  const matchedIds = new Set();
-  let activeDayMap = null;
-  let minDaySeen = Infinity;
-  let maxDaySeen = 0;
-
-  for (let i = 0; i < rows.length; i++) {
-    if (headerMaps.has(i)) {
-      activeDayMap = headerMaps.get(i);
-      continue;
-    }
-    if (!activeDayMap) continue;
-
-    const r = rows[i];
-    const rowNormCells = r.map(norm);
-    const person = findMatchingStaffInRow(rowNormCells, staffList);
-    if (!person) continue;
-
-    matchedIds.add(person.id);
-    if (!newGrid[person.id]) newGrid[person.id] = {};
-
-    const sortedDays = Object.entries(activeDayMap)
-      .map(([d, cIdx]) => [parseInt(d, 10), cIdx])
-      .filter(([d]) => d >= 1 && d <= monthCfg.daysCount)
-      .sort((a, b) => a[0] - b[0]);
-
-    if (sortedDays.length) {
-      minDaySeen = Math.min(minDaySeen, sortedDays[0][0]);
-      maxDaySeen = Math.max(maxDaySeen, sortedDays[sortedDays.length - 1][0]);
-    }
-
-    let vacRemain = 0;
-    sortedDays.forEach(([dayNum, colIdx]) => {
-      const rawVal = colIdx < r.length ? r[colIdx] : '';
-      const code = normalizeScheduleCode(rawVal);
-      const dk = String(dayNum).padStart(2, '0');
-
-      if (code === 'FER') {
-        newGrid[person.id][dk] = 'FER';
-        const vDays = extractVacationDays(rawVal);
-        if (vDays > 1) vacRemain = vDays - 1;
-      } else if (code) {
-        newGrid[person.id][dk] = code;
-        vacRemain = 0;
-      } else if (vacRemain > 0) {
-        if (!String(rawVal ?? '').trim()) {
-          newGrid[person.id][dk] = 'FER';
-          vacRemain--;
-        } else {
-          vacRemain = 0;
-        }
-      } else {
-        newGrid[person.id][dk] = 'E';
-      }
-    });
-  }
-
-  if (!matchedIds.size) {
-    throw new Error('Nenhum colaborador deste setor foi identificado no arquivo enviado.');
-  }
-
-  const normalizedGrid = fillImportedGridWithE(newGrid, staffList, monthCfg);
-  const dayRangeLabel = minDaySeen <= maxDaySeen
-    ? `dias ${String(minDaySeen).padStart(2, '0')} a ${String(maxDaySeen).padStart(2, '0')}`
-    : '';
-
-  return { grid: normalizedGrid, matchedStaff: matchedIds.size, dayRangeLabel };
-}
-
-function csvCell(val) {
-  const s = String(val ?? '');
-  if (/[;"\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
-}
-
-function buildScheduleCSV(sectorCfg, monthCfg, grid) {
-  const days = buildMonthDays(monthCfg);
-  const hasExplicitE = Object.values(grid || {}).some(r => Object.values(r || {}).includes('E'));
-
-  const header1 = [];
-  const header2 = [];
-  if (sectorCfg.hasTeam) { header1.push('Equipe'); header2.push(''); }
-  header1.push('Turno', 'Colaborador', ...days.map(d => d.key));
-  header2.push('', `${MONTH_FULL[monthCfg.month]} ${monthCfg.year}`, ...days.map(d => d.dow));
-
-  const lines = [
-    header1.map(csvCell).join(';'),
-    header2.map(csvCell).join(';')
-  ];
-
-  sectorCfg.staff.forEach(person => {
-    const pSched = grid[person.id] || {};
-    const row = [];
-    if (sectorCfg.hasTeam) row.push(person.team || '');
-    row.push(person.turno || '', person.name || '');
-
-    days.forEach(d => {
-      const raw = pSched[d.key] || '';
-      const exportVal = (!raw && !hasExplicitE) ? 'E' : raw;
-      row.push(exportVal);
-    });
-
-    lines.push(row.map(csvCell).join(';'));
-  });
-
-  return '\uFEFF' + lines.join('\r\n');
-}
-
-function gridUsesExplicitE(grid) {
-  return Object.values(grid || {}).some(row => Object.values(row || {}).includes('E'));
+function getCellBadgeClasses(code) {
+  if (code === 'E') return 'bg-emerald-500/20 text-emerald-300 font-extrabold';
+  if (code === 'F') return 'bg-rose-500/20 text-rose-300 font-extrabold';
+  if (code === 'HE') return 'bg-amber-500/20 text-amber-300 font-extrabold';
+  if (code === 'FE') return 'bg-blue-500/20 text-blue-300 font-extrabold';
+  if (code === 'FER') return 'bg-purple-500/25 text-purple-200 font-extrabold';
+  return 'bg-slate-950/40 text-slate-600';
 }
 
 let activeStopper = null;
@@ -734,6 +110,12 @@ export function initEscalaHelpdesk({
     ? normalizedSector
     : 'helpdesk';
 
+  const initialMonths = BASE_MONTHS.map(m => buildMonthCfg(m.key, m.visibleNow)).filter(Boolean);
+  const currentYM = getCurrentYM();
+  const initialMonthKey = initialMonths.some(m => m.key === currentYM)
+    ? currentYM
+    : (initialMonths[0]?.key || currentYM);
+
   let unsubSnapshot = null;
   let unsubMonths = null;
   let heartbeatTimer = null;
@@ -744,8 +126,8 @@ export function initEscalaHelpdesk({
 
   const state = {
     sector: initialSector,
-    monthsList: BASE_MONTHS.map(m => buildMonthCfg(m.key, m.visibleNow)).filter(Boolean),
-    monthKey: '2026-12',
+    monthsList: initialMonths,
+    monthKey: initialMonthKey,
     periodFilter: 'all',
     search: '',
     codeFilter: null,
@@ -773,22 +155,12 @@ export function initEscalaHelpdesk({
 
   container.innerHTML = `
     <div class="space-y-3 w-full max-w-full overflow-x-hidden">
-      <!-- Banner de Mês Futuro (visibilidade p/ operadores — somente Liderança) -->
       <div id="esc-future-month-bar" class="hidden rounded-xl border border-indigo-500/45 bg-indigo-950/40 px-4 py-2.5 text-xs text-indigo-100 flex flex-wrap items-center justify-between gap-2"></div>
-
-      <!-- Banner de Em Produção / Manutenção (somente Operadores) -->
       <div id="esc-prod-banner" class="hidden rounded-xl border border-amber-400/50 bg-amber-950/50 px-4 py-3 text-xs text-amber-100"></div>
-
-      <!-- Notificação para Agentes após aprovação -->
       <div id="esc-agent-notice" class="hidden rounded-xl border border-sky-500/45 bg-sky-950/50 px-4 py-3 text-xs text-sky-100 flex flex-wrap items-center justify-between gap-3"></div>
-
-      <!-- Notificação ao vivo de edição / trava / convite / manutenção (somente Líderes) -->
       <div id="esc-collab-bar" class="hidden rounded-xl border px-4 py-3 text-xs space-y-2"></div>
-
-      <!-- Alerta Visual de Regra Violada (Mulher > 2 domingos 'E' na competência 21 a 20) -->
       <div id="esc-rule-alert" class="hidden rounded-xl border border-rose-500/60 bg-rose-950/45 px-4 py-3 text-xs text-rose-100 space-y-1.5"></div>
 
-      <!-- Barra principal -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div id="esc-sector-tabs" class="flex flex-wrap items-center gap-1.5">
@@ -866,7 +238,6 @@ export function initEscalaHelpdesk({
         <div id="esc-upload-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
 
-      <!-- Grade + Legenda -->
       <div class="relative w-full">
         <div id="esc-content-blur-target" class="flex flex-col xl:flex-row gap-3 items-start w-full transition duration-200">
           <div class="w-full xl:flex-1 min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
@@ -931,7 +302,6 @@ export function initEscalaHelpdesk({
           </aside>
         </div>
 
-        <!-- Overlay exibido sobre a escala borrada para operadores -->
         <div id="esc-content-overlay" class="hidden absolute inset-0 z-10 flex items-center justify-center p-4">
           <div class="max-w-md w-full rounded-2xl border border-amber-400/45 bg-[#061024]/92 backdrop-blur-md shadow-2xl p-6 text-center space-y-2.5">
             <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
@@ -944,11 +314,9 @@ export function initEscalaHelpdesk({
         </div>
       </div>
 
-      <!-- Painel de Histórico de Movimentação -->
       ${isLeader ? `<div id="esc-history-panel" class="hidden rounded-xl border border-slate-800 bg-slate-900 overflow-hidden"></div>` : ''}
     </div>
 
-    <!-- Modal de Dia / Colaborador -->
     <div id="esc-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
       <div class="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh]">
         <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
@@ -959,7 +327,6 @@ export function initEscalaHelpdesk({
       </div>
     </div>
 
-    <!-- Modal de Convite para Coedição -->
     ${isLeader ? `
       <div id="esc-invite-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-sky-500/35 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
@@ -972,7 +339,6 @@ export function initEscalaHelpdesk({
       </div>
     ` : ''}
 
-    <!-- Modal + Novo Mês -->
     ${canManageMonthConfig ? `
       <div id="esc-new-month-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[65] flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-indigo-500/40 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
@@ -1048,7 +414,7 @@ export function initEscalaHelpdesk({
   function getAvailableMonthsForUser() {
     const curYM = getCurrentYM();
     const list = state.monthsList.filter(m => isLeader || m.key <= curYM || m.visibleNow);
-    return list.length ? list : [buildMonthCfg('2026-12', true)];
+    return list.length ? list : [buildMonthCfg(curYM, true)];
   }
 
   function getMonthCfg() {
@@ -1059,7 +425,8 @@ export function initEscalaHelpdesk({
   function renderMonthSelector() {
     const avail = getAvailableMonthsForUser();
     if (!avail.some(m => m.key === state.monthKey)) {
-      state.monthKey = avail[0].key;
+      const curYM = getCurrentYM();
+      state.monthKey = avail.some(m => m.key === curYM) ? curYM : avail[0].key;
     }
     monthSelect.innerHTML = avail
       .map(m => `<option value="${m.key}">${esc(formatMonthOptionLabel(m, isLeader))}</option>`)
@@ -1069,15 +436,11 @@ export function initEscalaHelpdesk({
 
   async function saveMonthsConfigToFirestore(nextMonthsArray) {
     if (!db || !canManageMonthConfig) return;
-    const payload = {
-      months: nextMonthsArray.map(m => ({
-        key: m.key,
-        visibleNow: Boolean(m.visibleNow)
-      })),
+    await setDoc(doc(db, 'escalas_mensais', MONTHS_CONFIG_DOC_ID), {
+      months: nextMonthsArray.map(m => ({ key: m.key, visibleNow: Boolean(m.visibleNow) })),
       updatedBy: myName,
       updatedAt: new Date().toISOString()
-    };
-    await setDoc(doc(db, 'escalas_mensais', MONTHS_CONFIG_DOC_ID), payload, { merge: true });
+    }, { merge: true });
   }
 
   async function createNewMonth(ymKey, visibleNow) {
@@ -1143,11 +506,8 @@ export function initEscalaHelpdesk({
       state.monthsList = [...map.values()].sort((a, b) => b.key.localeCompare(a.key));
       const prevKey = state.monthKey;
       renderMonthSelector();
-      if (prevKey !== state.monthKey) {
-        subscribeCurrentSchedule();
-      } else {
-        render();
-      }
+      if (prevKey !== state.monthKey) subscribeCurrentSchedule();
+      else render();
     }, (err) => {
       console.warn('Aviso ao ouvir _config_meses:', err.message);
     });
@@ -1159,8 +519,7 @@ export function initEscalaHelpdesk({
       return;
     }
     const mCfg = getMonthCfg();
-    const isFuture = mCfg.key > getCurrentYM();
-    if (!isFuture) {
+    if (mCfg.key <= getCurrentYM()) {
       futureMonthBarEl.classList.add('hidden');
       return;
     }
@@ -1188,15 +547,12 @@ export function initEscalaHelpdesk({
       `;
     }
     futureMonthBarEl.classList.remove('hidden');
-    futureMonthBarEl.querySelector('#esc-toggle-month-vis')?.addEventListener('click', () => toggleCurrentMonthVisibility());
   }
 
   function canManageSector(sectorKey = state.sector) {
     if (!isLeader) return false;
     if (isCreator || isSupervisor) return true;
-    if (sectorKey === 'sucesso_cliente') {
-      return normalizedSector === 'sucesso_cliente';
-    }
+    if (sectorKey === 'sucesso_cliente') return normalizedSector === 'sucesso_cliente';
     return normalizedSector !== 'sucesso_cliente';
   }
 
@@ -1387,14 +743,13 @@ export function initEscalaHelpdesk({
     try {
       setStatusText(nextVal ? 'Ativando manutenção...' : 'Desativando manutenção...');
       if (state.docExists) {
-        const updatePayload = {
+        await updateDoc(getDocRef(), {
           maintenanceMode: nextVal,
           history: mergedHistory,
           updatedAt: nowISO,
           maintenanceBy: nextVal ? myName : deleteField(),
           maintenanceAt: nextVal ? nowISO : deleteField()
-        };
-        await updateDoc(getDocRef(), updatePayload);
+        });
       } else {
         const createPayload = {
           monthKey: state.monthKey,
@@ -1521,12 +876,11 @@ export function initEscalaHelpdesk({
     const sess = state.editSession;
     if (!sess || !sess.active || sess.holderUid !== myUid) return;
 
-    const nowISO = new Date().toISOString();
     try {
       await updateDoc(getDocRef(targetDocKey), {
         'editSession.active': false,
         'editSession.lastAction': `${myName} pausou a edição.`,
-        'editSession.lastActionAt': nowISO,
+        'editSession.lastActionAt': new Date().toISOString(),
         'editSession.lastCell': null,
         observers: deleteField()
       });
@@ -1538,11 +892,10 @@ export function initEscalaHelpdesk({
   async function leaveCoEditing() {
     if (!db || !canManageSector() || !isSessionAlive()) return;
     const invited = (state.editSession.invited || []).filter(i => i.uid !== myUid);
-    const invitedUids = invited.map(i => i.uid);
     try {
       await updateDoc(getDocRef(), {
         'editSession.invited': invited,
-        'editSession.invitedUids': invitedUids,
+        'editSession.invitedUids': invited.map(i => i.uid),
         [`observers.${myObsKey}`]: deleteField()
       });
       showFeedback('ok', 'Você saiu da coedição.');
@@ -1572,15 +925,12 @@ export function initEscalaHelpdesk({
   async function inviteLeaderToEdit(targetUid, targetName) {
     if (!db || !canManageSector() || getMyRoleInSession() !== 'holder') return;
     const invited = Array.isArray(state.editSession.invited) ? [...state.editSession.invited] : [];
-    if (!invited.some(i => i.uid === targetUid)) {
-      invited.push({ uid: targetUid, name: targetName });
-    }
-    const invitedUids = invited.map(i => i.uid);
+    if (!invited.some(i => i.uid === targetUid)) invited.push({ uid: targetUid, name: targetName });
     const requests = (state.editSession.requests || []).filter(r => r.uid !== targetUid);
     try {
       await updateDoc(getDocRef(), {
         'editSession.invited': invited,
-        'editSession.invitedUids': invitedUids,
+        'editSession.invitedUids': invited.map(i => i.uid),
         'editSession.requests': requests,
         'editSession.lastAction': `${myName} convidou ${targetName} para editar junto.`,
         'editSession.lastActionAt': new Date().toISOString()
@@ -1594,11 +944,10 @@ export function initEscalaHelpdesk({
   async function revokeLeaderInvite(targetUid, targetName) {
     if (!db || !canManageSector() || getMyRoleInSession() !== 'holder') return;
     const invited = (state.editSession.invited || []).filter(i => i.uid !== targetUid);
-    const invitedUids = invited.map(i => i.uid);
     try {
       await updateDoc(getDocRef(), {
         'editSession.invited': invited,
-        'editSession.invitedUids': invitedUids,
+        'editSession.invitedUids': invited.map(i => i.uid),
         'editSession.lastAction': `${myName} removeu ${targetName} da coedição.`,
         'editSession.lastActionAt': new Date().toISOString()
       });
@@ -1631,11 +980,13 @@ export function initEscalaHelpdesk({
     const staffName = person ? person.name : staffId;
     const dayLabel = `${dayKey}/${MONTH_SHORT[monthCfg.month]}`;
 
+    const prevDraftSnapshot = state.draftGrid ? cloneObj(state.draftGrid) : null;
+    const prevHasPending = state.hasPendingDraft;
+
     const baseDraft = state.draftGrid ? cloneObj(state.draftGrid) : cloneObj(state.officialGrid);
     if (!baseDraft[staffId]) baseDraft[staffId] = {};
     const prevCode = baseDraft[staffId][dayKey] || '';
     const nextCode = forcedCode !== undefined ? forcedCode : getNextCode(prevCode);
-
     if (nextCode === prevCode) return;
 
     if (nextCode) baseDraft[staffId][dayKey] = nextCode;
@@ -1663,21 +1014,31 @@ export function initEscalaHelpdesk({
       summary: actionText
     };
 
+    const payload = {
+      [`draftGrid.${staffId}.${dayKey}`]: nextCode ? nextCode : deleteField(),
+      hasPendingDraft: true,
+      'editSession.lastAction': `${myName} alterou ${actionText}`,
+      'editSession.lastActionBy': myName,
+      'editSession.lastActionAt': nowISO,
+      'editSession.lastCell': { staffId, dayKey },
+      pendingHistory: arrayUnion(logEntry),
+      updatedAt: nowISO
+    };
+
+    // Apenas o titular da trava renova o heartbeat da sessão (evita manter trava de titular offline viva via coeditor)
+    if (getMyRoleInSession() === 'holder') {
+      payload['editSession.lastHeartbeat'] = Date.now();
+    }
+
     try {
       setStatusText('Sincronizando...');
-      await updateDoc(getDocRef(), {
-        [`draftGrid.${staffId}.${dayKey}`]: nextCode ? nextCode : deleteField(),
-        hasPendingDraft: true,
-        'editSession.lastHeartbeat': Date.now(),
-        'editSession.lastAction': `${myName} alterou ${actionText}`,
-        'editSession.lastActionBy': myName,
-        'editSession.lastActionAt': nowISO,
-        'editSession.lastCell': { staffId, dayKey },
-        pendingHistory: arrayUnion(logEntry),
-        updatedAt: nowISO
-      });
+      await updateDoc(getDocRef(), payload);
       setStatusText('Rascunho salvo ✓', 1500);
     } catch (err) {
+      // Reverte estado otimista em caso de falha na gravação
+      state.draftGrid = prevDraftSnapshot;
+      state.hasPendingDraft = prevHasPending;
+      render();
       showFeedback('err', `Erro ao sincronizar alteração: ${err.message}`);
       setStatusText('Erro ao salvar');
     }
@@ -1710,7 +1071,7 @@ export function initEscalaHelpdesk({
           ...state.editSession,
           invited: existingInvited,
           invitedUids: existingInvited.map(i => i.uid),
-          lastHeartbeat: Date.now(),
+          lastHeartbeat: state.editSession.holderUid === myUid ? Date.now() : state.editSession.lastHeartbeat,
           lastAction: `${myName}: ${summaryText}`,
           lastActionBy: myName,
           lastActionAt: nowISO,
@@ -1787,12 +1148,7 @@ export function initEscalaHelpdesk({
     }
 
     const nowISO = new Date().toISOString();
-    const stamped = pending.map(item => ({
-      ...item,
-      approvedBy: myName,
-      approvedAt: nowISO
-    }));
-
+    const stamped = pending.map(item => ({ ...item, approvedBy: myName, approvedAt: nowISO }));
     const approvalEntry = {
       id: `${Date.now()}_appr`,
       at: nowISO,
@@ -1808,9 +1164,7 @@ export function initEscalaHelpdesk({
       approvedAt: nowISO
     };
 
-    const mergedHistory = [...(state.approvedHistory || []), ...stamped, approvalEntry]
-      .slice(-MAX_APPROVED_HISTORY);
-
+    const mergedHistory = [...(state.approvedHistory || []), ...stamped, approvalEntry].slice(-MAX_APPROVED_HISTORY);
     const affectedNames = [...new Set(pending.filter(p => p.type === 'cell').map(p => p.staffName).filter(Boolean))].slice(0, 6);
     const agentNotice = {
       id: `${Date.now()}`,
@@ -1821,7 +1175,6 @@ export function initEscalaHelpdesk({
       changesCount: pending.length,
       affectedNames
     };
-
     const closedSession = {
       active: false,
       invited: [],
@@ -1832,7 +1185,6 @@ export function initEscalaHelpdesk({
       lastActionAt: nowISO
     };
 
-    stopTimers();
     try {
       setStatusText('Publicando...');
       if (state.docExists) {
@@ -1867,8 +1219,9 @@ export function initEscalaHelpdesk({
         });
         state.docExists = true;
       }
+      stopTimers();
       state.showInviteModal = false;
-      if (inviteModalEl) inviteModalEl.classList.add('hidden');
+      inviteModalEl?.classList.add('hidden');
       setStatusText('Aprovado e publicado ✓', 3000);
       showFeedback('ok', 'Escala aprovada com sucesso!');
     } catch (err) {
@@ -1886,7 +1239,18 @@ export function initEscalaHelpdesk({
     }
     if (!window.confirm('Descartar todas as alterações não aprovadas e voltar para a escala oficial atual?')) return;
 
-    stopTimers();
+    if (!state.docExists) {
+      stopTimers();
+      state.draftGrid = null;
+      state.hasPendingDraft = false;
+      state.pendingHistory = [];
+      state.showInviteModal = false;
+      inviteModalEl?.classList.add('hidden');
+      render();
+      showFeedback('warn', 'Rascunho descartado. A escala oficial permanece inalterada.');
+      return;
+    }
+
     try {
       await updateDoc(getDocRef(), {
         draftGrid: deleteField(),
@@ -1902,8 +1266,9 @@ export function initEscalaHelpdesk({
         'editSession.lastCell': null,
         observers: deleteField()
       });
+      stopTimers();
       state.showInviteModal = false;
-      if (inviteModalEl) inviteModalEl.classList.add('hidden');
+      inviteModalEl?.classList.add('hidden');
       showFeedback('warn', 'Rascunho descartado. A escala oficial permanece inalterada.');
     } catch (err) {
       showFeedback('err', `Erro ao descartar rascunho: ${err.message}`);
@@ -1911,10 +1276,7 @@ export function initEscalaHelpdesk({
   }
 
   function exportCurrentScheduleCSV() {
-    const sectorCfg = getSectorCfg();
-    const monthCfg = getMonthCfg();
-    const activeGrid = getDisplayedGrid();
-    const csvContent = buildScheduleCSV(sectorCfg, monthCfg, activeGrid);
+    const csvContent = buildScheduleCSV(getSectorCfg(), getMonthCfg(), getDisplayedGrid());
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1929,8 +1291,7 @@ export function initEscalaHelpdesk({
 
   function populatePeriodOptions() {
     const days = buildMonthDays(getMonthCfg());
-    const weeks = getWeekRanges(days);
-    const options = [{ id: 'all', label: 'Mês inteiro' }, ...weeks];
+    const options = [{ id: 'all', label: 'Mês inteiro' }, ...getWeekRanges(days)];
     if (!options.some(o => o.id === state.periodFilter)) state.periodFilter = 'all';
     periodSelect.innerHTML = options.map(o => `<option value="${o.id}">${esc(o.label)}</option>`).join('');
     periodSelect.value = state.periodFilter;
@@ -1944,10 +1305,7 @@ export function initEscalaHelpdesk({
   }
 
   function subscribeCurrentSchedule() {
-    if (typeof unsubSnapshot === 'function') {
-      unsubSnapshot();
-      unsubSnapshot = null;
-    }
+    if (typeof unsubSnapshot === 'function') { unsubSnapshot(); unsubSnapshot = null; }
     stopTimers();
     populatePeriodOptions();
 
@@ -2112,22 +1470,18 @@ export function initEscalaHelpdesk({
     agentNoticeEl.innerHTML = `
       <div class="space-y-0.5 min-w-0">
         <p class="font-bold text-sky-200">
-          🔔 Escala atualizada e aprovada em ${esc(fmtDateTimeBR(n.approvedAt))}
+          🔔 Escala atualizada e aprovada em ${esc(fmtDateTimeBR(n.approvedAt) || '—')}
         </p>
         <p class="text-[11px] text-slate-300">
           Aprovada por <strong>${esc(n.approvedBy || 'Liderança')}</strong> (${n.changesCount || 0} movimentação(ões))${esc(namesTxt)}.
         </p>
       </div>
-      <button id="esc-dismiss-notice" type="button"
+      <button id="esc-dismiss-notice" type="button" data-seen-key="${esc(seenKey)}" data-notice-id="${esc(n.id)}"
         class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shrink-0 transition">
         Ciente
       </button>
     `;
     agentNoticeEl.classList.remove('hidden');
-    agentNoticeEl.querySelector('#esc-dismiss-notice')?.addEventListener('click', () => {
-      try { localStorage.setItem(seenKey, n.id); } catch {}
-      agentNoticeEl.classList.add('hidden');
-    });
   }
 
   function renderCollabBar() {
@@ -2218,8 +1572,7 @@ export function initEscalaHelpdesk({
     }
 
     if (historyBtn) {
-      const totalLogs = state.pendingHistory.length + state.approvedHistory.length;
-      historyBtn.textContent = `Histórico (${totalLogs})`;
+      historyBtn.textContent = `Histórico (${state.pendingHistory.length + state.approvedHistory.length})`;
     }
 
     const maintTagHtml = state.maintenanceMode
@@ -2275,7 +1628,6 @@ export function initEscalaHelpdesk({
           </div>` : ''}
       `;
       collabBarEl.classList.remove('hidden');
-      bindCollabEvents();
       if (state.showInviteModal) renderInviteModal();
       return;
     }
@@ -2305,7 +1657,6 @@ export function initEscalaHelpdesk({
         </div>
       `;
       collabBarEl.classList.remove('hidden');
-      bindCollabEvents();
       return;
     }
 
@@ -2321,7 +1672,7 @@ export function initEscalaHelpdesk({
             </p>
             <p class="text-[11px] text-slate-300">
               <strong>Última movimentação:</strong> ${esc(sess.lastAction || 'Em edição...')}
-              ${sess.lastActionAt ? ` (${esc(fmtDateTimeBR(sess.lastActionAt))})` : ''}
+              ${sess.lastActionAt ? ` (${esc(fmtDateTimeBR(sess.lastActionAt) || '—')})` : ''}
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
@@ -2342,7 +1693,6 @@ export function initEscalaHelpdesk({
         </div>
       `;
       collabBarEl.classList.remove('hidden');
-      bindCollabEvents();
       return;
     }
 
@@ -2359,7 +1709,7 @@ export function initEscalaHelpdesk({
           : `📝 Rascunho salvo aguardando aprovação (${pendingCnt} movimentação(ões) pendente(s)). ${maintTagHtml}`;
 
       const subtext = isOnlyMaint
-        ? `Ativado por <strong>${esc(state.maintenanceBy || 'Liderança')}</strong>${state.maintenanceAt ? ` em ${esc(fmtDateTimeBR(state.maintenanceAt))}` : ''}. Os operadores estão vendo a tela borrada como <strong>Em Produção</strong>.`
+        ? `Ativado por <strong>${esc(state.maintenanceBy || 'Liderança')}</strong>${state.maintenanceAt ? ` em ${esc(fmtDateTimeBR(state.maintenanceAt) || '—')}` : ''}. Os operadores estão vendo a tela borrada como <strong>Em Produção</strong>.`
         : 'Os agentes ainda visualizam a escala oficial anterior (ou tela borrada se a manutenção estiver ligada) até clicar em <strong>Aprovar e Publicar</strong>.';
 
       collabBarEl.innerHTML = `
@@ -2391,37 +1741,10 @@ export function initEscalaHelpdesk({
         </div>
       `;
       collabBarEl.classList.remove('hidden');
-      bindCollabEvents();
       return;
     }
 
     collabBarEl.classList.add('hidden');
-  }
-
-  function bindCollabEvents() {
-    collabBarEl.querySelector('#esc-open-invite')?.addEventListener('click', () => {
-      state.showInviteModal = true;
-      renderInviteModal();
-      inviteModalEl?.classList.remove('hidden');
-    });
-    collabBarEl.querySelector('#esc-approve-btn')?.addEventListener('click', () => approveAndPublish());
-    collabBarEl.querySelector('#esc-discard-btn')?.addEventListener('click', () => discardDraft());
-    collabBarEl.querySelector('#esc-takeover-btn')?.addEventListener('click', () => startEditSession(true));
-    collabBarEl.querySelector('#esc-creator-override')?.addEventListener('click', () => startEditSession(true));
-    collabBarEl.querySelector('#esc-request-invite')?.addEventListener('click', () => requestEditInvite());
-    collabBarEl.querySelector('#esc-quick-disable-maint')?.addEventListener('click', () => toggleMaintenanceMode());
-    collabBarEl.querySelector('#esc-restore-default')?.addEventListener('click', () => {
-      const def = DEFAULT_SCHEDULES[getDocKey()];
-      if (!def) {
-        showFeedback('warn', 'Não há base padrão pré-cadastrada para este mês/setor.');
-        return;
-      }
-      if (!window.confirm(`Restaurar a tabela padrão fixa de Dezembro/2026 (${getSectorCfg().label}) no rascunho atual?`)) return;
-      saveBulkDraft(def, `Restaurou a escala padrão fixa de Dezembro/2026 (${getSectorCfg().label})`);
-    });
-    collabBarEl.querySelectorAll('.esc-quick-accept').forEach(btn => {
-      btn.addEventListener('click', () => inviteLeaderToEdit(btn.dataset.acceptUid, btn.dataset.acceptName));
-    });
   }
 
   function renderInviteModal() {
@@ -2489,14 +1812,6 @@ export function initEscalaHelpdesk({
             </div>`).join('')}
         </div>` : ''}
     `;
-
-    inviteBodyEl.querySelector('#esc-toggle-open-invite')?.addEventListener('click', () => toggleInviteAllLeaders());
-    inviteBodyEl.querySelectorAll('.esc-do-invite').forEach(b => {
-      b.addEventListener('click', () => inviteLeaderToEdit(b.dataset.invUid, b.dataset.invName));
-    });
-    inviteBodyEl.querySelectorAll('.esc-do-revoke').forEach(b => {
-      b.addEventListener('click', () => revokeLeaderInvite(b.dataset.revUid, b.dataset.revName));
-    });
   }
 
   function renderHistoryPanel() {
@@ -2528,7 +1843,7 @@ export function initEscalaHelpdesk({
                     <span class="font-bold text-amber-200">${esc(h.byName)}</span>
                     <span class="text-slate-300">• ${esc(h.summary)}</span>
                   </div>
-                  <span class="text-[10px] text-slate-400">${esc(fmtDateTimeBR(h.at))}</span>
+                  <span class="text-[10px] text-slate-400">${esc(fmtDateTimeBR(h.at) || '—')}</span>
                 </div>`).join('')}
             </div>
           </div>` : ''}
@@ -2548,7 +1863,7 @@ export function initEscalaHelpdesk({
                       <span class="text-slate-200">• ${esc(h.summary)}</span>
                       ${h.approvedBy && h.type !== 'approval' && h.type !== 'maintenance' ? `<span class="text-[10px] text-emerald-400/90 ml-1">(Aprovado por ${esc(h.approvedBy)})</span>` : ''}
                     </div>
-                    <span class="text-[10px] text-slate-400">${esc(fmtDateTimeBR(h.at))}</span>
+                    <span class="text-[10px] text-slate-400">${esc(fmtDateTimeBR(h.at) || '—')}</span>
                   </div>`;
               }).join('')}
             </div>` : '<p class="text-slate-500 italic">Nenhuma movimentação aprovada registrada ainda para este mês/setor.</p>'}
@@ -2556,19 +1871,6 @@ export function initEscalaHelpdesk({
       </div>
     `;
     historyPanelEl.classList.remove('hidden');
-    historyPanelEl.querySelector('#esc-close-history')?.addEventListener('click', () => {
-      state.showHistoryPanel = false;
-      historyPanelEl.classList.add('hidden');
-    });
-  }
-
-  function getCellBadgeClasses(code) {
-    if (code === 'E') return 'bg-emerald-500/20 text-emerald-300 font-extrabold';
-    if (code === 'F') return 'bg-rose-500/20 text-rose-300 font-extrabold';
-    if (code === 'HE') return 'bg-amber-500/20 text-amber-300 font-extrabold';
-    if (code === 'FE') return 'bg-blue-500/20 text-blue-300 font-extrabold';
-    if (code === 'FER') return 'bg-purple-500/25 text-purple-200 font-extrabold';
-    return 'bg-slate-950/40 text-slate-600';
   }
 
   function render() {
@@ -2916,17 +2218,79 @@ export function initEscalaHelpdesk({
     }
   }
 
-  tableEl.addEventListener('mouseover', (e) => {
-    const cell = e.target.closest('.esc-cell');
-    if (cell) {
-      state.hoveredCell = { staffId: cell.dataset.staffid, dayKey: cell.dataset.daykey };
-    }
-  });
-  tableEl.addEventListener('mouseleave', () => {
-    state.hoveredCell = null;
+  // Event delegation nos painéis dinâmicos
+  futureMonthBarEl.addEventListener('click', (e) => {
+    if (e.target.closest('#esc-toggle-month-vis')) toggleCurrentMonthVisibility();
   });
 
+  agentNoticeEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('#esc-dismiss-notice');
+    if (!btn) return;
+    try { localStorage.setItem(btn.dataset.seenKey, btn.dataset.noticeId); } catch {}
+    agentNoticeEl.classList.add('hidden');
+  });
+
+  collabBarEl.addEventListener('click', (e) => {
+    if (e.target.closest('#esc-open-invite')) {
+      state.showInviteModal = true;
+      renderInviteModal();
+      inviteModalEl?.classList.remove('hidden');
+      return;
+    }
+    if (e.target.closest('#esc-approve-btn')) { approveAndPublish(); return; }
+    if (e.target.closest('#esc-discard-btn')) { discardDraft(); return; }
+    if (e.target.closest('#esc-takeover-btn') || e.target.closest('#esc-creator-override')) { startEditSession(true); return; }
+    if (e.target.closest('#esc-request-invite')) { requestEditInvite(); return; }
+    if (e.target.closest('#esc-quick-disable-maint')) { toggleMaintenanceMode(); return; }
+    if (e.target.closest('#esc-restore-default')) {
+      const def = DEFAULT_SCHEDULES[getDocKey()];
+      if (!def) {
+        showFeedback('warn', 'Não há base padrão pré-cadastrada para este mês/setor.');
+        return;
+      }
+      if (!window.confirm(`Restaurar a tabela padrão fixa de Dezembro/2026 (${getSectorCfg().label}) no rascunho atual?`)) return;
+      saveBulkDraft(def, `Restaurou a escala padrão fixa de Dezembro/2026 (${getSectorCfg().label})`);
+      return;
+    }
+    const accBtn = e.target.closest('.esc-quick-accept');
+    if (accBtn) inviteLeaderToEdit(accBtn.dataset.acceptUid, accBtn.dataset.acceptName);
+  });
+
+  inviteBodyEl?.addEventListener('click', (e) => {
+    if (e.target.closest('#esc-toggle-open-invite')) { toggleInviteAllLeaders(); return; }
+    const invBtn = e.target.closest('.esc-do-invite');
+    if (invBtn) { inviteLeaderToEdit(invBtn.dataset.invUid, invBtn.dataset.invName); return; }
+    const revBtn = e.target.closest('.esc-do-revoke');
+    if (revBtn) revokeLeaderInvite(revBtn.dataset.revUid, revBtn.dataset.revName);
+  });
+
+  historyPanelEl?.addEventListener('click', (e) => {
+    if (e.target.closest('#esc-close-history')) {
+      state.showHistoryPanel = false;
+      historyPanelEl.classList.add('hidden');
+    }
+  });
+
+  tableEl.addEventListener('mouseover', (e) => {
+    const cell = e.target.closest('.esc-cell');
+    if (cell) state.hoveredCell = { staffId: cell.dataset.staffid, dayKey: cell.dataset.daykey };
+  });
+  tableEl.addEventListener('mouseleave', () => { state.hoveredCell = null; });
+
   const onKeyDown = (e) => {
+    // Só processa atalhos quando a aba Escala Mensal está realmente visível na tela
+    if (!container.isConnected || container.offsetParent === null) return;
+
+    if (e.key === 'Escape') {
+      if (modalEl && !modalEl.classList.contains('hidden')) { modalEl.classList.add('hidden'); return; }
+      if (inviteModalEl && !inviteModalEl.classList.contains('hidden')) {
+        state.showInviteModal = false;
+        inviteModalEl.classList.add('hidden');
+        return;
+      }
+      if (newMonthModal && !newMonthModal.classList.contains('hidden')) { newMonthModal.classList.add('hidden'); return; }
+    }
+
     if (!canIEditNow()) return;
     if (modalEl && !modalEl.classList.contains('hidden')) return;
     if (inviteModalEl && !inviteModalEl.classList.contains('hidden')) return;
@@ -3064,35 +2428,24 @@ export function initEscalaHelpdesk({
   tableEl.addEventListener('click', (e) => handleCellClick(e.target));
   mobileEl.addEventListener('click', (e) => handleCellClick(e.target));
 
-  if (editBtn) {
-    editBtn.addEventListener('click', () => {
-      if (!canManageSector()) return;
-      const role = getMyRoleInSession();
-      if (role === 'holder') pauseEditSession();
-      else if (role === 'coeditor') leaveCoEditing();
-      else if (role === 'observer' && isCreator) startEditSession(true);
-      else if (role === 'idle') startEditSession(isSessionStale());
-    });
-  }
+  editBtn?.addEventListener('click', () => {
+    if (!canManageSector()) return;
+    const role = getMyRoleInSession();
+    if (role === 'holder') pauseEditSession();
+    else if (role === 'coeditor') leaveCoEditing();
+    else if (role === 'observer' && isCreator) startEditSession(true);
+    else if (role === 'idle') startEditSession(isSessionStale());
+  });
 
-  if (maintBtn) {
-    maintBtn.addEventListener('click', () => toggleMaintenanceMode());
-  }
-
-  if (exportCsvBtn) {
-    exportCsvBtn.addEventListener('click', () => {
-      if (!canManageSector()) return;
-      exportCurrentScheduleCSV();
-    });
-  }
-
-  if (historyBtn) {
-    historyBtn.addEventListener('click', () => {
-      if (!canManageSector()) return;
-      state.showHistoryPanel = !state.showHistoryPanel;
-      renderHistoryPanel();
-    });
-  }
+  maintBtn?.addEventListener('click', () => toggleMaintenanceMode());
+  exportCsvBtn?.addEventListener('click', () => {
+    if (canManageSector()) exportCurrentScheduleCSV();
+  });
+  historyBtn?.addEventListener('click', () => {
+    if (!canManageSector()) return;
+    state.showHistoryPanel = !state.showHistoryPanel;
+    renderHistoryPanel();
+  });
 
   if (inviteModalEl) {
     container.querySelector('#esc-invite-close')?.addEventListener('click', () => {
@@ -3127,13 +2480,14 @@ export function initEscalaHelpdesk({
         showFeedback('warn', `Processando "${file.name}"...`);
         const monthCfg = getMonthCfg();
         const sectorCfg = getSectorCfg();
+        const baseGrid = getDisplayedGrid();
 
         if (ext === 'json') {
           const parsed = JSON.parse(await file.text());
-          const rawGrid = parsed.grid || parsed;
-          const newGrid = fillImportedGridWithE(rawGrid, sectorCfg.staff, monthCfg);
+          const rawGrid = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.grid) ? parsed.grid : parsed;
+          const newGrid = fillImportedGridWithE(rawGrid, sectorCfg.staff, monthCfg, baseGrid);
           await saveBulkDraft(newGrid, `Importou arquivo JSON "${file.name}" (células vazias preenchidas com E)`);
-          showFeedback('ok', `Arquivo JSON "${file.name}" carregado no rascunho (células vazias preenchidas como E). Clique em "Aprovar e Publicar" para salvar.`);
+          showFeedback('ok', `Arquivo JSON "${file.name}" carregado no rascunho. Clique em "Aprovar e Publicar" para salvar.`);
           return;
         }
 
@@ -3148,10 +2502,10 @@ export function initEscalaHelpdesk({
           rows = parseDelimitedText(await file.text());
         }
 
-        const { grid, matchedStaff, dayRangeLabel } = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg);
+        const { grid, matchedStaff, dayRangeLabel } = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg, baseGrid);
         const rangeInfo = dayRangeLabel ? ` • ${dayRangeLabel}` : '';
         await saveBulkDraft(grid, `Importou "${file.name}" (${matchedStaff} colaboradores de ${sectorCfg.label}${rangeInfo})`);
-        showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}, células vazias preenchidas como E). Clique em "Aprovar e Publicar" para salvar.`);
+        showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}). Clique em "Aprovar e Publicar" para salvar.`);
       } catch (err) {
         console.error('Erro no upload da escala:', err);
         showFeedback('err', `Falha ao importar "${file.name}": ${err.message}`);

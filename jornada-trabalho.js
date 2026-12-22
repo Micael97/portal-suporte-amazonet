@@ -24,26 +24,7 @@ const DEFAULT_JORNADA = [
   { id: 'jt17', name: 'Vitoria Nogueira da Silva',         funcao: 'Ligação',    turno: 'Tarde',     entrada: '14:00', saida: '20:20', intervalo: '1º: 15:00–15:10 | 2º: 17:00–17:20 | 3º: 18:50–19:00' }
 ];
 
-const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
-
-const norm = (str) => String(str ?? '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .trim();
-
-function fmtDateTimeBR(iso) {
-  if (!iso) return '';
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return '';
-  const d = String(dt.getDate()).padStart(2, '0');
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const mm = String(dt.getMinutes()).padStart(2, '0');
-  return `${d}/${m} às ${hh}:${mm}`;
-}
+import { esc, norm, fmtDateTimeBR } from "./shared/utils.js";
 
 let activeStopper = null;
 
@@ -198,6 +179,7 @@ export function initJornadaTrabalho({
   function renderEditor() {
     if (!state.editMode || !isLeader || !state.draft) {
       editorBox.classList.add('hidden');
+      editorBox.innerHTML = '';
       return;
     }
 
@@ -241,38 +223,44 @@ export function initJornadaTrabalho({
       </div>
     `;
     editorBox.classList.remove('hidden');
+  }
 
-    editorBox.querySelectorAll('.jt-inp').forEach(inp => {
-      inp.addEventListener('input', (e) => {
-        const idx = Number(e.target.closest('tr').dataset.idx);
-        state.draft[idx][e.target.dataset.f] = e.target.value;
-      });
-    });
-    editorBox.querySelectorAll('.jt-del').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.draft.splice(Number(btn.dataset.del), 1);
-        renderEditor();
-      });
-    });
-    editorBox.querySelector('#jt-add-row')?.addEventListener('click', () => {
+  editorBox.addEventListener('input', (e) => {
+    const inp = e.target.closest('.jt-inp');
+    if (!inp || !state.draft) return;
+    const idx = Number(inp.closest('tr')?.dataset.idx);
+    if (state.draft[idx]) state.draft[idx][inp.dataset.f] = inp.value;
+  });
+
+  editorBox.addEventListener('click', (e) => {
+    if (!state.draft) return;
+    const delBtn = e.target.closest('.jt-del');
+    if (delBtn) {
+      state.draft.splice(Number(delBtn.dataset.del), 1);
+      renderEditor();
+      return;
+    }
+    if (e.target.closest('#jt-add-row')) {
       state.draft.push({ id: `jt_${Date.now()}`, name: '', funcao: '', turno: '', entrada: '', saida: '', intervalo: '' });
       renderEditor();
-    });
-    editorBox.querySelector('#jt-cancel')?.addEventListener('click', () => {
+      return;
+    }
+    if (e.target.closest('#jt-cancel')) {
       state.editMode = false;
       state.draft = null;
       render();
-    });
-    editorBox.querySelector('#jt-save')?.addEventListener('click', () => saveChanges());
-  }
+      return;
+    }
+    if (e.target.closest('#jt-save')) {
+      saveChanges();
+    }
+  });
 
-  function render() {
+  function renderTableOnly() {
     if (editBtn) editBtn.textContent = state.editMode ? 'Fechar Editor' : 'Editar Jornada';
     subtitleEl.textContent = state.updatedAt
       ? `Atualizado por ${state.updatedBy || 'Liderança'} em ${fmtDateTimeBR(state.updatedAt)}`
       : 'Base fixa 5x2 carregada • Consulta de entrada, saída e intervalos';
-
-    renderEditor();
 
     const q = norm(state.search);
     const filtered = state.rows.filter(r => {
@@ -302,9 +290,14 @@ export function initJornadaTrabalho({
     `;
   }
 
-  searchEl.addEventListener('input', (e) => { state.search = e.target.value; render(); });
-  filterFuncaoEl.addEventListener('change', (e) => { state.filterFuncao = e.target.value; render(); });
-  filterTurnoEl.addEventListener('change', (e) => { state.filterTurno = e.target.value; render(); });
+  function render() {
+    renderEditor();
+    renderTableOnly();
+  }
+
+  searchEl.addEventListener('input', (e) => { state.search = e.target.value; renderTableOnly(); });
+  filterFuncaoEl.addEventListener('change', (e) => { state.filterFuncao = e.target.value; renderTableOnly(); });
+  filterTurnoEl.addEventListener('change', (e) => { state.filterTurno = e.target.value; renderTableOnly(); });
 
   if (editBtn) {
     editBtn.addEventListener('click', () => {
@@ -322,9 +315,9 @@ export function initJornadaTrabalho({
         state.updatedAt = d.updatedAt || '';
         state.updatedBy = d.updatedBy || '';
       }
-      render();
+      renderTableOnly();
     }, () => {
-      render();
+      renderTableOnly();
     });
   } else {
     render();

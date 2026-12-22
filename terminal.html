@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Terminal PuTTY &amp; OLT — Guia Interativo</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -325,6 +326,7 @@
   <!-- TOAST -->
   <div id="toast" class="hidden fixed bottom-4 right-4 bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
 
+  <script src="./shared/manual-common.js"></script>
   <script>
     const PUTTY_COMMANDS = [
       {
@@ -550,11 +552,11 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
     ];
 
     const state = {
-      activeView: 'terminal', // 'terminal' | 'process' | 'example' | 'faq'
+      activeView: 'terminal',
       selectedCmdId: 4,
       search: '',
       lastCopied: '',
-      termStage: 'login', // 'login' | 'password' | 'ready'
+      termStage: 'login',
       cmdHistory: [],
       historyIndex: -1,
       termLines: [
@@ -563,53 +565,19 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
       ]
     };
 
-    const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
-
-    const norm = (str) => String(str ?? '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/\s+/g, ' ')
-      .trim();
+    const { esc, norm, showToast } = window.AMZManual;
 
     function getActiveCmd() {
       return PUTTY_COMMANDS.find(c => c.id === state.selectedCmdId) || PUTTY_COMMANDS[0];
     }
 
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      t.textContent = msg;
-      t.classList.remove('hidden');
-      clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
-    }
-
     function copyText(text, label) {
       state.lastCopied = text;
-      const done = () => showToast(`✓ ${label} copiado!`);
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
-      } else {
-        fallbackCopy(text, done);
-      }
-    }
-
-    function fallbackCopy(text, cb) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); } catch (_) {}
-      document.body.removeChild(ta);
-      cb();
+      window.AMZManual.copyText(text, () => showToast(`✓ ${label} copiado!`));
     }
 
     function classifyLine(line) {
-      if (line.startsWith('✓') || line.includes('INSERVICE') || line.includes('working') || line.includes('enabled') || line.includes('OK.')) {
+      if (line.startsWith('✓') || line.includes('INSERVICE') || line.includes('working') || line.includes('enabled') || line.includes('OK.') || line.includes('Status: UP')) {
         return 'ok';
       }
       if (line.startsWith('Erro') || line.includes('LOS') || line.includes('Atenuado') || line.includes('Deleting') || line.includes('Power Off')) {
@@ -640,7 +608,6 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
       const lower = rawInput.toLowerCase();
       const active = getActiveCmd();
 
-      // 1. Comandos com assinatura inequívoca (corrige o antigo bug do "configure terminal")
       if (lower.includes('restore factory')) return PUTTY_COMMANDS.find(c => c.id === 12);
       if (lower.includes('reboot')) return PUTTY_COMMANDS.find(c => c.id === 13);
       if (lower.includes('security-mgmt')) return PUTTY_COMMANDS.find(c => c.id === 11);
@@ -650,7 +617,6 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
       if (lower.includes('attenuation') || lower.includes('pon power')) return PUTTY_COMMANDS.find(c => c.id === 4);
       if (lower.includes('show card') || lower.includes('olt-pon')) return PUTTY_COMMANDS.find(c => c.id === 1);
 
-      // 2. Comandos compartilhados por múltiplos cenários: respeita o cenário selecionado na lateral
       if (lower.includes('detail-info')) {
         if ([3, 6, 8].includes(active.id)) return active;
         return PUTTY_COMMANDS.find(c => c.id === 3);
@@ -710,7 +676,7 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
       inpEl.value = '';
 
       if (state.termStage === 'login') {
-        if (!val) return;
+        if (!val) return null;
         pushTermLines(`login as: ${val}`, 'prompt');
         if (val.toLowerCase() === 'stt') {
           pushTermLines(`stt@10.20.0.1's password: [digite a senha oculta]`, 'muted');
@@ -720,7 +686,7 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
         }
         renderTerminal();
         inpEl.focus();
-        return;
+        return null;
       }
 
       if (state.termStage === 'password') {
@@ -733,12 +699,11 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
         }
         renderTerminal();
         inpEl.focus();
-        return;
+        return null;
       }
 
-      if (!val) return;
+      if (!val) return null;
 
-      // Salva histórico para setas ↑ / ↓
       const singleLineHist = val.replace(/\s*\n\s*/g, ' ; ');
       if (state.cmdHistory[state.cmdHistory.length - 1] !== singleLineHist) {
         state.cmdHistory.push(singleLineHist);
@@ -750,7 +715,7 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
         state.termLines = [{ type: 'ok', text: '✓ Tela limpa. OLT-AMAZONET-STM pronta para novos comandos.' }];
         renderTerminal();
         inpEl.focus();
-        return;
+        return { kind: 'util' };
       }
 
       if (lower === 'exit' || lower === 'logout') {
@@ -758,7 +723,7 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
         state.termLines = [{ type: 'muted', text: 'Sessão encerrada. Digite "stt" para reconectar.' }];
         renderTerminal();
         inpEl.focus();
-        return;
+        return { kind: 'util' };
       }
 
       if (lower === 'help' || lower === '?') {
@@ -771,7 +736,7 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
         );
         renderTerminal();
         inpEl.focus();
-        return;
+        return { kind: 'util' };
       }
 
       const matched = explicitCmdObj || matchOltCommand(val);
@@ -794,18 +759,19 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
 
       renderTerminal();
       inpEl.focus();
+      return matched ? { kind: 'matched', cmd: matched } : { kind: 'custom' };
     }
 
     function runInTerminal(cmdText, explicitCmdObj = null) {
       if (state.activeView !== 'terminal') {
         state.activeView = 'terminal';
-        renderAll();
+        renderViewTabs();
       }
       if (state.termStage !== 'ready') {
         state.termStage = 'ready';
         pushTermLines('✓ Auto-Login (stt / @@amz2302) aplicado para teste.', 'ok');
       }
-      handleTerminalInput(cmdText, explicitCmdObj);
+      return handleTerminalInput(cmdText, explicitCmdObj);
     }
 
     function openProcessInNewBrowserTab(cmdObj) {
@@ -864,14 +830,12 @@ ${cmdObj.output.startsWith('OLT-AMAZONET') ? cmdObj.output : cmdObj.cmd.split('\
       const blob = new Blob([popupHtml], { type: 'text/html' });
       const url = URL.createObjectURL(blob);
       const win = window.open(url, '_blank');
-      if (!win) showToast('Popup bloqueado pelo navegador. Use a aba Passo a Passo.');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (!win) showToast('Popup bloqueado pelo navegador. Use a aba Passo a Passo.', true);
     }
 
-    function renderAll() {
-      const active = getActiveCmd();
+    function renderCmdList() {
       const q = norm(state.search);
-
-      // 1. Lista lateral dos 13 comandos
       const filtered = PUTTY_COMMANDS.filter(c => {
         if (!q) return true;
         return norm(`${c.shortTitle} ${c.fullTitle} ${c.category} ${c.desc} ${c.cmd}`).includes(q);
@@ -895,24 +859,26 @@ ${cmdObj.output.startsWith('OLT-AMAZONET') ? cmdObj.output : cmdObj.cmd.split('\
               </button>`;
           }).join('')
         : '<div class="p-4 text-center text-xs text-slate-500">Nenhum comando encontrado.</div>';
+    }
 
-      // 2. Cabeçalho e abas do painel direito
-      document.getElementById('hdr-cmd-cat').textContent = active.category;
-      document.getElementById('hdr-cmd-title').textContent = active.fullTitle;
-
+    function renderViewTabs() {
       document.querySelectorAll('.view-tab-btn').forEach(btn => {
         const act = btn.dataset.view === state.activeView;
         btn.className = act
           ? 'view-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white border border-sky-400/50 transition'
           : 'view-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
       });
-
       ['terminal', 'process', 'example', 'faq'].forEach(v => {
         document.getElementById(`view-${v}`).classList.toggle('hidden', state.activeView !== v);
       });
+    }
 
-      // 3. Dados do comando selecionado (faixa compacta + abas de apoio)
-      document.getElementById('det-cmd-box').value = active.cmd;
+    function renderSelectedCmd(resetBox = true) {
+      const active = getActiveCmd();
+      document.getElementById('hdr-cmd-cat').textContent = active.category;
+      document.getElementById('hdr-cmd-title').textContent = active.fullTitle;
+
+      if (resetBox) document.getElementById('det-cmd-box').value = active.cmd;
       document.getElementById('det-conduct-short').textContent = active.conduct;
       document.getElementById('det-desc-short').textContent = active.desc;
 
@@ -937,39 +903,42 @@ ${sessionBody}`;
       document.getElementById('ex-output-box').textContent = active.output;
       document.getElementById('ex-analysis').textContent = active.analysis;
       document.getElementById('ex-conduct').textContent = active.conduct;
+    }
 
+    function renderAll() {
+      renderCmdList();
+      renderViewTabs();
+      renderSelectedCmd(true);
       renderTerminal();
     }
 
     document.addEventListener('DOMContentLoaded', () => {
       renderAll();
 
-      // Seleção de comando na lateral
       document.getElementById('cmd-list').addEventListener('click', (e) => {
         const btn = e.target.closest('[data-cmdid]');
         if (!btn) return;
         state.selectedCmdId = Number(btn.dataset.cmdid);
-        renderAll();
+        renderCmdList();
+        renderSelectedCmd(true);
       });
 
-      // Filtro de busca
       const inpSearch = document.getElementById('inp-cmd-search');
       inpSearch.addEventListener('input', (e) => {
         state.search = e.target.value;
-        renderAll();
+        renderCmdList();
       });
       document.getElementById('btn-clear-cmd').addEventListener('click', () => {
         state.search = '';
         inpSearch.value = '';
-        renderAll();
+        renderCmdList();
       });
 
-      // Abas do painel direito
       document.getElementById('view-tabs').addEventListener('click', (e) => {
         const btn = e.target.closest('.view-tab-btn');
         if (!btn) return;
         state.activeView = btn.dataset.view;
-        renderAll();
+        renderViewTabs();
         if (state.activeView === 'terminal') {
           document.getElementById('inp-term-cmd').focus();
         }
@@ -977,40 +946,50 @@ ${sessionBody}`;
 
       document.getElementById('btn-go-process').addEventListener('click', () => {
         state.activeView = 'process';
-        renderAll();
+        renderViewTabs();
       });
 
-      // Botões de Login PuTTY
       document.getElementById('btn-copy-user').addEventListener('click', () => copyText('stt', 'Login "stt"'));
       document.getElementById('btn-paste-user').addEventListener('click', () => {
         state.activeView = 'terminal';
+        renderViewTabs();
+        if (state.termStage === 'ready') {
+          showToast('Sessão já conectada. Use "Reiniciar Sessão" para logar novamente.');
+          return;
+        }
         state.termStage = 'login';
-        renderAll();
         handleTerminalInput('stt');
         showToast('✓ Login "stt" enviado ao terminal!');
       });
       document.getElementById('btn-copy-pass').addEventListener('click', () => copyText('@@amz2302', 'Senha "@@amz2302"'));
       document.getElementById('btn-paste-pass').addEventListener('click', () => {
         state.activeView = 'terminal';
-        renderAll();
+        renderViewTabs();
+        if (state.termStage === 'ready') {
+          showToast('Sessão já está autenticada no terminal.');
+          return;
+        }
         if (state.termStage === 'login') handleTerminalInput('stt');
         handleTerminalInput('@@amz2302');
         showToast('✓ Senha validada no terminal!');
       });
 
-      // Botões da Faixa do Comando
       document.getElementById('btn-box-copy').addEventListener('click', () => {
         copyText(document.getElementById('det-cmd-box').value, 'Comando OLT');
       });
       document.getElementById('btn-box-run').addEventListener('click', () => {
         const cmdVal = document.getElementById('det-cmd-box').value.trim();
+        if (!cmdVal) {
+          showToast('Digite um comando antes de executar.', true);
+          return;
+        }
         const active = getActiveCmd();
         const exactMatch = cmdVal === active.cmd.trim() ? active : null;
-        runInTerminal(cmdVal, exactMatch);
-        showToast(`✓ Executado: ${active.shortTitle}`);
+        const res = runInTerminal(cmdVal, exactMatch);
+        if (res?.kind === 'matched') showToast(`✓ Executado: ${res.cmd.shortTitle}`);
+        else showToast('✓ Comando enviado ao terminal.');
       });
 
-      // Botões da Aba Passo a Passo e Exemplo
       document.getElementById('btn-proc-copy').addEventListener('click', () => {
         const active = getActiveCmd();
         copyText(active.cmd, active.shortTitle);
@@ -1027,7 +1006,6 @@ ${sessionBody}`;
         copyText(getActiveCmd().output, 'Retorno de exemplo');
       });
 
-      // Controles do Terminal PuTTY
       const inpTerm = document.getElementById('inp-term-cmd');
       inpTerm.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
@@ -1067,6 +1045,11 @@ ${sessionBody}`;
       });
 
       document.getElementById('btn-term-quicklogin').addEventListener('click', () => {
+        if (state.termStage === 'ready') {
+          showToast('Sessão já está conectada.');
+          inpTerm.focus();
+          return;
+        }
         state.termStage = 'ready';
         pushTermLines('login as: stt', 'prompt');
         pushTermLines('Password: ******** (Autenticado com sucesso)', 'muted');

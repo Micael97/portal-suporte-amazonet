@@ -497,6 +497,7 @@
       onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { esc } from "./shared/utils.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC9yj3seIf9WPbBxfH15IYVcmbid8XIG74",
@@ -520,6 +521,14 @@
       operador: 'Operador'
     };
 
+    const LEADER_ONLY_TABS = new Set(['relatorio-lideranca', 'tickets-avaliados', 'reuniao-semanal']);
+    const ESCALA_SUBTABS = ['helpdesk', 'atividades', 'especiais', 'jornada'];
+    const ALL_CONTAINERS = [
+      'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'subtab-especiais', 'subtab-jornada',
+      'tab-pops', 'tab-ferramentas', 'tab-native', 'tab-valor-equipamentos', 'tab-gameficacao', 'tab-ipc',
+      'tab-relatorio', 'tab-relatorio-lideranca', 'tab-tickets-avaliados', 'tab-reuniao-semanal', 'tab-aniversario'
+    ];
+
     const loginView = document.getElementById('login-view');
     const appView = document.getElementById('app-view');
     const loginError = document.getElementById('login-error');
@@ -532,29 +541,21 @@
     const collapseBtn = document.getElementById('sidebar-collapse-btn');
 
     const cleanups = [];
-    let currentIsCreator = false;
-    let currentIsLeader = false;
-    let currentUserRole = '';
-    let currentUserUid = '';
-    let currentUserName = '';
-    let currentUserEmail = '';
-    let currentUserCargo = '';
-    let currentUserSector = '';
-    let anivIniciado = false;
-    let ferrIniciado = false;
-    let nativeIniciado = false;
-    let valorEquipIniciado = false;
-    let popsIniciado = false;
-    let gamefIniciado = false;
-    let ipcIniciado = false;
-    let relIniciado = false;
-    let relLidIniciado = false;
-    let ticketsAvalIniciado = false;
-    let reuniaoIniciado = false;
+    const loadedKeys = new Set();
+    let authSessionId = 0;
+    let activeEscalaSubtab = 'helpdesk';
 
-    const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
+    const session = {
+      loggedIn: false,
+      isCreator: false,
+      isLeader: false,
+      role: '',
+      uid: '',
+      name: '',
+      email: '',
+      cargo: '',
+      sector: ''
+    };
 
     async function runCleanups() {
       const tasks = [];
@@ -602,19 +603,138 @@
         </div>`;
     }
 
-    async function loadModule(fileName, container, initFnName, stopFnName, params) {
+    async function loadModule(fileName, container, initFnName, stopFnName, params, expectedSessionId = authSessionId) {
       try {
-        const mod = await import(`./${fileName}?v=${Date.now()}`);
+        const mod = await import(`./${fileName}`);
+        if (expectedSessionId !== authSessionId) return;
         if (stopFnName && typeof mod[stopFnName] === 'function') cleanups.push(mod[stopFnName]);
         mod[initFnName](params);
       } catch (err) {
+        if (expectedSessionId !== authSessionId) return;
         console.error(`Falha em ${fileName}:`, err);
         renderModuleError(container, fileName, err);
       }
     }
 
+    function ensureEscalaSubtabLoaded(subtabKey) {
+      if (!session.loggedIn) return;
+      const loadKey = `subtab:${subtabKey}`;
+      if (loadedKeys.has(loadKey)) return;
+      loadedKeys.add(loadKey);
+
+      const container = document.getElementById(`subtab-${subtabKey}`);
+      const sid = authSessionId;
+
+      if (subtabKey === 'helpdesk') {
+        loadModule('escala-helpdesk.js', container, 'initEscalaHelpdesk', 'stopEscalaHelpdesk', {
+          db,
+          container,
+          isLeader: session.isLeader,
+          isCreator: session.isCreator,
+          userRole: session.role,
+          userSector: session.sector,
+          userUid: session.uid,
+          userName: session.name,
+          userEmail: session.email,
+          userCargo: session.cargo
+        }, sid);
+      } else if (subtabKey === 'atividades') {
+        loadModule('atividades.js', container, 'initAtividades', 'stopAtividades', {
+          db, container, isLeader: session.isLeader, isCreator: session.isCreator
+        }, sid);
+      } else if (subtabKey === 'especiais') {
+        loadModule('escalas-especiais.js', container, 'initEscalasEspeciais', 'stopEscalasEspeciais', {
+          db,
+          container,
+          isLeader: session.isLeader,
+          isCreator: session.isCreator,
+          userRole: session.role,
+          userSector: session.sector,
+          userName: session.name,
+          userEmail: session.email
+        }, sid);
+      } else if (subtabKey === 'jornada') {
+        loadModule('jornada-trabalho.js', container, 'initJornadaTrabalho', 'stopJornadaTrabalho', {
+          db,
+          container,
+          isLeader: session.isLeader,
+          userName: session.name,
+          userEmail: session.email
+        }, sid);
+      }
+    }
+
+    function setEscalaSubtab(target, shouldLoad = true) {
+      activeEscalaSubtab = target;
+      ESCALA_SUBTABS.forEach(key => {
+        document.getElementById(`subtab-${key}`)?.classList.toggle('hidden', target !== key);
+      });
+      document.querySelectorAll('.subtab-btn').forEach(b => {
+        const act = b.dataset.subtab === target;
+        b.className = act
+          ? 'subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white'
+          : 'subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800';
+      });
+      if (shouldLoad) ensureEscalaSubtabLoaded(target);
+    }
+
+    function getTabSpec(tabName) {
+      const container = document.getElementById(`tab-${tabName}`);
+      switch (tabName) {
+        case 'avisos':
+          return ['avisos.js', container, 'initAvisos', 'stopAvisos', {
+            db, container, isLeader: session.isLeader, isCreator: session.isCreator
+          }];
+        case 'aniversario':
+          return ['aniversarios.js', container, 'initAniversarios', 'stopAniversarios', container];
+        case 'pops':
+          return ['pops.js', container, 'initPops', 'stopPops', { container }];
+        case 'ferramentas':
+          return ['ferramentas.js', container, 'initFerramentas', null, container];
+        case 'native':
+          return ['native.js', container, 'initNative', 'stopNative', container];
+        case 'valor-equipamentos':
+          return ['valor-equipamentos.js', container, 'initValorEquipamentos', 'stopValorEquipamentos', {
+            container, isLeader: session.isLeader
+          }];
+        case 'gameficacao':
+          return ['gameficacao.js', container, 'initGameficacao', 'stopGameficacao', {
+            db,
+            container,
+            isLeader: session.isLeader,
+            isCreator: session.isCreator,
+            userSector: session.sector
+          }];
+        case 'ipc':
+          return ['ipc.js', container, 'initIpc', 'stopIpc', {
+            container,
+            isLeader: session.isLeader,
+            isCreator: session.isCreator,
+            userName: session.name,
+            userEmail: session.email,
+            userSector: session.sector
+          }];
+        case 'relatorio':
+          return ['relatorio.js', container, 'initRelatorio', 'stopRelatorio', container];
+        case 'relatorio-lideranca':
+          return ['relatorio-lideranca.js', container, 'initRelatorioLideranca', 'stopRelatorioLideranca', container];
+        case 'tickets-avaliados':
+          return ['tickets-avaliados.js', container, 'initTicketsAvaliados', 'stopTicketsAvaliados', { container }];
+        case 'reuniao-semanal':
+          return ['reuniao-semanal.js', container, 'initReuniaoSemanal', 'stopReuniaoSemanal', {
+            db,
+            container,
+            isLeader: session.isLeader,
+            userName: session.name,
+            userEmail: session.email
+          }];
+        default:
+          return null;
+      }
+    }
+
     function switchTab(tabName) {
-      if ((tabName === 'relatorio-lideranca' || tabName === 'tickets-avaliados' || tabName === 'reuniao-semanal') && !currentIsLeader) return;
+      if (LEADER_ONLY_TABS.has(tabName) && !session.isLeader) return;
 
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
       const targetEl = document.getElementById(`tab-${tabName}`);
@@ -627,152 +747,65 @@
         btn.classList.toggle('text-slate-300', !active);
         btn.classList.toggle('hover:bg-slate-800', !active);
       });
-      if (window.innerWidth < 768) sidebar.classList.add('hidden');
 
-      if (tabName === 'aniversario' && !anivIniciado) {
-        anivIniciado = true;
-        const container = document.getElementById('tab-aniversario');
-        loadModule('aniversarios.js', container, 'initAniversarios', null, container);
+      if (window.innerWidth < 768) {
+        sidebar.classList.add('hidden');
+        sidebar.classList.remove('flex');
       }
 
-      if (tabName === 'pops' && !popsIniciado) {
-        popsIniciado = true;
-        const container = document.getElementById('tab-pops');
-        loadModule('pops.js', container, 'initPops', 'stopPops', { container });
+      if (!session.loggedIn) return;
+
+      if (tabName === 'escalas') {
+        ensureEscalaSubtabLoaded(activeEscalaSubtab);
+        return;
       }
 
-      if (tabName === 'ferramentas' && !ferrIniciado) {
-        ferrIniciado = true;
-        const container = document.getElementById('tab-ferramentas');
-        loadModule('ferramentas.js', container, 'initFerramentas', null, container);
-      }
-
-      if (tabName === 'native' && !nativeIniciado) {
-        nativeIniciado = true;
-        const container = document.getElementById('tab-native');
-        loadModule('native.js', container, 'initNative', null, container);
-      }
-
-      if (tabName === 'valor-equipamentos' && !valorEquipIniciado) {
-        valorEquipIniciado = true;
-        const container = document.getElementById('tab-valor-equipamentos');
-        loadModule('valor-equipamentos.js', container, 'initValorEquipamentos', null, {
-          container,
-          isLeader: currentIsLeader
-        });
-      }
-
-      if (tabName === 'gameficacao' && !gamefIniciado) {
-        gamefIniciado = true;
-        const container = document.getElementById('tab-gameficacao');
-        loadModule('gameficacao.js', container, 'initGameficacao', null, {
-          db,
-          container,
-          isLeader: currentIsLeader,
-          isCreator: currentIsCreator,
-          userSector: currentUserSector
-        });
-      }
-
-      if (tabName === 'ipc' && !ipcIniciado) {
-        ipcIniciado = true;
-        const container = document.getElementById('tab-ipc');
-        loadModule('ipc.js', container, 'initIpc', null, {
-          container,
-          isLeader: currentIsLeader,
-          isCreator: currentIsCreator,
-          userName: currentUserName,
-          userEmail: currentUserEmail,
-          userSector: currentUserSector
-        });
-      }
-
-      if (tabName === 'relatorio' && !relIniciado) {
-        relIniciado = true;
-        const container = document.getElementById('tab-relatorio');
-        loadModule('relatorio.js', container, 'initRelatorio', null, container);
-      }
-
-      if (tabName === 'relatorio-lideranca' && !relLidIniciado && currentIsLeader) {
-        relLidIniciado = true;
-        const container = document.getElementById('tab-relatorio-lideranca');
-        loadModule('relatorio-lideranca.js', container, 'initRelatorioLideranca', null, container);
-      }
-
-      if (tabName === 'tickets-avaliados' && !ticketsAvalIniciado && currentIsLeader) {
-        ticketsAvalIniciado = true;
-        const container = document.getElementById('tab-tickets-avaliados');
-        loadModule('tickets-avaliados.js', container, 'initTicketsAvaliados', null, { container });
-      }
-
-      if (tabName === 'reuniao-semanal' && !reuniaoIniciado && currentIsLeader) {
-        reuniaoIniciado = true;
-        const container = document.getElementById('tab-reuniao-semanal');
-        loadModule('reuniao-semanal.js', container, 'initReuniaoSemanal', 'stopReuniaoSemanal', {
-          db,
-          container,
-          isLeader: currentIsLeader,
-          userName: currentUserName,
-          userEmail: currentUserEmail
-        });
-      }
+      const loadKey = `tab:${tabName}`;
+      if (loadedKeys.has(loadKey)) return;
+      const spec = getTabSpec(tabName);
+      if (!spec) return;
+      loadedKeys.add(loadKey);
+      loadModule(spec[0], spec[1], spec[2], spec[3], spec[4], authSessionId);
     }
 
     document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
     document.getElementById('menu-toggle').addEventListener('click', () => {
-      sidebar.classList.toggle('hidden');
-      sidebar.classList.toggle('flex');
+      const opening = sidebar.classList.contains('hidden');
+      sidebar.classList.toggle('hidden', !opening);
+      sidebar.classList.toggle('flex', opening);
     });
 
     document.querySelectorAll('.subtab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const target = btn.dataset.subtab;
-        ['helpdesk', 'atividades', 'especiais', 'jornada'].forEach(key => {
-          document.getElementById(`subtab-${key}`)?.classList.toggle('hidden', target !== key);
-        });
-        document.querySelectorAll('.subtab-btn').forEach(b => {
-          const act = b.dataset.subtab === target;
-          b.className = act
-            ? 'subtab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white'
-            : 'subtab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800';
-        });
-      });
+      btn.addEventListener('click', () => setEscalaSubtab(btn.dataset.subtab, true));
     });
 
     onAuthStateChanged(auth, async (user) => {
+      const mySessionId = ++authSessionId;
       await runCleanups();
+      if (mySessionId !== authSessionId) return;
+
+      loadedKeys.clear();
 
       if (!user) {
-        currentIsCreator = false;
-        currentIsLeader = false;
-        currentUserRole = '';
-        currentUserUid = '';
-        currentUserName = '';
-        currentUserEmail = '';
-        currentUserCargo = '';
-        currentUserSector = '';
-        anivIniciado = false;
-        ferrIniciado = false;
-        nativeIniciado = false;
-        valorEquipIniciado = false;
-        popsIniciado = false;
-        gamefIniciado = false;
-        ipcIniciado = false;
-        relIniciado = false;
-        relLidIniciado = false;
-        ticketsAvalIniciado = false;
-        reuniaoIniciado = false;
+        Object.assign(session, {
+          loggedIn: false,
+          isCreator: false,
+          isLeader: false,
+          role: '',
+          uid: '',
+          name: '',
+          email: '',
+          cargo: '',
+          sector: ''
+        });
         document.getElementById('nav-relatorio-lideranca')?.classList.add('hidden');
         document.getElementById('nav-tickets-avaliados')?.classList.add('hidden');
         document.getElementById('nav-reuniao-semanal')?.classList.add('hidden');
-        [
-          'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'subtab-especiais', 'subtab-jornada',
-          'tab-pops', 'tab-ferramentas', 'tab-native', 'tab-valor-equipamentos', 'tab-gameficacao', 'tab-ipc',
-          'tab-relatorio', 'tab-relatorio-lideranca', 'tab-tickets-avaliados', 'tab-reuniao-semanal', 'tab-aniversario'
-        ].forEach(id => {
+        ALL_CONTAINERS.forEach(id => {
           const el = document.getElementById(id);
           if (el) el.innerHTML = '';
         });
+        setEscalaSubtab('helpdesk', false);
         switchTab('avisos');
         loginView.classList.remove('hidden');
         appView.classList.add('hidden');
@@ -787,6 +820,7 @@
 
       try {
         const snap = await getDoc(doc(db, 'users', user.uid));
+        if (mySessionId !== authSessionId) return;
         if (snap.exists()) {
           const data = snap.data() || {};
           if (data.active === false) {
@@ -804,6 +838,7 @@
           return;
         }
       } catch (err) {
+        if (mySessionId !== authSessionId) return;
         console.error(err);
         if (isGoogleLogin) {
           await signOut(auth);
@@ -816,14 +851,17 @@
       const isLeader = role === 'admin' || role === 'supervisor' || role === 'lideranca';
       const badgeLabel = cargo || ROLE_DEFAULT_LABELS[role] || role;
 
-      currentIsCreator = isCreator;
-      currentIsLeader = isLeader;
-      currentUserRole = role;
-      currentUserUid = user.uid;
-      currentUserName = nome;
-      currentUserEmail = user.email || '';
-      currentUserCargo = badgeLabel;
-      currentUserSector = sector;
+      Object.assign(session, {
+        loggedIn: true,
+        isCreator,
+        isLeader,
+        role,
+        uid: user.uid,
+        name: nome,
+        email: user.email || '',
+        cargo: badgeLabel,
+        sector
+      });
 
       loginView.classList.add('hidden');
       appView.classList.remove('hidden');
@@ -838,41 +876,8 @@
       document.getElementById('nav-tickets-avaliados')?.classList.toggle('hidden', !isLeader);
       document.getElementById('nav-reuniao-semanal')?.classList.toggle('hidden', !isLeader);
 
-      loadModule('avisos.js', document.getElementById('tab-avisos'), 'initAvisos', 'stopAvisos', {
-        db, container: document.getElementById('tab-avisos'), isLeader, isCreator
-      });
-      loadModule('escala-helpdesk.js', document.getElementById('subtab-helpdesk'), 'initEscalaHelpdesk', 'stopEscalaHelpdesk', {
-        db,
-        container: document.getElementById('subtab-helpdesk'),
-        isLeader,
-        isCreator,
-        userRole: currentUserRole,
-        userSector: currentUserSector,
-        userUid: currentUserUid,
-        userName: currentUserName,
-        userEmail: currentUserEmail,
-        userCargo: currentUserCargo
-      });
-      loadModule('atividades.js', document.getElementById('subtab-atividades'), 'initAtividades', 'stopAtividades', {
-        db, container: document.getElementById('subtab-atividades'), isLeader, isCreator
-      });
-      loadModule('escalas-especiais.js', document.getElementById('subtab-especiais'), 'initEscalasEspeciais', 'stopEscalasEspeciais', {
-        db,
-        container: document.getElementById('subtab-especiais'),
-        isLeader,
-        isCreator,
-        userRole: currentUserRole,
-        userSector: currentUserSector,
-        userName: currentUserName,
-        userEmail: currentUserEmail
-      });
-      loadModule('jornada-trabalho.js', document.getElementById('subtab-jornada'), 'initJornadaTrabalho', 'stopJornadaTrabalho', {
-        db,
-        container: document.getElementById('subtab-jornada'),
-        isLeader,
-        userName: currentUserName,
-        userEmail: currentUserEmail
-      });
+      setEscalaSubtab('helpdesk', false);
+      switchTab('avisos');
     });
 
     document.getElementById('login-form').addEventListener('submit', async (e) => {

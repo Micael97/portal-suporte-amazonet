@@ -4,78 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MANUAL-WIFI-03 — RSSI, dBm e SNR no Wi-Fi | Amazonet</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-  <style>
-    * {
-      box-sizing: border-box;
-      -webkit-font-smoothing: antialiased;
-    }
-    html {
-      scroll-behavior: smooth;
-    }
-    html, body {
-      margin: 0;
-      padding: 0;
-      background-color: #02040a;
-      color: #e2e8f0;
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    }
-    body {
-      background-image:
-        radial-gradient(ellipse 65% 40% at 85% 0%, rgba(14, 165, 233, 0.16), transparent 70%),
-        radial-gradient(ellipse 55% 40% at 10% 100%, rgba(29, 78, 216, 0.16), transparent 70%);
-      min-height: 100vh;
-    }
-    .font-mono-num {
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-    .glass-box {
-      background: rgba(7, 16, 34, 0.86);
-      border: 1px solid rgba(56, 189, 248, 0.16);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-    }
-    .sub-box {
-      background: rgba(3, 9, 22, 0.78);
-      border: 1px solid rgba(148, 163, 184, 0.16);
-    }
-    .toc-link {
-      border-left: 2px solid transparent;
-      transition: all 0.15s ease;
-    }
-    .toc-link:hover {
-      background: rgba(14, 165, 233, 0.10);
-      color: #e0f2fe;
-    }
-    .toc-link.active {
-      background: rgba(14, 165, 233, 0.18);
-      border-left-color: #38bdf8;
-      color: #7dd3fc;
-      font-weight: 700;
-    }
-    input[type="range"] {
-      accent-color: #38bdf8;
-    }
-    section[data-chapter] {
-      scroll-margin-top: 20px;
-    }
-    details summary {
-      cursor: pointer;
-      list-style: none;
-    }
-    details summary::-webkit-details-marker {
-      display: none;
-    }
-    details[open] summary .chev {
-      transform: rotate(180deg);
-    }
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: #02040a; }
-    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.48); }
-  </style>
+  <link rel="stylesheet" href="./shared/manual-common.css" />
 </head>
 <body class="p-3 sm:p-5">
   <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -114,7 +48,7 @@
     <main class="lg:col-span-9 space-y-6 pb-10">
 
       <!-- CAPA DO MANUAL -->
-      <header class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
+      <header id="top" class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
             Manual Técnico • MANUAL-WIFI-03
@@ -349,18 +283,18 @@
           </div>
 
           <div class="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2.5">
-            <div class="grid grid-cols-7 items-center text-center font-mono-num gap-1.5">
-              <div class="col-span-2 rounded-lg bg-slate-900 border border-sky-500/40 p-2">
+            <div class="grid grid-cols-1 sm:grid-cols-8 items-center text-center font-mono-num gap-1.5">
+              <div class="sm:col-span-2 rounded-lg bg-slate-900 border border-sky-500/40 p-2">
                 <div class="text-[9px] font-sans text-sky-300 uppercase">Sinal (RSSI)</div>
                 <div id="card-sim-rssi" class="text-xs sm:text-sm font-extrabold text-white">-55 dBm</div>
               </div>
-              <div class="text-slate-500 font-extrabold">−</div>
-              <div class="col-span-2 rounded-lg bg-slate-900 border border-rose-500/40 p-2">
+              <div class="hidden sm:block text-slate-500 font-extrabold">−</div>
+              <div class="sm:col-span-2 rounded-lg bg-slate-900 border border-rose-500/40 p-2">
                 <div class="text-[9px] font-sans text-rose-300 uppercase">Ruído Ambiente</div>
                 <div id="card-sim-noise" class="text-xs sm:text-sm font-extrabold text-rose-300">-85 dBm</div>
               </div>
-              <div class="text-slate-500 font-extrabold">=</div>
-              <div id="card-sim-snr-wrap" class="col-span-1 rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2">
+              <div class="hidden sm:block text-slate-500 font-extrabold">=</div>
+              <div id="card-sim-snr-wrap" class="sm:col-span-2 rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2">
                 <div class="text-[9px] font-sans text-emerald-300 uppercase font-bold">SNR</div>
                 <div id="card-sim-snr" class="text-xs sm:text-sm font-extrabold text-emerald-300">30 dB</div>
               </div>
@@ -573,7 +507,7 @@
           <p class="max-w-2xl">
             <strong class="text-sky-300">Regra final do atendimento:</strong> nunca diagnostique Wi-Fi apenas pelas "barrinhas". Avalie sempre o trio: <strong class="text-white">RSSI (dBm)</strong> + <strong class="text-white">SNR (dB)</strong> + <strong class="text-white">Estabilidade (Ping/Jitter no nPerf)</strong>.
           </p>
-          <a href="#cap-1" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
+          <a href="#top" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
             ↑ Voltar ao topo
           </a>
         </div>
@@ -582,6 +516,7 @@
     </main>
   </div>
 
+  <script src="./shared/manual-common.js"></script>
   <script>
     const FAQ_ITEMS = [
       {
@@ -641,75 +576,43 @@
       else if (rssi >= -74) rssiLbl = 'Limite/Atenuado';
 
       if (snr <= 0) {
-        wrap.className = 'col-span-1 rounded-lg bg-rose-950/90 border border-rose-500 p-2';
+        wrap.className = 'sm:col-span-2 rounded-lg bg-rose-950/90 border border-rose-500 p-2';
         snrEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
         laudo.innerHTML = `<strong class="text-rose-300">Sinal Abaixo do Piso de Ruído (SNR = ${snr} dB | RSSI = ${rssi} dBm):</strong> O ruído ambiente (${noise} dBm) é igual ou mais forte que o próprio sinal Wi-Fi. Conexão inviável. <strong>Conduta:</strong> eliminar a fonte de interferência, mudar canal/banda (5 GHz) e aproximar o ponto de acesso.`;
       } else if (rssi >= -67 && snr < 20) {
-        wrap.className = 'col-span-1 rounded-lg bg-amber-950/80 border border-amber-500 p-2';
+        wrap.className = 'sm:col-span-2 rounded-lg bg-amber-950/80 border border-amber-500 p-2';
         snrEl.className = 'text-xs sm:text-sm font-extrabold text-amber-300';
         laudo.innerHTML = `<strong class="text-amber-300">Armadilha Clássica — Sinal Forte (${rssi} dBm, ${rssiLbl}), mas SNR Baixo (${snr} dB):</strong> O celular exibe "barrinhas cheias", porém o ruído elevado (${noise} dBm) gera <strong>retransmissões constantes e lentidão</strong>. <strong>Conduta:</strong> trocar o canal manualmente, migrar para 5 GHz e afastar o roteador de micro-ondas/Bluetooth.`;
+      } else if (rssi <= -80 && snr >= 20) {
+        wrap.className = 'sm:col-span-2 rounded-lg bg-rose-950/85 border border-rose-500 p-2';
+        snrEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
+        laudo.innerHTML = `<strong class="text-rose-300">Cobertura Crítica por Distância (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB):</strong> Mesmo em ambiente silencioso (${noise} dBm), RSSI de ${rssi} dBm está abaixo do limiar estável (-80 dBm), causando quedas e baixa modulação. <strong>Conduta:</strong> instalar Rede Mesh ou AP cabeado próximo ao cômodo.`;
       } else if (rssi < -67 && snr >= 20) {
-        wrap.className = 'col-span-1 rounded-lg bg-sky-950/80 border border-sky-500 p-2';
-        snrEl.className = 'text-xs sm:text-sm font-extrabold text-sky-300';
-        laudo.innerHTML = `<strong class="text-sky-300">Problema de Cobertura / Alcance (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB):</strong> O ambiente tem baixo ruído (${noise} dBm), mantendo o SNR bom, mas o sinal já chega fraco por distância ou paredes. <strong>Conduta:</strong> centralizar o roteador em local alto ou instalar Rede Mesh / AP cabeado.`;
+        wrap.className = 'sm:col-span-2 rounded-lg bg-amber-950/75 border border-amber-500/80 p-2';
+        snrEl.className = 'text-xs sm:text-sm font-extrabold text-amber-300';
+        laudo.innerHTML = `<strong class="text-amber-300">Problema de Cobertura / Alcance (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB):</strong> O ambiente tem baixo ruído (${noise} dBm), mantendo o SNR bom, mas o sinal já chega fraco por distância ou paredes. <strong>Conduta:</strong> centralizar o roteador em local alto ou instalar Rede Mesh / AP cabeado.`;
       } else if (rssi >= -67 && snr >= 30) {
-        wrap.className = 'col-span-1 rounded-lg bg-emerald-950/80 border border-emerald-500 p-2';
+        wrap.className = 'sm:col-span-2 rounded-lg bg-emerald-950/80 border border-emerald-500 p-2';
         snrEl.className = 'text-xs sm:text-sm font-extrabold text-emerald-300';
         laudo.innerHTML = `<strong class="text-emerald-300">Conexão Excelente (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB):</strong> Sinal forte com interferência praticamente imperceptível. Máxima estabilidade e taxa de transferência sem retransmissões.`;
       } else if (rssi >= -67 && snr >= 20) {
-        wrap.className = 'col-span-1 rounded-lg bg-sky-950/80 border border-sky-500 p-2';
+        wrap.className = 'sm:col-span-2 rounded-lg bg-sky-950/80 border border-sky-500 p-2';
         snrEl.className = 'text-xs sm:text-sm font-extrabold text-sky-300';
         laudo.innerHTML = `<strong class="text-sky-300">Boa Qualidade Operacional (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB):</strong> Faixa saudável (20 a 29 dB) com interferência leve. Adequada para uso normal, streaming e videochamadas sem quedas.`;
       } else if (snr >= 11) {
-        wrap.className = 'col-span-1 rounded-lg bg-amber-950/80 border border-amber-500 p-2';
+        wrap.className = 'sm:col-span-2 rounded-lg bg-amber-950/80 border border-amber-500 p-2';
         snrEl.className = 'text-xs sm:text-sm font-extrabold text-amber-300';
         laudo.innerHTML = `<strong class="text-amber-300">Sinal Fraco + SNR em Alerta (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB):</strong> Entre 11 e 19 dB com sinal atenuado, a rede ainda sincroniza, mas sofre retransmissões e perda de velocidade. <strong>Conduta:</strong> reposicionar o AP no centro da casa, revisar canal e avaliar Rede Mesh.`;
       } else {
-        wrap.className = 'col-span-1 rounded-lg bg-rose-950/90 border border-rose-500 p-2';
+        wrap.className = 'sm:col-span-2 rounded-lg bg-rose-950/90 border border-rose-500 p-2';
         snrEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
         laudo.innerHTML = `<strong class="text-rose-300">Cenário Crítico (RSSI = ${rssi} dBm [${rssiLbl}] • SNR = ${snr} dB ≤ 10 dB):</strong> Baixa cobertura combinada com ruído próximo ao sinal, causando quedas frequentes e lentidão severa. <strong>Conduta:</strong> expandir cobertura com Rede Mesh / AP cabeado e eliminar interferências.`;
       }
     }
 
-    function renderFaq() {
-      const wrap = document.getElementById('faq-container');
-      wrap.innerHTML = FAQ_ITEMS.map((item, idx) => `
-        <details ${idx === 0 ? 'open' : ''} class="sub-box rounded-xl overflow-hidden">
-          <summary class="px-4 py-3 flex items-center justify-between gap-3 font-bold text-slate-100 hover:bg-slate-800/40 transition">
-            <span>${item.q}</span>
-            <span class="chev text-sky-400 transition-transform shrink-0">▾</span>
-          </summary>
-          <div class="px-4 pb-3.5 pt-1 text-slate-300 leading-relaxed border-t border-slate-800/70">
-            ${item.a}
-          </div>
-        </details>
-      `).join('');
-    }
-
-    function initScrollSpy() {
-      const chapters = Array.from(document.querySelectorAll('section[data-chapter]'));
-      const links = Array.from(document.querySelectorAll('#toc-nav a[data-toc]'));
-      if (!chapters.length || !links.length) return;
-
-      const setActive = (id) => {
-        links.forEach(a => a.classList.toggle('active', a.dataset.toc === id));
-      };
-
-      const observer = new IntersectionObserver((entries) => {
-        const visible = entries
-          .filter(e => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length) setActive(visible[0].target.dataset.chapter);
-      }, { rootMargin: '-10% 0px -65% 0px', threshold: 0.05 });
-
-      chapters.forEach(sec => observer.observe(sec));
-      links.forEach(a => a.addEventListener('click', () => setActive(a.dataset.toc)));
-    }
-
     document.addEventListener('DOMContentLoaded', () => {
       renderSnrSimulator();
-      renderFaq();
-      initScrollSpy();
+      window.AMZManual.renderFaq('faq-container', FAQ_ITEMS);
 
       const inpRssi = document.getElementById('inp-rssi');
       const inpNoise = document.getElementById('inp-noise');

@@ -1,3 +1,6 @@
+import { esc } from './shared/utils.js';
+import { fetchGvizTable } from './shared/sheets-api.js';
+
 const FULL_MONTHS = [
   'JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO',
   'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'
@@ -5,9 +8,14 @@ const FULL_MONTHS = [
 
 const ANIV_SHEET_URL = "https://docs.google.com/spreadsheets/d/1J6mpxn3e6SjoxKGfFOArk3uEyIp4TSLkMLRgckURQjA/gviz/tq?tqx=out:json&sheet=Anivers%C3%A1rios";
 
-const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
+let activeStopper = null;
+
+export function stopAniversarios() {
+  if (typeof activeStopper === 'function') {
+    activeStopper();
+    activeStopper = null;
+  }
+}
 
 function injectAnivStyles() {
   if (document.getElementById('aniv-anim-styles')) return;
@@ -64,6 +72,7 @@ function parseBirthDayMonth(cell) {
 }
 
 export function initAniversarios(container) {
+  stopAniversarios();
   if (!container) return;
   injectAnivStyles();
 
@@ -143,9 +152,17 @@ export function initAniversarios(container) {
   `;
 
   let loaded = false;
+  let requestId = 0;
+  let disposed = false;
+
+  activeStopper = () => {
+    disposed = true;
+    requestId++;
+  };
 
   async function carregar(force = false) {
     if (loaded && !force) return;
+    const myReq = ++requestId;
     const grid = container.querySelector('#aniv-grid');
     const status = container.querySelector('#aniv-status');
 
@@ -156,15 +173,9 @@ export function initAniversarios(container) {
     grid.innerHTML = '<p class="col-span-full text-center text-xs text-slate-400 py-8">Carregando dados do Google Sheets...</p>';
 
     try {
-      const res = await fetch(`${ANIV_SHEET_URL}&_=${Date.now()}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const raw = await res.text();
-      const start = raw.indexOf('{');
-      const end = raw.lastIndexOf('}');
-      if (start === -1 || end === -1) throw new Error('Resposta inválida da planilha');
-
-      const json = JSON.parse(raw.slice(start, end + 1));
-      const rows = json.table?.rows || [];
+      const table = await fetchGvizTable(`${ANIV_SHEET_URL}&_=${Date.now()}`);
+      if (disposed || myReq !== requestId) return;
+      const rows = table.rows || [];
       const byMonth = Array.from({ length: 12 }, () => []);
 
       rows.forEach(r => {

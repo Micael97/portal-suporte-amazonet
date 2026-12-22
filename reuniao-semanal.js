@@ -6,10 +6,12 @@ import {
   updateDoc,
   deleteDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { esc, toISO, dayBR, fmtDateTimeBR } from "./shared/utils.js";
 
 const DEFAULT_LEADERS = [
   'Micael Alexander',
   'Leonardo Sarmento',
+  'Wilkem Duarte',
   'Lucas Gabriel',
   'Supervisão',
   'Toda a Liderança'
@@ -27,38 +29,19 @@ const STATUS_META = {
   concluido: { lbl: 'Concluída', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' }
 };
 
-const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
-
-function fmtDateTimeBR(iso) {
-  if (!iso) return '—';
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return '—';
-  const d = String(dt.getDate()).padStart(2, '0');
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const mm = String(dt.getMinutes()).padStart(2, '0');
-  return `${d}/${m} às ${hh}:${mm}`;
-}
-
-function fmtDateOnlyBR(ymd) {
-  if (!ymd) return '';
-  const parts = String(ymd).split('-');
-  if (parts.length !== 3) return ymd;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
 function isOverdue(ymd, status) {
   if (!ymd || status === 'concluido') return false;
-  const today = new Date();
-  const todayYmd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  return String(ymd) < todayYmd;
+  return String(ymd) < toISO(new Date());
 }
 
 function getPriorityKey(val) {
   const k = String(val || 'normal').trim().toLowerCase();
   return PRIORITY_META[k] ? k : 'normal';
+}
+
+function getStatusKey(val) {
+  const k = String(val || 'pendente').trim().toLowerCase();
+  return STATUS_META[k] ? k : 'pendente';
 }
 
 let activeStopper = null;
@@ -101,7 +84,7 @@ export function initReuniaoSemanal({
   };
 
   container.innerHTML = `
-    <div class="space-y-4 w-full max-w-full">
+    <div id="rs-root" class="space-y-4 w-full max-w-full">
       <!-- Cabeçalho -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -234,6 +217,8 @@ export function initReuniaoSemanal({
     </div>
   `;
 
+  const rootEl = container.querySelector('#rs-root');
+
   // Formulário único de criação de tarefas (movido entre Mural e Kanban sem perder estado)
   const taskFormEl = document.createElement('form');
   taskFormEl.id = 'rs-task-form';
@@ -272,22 +257,22 @@ export function initReuniaoSemanal({
       class="hidden w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-sky-500/60 text-slate-100 placeholder-slate-500" />
   `;
 
-  const muralFormSlot = container.querySelector('#rs-task-form-slot');
-  const kanbanFormSlot = container.querySelector('#rs-kanban-form-slot');
+  const muralFormSlot = rootEl.querySelector('#rs-task-form-slot');
+  const kanbanFormSlot = rootEl.querySelector('#rs-kanban-form-slot');
   muralFormSlot.appendChild(taskFormEl);
 
-  const feedbackEl = container.querySelector('#rs-feedback');
-  const viewMuralBtn = container.querySelector('#rs-view-mural');
-  const viewKanbanBtn = container.querySelector('#rs-view-kanban');
-  const muralViewEl = container.querySelector('#rs-mural-view');
-  const kanbanViewEl = container.querySelector('#rs-kanban-view');
-  const filterOwnerEl = container.querySelector('#rs-filter-owner');
-  const filterPriorityEl = container.querySelector('#rs-filter-priority');
-  const filterStatusEl = container.querySelector('#rs-filter-status');
-  const topicsListEl = container.querySelector('#rs-topics-list');
-  const tasksListEl = container.querySelector('#rs-tasks-list');
-  const countTopicsEl = container.querySelector('#rs-count-topics');
-  const countTasksEl = container.querySelector('#rs-count-tasks');
+  const feedbackEl = rootEl.querySelector('#rs-feedback');
+  const viewMuralBtn = rootEl.querySelector('#rs-view-mural');
+  const viewKanbanBtn = rootEl.querySelector('#rs-view-kanban');
+  const muralViewEl = rootEl.querySelector('#rs-mural-view');
+  const kanbanViewEl = rootEl.querySelector('#rs-kanban-view');
+  const filterOwnerEl = rootEl.querySelector('#rs-filter-owner');
+  const filterPriorityEl = rootEl.querySelector('#rs-filter-priority');
+  const filterStatusEl = rootEl.querySelector('#rs-filter-status');
+  const topicsListEl = rootEl.querySelector('#rs-topics-list');
+  const tasksListEl = rootEl.querySelector('#rs-tasks-list');
+  const countTopicsEl = rootEl.querySelector('#rs-count-topics');
+  const countTasksEl = rootEl.querySelector('#rs-count-tasks');
   const ownerSelectEl = taskFormEl.querySelector('#rs-task-owner');
   const ownerCustomEl = taskFormEl.querySelector('#rs-task-owner-custom');
 
@@ -315,11 +300,12 @@ export function initReuniaoSemanal({
   }
 
   function renderTaskCard(tk, isKanban) {
-    const isDone = tk.status === 'concluido';
-    const st = STATUS_META[tk.status] || STATUS_META.pendente;
+    const statusKey = getStatusKey(tk.status);
+    const isDone = statusKey === 'concluido';
+    const st = STATUS_META[statusKey];
     const prioKey = getPriorityKey(tk.priority);
     const prio = PRIORITY_META[prioKey];
-    const late = isOverdue(tk.dueDate, tk.status);
+    const late = isOverdue(tk.dueDate, statusKey);
     const isEditing = state.editingTaskId === tk.id;
 
     const dueBadge = tk.dueDate
@@ -327,7 +313,7 @@ export function initReuniaoSemanal({
           late
             ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
             : 'bg-slate-800 border-slate-700 text-amber-200'
-        }">📅 ${esc(fmtDateOnlyBR(tk.dueDate))}${late ? ' (Atrasada)' : ''}</span>`
+        }">📅 ${esc(dayBR(tk.dueDate))}${late ? ' (Atrasada)' : ''}</span>`
       : '<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-500">Sem prazo</span>';
 
     const descBlock = (tk.description && !isEditing)
@@ -395,10 +381,10 @@ export function initReuniaoSemanal({
               title="Informar andamento, prioridade ou prazo">
               ${isEditing ? 'Fechar' : 'Andamento'}
             </button>
-            <button type="button" data-cycle-task="${esc(tk.id)}" data-cur-status="${esc(tk.status)}"
+            <button type="button" data-cycle-task="${esc(tk.id)}" data-cur-status="${esc(statusKey)}"
               class="rs-cycle-task px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-200 transition"
               title="Avançar status da tarefa">
-              ${tk.status === 'pendente' ? 'Iniciar ▶' : (tk.status === 'em_andamento' ? 'Concluir ✓' : 'Reabrir')}
+              ${statusKey === 'pendente' ? 'Iniciar ▶' : (statusKey === 'em_andamento' ? 'Concluir ✓' : 'Reabrir')}
             </button>
             <button type="button" data-del-id="${esc(tk.id)}" title="Excluir"
               class="rs-del-btn px-2 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-700 text-rose-300 hover:text-white text-[10px] font-bold transition">
@@ -409,8 +395,8 @@ export function initReuniaoSemanal({
         ${descBlock}
         ${editBlock}
         <p class="text-[10px] text-slate-500">
-          Criada por ${esc(tk.createdBy)} • ${esc(fmtDateTimeBR(tk.createdAt))}
-          ${tk.updatedBy && tk.updatedAt ? ` • Atualizada por ${esc(tk.updatedBy)} (${esc(fmtDateTimeBR(tk.updatedAt))})` : ''}
+          Criada por ${esc(tk.createdBy)} • ${esc(fmtDateTimeBR(tk.createdAt) || '—')}
+          ${tk.updatedBy && tk.updatedAt ? ` • Atualizada por ${esc(tk.updatedBy)} (${esc(fmtDateTimeBR(tk.updatedAt) || '—')})` : ''}
         </p>
       </div>`;
   }
@@ -430,16 +416,15 @@ export function initReuniaoSemanal({
     kanbanViewEl.classList.toggle('hidden', !isKanban);
     filterStatusEl.classList.toggle('hidden', isKanban);
 
-    // Move o formulário de tarefa para o slot da visualização ativa
     if (isKanban && taskFormEl.parentElement !== kanbanFormSlot) {
       kanbanFormSlot.appendChild(taskFormEl);
     } else if (!isKanban && taskFormEl.parentElement !== muralFormSlot) {
       muralFormSlot.appendChild(taskFormEl);
     }
 
-    const sortTasks = (a, b) => {
-      const doneA = a.status === 'concluido' ? 1 : 0;
-      const doneB = b.status === 'concluido' ? 1 : 0;
+    const sortByDonePrioDate = (a, b) => {
+      const doneA = getStatusKey(a.status) === 'concluido' ? 1 : 0;
+      const doneB = getStatusKey(b.status) === 'concluido' ? 1 : 0;
       if (doneA !== doneB) return doneA - doneB;
       const wA = PRIORITY_META[getPriorityKey(a.priority)].weight;
       const wB = PRIORITY_META[getPriorityKey(b.priority)].weight;
@@ -447,34 +432,27 @@ export function initReuniaoSemanal({
       return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
     };
 
-    const sortTopics = (a, b) => {
-      const doneA = a.status === 'concluido' ? 1 : 0;
-      const doneB = b.status === 'concluido' ? 1 : 0;
-      if (doneA !== doneB) return doneA - doneB;
-      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
-    };
-
     const topics = state.items.filter(i => {
       if (i.type !== 'topico') return false;
-      if (state.filterStatus !== 'todos' && i.status !== state.filterStatus) return false;
+      if (state.filterStatus !== 'todos' && getStatusKey(i.status) !== state.filterStatus) return false;
       if (state.filterPriority !== 'todas' && getPriorityKey(i.priority) !== state.filterPriority) return false;
       return true;
-    }).sort(sortTopics);
+    }).sort(sortByDonePrioDate);
 
     const baseTasks = state.items.filter(i => {
       if (i.type !== 'tarefa') return false;
       if (state.filterOwner !== 'todos' && i.owner !== state.filterOwner) return false;
       if (state.filterPriority !== 'todas' && getPriorityKey(i.priority) !== state.filterPriority) return false;
       return true;
-    }).sort(sortTasks);
+    }).sort(sortByDonePrioDate);
 
     if (!isKanban) {
-      const muralTasks = baseTasks.filter(i => state.filterStatus === 'todos' || i.status === state.filterStatus);
+      const muralTasks = baseTasks.filter(i => state.filterStatus === 'todos' || getStatusKey(i.status) === state.filterStatus);
       countTopicsEl.textContent = `${topics.length}`;
       countTasksEl.textContent = `${muralTasks.length}`;
 
       topicsListEl.innerHTML = topics.length ? topics.map(t => {
-        const isDone = t.status === 'concluido';
+        const isDone = getStatusKey(t.status) === 'concluido';
         const prioBadge = t.priority === 'alta'
           ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-[10px] font-bold text-rose-300">Alta</span>'
           : '';
@@ -487,7 +465,7 @@ export function initReuniaoSemanal({
                   <p class="text-xs font-bold ${isDone ? 'line-through text-slate-400' : 'text-white'}">${esc(t.title)}</p>
                 </div>
                 ${t.notes ? `<p class="text-[11px] text-slate-400">${esc(t.notes)}</p>` : ''}
-                <p class="text-[10px] text-slate-500">Por ${esc(t.createdBy)} • ${esc(fmtDateTimeBR(t.createdAt))}</p>
+                <p class="text-[10px] text-slate-500">Por ${esc(t.createdBy)} • ${esc(fmtDateTimeBR(t.createdAt) || '—')}</p>
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 <button type="button" data-toggle-topic="${esc(t.id)}"
@@ -512,9 +490,9 @@ export function initReuniaoSemanal({
         : '<p class="text-center text-xs text-slate-500 py-6">Nenhuma tarefa cadastrada para este filtro.</p>';
     } else {
       ['pendente', 'em_andamento', 'concluido'].forEach(stKey => {
-        const colTasks = baseTasks.filter(t => (t.status || 'pendente') === stKey);
-        const cntEl = container.querySelector(`#rs-kb-cnt-${stKey}`);
-        const listEl = container.querySelector(`#rs-kb-list-${stKey}`);
+        const colTasks = baseTasks.filter(t => getStatusKey(t.status) === stKey);
+        const cntEl = rootEl.querySelector(`#rs-kb-cnt-${stKey}`);
+        const listEl = rootEl.querySelector(`#rs-kb-list-${stKey}`);
         if (cntEl) cntEl.textContent = `${colTasks.length}`;
         if (listEl) {
           listEl.innerHTML = colTasks.length
@@ -538,8 +516,8 @@ export function initReuniaoSemanal({
   filterPriorityEl.addEventListener('change', (e) => { state.filterPriority = e.target.value; render(); });
   filterStatusEl.addEventListener('change', (e) => { state.filterStatus = e.target.value; render(); });
 
-  // Drag & Drop no Kanban
-  container.addEventListener('dragstart', (e) => {
+  // Drag & Drop no Kanban (vinculado a rootEl para evitar vazamento no container persistente)
+  rootEl.addEventListener('dragstart', (e) => {
     const card = e.target.closest('.rs-task-card[data-drag-id]');
     if (!card) return;
     e.dataTransfer.setData('text/plain', card.dataset.dragId);
@@ -547,13 +525,13 @@ export function initReuniaoSemanal({
     card.classList.add('opacity-50');
   });
 
-  container.addEventListener('dragend', (e) => {
+  rootEl.addEventListener('dragend', (e) => {
     const card = e.target.closest('.rs-task-card[data-drag-id]');
     if (card) card.classList.remove('opacity-50');
-    container.querySelectorAll('.rs-kanban-col').forEach(c => c.classList.remove('ring-2', 'ring-sky-400'));
+    rootEl.querySelectorAll('.rs-kanban-col').forEach(c => c.classList.remove('ring-2', 'ring-sky-400'));
   });
 
-  container.querySelectorAll('.rs-kanban-col').forEach(col => {
+  rootEl.querySelectorAll('.rs-kanban-col').forEach(col => {
     col.addEventListener('dragover', (e) => {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
@@ -571,7 +549,7 @@ export function initReuniaoSemanal({
       const nextStatus = col.dataset.kanbanCol;
       if (!id || !nextStatus) return;
       const item = state.items.find(x => x.id === id);
-      if (!item || item.status === nextStatus) return;
+      if (!item || getStatusKey(item.status) === nextStatus) return;
       try {
         await updateDoc(doc(db, 'reuniao_semanal', id), {
           status: nextStatus,
@@ -584,11 +562,11 @@ export function initReuniaoSemanal({
     });
   });
 
-  container.querySelector('#rs-topic-form').addEventListener('submit', async (e) => {
+  rootEl.querySelector('#rs-topic-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const titleEl = container.querySelector('#rs-topic-title');
-    const notesEl = container.querySelector('#rs-topic-notes');
-    const prioEl = container.querySelector('#rs-topic-priority');
+    const titleEl = rootEl.querySelector('#rs-topic-title');
+    const notesEl = rootEl.querySelector('#rs-topic-notes');
+    const prioEl = rootEl.querySelector('#rs-topic-priority');
     const title = titleEl.value.trim();
     if (!title) return;
 
@@ -645,13 +623,15 @@ export function initReuniaoSemanal({
       prioEl.value = 'normal';
       dueEl.value = '';
       ownerCustomEl.value = '';
+      ownerSelectEl.value = DEFAULT_LEADERS[0];
+      ownerCustomEl.classList.add('hidden');
       feedbackEl.classList.add('hidden');
     } catch (err) {
       showFeedback('err', `Erro ao salvar tarefa: ${err.message}`);
     }
   });
 
-  container.addEventListener('click', async (e) => {
+  rootEl.addEventListener('click', async (e) => {
     const editBtn = e.target.closest('.rs-edit-task');
     if (editBtn) {
       const id = editBtn.dataset.editTask;
@@ -669,9 +649,9 @@ export function initReuniaoSemanal({
     const saveEditBtn = e.target.closest('.rs-save-edit');
     if (saveEditBtn) {
       const id = saveEditBtn.dataset.saveEdit;
-      const descVal = container.querySelector(`#rs-edit-desc-${id}`)?.value.trim() || '';
-      const prioVal = container.querySelector(`#rs-edit-prio-${id}`)?.value || 'normal';
-      const dueVal = container.querySelector(`#rs-edit-due-${id}`)?.value || '';
+      const descVal = document.getElementById(`rs-edit-desc-${id}`)?.value.trim() || '';
+      const prioVal = document.getElementById(`rs-edit-prio-${id}`)?.value || 'normal';
+      const dueVal = document.getElementById(`rs-edit-due-${id}`)?.value || '';
       try {
         await updateDoc(doc(db, 'reuniao_semanal', id), {
           description: descVal,
@@ -682,6 +662,7 @@ export function initReuniaoSemanal({
         });
         state.editingTaskId = null;
         feedbackEl.classList.add('hidden');
+        render();
       } catch (err) {
         showFeedback('err', `Erro ao atualizar tarefa: ${err.message}`);
       }
@@ -693,7 +674,7 @@ export function initReuniaoSemanal({
       const id = toggleBtn.dataset.toggleTopic;
       const item = state.items.find(x => x.id === id);
       if (!item) return;
-      const nextStatus = item.status === 'concluido' ? 'pendente' : 'concluido';
+      const nextStatus = getStatusKey(item.status) === 'concluido' ? 'pendente' : 'concluido';
       try {
         await updateDoc(doc(db, 'reuniao_semanal', id), {
           status: nextStatus,
@@ -709,7 +690,7 @@ export function initReuniaoSemanal({
     const cycleBtn = e.target.closest('.rs-cycle-task');
     if (cycleBtn) {
       const id = cycleBtn.dataset.cycleTask;
-      const cur = cycleBtn.dataset.curStatus;
+      const cur = getStatusKey(cycleBtn.dataset.curStatus);
       const next = cur === 'pendente' ? 'em_andamento' : (cur === 'em_andamento' ? 'concluido' : 'pendente');
       try {
         await updateDoc(doc(db, 'reuniao_semanal', id), {
@@ -728,6 +709,7 @@ export function initReuniaoSemanal({
       const id = delBtn.dataset.delId;
       if (!window.confirm('Remover este item do mural da Reunião Semanal?')) return;
       try {
+        if (state.editingTaskId === id) state.editingTaskId = null;
         await deleteDoc(doc(db, 'reuniao_semanal', id));
       } catch (err) {
         showFeedback('err', `Erro ao excluir item: ${err.message}`);
@@ -738,6 +720,12 @@ export function initReuniaoSemanal({
   if (db) {
     unsub = onSnapshot(collection(db, 'reuniao_semanal'), (snap) => {
       state.items = snap.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
+      // Preserva edição inline em andamento para não apagar texto digitado em tempo real
+      if (state.editingTaskId && state.items.some(i => i.id === state.editingTaskId)) {
+        refreshOwnerFilterOptions();
+        return;
+      }
+      state.editingTaskId = null;
       render();
     }, (err) => {
       showFeedback('warn', `Sem permissão de leitura em "reuniao_semanal" no Firestore: ${err.message}`);

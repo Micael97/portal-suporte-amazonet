@@ -1,154 +1,30 @@
-const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
-const CACHE_PREFIX = 'amz_rel_lid_v6_';
+import {
+  esc, norm, toISO, dayBR, addDaysISO, buildDateKeys,
+  validateDateRange, fmtHMS, readCache, writeCache
+} from './shared/utils.js';
+import {
+  SHEETS, BI_LEADERS, parseDate, isValidSheetYear, parseMins,
+  cTxt, cNum, findHeaderIdx, fetchAgentsBase, fetchSheetSmart,
+  findAgentInfo, matchesLeader, matchesSector
+} from './shared/sheets-api.js';
+import { ensureChartJS, amzDataLabelsPlugin, destroyCharts } from './shared/chart-utils.js';
 
-const SHEETS = {
-  agentesBase: 'AGENTES BASE',
-  chat: 'CHAT',
-  chatNota: 'CHAT NOTA',
-  ligRecebida: 'LIG. RECEBIDA',
-  ligEfetuada: 'LIG. EFETUADA',
-  ligTabulacao: 'LIG. TABULAÇÃO',
-  ligNota: 'LIG. NOTA',
-  hubsoft: 'HUBSOFT'
-};
+const CACHE_PREFIX = 'amz_rel_lid_v7_';
+const CACHE_TTL_MS = 15 * 60 * 1000;
 
 const SECTORS = [
   { id: 'helpdesk', label: 'Helpdesk' },
   { id: 'teleoperadores', label: 'Teleoperadores' }
 ];
 
-const LEADERS = [
-  { id: 'TODOS', label: 'Todas as Lideranças' },
-  { id: 'MICAEL', label: 'Micael' },
-  { id: 'LEONARDO', label: 'Leonardo' },
-  { id: 'WILL', label: 'Will' },
-  { id: 'LUCAS GABRIEL', label: 'Lucas Gabriel' }
-];
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
-
-const norm = (s) => String(s ?? '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .replace(/\s+/g, ' ')
-  .trim();
-
-const readCache = (k) => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch { return null; } };
-const writeCache = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-
-const toISO = (dt) => dt
-  ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
-  : '';
-
-const dayBR = (iso) => (iso && iso.includes('-')) ? iso.split('-').reverse().join('/') : '—';
-
-function addDaysISO(iso, delta) {
-  const [y, m, d] = iso.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  dt.setDate(dt.getDate() + delta);
-  return toISO(dt);
-}
-
-// Todos os dias do intervalo (Seg–Dom)
-function buildDateKeys(startISO, endISO) {
-  const keys = [];
-  if (!startISO || !endISO || startISO > endISO) return keys;
-  const [sy, sm, sd] = startISO.split('-').map(Number);
-  const [ey, em, ed] = endISO.split('-').map(Number);
-  const endDt = new Date(ey, em - 1, ed);
-  for (let cur = new Date(sy, sm - 1, sd); cur <= endDt; cur.setDate(cur.getDate() + 1)) {
-    keys.push(toISO(cur));
-    if (keys.length > 366) break;
-  }
-  return keys;
-}
-
-function fmtHMS(mins) {
-  if (!mins || mins <= 0 || Number.isNaN(mins)) return '00:00:00';
-  const sec = Math.round(mins * 60);
-  return [Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60]
-    .map(n => String(n).padStart(2, '0')).join(':');
-}
-
-function parseGviz(text) {
-  const a = text.indexOf('{'), b = text.lastIndexOf('}');
-  if (a === -1 || b === -1) throw new Error('Resposta inválida do Google Sheets.');
-  const json = JSON.parse(text.slice(a, b + 1));
-  if (json.status === 'error') throw new Error(json.errors?.[0]?.detailed_message || 'Erro no Sheets.');
-  return json.table || { cols: [], rows: [] };
-}
-
-function parseDate(cell) {
-  if (!cell) return null;
-  if (typeof cell.v === 'string') {
-    const g = cell.v.match(/Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?\)/);
-    if (g) {
-      const y = +g[1];
-      if (y < 2020 || y > 2100) return null;
-      return new Date(y, +g[2], +g[3], +(g[4] || 0), +(g[5] || 0), +(g[6] || 0));
-    }
-  }
-  const txt = String(cell.f || cell.v || '').trim();
-  const br = txt.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (br) {
-    const y = br[3].length === 2 ? 2000 + +br[3] : +br[3];
-    if (y < 2020 || y > 2100) return null;
-    return new Date(y, +br[2] - 1, +br[1], +(br[4] || 0), +(br[5] || 0), +(br[6] || 0));
-  }
-  const iso = txt.match(/(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (iso) {
-    const y = +iso[1];
-    if (y < 2020 || y > 2100) return null;
-    return new Date(y, +iso[2] - 1, +iso[3], +(iso[4] || 0), +(iso[5] || 0), +(iso[6] || 0));
-  }
-  return null;
-}
-
-function parseMins(cell) {
-  if (!cell) return null;
-  if (Array.isArray(cell.v) && cell.v.length >= 2) {
-    return (+cell.v[0] || 0) * 60 + (+cell.v[1] || 0) + (+cell.v[2] || 0) / 60;
-  }
-  if (typeof cell.v === 'string') {
-    const g = cell.v.match(/Date\(\d+,\d+,\d+,(\d+),(\d+),(\d+)\)/);
-    if (g) return +g[1] * 60 + +g[2] + +g[3] / 60;
-  }
-  const txt = String(cell.f || cell.v || '').trim();
-  const hms = txt.match(/^(\d{1,3}):(\d{2}):(\d{2})$/);
-  if (hms) return +hms[1] * 60 + +hms[2] + (+hms[3] / 60);
-  const hm = txt.match(/^(\d{1,2}):(\d{2})$/);
-  if (hm) return +hm[1] * 60 + +hm[2];
-  const n = typeof cell.v === 'number' ? cell.v : parseFloat(txt.replace(',', '.'));
-  return (!Number.isNaN(n) && n > 0) ? (n < 1 ? n * 1440 : n) : null;
-}
-
-const cTxt = (r, i) => (i < 0 || !r?.c?.[i]) ? '' : String(r.c[i].f ?? r.c[i].v ?? '').trim();
-const cNum = (r, i) => {
-  if (i < 0 || !r?.c?.[i]) return null;
-  const v = r.c[i].v;
-  if (typeof v === 'number') return v;
-  const raw = String(r.c[i].f ?? v ?? '').trim();
-  if (!raw) return null;
-  const n = parseFloat(raw.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, ''));
-  return Number.isNaN(n) ? null : n;
-};
+const LEADERS = BI_LEADERS.map(l => (
+  l.id === 'TODOS' ? { id: 'TODOS', label: 'Todas as Lideranças' } : l
+));
 
 const topN = (obj, n = 10) => Object.entries(obj)
   .filter(([k, v]) => k && v > 0)
   .sort((a, b) => b[1] - a[1])
   .slice(0, n);
-
-const findHeaderIdx = (cols, kws) => {
-  const lb = (cols || []).map(c => norm(c.label));
-  for (const kw of kws) {
-    const i = lb.findIndex(l => l.includes(kw));
-    if (i >= 0) return i;
-  }
-  return -1;
-};
 
 const findColByLetter = (cols, letter, fallback) => {
   const target = String(letter || '').toUpperCase();
@@ -156,238 +32,14 @@ const findColByLetter = (cols, letter, fallback) => {
   return idx >= 0 ? idx : fallback;
 };
 
-function drawRoundedBg(ctx, x, y, w, h, r, fillStyle) {
-  ctx.fillStyle = fillStyle;
-  if (typeof ctx.roundRect === 'function') {
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.fill();
-  } else {
-    ctx.fillRect(x, y, w, h);
-  }
-}
-
-// Plugin local de rótulos (isolado por gráfico — sem conflito com IPC ou Relatório)
-const lidDataLabelsPlugin = {
-  id: 'lidDataLabels',
-  afterDatasetsDraw(chart) {
-    const { ctx } = chart;
-    const chartType = chart.config.type;
-    const isHorizontal = chart.options?.indexAxis === 'y';
-    const isStacked = Boolean(chart.options?.scales?.x?.stacked || chart.options?.scales?.y?.stacked);
-    const drawnBoxes = [];
-    const overlaps = (b) => drawnBoxes.some(o => !(b.x2 < o.x1 || b.x1 > o.x2 || b.y2 < o.y1 || b.y1 > o.y2));
-
-    ctx.save();
-    ctx.font = '700 10px system-ui, -apple-system, sans-serif';
-
-    // 1. Pizza / Rosca
-    if (chartType === 'pie' || chartType === 'doughnut') {
-      const ds = chart.data.datasets?.[0];
-      const meta = chart.getDatasetMeta(0);
-      if (ds && meta && !meta.hidden) {
-        const total = ds.data.reduce((a, b) => a + (Number(b) || 0), 0);
-        meta.data.forEach((el, i) => {
-          const raw = Number(ds.data[i]) || 0;
-          if (!raw || !total || (raw / total) < 0.04) return;
-          const pos = el.tooltipPosition();
-          const txt = `${raw.toLocaleString('pt-BR')} (${((raw / total) * 100).toFixed(1)}%)`;
-          const w = ctx.measureText(txt).width + 8;
-          const h = 15;
-          drawRoundedBg(ctx, pos.x - w / 2, pos.y - h / 2, w, h, 3, 'rgba(15, 23, 42, 0.78)');
-          ctx.fillStyle = '#ffffff';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(txt, pos.x, pos.y);
-        });
-      }
-      ctx.restore();
-      return;
-    }
-
-    // 2. Barras horizontais empilhadas (Operadores × Status Hubsoft)
-    if (isHorizontal && isStacked) {
-      const dsList = chart.data.datasets || [];
-      const rowCount = chart.data.labels?.length || 0;
-
-      for (let i = 0; i < rowCount; i++) {
-        let sum = 0;
-        let activeSegs = 0;
-        let lastEl = null;
-
-        dsList.forEach((ds, dsIdx) => {
-          const meta = chart.getDatasetMeta(dsIdx);
-          if (meta.hidden) return;
-          const v = Number(ds.data[i]) || 0;
-          if (v > 0) {
-            sum += v;
-            activeSegs++;
-            lastEl = meta.data[i];
-          }
-        });
-
-        if (activeSegs > 1) {
-          dsList.forEach((ds, dsIdx) => {
-            const meta = chart.getDatasetMeta(dsIdx);
-            if (meta.hidden) return;
-            const val = Number(ds.data[i]) || 0;
-            if (val <= 0) return;
-            const el = meta.data[i];
-            const segWidth = Math.abs(el.x - el.base);
-            const txt = val.toLocaleString('pt-BR');
-            const tw = ctx.measureText(txt).width;
-            if (segWidth >= tw + 8) {
-              ctx.fillStyle = '#0f172a';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(txt, (el.base + el.x) / 2, el.y);
-            }
-          });
-        }
-
-        if (sum > 0 && lastEl) {
-          ctx.fillStyle = '#f8fafc';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(sum.toLocaleString('pt-BR'), lastEl.x + 7, lastEl.y);
-        }
-      }
-
-      ctx.restore();
-      return;
-    }
-
-    // 3. Barras horizontais simples (Tabulações, Tipo Hubsoft, Motivo Hubsoft)
-    if (isHorizontal) {
-      chart.data.datasets.forEach((ds, dsIdx) => {
-        const meta = chart.getDatasetMeta(dsIdx);
-        if (meta.hidden) return;
-        meta.data.forEach((el, i) => {
-          const raw = Number(ds.data[i]);
-          if (!raw || Number.isNaN(raw)) return;
-          ctx.fillStyle = '#e2e8f0';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(raw.toLocaleString('pt-BR'), el.x + 6, el.y);
-        });
-      });
-      ctx.restore();
-      return;
-    }
-
-    // 4. Barras verticais (Diário / Horário) + Linha de TMA
-    chart.data.datasets.forEach((ds, dsIdx) => {
-      const meta = chart.getDatasetMeta(dsIdx);
-      if (meta.hidden) return;
-      const type = meta.type || chartType;
-
-      meta.data.forEach((el, i) => {
-        const raw = Number(ds.data[i]);
-        if (!raw || Number.isNaN(raw)) return;
-
-        const isDur = ds.valueFormat === 'duration';
-        const text = isDur ? fmtHMS(raw) : raw.toLocaleString('pt-BR');
-        const x = el.x;
-        const y = type === 'line' ? el.y - 8 : el.y - 4;
-        const color = type === 'line' ? (ds.borderColor || '#38bdf8') : '#e2e8f0';
-
-        const w = ctx.measureText(text).width + 6;
-        const h = 13;
-        const box = { x1: x - w / 2, y1: y - h, x2: x + w / 2, y2: y };
-        if (overlaps(box)) return;
-        drawnBoxes.push(box);
-
-        if (type === 'line') {
-          drawRoundedBg(ctx, box.x1, box.y1, w, h, 3, 'rgba(15, 23, 42, 0.85)');
-        }
-
-        ctx.fillStyle = color;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(text, x, y);
-      });
-    });
-
-    ctx.restore();
-  }
-};
-
-async function ensureChartJS() {
-  if (!window.Chart) {
-    await new Promise((res, rej) => {
-      const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js';
-      s.onload = res;
-      s.onerror = () => rej(new Error('Falha ao carregar Chart.js.'));
-      document.head.appendChild(s);
-    });
-  }
-  return window.Chart;
-}
-
-function matchAgentName(rawName, targetNorm) {
-  const n = norm(rawName);
-  if (!n || !targetNorm) return false;
-  if (n === targetNorm || n.includes(targetNorm) || targetNorm.includes(n)) return true;
-  const p = targetNorm.split(' ').filter(Boolean);
-  return p.length >= 2 && n.includes(p[0]) && n.includes(p[p.length - 1]);
-}
-
-function matchLeader(val, filter) {
-  if (!filter || filter === 'TODOS') return true;
-  const v = norm(val), f = norm(filter);
-  return f === 'will' ? (v.includes('will') || v.includes('wilkem')) : v.includes(f);
-}
-
-async function fetchAgentsBase(force = false) {
-  const bust = force ? `&_=${Date.now()}` : '';
-  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.agentesBase)}&tq=${encodeURIComponent('select B, C, D')}${bust}`;
-  const table = parseGviz(await (await fetch(url)).text());
-  const seen = new Set(), list = [];
-  (table.rows || []).forEach(r => {
-    const nome = cTxt(r, 0), lider = cTxt(r, 1), funcao = cTxt(r, 2);
-    const n = norm(nome);
-    if (!n || n === 'nome' || n === 'agente' || n === 'bot service account' || seen.has(n)) return;
-    seen.add(n);
-    list.push({ nome, normNome: n, lider: lider || '—', normLider: norm(lider), funcao, normFuncao: norm(funcao) });
-  });
-  return list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-}
-
-async function fetchSmart(sheetName, selectCols, dateCol, startISO, endISO, { fullLocal = false, force = false } = {}) {
-  const bust = force ? `&_=${Date.now()}` : '';
-  const base = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
-
-  if (fullLocal) {
-    return parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(`select ${selectCols}`)}${bust}`)).text());
-  }
-
-  const metaRes = await fetch(`${base}&tq=${encodeURIComponent(`select ${dateCol} limit 1`)}${bust}`);
-  const dType = parseGviz(await metaRes.text()).cols?.[0]?.type || 'string';
-  const endNextISO = addDaysISO(endISO, 1);
-
-  let q = `select ${selectCols} limit 15000`, server = false;
-  if (dType === 'date') {
-    q = `select ${selectCols} where ${dateCol} >= date '${startISO}' and ${dateCol} <= date '${endISO}'`;
-    server = true;
-  } else if (dType === 'datetime') {
-    q = `select ${selectCols} where ${dateCol} >= datetime '${startISO} 00:00:00' and ${dateCol} < datetime '${endNextISO} 00:00:00'`;
-    server = true;
-  }
-
-  let table = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(q)}${bust}`)).text());
-  if (server && !table.rows.length) {
-    const fb = parseGviz(await (await fetch(`${base}&tq=${encodeURIComponent(`select ${selectCols} limit 15000`)}${bust}`)).text());
-    if (fb.rows.length) table = fb;
-  }
-  return table;
-}
-
 function classifyHubStatus(rawStatus) {
   const s = norm(rawStatus);
   if (!s) return null;
+  if (s.includes('cancel') || s.includes('inval') || s.includes('duplic') || s.includes('exclu')) return null;
   if (s.includes('aguard')) return 'aguardando';
-  if (s.includes('pendent') || s.includes('andament') || s.includes('abert') || s.includes('reabert') || s.includes('atras')) return 'pendente';
+  if (s.includes('pendent') || s.includes('andament') || s.includes('abert') || s.includes('reabert') || s.includes('atras') || s.includes('fila')) {
+    return 'pendente';
+  }
   return 'resolvido';
 }
 
@@ -399,11 +51,13 @@ function processHubsoft(hubTable, keySet, findAgent) {
   const idxTipo = findHeaderIdx(cols, ['tipo', 'assunto', 'categoria']);
   const idxMotivo = findHeaderIdx(cols, ['motivo', 'fechamento', 'solucao']);
 
-  const tipoMap = {}, motivoMap = {};
+  const tipoMap = {};
+  const motivoMap = {};
   let res = 0, pen = 0, agu = 0;
 
   (hubTable?.rows || []).forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[idxDt])))) return;
+    const dt = parseDate(r.c?.[idxDt]);
+    if (!isValidSheetYear(dt) || !keySet.has(toISO(dt))) return;
     const st = findAgent(cTxt(r, idxAg));
     if (!st) return;
 
@@ -430,6 +84,18 @@ function processHubsoft(hubTable, keySet, findAgent) {
   };
 }
 
+function makeAgentLookup(agents, createStats) {
+  const statsMap = {};
+  agents.forEach(a => {
+    statsMap[a.normNome] = createStats(a);
+  });
+  const resolve = (raw) => {
+    const info = findAgentInfo(raw, agents);
+    return info ? statsMap[info.normNome] || null : null;
+  };
+  return { statsMap, resolve };
+}
+
 function buildHelpdeskDataset(tables, agents, startISO, endISO, modeLabel) {
   const keys = buildDateKeys(startISO, endISO);
   const keySet = new Set(keys);
@@ -437,19 +103,11 @@ function buildHelpdeskDataset(tables, agents, startISO, endISO, modeLabel) {
   const byHour = {};
   for (let h = 7; h <= 22; h++) byHour[`${String(h).padStart(2, '0')}h`] = 0;
 
-  const agentStats = {};
-  agents.forEach(a => {
-    agentStats[a.normNome] = {
-      nome: a.nome, lider: a.lider,
-      liq: 0, tr: 0, tmrS: 0, tmrC: 0, tmaS: 0, tmaC: 0,
-      notaS: 0, notaC: 0, resolvido: 0, pendente: 0, aguardando: 0
-    };
-  });
-
-  const findAgent = (raw) => {
-    const k = Object.keys(agentStats).find(sn => matchAgentName(raw, sn));
-    return k ? agentStats[k] : null;
-  };
+  const { statsMap, resolve: findAgent } = makeAgentLookup(agents, a => ({
+    nome: a.nome, lider: a.lider || '—',
+    liq: 0, tr: 0, tmrS: 0, tmrC: 0, tmaS: 0, tmaC: 0,
+    notaS: 0, notaC: 0, resolvido: 0, pendente: 0, aguardando: 0
+  }));
 
   const tabMap = {};
   let totLiq = 0, totTr = 0, tmrS = 0, tmrC = 0, tmaS = 0, tmaC = 0;
@@ -457,6 +115,7 @@ function buildHelpdeskDataset(tables, agents, startISO, endISO, modeLabel) {
   // CHAT: A(0), C(1), J(2), R(3), S(4)
   (tables.chat?.rows || []).forEach(r => {
     const dt = parseDate(r.c?.[1]);
+    if (!isValidSheetYear(dt)) return;
     const dk = toISO(dt);
     if (!keySet.has(dk)) return;
     const st = findAgent(cTxt(r, 0));
@@ -472,8 +131,8 @@ function buildHelpdeskDataset(tables, agents, startISO, endISO, modeLabel) {
 
     if (tab) tabMap[tab] = (tabMap[tab] || 0) + 1;
 
-    const hr = dt ? dt.getHours() : null;
-    if (hr !== null && hr >= 7 && hr <= 22) byHour[`${String(hr).padStart(2, '0')}h`]++;
+    const hr = dt.getHours();
+    if (hr >= 7 && hr <= 22) byHour[`${String(hr).padStart(2, '0')}h`]++;
 
     if (tmr > 0) { st.tmrS += tmr; st.tmrC++; tmrS += tmr; tmrC++; }
     if (tma > 0) { byDay[dk].tmaS += tma; byDay[dk].tmaC++; st.tmaS += tma; st.tmaC++; tmaS += tma; tmaC++; }
@@ -483,7 +142,8 @@ function buildHelpdeskDataset(tables, agents, startISO, endISO, modeLabel) {
   const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
   let notaS = 0, notaC = 0;
   (tables.chatNota?.rows || []).forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
+    const dt = parseDate(r.c?.[1]);
+    if (!isValidSheetYear(dt) || !keySet.has(toISO(dt))) return;
     const st = findAgent(cTxt(r, 0));
     if (!st) return;
     let v = cNum(r, 2);
@@ -496,7 +156,7 @@ function buildHelpdeskDataset(tables, agents, startISO, endISO, modeLabel) {
   });
 
   const hub = processHubsoft(tables.hubsoft, keySet, findAgent);
-  const rows = Object.values(agentStats).sort((a, b) => (b.liq + b.tr) - (a.liq + a.tr));
+  const rows = Object.values(statsMap).sort((a, b) => (b.liq + b.tr) - (a.liq + a.tr));
   const hubAgents = [...rows]
     .filter(r => (r.resolvido + r.pendente + r.aguardando) > 0)
     .sort((a, b) => (b.resolvido + b.pendente + b.aguardando) - (a.resolvido + a.pendente + a.aguardando));
@@ -537,26 +197,20 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
   const keySet = new Set(keys);
   const byDay = Object.fromEntries(keys.map(k => [k, { rec: 0, efe: 0, tRecM: 0 }]));
 
-  const agentStats = {};
-  agents.forEach(a => {
-    agentStats[a.normNome] = {
-      nome: a.nome, lider: a.lider,
-      rec: 0, efe: 0, tRecM: 0, tEspM: 0,
-      notaS: 0, notaC: 0, tab: 0,
-      resolvido: 0, pendente: 0, aguardando: 0
-    };
-  });
-
-  const findAgent = (raw) => {
-    const k = Object.keys(agentStats).find(sn => matchAgentName(raw, sn));
-    return k ? agentStats[k] : null;
-  };
+  const { statsMap, resolve: findAgent } = makeAgentLookup(agents, a => ({
+    nome: a.nome, lider: a.lider || '—',
+    rec: 0, efe: 0, tRecM: 0, tEspM: 0,
+    notaS: 0, notaC: 0, tab: 0,
+    resolvido: 0, pendente: 0, aguardando: 0
+  }));
 
   let totRec = 0, totEfe = 0, totRecM = 0, totEspM = 0, totTab = 0;
 
   // LIG. RECEBIDA: A(0), B(1), E(2), G(3), J(4)
   (tables.ligRecebida?.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[0]));
+    const dt = parseDate(r.c?.[0]);
+    if (!isValidSheetYear(dt)) return;
+    const dk = toISO(dt);
     if (!keySet.has(dk)) return;
     const st = findAgent(cTxt(r, 1));
     if (!st) return;
@@ -570,7 +224,9 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
 
   // LIG. EFETUADA: A(0), B(1), E(2)
   (tables.ligEfetuada?.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[0]));
+    const dt = parseDate(r.c?.[0]);
+    if (!isValidSheetYear(dt)) return;
+    const dk = toISO(dt);
     if (!keySet.has(dk)) return;
     const st = findAgent(cTxt(r, 1));
     if (!st) return;
@@ -582,7 +238,8 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
   const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
   let notaS = 0, notaC = 0;
   (tables.ligNota?.rows || []).forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[0])))) return;
+    const dt = parseDate(r.c?.[0]);
+    if (!isValidSheetYear(dt) || !keySet.has(toISO(dt))) return;
     const st = findAgent(cTxt(r, 1));
     if (!st) return;
     const v = cNum(r, 2);
@@ -595,13 +252,14 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
 
   // LIG. TABULAÇÃO (detecção automática de Data, Agente e Nome da Tabulação)
   const tabTbl = tables.ligTabulacao || { cols: [], rows: [] };
-  const tDateIdx = findHeaderIdx(tabTbl.cols, ['data', 'dia', 'inicio']);
-  const tAgIdx = findHeaderIdx(tabTbl.cols, ['agente', 'operador', 'atendente', 'usuario', 'nome']);
+  const tDateIdx = findHeaderIdx(tabTbl.cols, ['data', 'dia', 'inicio'], 0);
+  const tAgIdx = findHeaderIdx(tabTbl.cols, ['agente', 'operador', 'atendente', 'usuario', 'nome'], 1);
   const tNameIdx = findHeaderIdx(tabTbl.cols, ['tabula', 'motivo', 'assunto', 'categoria']);
   const tabMap = {};
   (tabTbl.rows || []).forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[tDateIdx >= 0 ? tDateIdx : 0])))) return;
-    const st = findAgent(cTxt(r, tAgIdx >= 0 ? tAgIdx : 1));
+    const dt = parseDate(r.c?.[tDateIdx]);
+    if (!isValidSheetYear(dt) || !keySet.has(toISO(dt))) return;
+    const st = findAgent(cTxt(r, tAgIdx));
     if (!st) return;
     st.tab++;
     totTab++;
@@ -610,7 +268,7 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
   });
 
   const hub = processHubsoft(tables.hubsoft, keySet, findAgent);
-  const rows = Object.values(agentStats).sort((a, b) => (b.rec + b.efe) - (a.rec + a.efe));
+  const rows = Object.values(statsMap).sort((a, b) => (b.rec + b.efe) - (a.rec + a.efe));
   const hubAgents = [...rows]
     .filter(r => (r.resolvido + r.pendente + r.aguardando) > 0)
     .sort((a, b) => (b.resolvido + b.pendente + b.aguardando) - (a.resolvido + a.pendente + a.aguardando));
@@ -648,7 +306,18 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
   };
 }
 
+let activeStop = null;
+
+export function stopRelatorioLideranca() {
+  if (activeStop) {
+    activeStop();
+    activeStop = null;
+  }
+}
+
 export function initRelatorioLideranca(arg) {
+  stopRelatorioLideranca();
+
   const container = (arg && arg.nodeType === 1) ? arg : arg?.container;
   if (!container) return;
 
@@ -667,6 +336,13 @@ export function initRelatorioLideranca(arg) {
   let agentsBase = [];
   let charts = [];
   let requestId = 0;
+  let disposed = false;
+
+  activeStop = () => {
+    disposed = true;
+    requestId++;
+    destroyCharts(charts);
+  };
 
   container.innerHTML = `
     <div class="space-y-4">
@@ -730,8 +406,6 @@ export function initRelatorioLideranca(arg) {
   const agentWrap = container.querySelector('#lid-agent-wrap');
   const selAgent = container.querySelector('#lid-agent');
 
-  const clearCharts = () => { charts.forEach(c => { try { c.destroy(); } catch {} }); charts = []; };
-
   function syncButtons() {
     agentWrap.classList.toggle('hidden', state.viewMode !== 'individual');
 
@@ -743,8 +417,8 @@ export function initRelatorioLideranca(arg) {
     });
   }
 
-  function populateAgentSelect(sectorAgents) {
-    const filtered = sectorAgents.filter(a => matchLeader(a.normLider, state.leader));
+  function populateAgentSelect(sectorAgents, leaderFilter) {
+    const filtered = sectorAgents.filter(a => matchesLeader(a.normLider, leaderFilter));
     if (!filtered.length) {
       selAgent.innerHTML = '<option value="">Nenhum operador encontrado</option>';
       state.agent = '';
@@ -769,7 +443,7 @@ export function initRelatorioLideranca(arg) {
     if (!el || !entries.length) return;
     charts.push(new Chart(el, {
       type: 'bar',
-      plugins: [lidDataLabelsPlugin],
+      plugins: [amzDataLabelsPlugin],
       data: {
         labels: entries.map(e => e[0]),
         datasets: [{ data: entries.map(e => e[1]), backgroundColor: color, borderRadius: 4, maxBarThickness: 22 }]
@@ -788,17 +462,16 @@ export function initRelatorioLideranca(arg) {
     }));
   }
 
-  async function renderDashboard(ds) {
+  async function renderDashboard(ds, myReq) {
     const Chart = await ensureChartJS();
-    clearCharts();
+    if (disposed || myReq !== requestId) return;
+    destroyCharts(charts);
 
     const isHd = ds.sector === 'helpdesk';
     const hasDaily = ds.daily.some(d => d.bar1 > 0 || d.bar2 > 0);
     const hasHub = ds.hubAgents.length > 0;
     const hasHour = Boolean(ds.byHour && Object.values(ds.byHour).some(v => v > 0));
     const hubHeight = Math.max(220, ds.hubAgents.length * 36 + 64);
-
-    // Cor unificada para todos os gráficos de barras de ranking (Tabulações, Tipo e Motivo Hubsoft)
     const rankingBarColor = isHd ? '#06b6d4' : '#f97316';
 
     const kpiHtml = `
@@ -904,7 +577,6 @@ export function initRelatorioLideranca(arg) {
     bodyEl.innerHTML = `
       ${kpiHtml}
 
-      <!-- 1. Gráfico Superior: Atendimentos vs TMA -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2">
         <div>
           <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">Atendimentos vs TMA</h3>
@@ -918,13 +590,11 @@ export function initRelatorioLideranca(arg) {
         }
       </div>
 
-      <!-- 2. Distribuição de Atendimento por Hora (07h às 22h) -->
       ${isHd
         ? chartCard('lid-ch-hour', 'Distribuição de Atendimento por Hora (07h às 22h)', `Volume horário — ${ds.modeLabel}`, hasHour, 'Sem registros horários neste período.', 'h-64')
         : chartCard('lid-ch-hour', 'Distribuição de Atendimento por Hora (07h às 22h)', 'Indisponível para Teleoperadores', false, 'As abas LIG. RECEBIDA e LIG. EFETUADA consolidam apenas totais diários (sem horário por ligação).')
       }
 
-      <!-- 3. Operadores × Status Hubsoft -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2">
         <div>
           <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">Operadores × Status Hubsoft</h3>
@@ -936,7 +606,6 @@ export function initRelatorioLideranca(arg) {
         }
       </div>
 
-      <!-- 4. Grade 2x2: Notas (Pizza), Tabulações, Tipo Hubsoft e Motivo Hubsoft -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         ${chartCard('lid-ch-stars', 'Avaliação (Notas)', `${isHd ? 'Aba CHAT NOTA' : 'Aba LIG. NOTA'} • Total: ${ds.starsTotal} avaliações`, ds.starsTotal > 0, 'Sem avaliações registradas neste período.', 'h-72')}
         ${chartCard('lid-ch-tab', 'Tabulações (Top 10)', isHd ? 'Coluna J da aba CHAT' : 'Aba LIG. TABULAÇÃO', ds.byTab.length > 0, 'Sem tabulações registradas neste período.', 'h-72')}
@@ -944,16 +613,14 @@ export function initRelatorioLideranca(arg) {
         ${chartCard('lid-ch-motivo', 'Motivo de Fechamento (Hubsoft — Top 10)', `Causas de encerramento (${ds.modeLabel})`, ds.hubMotivo.length > 0, 'Sem registros de motivo de fechamento no Hubsoft.', 'h-72')}
       </div>
 
-      <!-- 5. Tabela Consolidada -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-x-auto">${tableHtml}</div>
     `;
 
-    // Render: Atendimentos vs TMA
     if (hasDaily) {
       const lineColor = isHd ? '#38bdf8' : '#f43f5e';
       charts.push(new Chart(container.querySelector('#lid-ch-daily'), {
         type: 'bar',
-        plugins: [lidDataLabelsPlugin],
+        plugins: [amzDataLabelsPlugin],
         data: {
           labels: ds.daily.map(d => d.label),
           datasets: [
@@ -1009,11 +676,10 @@ export function initRelatorioLideranca(arg) {
       }));
     }
 
-    // Render: Distribuição por Hora (Helpdesk)
     if (isHd && hasHour) {
       charts.push(new Chart(container.querySelector('#lid-ch-hour'), {
         type: 'bar',
-        plugins: [lidDataLabelsPlugin],
+        plugins: [amzDataLabelsPlugin],
         data: {
           labels: Object.keys(ds.byHour),
           datasets: [{ data: Object.values(ds.byHour), backgroundColor: '#06b6d4', borderRadius: 4 }]
@@ -1031,11 +697,10 @@ export function initRelatorioLideranca(arg) {
       }));
     }
 
-    // Render: Operadores × Status Hubsoft (Verde = Resolvido, Laranja = Pendente, Azul = Aguardando)
     if (hasHub) {
       charts.push(new Chart(container.querySelector('#lid-ch-hub'), {
         type: 'bar',
-        plugins: [lidDataLabelsPlugin],
+        plugins: [amzDataLabelsPlugin],
         data: {
           labels: ds.hubAgents.map(a => a.nome),
           datasets: [
@@ -1061,12 +726,11 @@ export function initRelatorioLideranca(arg) {
       }));
     }
 
-    // Render: Pizza de Notas
     if (ds.starsTotal > 0) {
       const starEntries = Object.entries(ds.stars);
       charts.push(new Chart(container.querySelector('#lid-ch-stars'), {
         type: 'pie',
-        plugins: [lidDataLabelsPlugin],
+        plugins: [amzDataLabelsPlugin],
         data: {
           labels: starEntries.map(([k, v]) => `${k}: ${v}`),
           datasets: [{
@@ -1096,7 +760,6 @@ export function initRelatorioLideranca(arg) {
       }));
     }
 
-    // Render: Tabulações, Tipo Hubsoft e Motivo Hubsoft (mesma cor unificada)
     renderHBar(Chart, 'lid-ch-tab', ds.byTab, rankingBarColor);
     renderHBar(Chart, 'lid-ch-tipo', ds.hubTipo, rankingBarColor);
     renderHBar(Chart, 'lid-ch-motivo', ds.hubMotivo, rankingBarColor);
@@ -1104,76 +767,99 @@ export function initRelatorioLideranca(arg) {
 
   async function load(force = false) {
     const myReq = ++requestId;
-    const targetSector = state.sector;
-    state.startISO = inpStart.value;
-    state.endISO = inpEnd.value;
-    state.viewMode = selViewMode.value;
-    state.leader = selLeader.value;
+    const reqSector = state.sector;
+    const reqStart = inpStart.value;
+    const reqEnd = inpEnd.value;
+    const reqViewMode = selViewMode.value;
+    const reqLeader = selLeader.value;
+
+    state.startISO = reqStart;
+    state.endISO = reqEnd;
+    state.viewMode = reqViewMode;
+    state.leader = reqLeader;
     syncButtons();
 
-    if (!state.startISO || !state.endISO || state.startISO > state.endISO) {
-      clearCharts();
-      bodyEl.innerHTML = `<div class="rounded-xl border border-amber-700 bg-amber-950/40 p-4 text-xs text-amber-200">Selecione uma Data Inicial menor ou igual à Data Final.</div>`;
+    const dateErr = validateDateRange(reqStart, reqEnd);
+    if (dateErr) {
+      destroyCharts(charts);
+      bodyEl.innerHTML = `<div class="rounded-xl border border-amber-700 bg-amber-950/40 p-4 text-xs text-amber-200">${esc(dateErr)}</div>`;
       return;
     }
 
-    clearCharts();
-    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando Relatório Liderança — ${targetSector === 'helpdesk' ? 'Helpdesk' : 'Teleoperadores'} (${dayBR(state.startISO)} a ${dayBR(state.endISO)})...</div>`;
+    destroyCharts(charts);
+    bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando Relatório Liderança — ${reqSector === 'helpdesk' ? 'Helpdesk' : 'Teleoperadores'} (${dayBR(reqStart)} a ${dayBR(reqEnd)})...</div>`;
 
     try {
       if (!agentsBase.length || force) {
         agentsBase = await fetchAgentsBase(force);
       }
-      if (myReq !== requestId) return;
+      if (disposed || myReq !== requestId) return;
 
-      const fnKey = targetSector === 'helpdesk' ? 'helpdesk' : 'teleoperador';
-      const sectorAgents = agentsBase.filter(a => a.normFuncao.includes(fnKey));
-      const leaderFiltered = populateAgentSelect(sectorAgents);
+      const sectorAgents = agentsBase.filter(a => matchesSector(a.normFuncao, reqSector));
+      const leaderFiltered = populateAgentSelect(sectorAgents, reqLeader);
 
       let targetAgents = leaderFiltered;
       let effectiveAgentKey = 'TODOS';
-      if (state.viewMode === 'individual') {
+      if (reqViewMode === 'individual') {
         state.agent = selAgent.value;
         effectiveAgentKey = state.agent || 'NONE';
         targetAgents = leaderFiltered.filter(a => a.normNome === state.agent);
       }
 
-      const cKey = `${CACHE_PREFIX}${targetSector}_${state.viewMode}_${state.leader}_${effectiveAgentKey}_${state.startISO}_${state.endISO}`;
-      const cached = !force ? readCache(cKey) : null;
+      const cKey = `${CACHE_PREFIX}${reqSector}_${reqViewMode}_${reqLeader}_${effectiveAgentKey}_${reqStart}_${reqEnd}`;
+      const cached = !force ? readCache(cKey, CACHE_TTL_MS) : null;
       if (cached) {
-        await renderDashboard(cached);
+        await renderDashboard(cached, myReq);
         return;
       }
 
-      const modeLabel = state.viewMode === 'individual'
+      const modeLabel = reqViewMode === 'individual'
         ? `INDIVIDUAL • ${targetAgents[0]?.nome || 'SEM OPERADOR'}`
-        : (state.leader !== 'TODOS' ? `EQUIPE ${state.leader}` : 'EQUIPE');
+        : (reqLeader !== 'TODOS' ? `EQUIPE ${reqLeader}` : 'EQUIPE');
 
       let ds;
-      if (targetSector === 'helpdesk') {
-        const [chat, chatNota, hubsoft] = await Promise.all([
-          fetchSmart(SHEETS.chat, 'A, C, J, R, S', 'C', state.startISO, state.endISO, { force }),
-          fetchSmart(SHEETS.chatNota, 'A, C, U', 'C', state.startISO, state.endISO, { force }),
-          fetchSmart(SHEETS.hubsoft, '*', 'H', state.startISO, state.endISO, { force })
+      if (reqSector === 'helpdesk') {
+        const [chatRes, chatNotaRes, hubRes] = await Promise.all([
+          fetchSheetSmart(SHEETS.chat, 'A, C, J, R, S', 'C', 1, reqStart, reqEnd, { force }),
+          fetchSheetSmart(SHEETS.chatNota, 'A, C, U', 'C', 1, reqStart, reqEnd, { force }),
+          fetchSheetSmart(SHEETS.hubsoft, '*', 'H', 7, reqStart, reqEnd, { force })
         ]);
-        if (myReq !== requestId) return;
-        ds = buildHelpdeskDataset({ chat, chatNota, hubsoft }, targetAgents, state.startISO, state.endISO, modeLabel);
+        if (disposed || myReq !== requestId) return;
+        ds = buildHelpdeskDataset(
+          { chat: chatRes.table, chatNota: chatNotaRes.table, hubsoft: hubRes.table },
+          targetAgents,
+          reqStart,
+          reqEnd,
+          modeLabel
+        );
       } else {
-        const [ligRecebida, ligEfetuada, ligTabulacao, ligNota, hubsoft] = await Promise.all([
-          fetchSmart(SHEETS.ligRecebida, 'A, B, E, G, J', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
-          fetchSmart(SHEETS.ligEfetuada, 'A, B, E', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
-          fetchSmart(SHEETS.ligTabulacao, '*', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
-          fetchSmart(SHEETS.ligNota, 'A, B, E', 'A', state.startISO, state.endISO, { fullLocal: true, force }),
-          fetchSmart(SHEETS.hubsoft, '*', 'H', state.startISO, state.endISO, { force })
+        const [recRes, efeRes, tabRes, notaRes, hubRes] = await Promise.all([
+          fetchSheetSmart(SHEETS.ligRecebida, 'A, B, E, G, J', 'A', 0, reqStart, reqEnd, { fullLocal: true, force }),
+          fetchSheetSmart(SHEETS.ligEfetuada, 'A, B, E', 'A', 0, reqStart, reqEnd, { fullLocal: true, force }),
+          fetchSheetSmart(SHEETS.ligTabulacao, '*', 'A', 0, reqStart, reqEnd, { fullLocal: true, force }),
+          fetchSheetSmart(SHEETS.ligNota, 'A, B, E', 'A', 0, reqStart, reqEnd, { fullLocal: true, force }),
+          fetchSheetSmart(SHEETS.hubsoft, '*', 'H', 7, reqStart, reqEnd, { force })
         ]);
-        if (myReq !== requestId) return;
-        ds = buildTeleDataset({ ligRecebida, ligEfetuada, ligTabulacao, ligNota, hubsoft }, targetAgents, state.startISO, state.endISO, modeLabel);
+        if (disposed || myReq !== requestId) return;
+        ds = buildTeleDataset(
+          {
+            ligRecebida: recRes.table,
+            ligEfetuada: efeRes.table,
+            ligTabulacao: tabRes.table,
+            ligNota: notaRes.table,
+            hubsoft: hubRes.table
+          },
+          targetAgents,
+          reqStart,
+          reqEnd,
+          modeLabel
+        );
       }
 
-      writeCache(cKey, ds);
-      await renderDashboard(ds);
+      writeCache(cKey, ds, { prefix: CACHE_PREFIX, maxEntries: 12 });
+      await renderDashboard(ds, myReq);
     } catch (err) {
-      if (myReq !== requestId) return;
+      if (disposed || myReq !== requestId) return;
       bodyEl.innerHTML = `<div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200"><strong>Erro ao carregar Relatório Liderança:</strong> ${esc(err.message)}</div>`;
     }
   }

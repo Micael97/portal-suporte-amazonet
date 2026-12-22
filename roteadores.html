@@ -4,17 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Simulador de Roteadores — Amazonet</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
-      height: 100%;
+      min-height: 100%;
       background-color: #02040a;
       color: #e2e8f0;
-      font-family: Inter, system-ui, -apple-system, sans-serif;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
     }
     .font-mono-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
@@ -120,62 +124,41 @@
     ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
   </style>
 </head>
-<body class="h-screen w-screen overflow-hidden flex flex-col p-2.5 gap-2.5">
-  <main class="flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
+<body class="min-h-screen md:h-screen w-full md:overflow-hidden flex flex-col p-2.5 gap-2.5">
+  <main class="flex-1 min-h-0 grid grid-cols-12 gap-2.5 md:overflow-hidden">
     <!-- COLUNA ESQUERDA: SOMENTE OS NOMES DOS ROTEADORES -->
-    <aside class="col-span-12 md:col-span-3 rounded-xl border border-slate-800 bg-[#071022] flex flex-col min-h-0 overflow-hidden">
+    <aside class="col-span-12 md:col-span-3 rounded-xl border border-slate-800 bg-[#071022] flex flex-col min-h-0 max-h-60 md:max-h-none overflow-hidden">
       <div class="p-2.5 border-b border-slate-800 space-y-2 shrink-0">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-extrabold text-white uppercase tracking-wide">Equipamentos (23)</span>
+          <span id="dev-count-title" class="text-xs font-extrabold text-white uppercase tracking-wide">Equipamentos</span>
         </div>
         <div class="relative">
-          <input id="dev-search" type="text" placeholder="Buscar roteador..."
+          <input id="dev-search" type="text" placeholder="Buscar roteador..." aria-label="Buscar roteador"
             class="w-full pl-2.5 pr-6 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-          <button id="dev-search-clear" type="button" class="hidden absolute right-2 top-1.5 text-slate-400 hover:text-white text-xs font-bold">✕</button>
+          <button id="dev-search-clear" type="button" aria-label="Limpar busca" class="hidden absolute right-2 top-1.5 text-slate-400 hover:text-white text-xs font-bold">✕</button>
         </div>
       </div>
       <div id="dev-list" class="flex-1 overflow-y-auto p-1.5 space-y-1"></div>
     </aside>
 
     <!-- COLUNA DIREITA: SOMENTE O SIMULADOR -->
-    <section id="sim-shell" class="col-span-12 md:col-span-9 rounded-xl border border-slate-700 bg-white flex flex-col min-h-0 overflow-hidden shadow-2xl"></section>
+    <section id="sim-shell" class="col-span-12 md:col-span-9 rounded-xl border border-slate-700 bg-white flex flex-col min-h-[520px] md:min-h-0 overflow-hidden shadow-2xl"></section>
   </main>
 
   <div id="toast" class="hidden fixed bottom-4 right-4 bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-semibold z-50"></div>
 
+  <script src="./shared/manual-common.js"></script>
+  <script src="./shared/devices-data.js"></script>
   <script>
-    const DEVICES = [
-      { id: 1,  name: '1- ONU HUAWEI EG8145V5 v2',                  brand: 'Huawei',     model: 'EG8145V5-V2',            ui: 'huawei_ont',        ip: '192.168.18.1', user: 'Epadmin',  pass: 'adminEp',   has5g: true,  wifi6: false, pon: true,  voip: true,  bridge: false, fast: false, mesh: false },
-      { id: 2,  name: '2- GPON ONT WIFI SM164242 GHDUHR T21 SUMEC', brand: 'Sumec',      model: 'SM164242-GHDUHR-T21',    ui: 'sumec_ont',         ip: '192.168.1.1',  user: 'admin',    pass: 'admin',     has5g: true,  wifi6: false, pon: true,  voip: true,  bridge: false, fast: false, mesh: false },
-      { id: 3,  name: '3- ONT GPON WIFI ZTE AC1200 F670L',          brand: 'ZTE',        model: 'ZXHN F670L',             ui: 'zte_legacy',        ip: '192.168.1.1',  user: 'multipro', pass: 'multipro',  has5g: true,  wifi6: false, pon: true,  voip: true,  bridge: false, fast: false, mesh: false },
-      { id: 4,  name: '4- ONT GPON WIFI ZTE F660 V7.1',             brand: 'ZTE',        model: 'ZXHN F660 V7.1',         ui: 'zte_legacy',        ip: '192.168.1.1',  user: 'admin',    pass: 'admin',     has5g: false, wifi6: false, pon: true,  voip: true,  bridge: false, fast: true,  mesh: false },
-      { id: 5,  name: '5- ONU 8145 X6 OptiXstar EG8145X6-10',       brand: 'Huawei',     model: 'OptiXstar EG8145X6-10',  ui: 'huawei_ont',        ip: '192.168.18.1', user: 'Epadmin',  pass: 'adminEp',   has5g: true,  wifi6: true,  pon: true,  voip: true,  bridge: false, fast: false, mesh: false },
-      { id: 6,  name: '6- ONU GPON BRIDGE ZTE',                     brand: 'ZTE',        model: 'ZXHN F601',              ui: 'bridge_onu',        ip: '192.168.1.1',  user: 'admin',    pass: 'admin',     has5g: false, wifi6: false, pon: true,  voip: false, bridge: true,  fast: false, mesh: false },
-      { id: 7,  name: '7- ONU GPON HÍBRIDA 110B',                   brand: 'Intelbras',  model: 'ONU 110B',               ui: 'bridge_onu',        ip: '192.168.1.1',  user: 'admin',    pass: 'intelbras', has5g: false, wifi6: false, pon: true,  voip: false, bridge: true,  fast: false, mesh: false },
-      { id: 8,  name: '8- ROTEADOR INTELBRAS RF 301K',              brand: 'Intelbras',  model: 'RF 301K',                ui: 'intelbras_legacy',  ip: '10.0.0.1',     user: 'admin',    pass: 'admin',     has5g: false, wifi6: false, pon: false, voip: false, bridge: false, fast: true,  mesh: false },
-      { id: 9,  name: '9- ROTEADOR AC1200 MESH ZTE',                brand: 'ZTE',        model: 'ZXHN H196A',             ui: 'zte_modern',        ip: '192.168.1.1',  user: 'multipro', pass: 'multipro',  has5g: true,  wifi6: false, pon: false, voip: false, bridge: false, fast: false, mesh: true  },
-      { id: 10, name: '10- ROTEADOR INTELBRAS ACTION GF 1200',      brand: 'Intelbras',  model: 'Action GF 1200',         ui: 'intelbras_action',  ip: '10.0.0.1',     user: 'admin',    pass: 'admin',     has5g: true,  wifi6: false, pon: false, voip: false, bridge: false, fast: false, mesh: false },
-      { id: 11, name: '11- ROTEADOR KLR 301 KEO',                   brand: 'KEO',        model: 'KLR 301',                ui: 'keo_router',        ip: '192.168.0.1',  user: 'admin',    pass: 'admin',     has5g: false, wifi6: false, pon: false, voip: false, bridge: false, fast: true,  mesh: false },
-      { id: 12, name: '12- ROTEADOR PRO AC1200 ZTE',                brand: 'ZTE',        model: 'ZXHN H198A',             ui: 'zte_modern',        ip: '192.168.1.1',  user: 'multipro', pass: 'multipro',  has5g: true,  wifi6: false, pon: false, voip: false, bridge: false, fast: false, mesh: false },
-      { id: 13, name: '13- ROTEADOR WI-FI 6 DUAL AX1500 RX 1500',   brand: 'Intelbras',  model: 'RX 1500',                ui: 'intelbras_wiforce', ip: '192.168.0.1',  user: 'admin',    pass: 'admin',     has5g: true,  wifi6: true,  pon: false, voip: false, bridge: false, fast: false, mesh: true  },
-      { id: 14, name: '14- ROTEADOR INTELBRAS W5-1200F',            brand: 'Intelbras',  model: 'Wi-Force W5-1200F',      ui: 'intelbras_wiforce', ip: '192.168.0.1',  user: 'admin',    pass: 'admin',     has5g: true,  wifi6: false, pon: false, voip: false, bridge: false, fast: true,  mesh: true  },
-      { id: 15, name: '15- ROTEADOR INTELBRAS ACTION RF 1200',      brand: 'Intelbras',  model: 'Action RF 1200',         ui: 'intelbras_action',  ip: '10.0.0.1',     user: 'admin',    pass: 'admin',     has5g: true,  wifi6: false, pon: false, voip: false, bridge: false, fast: true,  mesh: false },
-      { id: 16, name: '16- ROTEADOR INTELBRAS ACTION RG 1200',      brand: 'Intelbras',  model: 'Action RG 1200',         ui: 'intelbras_action',  ip: '10.0.0.1',     user: 'admin',    pass: 'admin',     has5g: true,  wifi6: false, pon: false, voip: false, bridge: false, fast: false, mesh: false },
-      { id: 17, name: '17- ONU GPON BRIDGE 1GE MULTILASER',         brand: 'Multilaser', model: 'RE708',                  ui: 'bridge_onu',        ip: '192.168.1.1',  user: 'admin',    pass: 'admin',     has5g: false, wifi6: false, pon: true,  voip: false, bridge: true,  fast: false, mesh: false },
-      { id: 18, name: '18- ONT GPON F6201B V9.3 WIFI 6 AX3000',     brand: 'ZTE',        model: 'ZXHN F6201B V9.3',       ui: 'zte_modern',        ip: '192.168.1.1',  user: 'multipro', pass: 'multipro',  has5g: true,  wifi6: true,  pon: true,  voip: true,  bridge: false, fast: false, mesh: true  },
-      { id: 19, name: '19- GPON ONT WIFI SM164242-T21 CVSUMEC',     brand: 'Sumec',      model: 'SM164242-T21 CVSUMEC',   ui: 'sumec_ont',         ip: '192.168.1.1',  user: 'admin',    pass: 'admin',     has5g: true,  wifi6: false, pon: true,  voip: true,  bridge: false, fast: false, mesh: false },
-      { id: 20, name: '20- ONU ZTE GPON WIFI 6 AX3000 F6600P',      brand: 'ZTE',        model: 'ZXHN F6600P',            ui: 'zte_modern',        ip: '192.168.1.1',  user: 'multipro', pass: 'multipro',  has5g: true,  wifi6: true,  pon: true,  voip: true,  bridge: false, fast: false, mesh: true  },
-      { id: 21, name: '21- ONU GEPON EB 01 V2 CIANET',              brand: 'Cianet',     model: 'EB01 V2',                ui: 'bridge_onu',        ip: '192.168.1.1',  user: 'admin',    pass: 'admin',     has5g: false, wifi6: false, pon: true,  voip: false, bridge: true,  fast: false, mesh: false },
-      { id: 22, name: '22- ROTEADOR WI-FI 6 AX1500 W6-1500',        brand: 'Intelbras',  model: 'Wi-Force W6-1500',       ui: 'intelbras_wiforce', ip: '192.168.0.1',  user: 'admin',    pass: 'admin',     has5g: true,  wifi6: true,  pon: false, voip: false, bridge: false, fast: false, mesh: true  },
-      { id: 23, name: '23- ROTEADOR WIRELESS W5-1200G',             brand: 'Intelbras',  model: 'Wi-Force W5-1200G',      ui: 'intelbras_wiforce', ip: '192.168.0.1',  user: 'admin',    pass: 'admin',     has5g: true,  wifi6: false, pon: false, voip: false, bridge: false, fast: false, mesh: true  }
-    ];
+    const DEVICES = (window.AMZ_DEVICES || []).map(d => ({
+      ...d,
+      name: d.simName || `${d.id}- ${d.name}`,
+      fast: d.isFast
+    }));
 
     const stateByDev = {};
-    const appState = { selectedId: 1, page: 'home', search: '', loginView: false };
-
-    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
+    const appState = { selectedId: 1, page: 'home', blockId: 'home', search: '', loginView: false };
+    const { esc } = window.AMZManual;
 
     function getDev() {
       return DEVICES.find(d => d.id === appState.selectedId) || DEVICES[0];
@@ -202,6 +185,10 @@
           ssid5: 'AMAZONET_5G',
           wifiPass24: 'amz@2026fibra',
           wifiPass5: 'amz@2026fibra',
+          auth24: dev.wifi6 ? 'WPA2-PSK / WPA3-SAE' : 'WPA2-PSK (AES)',
+          auth5: dev.wifi6 ? 'WPA2-PSK / WPA3-SAE' : 'WPA2-PSK (AES)',
+          broadcast24: true,
+          broadcast5: true,
           ch24: '6',
           bw24: '20 MHz',
           ch5: '44',
@@ -211,6 +198,7 @@
           guestEnabled: false,
           guestSsid: 'AMAZONET_VISITANTE',
           guestPass: 'visitante2026',
+          guestIsolate: true,
           macEnabled: false,
           macMode: 'Blacklist',
           macList: ['A4:50:46:99:1B:C2'],
@@ -226,6 +214,7 @@
           sipServer: 'sip.amazonet.com.br',
           sipUser: '9335224400',
           pingHost: '8.8.8.8',
+          pingCount: 4,
           pingOut: '',
           adminPass: dev.pass,
           clients: [
@@ -239,11 +228,7 @@
     }
 
     function notify(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.remove('hidden');
-      clearTimeout(window.__t);
-      window.__t = setTimeout(() => el.classList.add('hidden'), 2400);
+      window.AMZManual.showToast(msg);
     }
 
     // Árvores reais de navegação por geração de firmware (filtradas pelo hardware real do modelo)
@@ -299,26 +284,26 @@
         return {
           mode: 'top_side',
           tabs: [
-            { id: 'home', label: 'Inicio', defaultPage: 'home', subs: [{ page: 'home', label: 'Inicio' }] },
+            { id: 'home', label: 'Início', defaultPage: 'home', subs: [{ page: 'home', label: 'Início' }] },
             { id: 'inet', label: 'Internet', defaultPage: 'wan', subs: [
-              ...(dev.pon ? [{ page: 'optical', label: 'Estado > Informacao Optica' }] : []),
-              { page: 'wan', label: 'WAN > Conexao WAN' },
-              { page: 'mac', label: 'Seguranca > Filtro MAC' },
-              { page: 'port', label: 'Seguranca > Port Forwarding / DMZ' }
+              ...(dev.pon ? [{ page: 'optical', label: 'Estado > Informação Óptica' }] : []),
+              { page: 'wan', label: 'WAN > Conexão WAN' },
+              { page: 'mac', label: 'Segurança > Filtro MAC' },
+              { page: 'port', label: 'Segurança > Port Forwarding / DMZ' }
             ]},
             { id: 'lan', label: 'Rede local', defaultPage: 'wifi24', subs: [
               { page: 'wifi24', label: 'WLAN > Config. SSID 2.4G' },
               ...(dev.has5g ? [{ page: 'wifi5', label: 'WLAN > Config. SSID 5G' }] : []),
-              { page: 'wlan_adv', label: 'WLAN > Config. Basica (Canal/MHz)' },
+              { page: 'wlan_adv', label: 'WLAN > Config. Básica (Canal/MHz)' },
               { page: 'guest', label: 'WLAN > Multi-SSID' },
-              { page: 'ip', label: 'LAN > Endereco IP LAN' },
+              { page: 'ip', label: 'LAN > Endereço IP LAN' },
               { page: 'dns', label: 'LAN > Servidor DHCP / DNS' },
               { page: 'upnp', label: 'UPnP' }
             ]},
             ...(dev.voip ? [{ id: 'voip', label: 'VoIP', defaultPage: 'voip', subs: [{ page: 'voip', label: 'SIP > Conta VoIP' }] }] : []),
-            { id: 'mgr', label: 'Gerencia & Diagnostico', defaultPage: 'ping', subs: [
+            { id: 'mgr', label: 'Gerência & Diagnóstico', defaultPage: 'ping', subs: [
               { page: 'clients', label: 'Estado > Dispositivos' },
-              { page: 'ping', label: 'Diagnostico > Ping' },
+              { page: 'ping', label: 'Diagnóstico > Ping' },
               { page: 'system', label: 'Sistema > Conta / Reiniciar / Reset' }
             ]}
           ]
@@ -393,7 +378,7 @@
         { page: 'wan',      label: 'Internet (WAN)' },
         { page: 'wifi24',   label: dev.has5g ? 'Wi-Fi 2,4 GHz' : 'Wireless (2,4 GHz)' },
         ...(dev.has5g ? [{ page: 'wifi5', label: 'Wi-Fi 5 GHz' }] : []),
-        { page: 'wlan_adv', label: 'Wi-Fi Avancado (Canal/MHz)' },
+        { page: 'wlan_adv', label: 'Wi-Fi Avançado (Canal/MHz)' },
         { page: 'guest',    label: 'Rede de Visitantes' },
         { page: 'ip',       label: 'Rede Local (IP LAN)' },
         { page: 'dns',      label: 'DHCP e DNS Manual' },
@@ -401,7 +386,7 @@
         { page: 'mac',      label: 'Filtro de MAC' },
         { page: 'port',     label: 'Redirecionamento / DMZ' },
         { page: 'upnp',     label: 'UPnP' },
-        { page: 'ping',     label: 'Diagnostico (Ping)' },
+        { page: 'ping',     label: 'Diagnóstico (Ping)' },
         { page: 'system',   label: 'Sistema / Senha Admin' }
       ];
       return { mode: 'side', items };
@@ -428,17 +413,17 @@
                 <strong class="text-slate-900 ml-1">Normal (${esc(st.wanIp)})</strong>
               </div>
               <div class="grid grid-cols-3 gap-3 text-center text-xs">
-                <button type="button" onclick="navPage('wan')" class="p-3 rounded border border-slate-200 hover:border-sky-400 bg-slate-50">
+                <button type="button" onclick="navPage('wan','adv')" class="p-3 rounded border border-slate-200 hover:border-sky-400 bg-slate-50">
                   <div class="w-10 h-10 mx-auto rounded-full bg-[#76c014] text-white font-bold flex items-center justify-center mb-1.5">WAN</div>
                   <div class="font-semibold">Internet</div>
                   <div class="text-[11px] text-slate-500">${esc(st.wanMode)} • VLAN ${esc(st.wanVlan)}</div>
                 </button>
-                <button type="button" onclick="navPage('wifi24')" class="p-3 rounded border border-slate-200 hover:border-sky-400 bg-slate-50">
+                <button type="button" onclick="navPage('wifi24','adv')" class="p-3 rounded border border-slate-200 hover:border-sky-400 bg-slate-50">
                   <div class="w-10 h-10 mx-auto rounded-full bg-[#48aef3] text-white font-bold flex items-center justify-center mb-1.5">WiFi</div>
                   <div class="font-semibold">Wi-Fi Configuration</div>
                   <div class="text-[11px] text-slate-500">${esc(st.ssid24)}${dev.has5g ? ' / 5G' : ''}</div>
                 </button>
-                <button type="button" onclick="navPage('optical')" class="p-3 rounded border border-slate-200 hover:border-sky-400 bg-slate-50">
+                <button type="button" onclick="navPage('optical','sys')" class="p-3 rounded border border-slate-200 hover:border-sky-400 bg-slate-50">
                   <div class="w-10 h-10 mx-auto rounded-full bg-slate-700 text-white font-bold flex items-center justify-center mb-1.5">PON</div>
                   <div class="font-semibold">Optical Information</div>
                   <div class="text-[11px] text-slate-500 font-mono-code">RX ${esc(st.rxDbm)} dBm</div>
@@ -448,7 +433,7 @@
                 <tr><th>Device Model</th><td>${esc(dev.model)}</td></tr>
                 <tr><th>LAN IP Address</th><td class="font-mono-code">${esc(st.lanIp)}</td></tr>
                 <tr><th>DNS Servers</th><td class="font-mono-code">${esc(st.dns1)} / ${esc(st.dns2)}</td></tr>
-                <tr><th>Connected Clients</th><td>${st.clients.filter(c => !c.blocked).length} online (<button type="button" onclick="navPage('clients')" class="text-sky-600 underline">View list</button>)</td></tr>
+                <tr><th>Connected Clients</th><td>${st.clients.filter(c => !c.blocked).length} online (<button type="button" onclick="navPage('clients','sys')" class="text-sky-600 underline">View list</button>)</td></tr>
               </table>
             </div>`;
         }
@@ -460,8 +445,8 @@
             </h3>
             <table class="fw-table">
               <tr><th>Modelo</th><td>${esc(dev.brand)} ${esc(dev.model)}</td></tr>
-              <tr><th>Modo de Operacao</th><td>${dev.bridge ? 'Bridge Transparente (VLAN ' + esc(st.wanVlan) + ')' : esc(st.wanMode) + ' — Conectado'}</td></tr>
-              ${dev.pon ? `<tr><th>Sinal Optico PON (RX / TX)</th><td class="font-mono-code">${esc(st.rxDbm)} dBm / +${esc(st.txDbm)} dBm (${esc(st.ponState)})</td></tr>` : ''}
+              <tr><th>Modo de Operação</th><td>${dev.bridge ? 'Bridge Transparente (VLAN ' + esc(st.wanVlan) + ')' : esc(st.wanMode) + ' — Conectado'}</td></tr>
+              ${dev.pon ? `<tr><th>Sinal Óptico PON (RX / TX)</th><td class="font-mono-code">${esc(st.rxDbm)} dBm / +${esc(st.txDbm)} dBm (${esc(st.ponState)})</td></tr>` : ''}
               ${!dev.bridge ? `<tr><th>IP WAN</th><td class="font-mono-code">${esc(st.wanIp)}</td></tr>` : ''}
               <tr><th>IP Local (LAN)</th><td class="font-mono-code">${esc(st.lanIp)} / ${esc(st.lanMask)}</td></tr>
               ${!dev.bridge ? `<tr><th>Wi-Fi 2.4 GHz</th><td>${esc(st.ssid24)} (Canal ${esc(st.ch24)} / ${esc(st.bw24)})</td></tr>` : ''}
@@ -480,7 +465,7 @@
               <tr><th>PON State</th><td class="font-mono-code font-semibold">${esc(st.ponState)}</td></tr>
               <tr><th>RX Optical Power</th><td class="font-mono-code font-bold">${esc(st.rxDbm)} dBm</td></tr>
               <tr><th>TX Optical Power</th><td class="font-mono-code">+${esc(st.txDbm)} dBm</td></tr>
-              <tr><th>Transceiver Temperature</th><td class="font-mono-code">${esc(st.tempC)} C</td></tr>
+              <tr><th>Transceiver Temperature</th><td class="font-mono-code">${esc(st.tempC)} °C</td></tr>
               <tr><th>Supply Voltage</th><td class="font-mono-code">${esc(st.voltV)} V</td></tr>
             </table>
             <div class="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
@@ -519,19 +504,21 @@
 
       if (page === 'wifi24' || page === 'wifi5') {
         const is5 = page === 'wifi5' && dev.has5g;
+        const curAuth = is5 ? st.auth5 : st.auth24;
+        const curBcast = is5 ? st.broadcast5 : st.broadcast24;
         return `
           <form onsubmit="saveForm(event,'${is5 ? 'wifi5' : 'wifi24'}')" class="space-y-3">
             <h3 class="text-xs font-bold text-slate-700 border-b border-slate-200 pb-1">${is5 ? 'WLAN 5 GHz Basic Settings' : 'WLAN 2.4 GHz Basic Settings'}</h3>
             <table class="fw-table">
               <tr><th>SSID Name</th><td><input id="f-ssid" class="fw-input" value="${esc(is5 ? st.ssid5 : st.ssid24)}" /></td></tr>
               <tr><th>Authentication Mode</th><td>
-                <select class="fw-input">
-                  <option>WPA2-PSK (AES)</option>
-                  ${dev.wifi6 ? '<option selected>WPA2-PSK / WPA3-SAE</option>' : ''}
+                <select id="f-auth" class="fw-input">
+                  <option value="WPA2-PSK (AES)" ${curAuth === 'WPA2-PSK (AES)' ? 'selected' : ''}>WPA2-PSK (AES)</option>
+                  ${dev.wifi6 ? `<option value="WPA2-PSK / WPA3-SAE" ${curAuth === 'WPA2-PSK / WPA3-SAE' ? 'selected' : ''}>WPA2-PSK / WPA3-SAE</option>` : ''}
                 </select>
               </td></tr>
               <tr><th>WPA PreSharedKey</th><td><input id="f-wpass" class="fw-input font-mono-code" value="${esc(is5 ? st.wifiPass5 : st.wifiPass24)}" /></td></tr>
-              <tr><th>Broadcast SSID</th><td><input type="checkbox" checked /> Enabled</td></tr>
+              <tr><th>Broadcast SSID</th><td><label class="inline-flex items-center gap-1.5"><input id="f-bcast" type="checkbox" ${curBcast ? 'checked' : ''} /> Enabled</label></td></tr>
             </table>
             <div class="flex justify-end"><button type="submit" class="px-4 py-1.5 rounded text-xs font-semibold ${btnCls}">Apply / Save</button></div>
           </form>`;
@@ -563,7 +550,7 @@
                     ${(dev.wifi6 ? ['20/40/80 MHz','80 MHz','160 MHz'] : ['20/40/80 MHz','80 MHz']).map(b => `<option value="${b}" ${st.bw5 === b ? 'selected' : ''}>${b}</option>`).join('')}
                   </select>
                 </td></tr>
-                <tr><th>Band Steering</th><td><input id="f-bs" type="checkbox" ${st.bandSteering ? 'checked' : ''} /> Unificar 2.4G / 5G</td></tr>
+                <tr><th>Band Steering</th><td><label class="inline-flex items-center gap-1.5"><input id="f-bs" type="checkbox" ${st.bandSteering ? 'checked' : ''} /> Unificar 2.4G / 5G</label></td></tr>
               ` : ''}
               <tr><th>Transmit Power (TX)</th><td>
                 <select id="f-txp" class="fw-input">
@@ -580,23 +567,24 @@
           <form onsubmit="saveForm(event,'guest')" class="space-y-3">
             <h3 class="text-xs font-bold text-slate-700 border-b border-slate-200 pb-1">Guest Network / Multi-SSID</h3>
             <table class="fw-table">
-              <tr><th>Enable Guest SSID</th><td><input id="f-gen" type="checkbox" ${st.guestEnabled ? 'checked' : ''} /> Active</td></tr>
+              <tr><th>Enable Guest SSID</th><td><label class="inline-flex items-center gap-1.5"><input id="f-gen" type="checkbox" ${st.guestEnabled ? 'checked' : ''} /> Active</label></td></tr>
               <tr><th>Guest SSID Name</th><td><input id="f-gssid" class="fw-input" value="${esc(st.guestSsid)}" /></td></tr>
               <tr><th>Password</th><td><input id="f-gpass" class="fw-input font-mono-code" value="${esc(st.guestPass)}" /></td></tr>
-              <tr><th>AP Isolation</th><td><input type="checkbox" checked /> Enabled</td></tr>
+              <tr><th>AP Isolation</th><td><label class="inline-flex items-center gap-1.5"><input id="f-giso" type="checkbox" ${st.guestIsolate ? 'checked' : ''} /> Enabled</label></td></tr>
             </table>
             <div class="flex justify-end"><button type="submit" class="px-4 py-1.5 rounded text-xs font-semibold ${btnCls}">Apply / Save</button></div>
           </form>`;
       }
 
       if (page === 'ip' || page === 'lan') {
+        const portsLink = dev.portsLink || (dev.bridge ? 'LAN1: 1000M Full Duplex (UP)' : (dev.fast ? 'LAN1–LAN3: 100M Full (Fast)' : 'LAN1–LAN4: 1000M Full (Gigabit)'));
         return `
           <form onsubmit="saveForm(event,'ip')" class="space-y-3">
             <h3 class="text-xs font-bold text-slate-700 border-b border-slate-200 pb-1">${page === 'lan' ? 'Ethernet Ports & LAN Settings' : 'LAN Host Configuration'}</h3>
             <table class="fw-table">
               <tr><th>IP Address (Gateway)</th><td><input id="f-lanIp" class="fw-input font-mono-code" value="${esc(st.lanIp)}" /></td></tr>
               <tr><th>Subnet Mask</th><td><input id="f-lanMask" class="fw-input font-mono-code" value="${esc(st.lanMask)}" /></td></tr>
-              <tr><th>LAN Ports Link</th><td class="font-mono-code">${dev.bridge ? 'LAN1: 1000M Full Duplex (UP)' : (dev.fast ? 'LAN1–LAN3: 100M Full (Fast)' : 'LAN1–LAN4: 1000M Full (Gigabit)')}</td></tr>
+              <tr><th>LAN Ports Link</th><td class="font-mono-code">${esc(portsLink)}</td></tr>
             </table>
             <div class="flex justify-end"><button type="submit" class="px-4 py-1.5 rounded text-xs font-semibold ${btnCls}">Apply / Save</button></div>
           </form>`;
@@ -607,7 +595,7 @@
           <form onsubmit="saveForm(event,'dns')" class="space-y-3">
             <h3 class="text-xs font-bold text-slate-700 border-b border-slate-200 pb-1">DHCP Server &amp; DNS Configuration</h3>
             <table class="fw-table">
-              <tr><th>DHCP Server</th><td><input id="f-dhcp" type="checkbox" ${st.dhcpEnabled ? 'checked' : ''} /> Enabled</td></tr>
+              <tr><th>DHCP Server</th><td><label class="inline-flex items-center gap-1.5"><input id="f-dhcp" type="checkbox" ${st.dhcpEnabled ? 'checked' : ''} /> Enabled</label></td></tr>
               <tr><th>Start IP Address</th><td><input id="f-dstart" class="fw-input font-mono-code" value="${esc(st.dhcpStart)}" /></td></tr>
               <tr><th>End IP Address</th><td><input id="f-dend" class="fw-input font-mono-code" value="${esc(st.dhcpEnd)}" /></td></tr>
               <tr><th>Primary DNS Server</th><td><input id="f-dns1" class="fw-input font-mono-code" value="${esc(st.dns1)}" /></td></tr>
@@ -650,7 +638,7 @@
             <form onsubmit="addMac(event)" class="space-y-2">
               <table class="fw-table">
                 <tr><th>Filter Mode</th><td>
-                  <select id="f-macMode" class="fw-input">
+                  <select id="f-macMode" class="fw-input" onchange="setMacMode(this.value)">
                     <option value="Blacklist" ${st.macMode === 'Blacklist' ? 'selected' : ''}>Blacklist (Deny)</option>
                     <option value="Whitelist" ${st.macMode === 'Whitelist' ? 'selected' : ''}>Whitelist (Allow)</option>
                   </select>
@@ -709,7 +697,7 @@
           <form onsubmit="saveForm(event,'upnp')" class="space-y-3">
             <h3 class="text-xs font-bold text-slate-700 border-b border-slate-200 pb-1">UPnP Configuration</h3>
             <table class="fw-table">
-              <tr><th>Enable UPnP</th><td><input id="f-upnp" type="checkbox" ${st.upnpEnabled ? 'checked' : ''} /> Enabled</td></tr>
+              <tr><th>Enable UPnP</th><td><label class="inline-flex items-center gap-1.5"><input id="f-upnp" type="checkbox" ${st.upnpEnabled ? 'checked' : ''} /> Enabled</label></td></tr>
             </table>
             <div class="flex justify-end"><button type="submit" class="px-4 py-1.5 rounded text-xs font-semibold ${btnCls}">Apply / Save</button></div>
           </form>`;
@@ -734,14 +722,13 @@
             <h3 class="text-xs font-bold text-slate-700 border-b border-slate-200 pb-1">Ping Diagnosis</h3>
             <table class="fw-table">
               <tr><th>IP Address / Domain</th><td><input id="f-pingHost" class="fw-input font-mono-code" value="${esc(st.pingHost)}" /></td></tr>
-              <tr><th>Packet Count</th><td><input type="text" value="4" class="fw-input font-mono-code" /></td></tr>
+              <tr><th>Packet Count</th><td><input id="f-pcount" type="number" min="1" max="10" value="${esc(st.pingCount)}" class="fw-input font-mono-code" /></td></tr>
             </table>
             <div class="flex justify-end"><button type="submit" class="px-4 py-1.5 rounded text-xs font-semibold ${btnCls}">Start Ping</button></div>
             ${st.pingOut ? `<pre class="bg-slate-950 text-emerald-400 p-3 rounded text-[11px] font-mono-code whitespace-pre-wrap">${esc(st.pingOut)}</pre>` : ''}
           </form>`;
       }
 
-      // system
       return `
         <form onsubmit="saveForm(event,'system')" class="space-y-3">
           <h3 class="text-xs font-bold text-slate-700 border-b border-slate-200 pb-1">System Management &amp; Account</h3>
@@ -751,7 +738,7 @@
           </table>
           <div class="flex items-center justify-between pt-1">
             <div class="flex gap-2">
-              <button type="button" onclick="notify('Equipamento reiniciado (Reboot concluido).')" class="px-3 py-1.5 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800">Reboot</button>
+              <button type="button" onclick="notify('Equipamento reiniciado (Reboot concluído).')" class="px-3 py-1.5 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800">Reboot</button>
               <button type="button" onclick="resetDev()" class="px-3 py-1.5 rounded border border-rose-300 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700">Factory Default</button>
             </div>
             <button type="submit" class="px-4 py-1.5 rounded text-xs font-semibold ${btnCls}">Apply / Save</button>
@@ -789,13 +776,15 @@
       const tree = getNavTree(dev);
       const shell = document.getElementById('sim-shell');
 
-      // Garante que a página atual exista neste modelo (ex.: trocar de ONT 5G para Bridge)
       const allPages = tree.mode === 'huawei'
         ? tree.blocks.flatMap(b => b.subs.map(s => s.page))
         : tree.mode === 'top_side'
           ? tree.tabs.flatMap(t => t.subs.map(s => s.page))
           : tree.items.map(i => i.page);
-      if (!allPages.includes(appState.page)) appState.page = 'home';
+      if (!allPages.includes(appState.page)) {
+        appState.page = 'home';
+        appState.blockId = 'home';
+      }
 
       const browserTop = `
         <div class="bg-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-700 shrink-0">
@@ -824,9 +813,14 @@
 
       const contentHtml = renderFormPage(dev, st, appState.page);
 
-      // 1. Huawei Blue WebUI
+      // 1. Huawei Blue WebUI (mantém o bloco ativo para não saltar de Advanced -> System Tools para Diagnosis)
       if (dev.ui === 'huawei_ont') {
-        const curBlock = tree.blocks.find(b => b.subs.some(s => s.page === appState.page)) || tree.blocks[0];
+        const curBlock =
+          tree.blocks.find(b => b.id === appState.blockId && b.subs.some(s => s.page === appState.page)) ||
+          tree.blocks.find(b => b.subs.some(s => s.page === appState.page)) ||
+          tree.blocks[0];
+        appState.blockId = curBlock.id;
+
         shell.innerHTML = `
           ${browserTop}
           <div class="hw-top px-4 py-2 flex items-center justify-between shrink-0">
@@ -837,17 +831,17 @@
             </div>
           </div>
           <div class="flex-1 min-h-0 grid grid-cols-12 overflow-hidden">
-            <nav class="col-span-3 hw-side flex flex-col overflow-y-auto">
+            <nav class="col-span-4 sm:col-span-3 hw-side flex flex-col overflow-y-auto">
               ${tree.blocks.map(b => `
-                <button type="button" onclick="navPage('${b.defaultPage}')" class="hw-nav text-left px-3 py-2.5 ${b.id === curBlock.id ? 'active' : ''}">
+                <button type="button" onclick="navPage('${b.defaultPage}','${b.id}')" class="hw-nav text-left px-3 py-2.5 ${b.id === curBlock.id ? 'active' : ''}">
                   ${esc(b.label)}
                 </button>`).join('')}
             </nav>
-            <div class="col-span-9 flex flex-col min-h-0 bg-white overflow-hidden">
+            <div class="col-span-8 sm:col-span-9 flex flex-col min-h-0 bg-white overflow-hidden">
               ${curBlock.subs.length > 1 ? `
                 <div class="bg-slate-100 border-b border-slate-300 px-3 pt-1.5 flex flex-wrap gap-1 shrink-0">
                   ${curBlock.subs.map(s => `
-                    <button type="button" onclick="navPage('${s.page}')" class="hw-tab px-2.5 py-1 rounded-t ${s.page === appState.page ? 'active' : ''}">
+                    <button type="button" onclick="navPage('${s.page}','${curBlock.id}')" class="hw-tab px-2.5 py-1 rounded-t ${s.page === appState.page ? 'active' : ''}">
                       ${esc(s.label)}
                     </button>`).join('')}
                 </div>` : ''}
@@ -857,7 +851,7 @@
         return;
       }
 
-      // 2. ZTE Legacy (Barra metálica preta)
+      // 2. ZTE Legacy
       if (dev.ui === 'zte_legacy') {
         const curTab = tree.tabs.find(t => t.subs.some(s => s.page === appState.page)) || tree.tabs[0];
         shell.innerHTML = `
@@ -893,15 +887,15 @@
         return;
       }
 
-      // 3. ZTE Moderno (Wi-Fi 6 / Mesh)
+      // 3. ZTE Moderno
       if (dev.ui === 'zte_modern') {
         const curTab = tree.tabs.find(t => t.subs.some(s => s.page === appState.page)) || tree.tabs[0];
         shell.innerHTML = `
           ${browserTop}
-          <div class="ztem-top px-4 pt-2 flex items-center justify-between shrink-0">
-            <div class="flex items-center gap-5">
+          <div class="ztem-top px-4 pt-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
               <span class="text-[#0078d4] font-extrabold text-base tracking-wider pb-2">ZTE <span class="text-xs font-medium text-slate-500">${esc(dev.model)}</span></span>
-              <div class="flex items-center gap-4">
+              <div class="flex flex-wrap items-center gap-3">
                 ${tree.tabs.map(t => `
                   <button type="button" onclick="navPage('${t.defaultPage}')" class="ztem-tab pb-2 ${t.id === curTab.id ? 'active' : ''}">
                     ${esc(t.label)}
@@ -911,13 +905,13 @@
             <button type="button" onclick="toggleLogin()" class="text-xs text-slate-500 hover:text-slate-800 pb-2">Log Out</button>
           </div>
           <div class="flex-1 min-h-0 grid grid-cols-12 bg-white overflow-hidden">
-            <nav class="col-span-3 ztem-side py-2 overflow-y-auto flex flex-col">
+            <nav class="col-span-4 sm:col-span-3 ztem-side py-2 overflow-y-auto flex flex-col">
               ${curTab.subs.map(s => `
                 <button type="button" onclick="navPage('${s.page}')" class="ztem-side-item text-left px-3 py-2 ${s.page === appState.page ? 'active' : ''}">
                   ${esc(s.label)}
                 </button>`).join('')}
             </nav>
-            <div class="col-span-9 p-4 overflow-y-auto">${contentHtml}</div>
+            <div class="col-span-8 sm:col-span-9 p-4 overflow-y-auto">${contentHtml}</div>
           </div>`;
         return;
       }
@@ -927,9 +921,9 @@
         const curTab = tree.tabs.find(t => t.subs.some(s => s.page === appState.page)) || tree.tabs[0];
         shell.innerHTML = `
           ${browserTop}
-          <div class="sum-top px-3 py-1.5 flex items-center justify-between shrink-0">
+          <div class="sum-top px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <span class="font-bold text-xs">GPON Home Gateway — ${esc(dev.model)}</span>
-            <div class="flex border border-blue-400 rounded overflow-hidden">
+            <div class="flex flex-wrap border border-blue-400 rounded overflow-hidden">
               ${tree.tabs.map(t => `
                 <button type="button" onclick="navPage('${t.defaultPage}')" class="sum-tab px-2.5 py-1 ${t.id === curTab.id ? 'active' : ''}">
                   ${esc(t.label)}
@@ -937,18 +931,18 @@
             </div>
           </div>
           <div class="flex-1 min-h-0 grid grid-cols-12 bg-white overflow-hidden">
-            <nav class="col-span-3 sum-side overflow-y-auto flex flex-col">
+            <nav class="col-span-4 sm:col-span-3 sum-side overflow-y-auto flex flex-col">
               ${curTab.subs.map(s => `
                 <button type="button" onclick="navPage('${s.page}')" class="sum-item text-left px-3 py-2 ${s.page === appState.page ? 'active' : ''}">
                   ${esc(s.label)}
                 </button>`).join('')}
             </nav>
-            <div class="col-span-9 p-4 overflow-y-auto">${contentHtml}</div>
+            <div class="col-span-8 sm:col-span-9 p-4 overflow-y-auto">${contentHtml}</div>
           </div>`;
         return;
       }
 
-      // 5. Layouts de Sidebar Única (Intelbras Legacy, Action, Wi-Force, KEO, Bridge ONU)
+      // 5. Layouts de Sidebar Única
       const themeMap = {
         intelbras_legacy:  { top: 'itbl-top', side: 'itbl-side', item: 'itbl-item', brandHtml: `<span class="font-extrabold text-[#00a859]">intelbras</span> <span class="text-xs text-slate-600 ml-1">${esc(dev.model)}</span>` },
         intelbras_action:  { top: 'itba-top', side: 'itba-side', item: 'itba-item', brandHtml: `<span class="font-extrabold lowercase text-base">intelbras</span> <span class="text-xs opacity-90 ml-2">${esc(dev.model)}</span>` },
@@ -965,20 +959,21 @@
           <button type="button" onclick="toggleLogin()" class="text-xs underline opacity-90">Sair</button>
         </div>
         <div class="flex-1 min-h-0 grid grid-cols-12 bg-white overflow-hidden">
-          <nav class="col-span-3 ${th.side} overflow-y-auto flex flex-col">
+          <nav class="col-span-4 sm:col-span-3 ${th.side} overflow-y-auto flex flex-col">
             ${tree.items.map(i => `
               <button type="button" onclick="navPage('${i.page}')" class="${th.item} text-left px-3 py-2 truncate ${i.page === appState.page ? 'active' : ''}">
                 ${esc(i.label)}
               </button>`).join('')}
           </nav>
-          <div class="col-span-9 p-4 overflow-y-auto">${contentHtml}</div>
+          <div class="col-span-8 sm:col-span-9 p-4 overflow-y-auto">${contentHtml}</div>
         </div>`;
     }
 
     function renderList() {
-      const q = appState.search.trim().toLowerCase();
+      const q = window.AMZManual.norm(appState.search);
       document.getElementById('dev-search-clear').classList.toggle('hidden', !q);
-      const list = DEVICES.filter(d => !q || d.name.toLowerCase().includes(q) || d.model.toLowerCase().includes(q));
+      const list = DEVICES.filter(d => !q || window.AMZManual.norm(`${d.name} ${d.model} ${d.brand}`).includes(q));
+      document.getElementById('dev-count-title').textContent = `Equipamentos (${list.length}/${DEVICES.length})`;
       const wrap = document.getElementById('dev-list');
       wrap.innerHTML = list.map(d => {
         const active = d.id === appState.selectedId;
@@ -992,9 +987,14 @@
     }
 
     // Handlers globais do simulador
-    window.navPage = (p) => { appState.page = p; appState.loginView = false; renderSimulator(); };
+    window.navPage = (p, blockId) => {
+      appState.page = p;
+      if (blockId) appState.blockId = blockId;
+      appState.loginView = false;
+      renderSimulator();
+    };
     window.toggleLogin = () => { appState.loginView = !appState.loginView; renderSimulator(); };
-    window.doLogin = (e) => { e.preventDefault(); appState.loginView = false; appState.page = 'home'; renderSimulator(); notify('Login autenticado.'); };
+    window.doLogin = (e) => { e.preventDefault(); appState.loginView = false; appState.page = 'home'; appState.blockId = 'home'; renderSimulator(); notify('Login autenticado.'); };
     window.setOptical = (rx, tx, stateTxt) => {
       const st = getDevState(getDev());
       st.rxDbm = rx; st.txDbm = tx; st.ponState = stateTxt;
@@ -1010,16 +1010,34 @@
       renderSimulator();
       notify(c.blocked ? `MAC ${c.mac} bloqueado.` : `MAC ${c.mac} liberado.`);
     };
+    window.setMacMode = (mode) => {
+      const st = getDevState(getDev());
+      st.macMode = mode;
+      notify(`Modo de filtro MAC alterado para ${mode}.`);
+    };
     window.addMac = (e) => {
       e.preventDefault();
       const st = getDevState(getDev());
       st.macMode = document.getElementById('f-macMode').value;
       const val = document.getElementById('f-newMac').value.trim().toUpperCase();
-      if (val && !st.macList.includes(val)) st.macList.unshift(val);
+      if (val && !st.macList.includes(val)) {
+        st.macList.unshift(val);
+        if (st.macMode === 'Blacklist') {
+          st.clients.forEach(c => { if (c.mac.toUpperCase() === val) c.blocked = true; });
+        }
+      }
       renderSimulator();
       notify('Filtro MAC atualizado.');
     };
-    window.delMac = (idx) => { getDevState(getDev()).macList.splice(idx, 1); renderSimulator(); };
+    window.delMac = (idx) => {
+      const st = getDevState(getDev());
+      const [removed] = st.macList.splice(idx, 1);
+      if (removed) {
+        st.clients.forEach(c => { if (c.mac.toUpperCase() === removed.toUpperCase()) c.blocked = false; });
+      }
+      renderSimulator();
+      notify('MAC removido da lista.');
+    };
     window.addPort = (e) => {
       e.preventDefault();
       const st = getDevState(getDev());
@@ -1039,14 +1057,21 @@
       e.preventDefault();
       const st = getDevState(getDev());
       const h = document.getElementById('f-pingHost').value.trim() || '8.8.8.8';
+      const cnt = Math.max(1, Math.min(10, parseInt(document.getElementById('f-pcount')?.value, 10) || 4));
       st.pingHost = h;
-      st.pingOut = `PING ${h}: 56 data bytes\n64 bytes from ${h}: seq=0 ttl=118 time=13.4 ms\n64 bytes from ${h}: seq=1 ttl=118 time=12.9 ms\n64 bytes from ${h}: seq=2 ttl=118 time=13.2 ms\n64 bytes from ${h}: seq=3 ttl=118 time=13.1 ms\n--- ${h} ping statistics ---\n4 packets transmitted, 4 packets received, 0% packet loss`;
+      st.pingCount = cnt;
+      const replies = [];
+      for (let i = 0; i < cnt; i++) {
+        const ms = (12.8 + (i % 4) * 0.3).toFixed(1);
+        replies.push(`64 bytes from ${h}: seq=${i} ttl=118 time=${ms} ms`);
+      }
+      st.pingOut = `PING ${h}: 56 data bytes\n${replies.join('\n')}\n--- ${h} ping statistics ---\n${cnt} packets transmitted, ${cnt} packets received, 0% packet loss`;
       renderSimulator();
     };
     window.resetDev = () => {
       delete stateByDev[appState.selectedId];
       renderSimulator();
-      notify('Configuracoes restauradas para o padrao de fabrica.');
+      notify('Configurações restauradas para o padrão de fábrica.');
     };
     window.saveForm = (e, type) => {
       e.preventDefault();
@@ -1060,9 +1085,13 @@
       } else if (type === 'wifi24') {
         st.ssid24 = document.getElementById('f-ssid').value.trim();
         st.wifiPass24 = document.getElementById('f-wpass').value.trim();
+        if (document.getElementById('f-auth')) st.auth24 = document.getElementById('f-auth').value;
+        if (document.getElementById('f-bcast')) st.broadcast24 = document.getElementById('f-bcast').checked;
       } else if (type === 'wifi5') {
         st.ssid5 = document.getElementById('f-ssid').value.trim();
         st.wifiPass5 = document.getElementById('f-wpass').value.trim();
+        if (document.getElementById('f-auth')) st.auth5 = document.getElementById('f-auth').value;
+        if (document.getElementById('f-bcast')) st.broadcast5 = document.getElementById('f-bcast').checked;
       } else if (type === 'wlan_adv') {
         st.ch24 = document.getElementById('f-ch24').value;
         st.bw24 = document.getElementById('f-bw24').value;
@@ -1074,9 +1103,21 @@
         st.guestEnabled = document.getElementById('f-gen').checked;
         st.guestSsid = document.getElementById('f-gssid').value.trim();
         st.guestPass = document.getElementById('f-gpass').value.trim();
+        if (document.getElementById('f-giso')) st.guestIsolate = document.getElementById('f-giso').checked;
       } else if (type === 'ip') {
-        st.lanIp = document.getElementById('f-lanIp').value.trim() || st.lanIp;
+        const oldPrefix = st.lanIp.split('.').slice(0, 3).join('.');
+        const nextIp = document.getElementById('f-lanIp').value.trim() || st.lanIp;
+        st.lanIp = nextIp;
         st.lanMask = document.getElementById('f-lanMask').value.trim() || st.lanMask;
+        const newParts = nextIp.split('.');
+        if (newParts.length === 4) {
+          const newPrefix = newParts.slice(0, 3).join('.');
+          if (newPrefix !== oldPrefix) {
+            if (st.dmzIp.startsWith(oldPrefix + '.')) st.dmzIp = `${newPrefix}.${st.dmzIp.split('.')[3] || '150'}`;
+            if (st.dhcpStart.startsWith(oldPrefix + '.')) st.dhcpStart = `${newPrefix}.${st.dhcpStart.split('.')[3] || '100'}`;
+            if (st.dhcpEnd.startsWith(oldPrefix + '.')) st.dhcpEnd = `${newPrefix}.${st.dhcpEnd.split('.')[3] || '250'}`;
+          }
+        }
       } else if (type === 'dns') {
         st.dhcpEnabled = document.getElementById('f-dhcp').checked;
         st.dhcpStart = document.getElementById('f-dstart').value.trim();
@@ -1092,7 +1133,7 @@
         st.adminPass = document.getElementById('f-adminPass').value.trim() || st.adminPass;
       }
       renderSimulator();
-      notify('Configuracao aplicada.');
+      notify('Configuração aplicada.');
     };
 
     document.getElementById('dev-list').addEventListener('click', (e) => {
@@ -1100,6 +1141,7 @@
       if (!btn) return;
       appState.selectedId = Number(btn.dataset.dev);
       appState.page = 'home';
+      appState.blockId = 'home';
       appState.loginView = false;
       renderList();
       renderSimulator();

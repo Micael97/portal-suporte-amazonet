@@ -4,78 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MANUAL-REDE-05 — Latência, PING, RTT, TTFB, Throughput e Jitter | Amazonet</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-  <style>
-    * {
-      box-sizing: border-box;
-      -webkit-font-smoothing: antialiased;
-    }
-    html {
-      scroll-behavior: smooth;
-    }
-    html, body {
-      margin: 0;
-      padding: 0;
-      background-color: #02040a;
-      color: #e2e8f0;
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    }
-    body {
-      background-image:
-        radial-gradient(ellipse 65% 40% at 85% 0%, rgba(14, 165, 233, 0.16), transparent 70%),
-        radial-gradient(ellipse 55% 40% at 10% 100%, rgba(29, 78, 216, 0.16), transparent 70%);
-      min-height: 100vh;
-    }
-    .font-mono-code {
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-    .glass-box {
-      background: rgba(7, 16, 34, 0.86);
-      border: 1px solid rgba(56, 189, 248, 0.16);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-    }
-    .sub-box {
-      background: rgba(3, 9, 22, 0.78);
-      border: 1px solid rgba(148, 163, 184, 0.16);
-    }
-    .toc-link {
-      border-left: 2px solid transparent;
-      transition: all 0.15s ease;
-    }
-    .toc-link:hover {
-      background: rgba(14, 165, 233, 0.10);
-      color: #e0f2fe;
-    }
-    .toc-link.active {
-      background: rgba(14, 165, 233, 0.18);
-      border-left-color: #38bdf8;
-      color: #7dd3fc;
-      font-weight: 700;
-    }
-    input[type="range"] {
-      accent-color: #38bdf8;
-    }
-    section[data-chapter] {
-      scroll-margin-top: 20px;
-    }
-    details summary {
-      cursor: pointer;
-      list-style: none;
-    }
-    details summary::-webkit-details-marker {
-      display: none;
-    }
-    details[open] summary .chev {
-      transform: rotate(180deg);
-    }
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: #02040a; }
-    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.48); }
-  </style>
+  <link rel="stylesheet" href="./shared/manual-common.css" />
 </head>
 <body class="p-3 sm:p-5">
   <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -115,7 +49,7 @@
     <main class="lg:col-span-9 space-y-6 pb-10">
 
       <!-- CAPA DO MANUAL -->
-      <header class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
+      <header id="top" class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
             Manual Técnico • MANUAL-REDE-05
@@ -361,11 +295,10 @@
             <input id="rng-ping" type="range" min="5" max="400" step="5" value="45" class="w-full cursor-pointer" />
             <div class="flex justify-between text-[10px] font-mono-code text-slate-400">
               <span>5 ms</span>
-              <span>20 ms</span>
-              <span>50 ms</span>
               <span>100 ms</span>
               <span>200 ms</span>
-              <span>300+ ms</span>
+              <span>300 ms</span>
+              <span>400 ms</span>
             </div>
           </div>
 
@@ -457,7 +390,7 @@
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">1. Distância geográfica:</strong> servidores em outro país aumentam o percurso físico e o RTT.</div>
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">2. Meio de transmissão:</strong> Wi-Fi 2,4 GHz poluído, cabo danificado ou rádio têm latência maior que fibra + cabo Ethernet.</div>
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">3. Saltos intermediários:</strong> cada roteador, switch ou firewall no caminho adiciona tempo de fila.</div>
-          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">4. Congestionamento local:</strong> uploads/downloads simultâneos saturam o buffer do roteador (*bufferbloat*).</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">4. Congestionamento local:</strong> uploads/downloads simultâneos saturam o buffer do roteador (<em>bufferbloat</em>).</div>
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">5. Hardware / Drivers:</strong> roteador sobrecarregado, firmware antigo ou placa de rede desatualizada.</div>
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">6. Servidor / Site lento:</strong> processamento pesado no destino eleva o TTFB mesmo com fibra saudável.</div>
         </div>
@@ -534,7 +467,7 @@
           <p class="max-w-2xl">
             <strong class="text-sky-300">Resumo para o atendimento:</strong> explique ao cliente que <strong class="text-white">Velocidade (Mbps)</strong> é a largura da pista e <strong class="text-white">Latência/Ping (ms)</strong> é o tempo de viagem — jogos e vídeo dependem de ping estável, baixo jitter e 0% de perda de pacotes.
           </p>
-          <a href="#cap-1" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
+          <a href="#top" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
             ↑ Voltar ao topo
           </a>
         </div>
@@ -546,6 +479,7 @@
   <!-- TOAST -->
   <div id="toast" class="hidden fixed bottom-4 right-4 bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
 
+  <script src="./shared/manual-common.js"></script>
   <script>
     const SYMPTOMS = {
       tiro: {
@@ -613,34 +547,11 @@
       symptom: 'tiro'
     };
 
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      t.textContent = msg;
-      t.classList.remove('hidden');
-      clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
-    }
-
     window.copyCmd = function(cmd) {
-      const done = () => showToast(`✓ Comando copiado: ${cmd}`);
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(cmd).then(done).catch(() => fallbackCopy(cmd, done));
-      } else {
-        fallbackCopy(cmd, done);
-      }
+      window.AMZManual.copyText(cmd, () => {
+        window.AMZManual.showToast(`✓ Comando copiado: ${cmd}`);
+      });
     };
-
-    function fallbackCopy(text, cb) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); } catch (_) {}
-      document.body.removeChild(ta);
-      cb();
-    }
 
     function renderThroughputSimulator() {
       const bw = state.tpBw;
@@ -782,47 +693,11 @@
       `;
     }
 
-    function renderFaq() {
-      const wrap = document.getElementById('faq-container');
-      wrap.innerHTML = FAQ_LIST.map((item, idx) => `
-        <details ${idx === 0 ? 'open' : ''} class="sub-box rounded-xl overflow-hidden">
-          <summary class="px-4 py-3 flex items-center justify-between gap-3 font-bold text-slate-100 hover:bg-slate-800/40 transition">
-            <span>${item.q}</span>
-            <span class="chev text-sky-400 transition-transform shrink-0">▾</span>
-          </summary>
-          <div class="px-4 pb-3.5 pt-1 text-slate-300 leading-relaxed border-t border-slate-800/70">
-            ${item.a}
-          </div>
-        </details>
-      `).join('');
-    }
-
-    function initScrollSpy() {
-      const chapters = Array.from(document.querySelectorAll('section[data-chapter]'));
-      const links = Array.from(document.querySelectorAll('#toc-nav a[data-toc]'));
-      if (!chapters.length || !links.length) return;
-
-      const setActive = (id) => {
-        links.forEach(a => a.classList.toggle('active', a.dataset.toc === id));
-      };
-
-      const observer = new IntersectionObserver((entries) => {
-        const visible = entries
-          .filter(e => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length) setActive(visible[0].target.dataset.chapter);
-      }, { rootMargin: '-10% 0px -65% 0px', threshold: 0.05 });
-
-      chapters.forEach(sec => observer.observe(sec));
-      links.forEach(a => a.addEventListener('click', () => setActive(a.dataset.toc)));
-    }
-
     document.addEventListener('DOMContentLoaded', () => {
       renderThroughputSimulator();
       renderPingSimulator();
       renderSymptomSimulator();
-      renderFaq();
-      initScrollSpy();
+      window.AMZManual.renderFaq('faq-container', FAQ_LIST);
 
       const inpBw = document.getElementById('inp-tp-bw');
       const inpLat = document.getElementById('inp-tp-lat');
@@ -845,7 +720,7 @@
 
       document.getElementById('btn-tp-ideal').addEventListener('click', () => syncTp(500, 30, 100));
       document.getElementById('btn-tp-loss').addEventListener('click', () => syncTp(500, 45, 98));
-      document.getElementById('btn-tp-crit').addEventListener('click', () => syncTp(100, 180, 91));
+      document.getElementById('btn-tp-crit').addEventListener('click', () => syncTp(500, 180, 91));
 
       const rngPing = document.getElementById('rng-ping');
       rngPing.addEventListener('input', (e) => {

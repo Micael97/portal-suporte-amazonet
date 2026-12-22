@@ -1,3 +1,5 @@
+import { esc } from './shared/utils.js';
+
 const TOOLS = [
   {
     id: 'roteadores',
@@ -16,15 +18,12 @@ const TOOLS = [
   }
 ];
 
-const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
-
 export function initFerramentas(container) {
   if (!container) return;
 
   let activeToolId = TOOLS[0].id;
   let loadedToolId = '';
+  const sessionVer = Date.now();
 
   container.innerHTML = `
     <div class="space-y-3">
@@ -41,7 +40,7 @@ export function initFerramentas(container) {
           title="Ferramenta Técnica"
           class="w-full h-[80vh] min-h-[600px] bg-slate-950 border-0"
           loading="lazy"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+          allow="accelerometer; autoplay; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
           allowfullscreen>
         </iframe>
       </div>
@@ -70,7 +69,7 @@ export function initFerramentas(container) {
 
     if (loadedToolId !== tool.id) {
       loadedToolId = tool.id;
-      iframeEl.src = `./${tool.file}?v=${Date.now()}`;
+      iframeEl.src = `./${tool.file}?v=${sessionVer}`;
     }
   }
 

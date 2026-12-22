@@ -55,11 +55,7 @@ const DAYS = [
   { id: 'sab', label: 'SÁBADO' }
 ];
 
-const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
-
-const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+import { esc, norm } from "./shared/utils.js";
 
 let unsub = null;
 
@@ -76,6 +72,7 @@ export function initAtividades({ db, container, isLeader }) {
 
   const state = {
     operators: [],
+    pendingRemote: null,
     query: '',
     shiftFilter: 'all',
     roleFilter: null,
@@ -84,7 +81,7 @@ export function initAtividades({ db, container, isLeader }) {
   };
 
   container.innerHTML = `
-    <div class="space-y-4">
+    <div id="ativ-root" class="space-y-4">
       <!-- PAINEL EXCLUSIVO LIDERANÇA -->
       <section id="ativ-leader-box" class="${isLeader ? '' : 'hidden'} bg-slate-900 border border-blue-900/60 rounded-xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
@@ -96,7 +93,7 @@ export function initAtividades({ db, container, isLeader }) {
             <button id="ativ-toggle-edit" type="button" class="px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200">
               Modo Edição: OFF
             </button>
-            <button id="ativ-save-btn" type="button" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">
+            <button id="ativ-save-btn" type="button" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-bold text-white">
               Salvar no Banco
             </button>
           </div>
@@ -162,6 +159,8 @@ export function initAtividades({ db, container, isLeader }) {
       </aside>
     </div>
   `;
+
+  const rootEl = container.querySelector('#ativ-root');
 
   const getFilteredOps = () => {
     const q = norm(state.query);
@@ -313,7 +312,7 @@ export function initAtividades({ db, container, isLeader }) {
     });
   });
 
-  container.addEventListener('click', (e) => {
+  rootEl.addEventListener('click', (e) => {
     const pill = e.target.closest('.ativ-pill');
     if (pill) {
       state.query = pill.dataset.op || '';
@@ -325,7 +324,7 @@ export function initAtividades({ db, container, isLeader }) {
     const delBtn = e.target.closest('.ativ-del-btn');
     if (delBtn && isLeader && state.editMode) {
       const idx = Number(delBtn.dataset.del);
-      if (confirm(`Remover ${state.operators[idx].name}?`)) {
+      if (state.operators[idx] && confirm(`Remover ${state.operators[idx].name}?`)) {
         state.operators.splice(idx, 1);
         render();
       }
@@ -345,6 +344,7 @@ export function initAtividades({ db, container, isLeader }) {
       if (isLeader && state.editMode && roleCell.dataset.opidx !== undefined) {
         const idx = Number(roleCell.dataset.opidx);
         const day = roleCell.dataset.day;
+        if (!state.operators[idx]) return;
         if (!state.operators[idx].days) state.operators[idx].days = {};
         const cur = state.operators[idx].days[day] || 'OFFLINE';
         const next = ROLE_ORDER[(ROLE_ORDER.indexOf(cur) + 1) % ROLE_ORDER.length];
@@ -359,8 +359,13 @@ export function initAtividades({ db, container, isLeader }) {
 
   if (isLeader) {
     const toggleBtn = container.querySelector('#ativ-toggle-edit');
+    const saveBtn = container.querySelector('#ativ-save-btn');
     toggleBtn.addEventListener('click', () => {
       state.editMode = !state.editMode;
+      if (!state.editMode && state.pendingRemote) {
+        state.operators = state.pendingRemote;
+        state.pendingRemote = null;
+      }
       toggleBtn.textContent = `Modo Edição: ${state.editMode ? 'ON' : 'OFF'}`;
       toggleBtn.className = state.editMode
         ? 'px-3 py-1.5 rounded bg-amber-500 text-slate-950 text-xs font-extrabold'
@@ -383,24 +388,40 @@ export function initAtividades({ db, container, isLeader }) {
       render();
     });
 
-    container.querySelector('#ativ-save-btn').addEventListener('click', async () => {
+    saveBtn.addEventListener('click', async () => {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Salvando...';
       try {
         await setDoc(doc(db, 'escalas', 'atividades_teleoperadores'), {
           operators: state.operators,
           updatedAt: serverTimestamp()
         });
+        state.pendingRemote = null;
         alert('Atividades dos teleoperadores salvas com sucesso!');
       } catch (err) {
         alert('Erro ao salvar: ' + err.message);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Salvar no Banco';
       }
     });
   }
 
   unsub = onSnapshot(doc(db, 'escalas', 'atividades_teleoperadores'), (snap) => {
     const saved = snap.exists() ? (snap.data().operators || []) : [];
-    state.operators = saved.length
+    const nextOps = saved.length
       ? saved
       : DEFAULT_OPERATORS.map(op => ({ ...op, days: { ...op.days } }));
+    if (state.editMode) {
+      state.pendingRemote = nextOps;
+      return;
+    }
+    state.operators = nextOps;
     render();
+  }, (err) => {
+    const tbl = container.querySelector('#ativ-table');
+    if (tbl) {
+      tbl.innerHTML = `<tbody><tr><td class="py-8 text-center text-rose-400">Erro ao carregar atividades: ${esc(err.message)}</td></tr></tbody>`;
+    }
   });
 }

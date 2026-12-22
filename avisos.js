@@ -9,9 +9,7 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const esc = (str) => String(str || '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
+import { esc } from "./shared/utils.js";
 
 const MAX_INPUT_MB = 8;
 const MAX_BASE64_CHARS = 800000;
@@ -114,7 +112,7 @@ export function initAvisos({ db, container, isLeader }) {
         class="absolute top-4 right-4 w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-lg flex items-center justify-center transition">
         ✕
       </button>
-      <img id="aviso-img-modal-src" src="" alt="Imagem ampliada"
+      <img id="aviso-img-modal-src" alt="Imagem ampliada"
         class="max-w-[95vw] max-h-[90vh] rounded-xl border border-slate-700 shadow-2xl object-contain" />
     </div>
   `;
@@ -132,7 +130,7 @@ export function initAvisos({ db, container, isLeader }) {
 
   const closeModal = () => {
     modalEl.classList.add('hidden');
-    modalImgEl.src = '';
+    modalImgEl.removeAttribute('src');
   };
 
   const openModal = (src) => {

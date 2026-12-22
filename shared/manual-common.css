@@ -1,0 +1,112 @@
+/* Estilos compartilhados pelos manuais técnicos (POPs) do Portal Suporte Amazonet */
+
+* {
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: #02040a;
+  color: #e2e8f0;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background-image:
+    radial-gradient(ellipse 65% 40% at 85% 0%, rgba(14, 165, 233, 0.16), transparent 70%),
+    radial-gradient(ellipse 55% 40% at 10% 100%, rgba(29, 78, 216, 0.16), transparent 70%);
+  min-height: 100vh;
+}
+
+.font-mono-num,
+.font-mono-code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.glass-box {
+  background: rgba(7, 16, 34, 0.86);
+  border: 1px solid rgba(56, 189, 248, 0.16);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.sub-box {
+  background: rgba(3, 9, 22, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.toc-link {
+  border-left: 2px solid transparent;
+  transition: all 0.15s ease;
+}
+
+.toc-link:hover {
+  background: rgba(14, 165, 233, 0.10);
+  color: #e0f2fe;
+}
+
+.toc-link.active {
+  background: rgba(14, 165, 233, 0.18);
+  border-left-color: #38bdf8;
+  color: #7dd3fc;
+  font-weight: 700;
+}
+
+input[type="range"] {
+  accent-color: #38bdf8;
+}
+
+section[data-chapter] {
+  scroll-margin-top: 20px;
+}
+
+.dark-input {
+  background-color: #040a18;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #f1f5f9;
+  border-radius: 0.5rem;
+}
+
+.dark-input:focus {
+  outline: none;
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+}
+
+.dark-input option {
+  background-color: #061226;
+  color: #e2e8f0;
+}
+
+details summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+details summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] .faq-arrow,
+details[open] .chev {
+  transform: rotate(180deg);
+}
+
+@keyframes pulse-fast {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.25; transform: scale(0.92); }
+}
+
+.led-blink {
+  animation: pulse-fast 0.9s infinite ease-in-out;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #02040a; }
+::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.48); }

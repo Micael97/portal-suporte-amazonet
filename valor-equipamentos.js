@@ -106,15 +106,40 @@ const CAT_LABELS = {
   pj: 'Corporativo (PJ)'
 };
 
-const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
+import { esc, norm } from './shared/utils.js';
 
-const norm = (str) => String(str ?? '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .trim();
+// Mapeia imagens de equipamentos para as fotos existentes em img/roteadores/ (evita requisições 404)
+const EXISTING_PHOTOS = {
+  'huawei-eg8145v5.png': './img/roteadores/dev-01.png',
+  'sumec-t21.png': './img/roteadores/dev-02.png',
+  'zte-f670l.png': './img/roteadores/dev-03.png',
+  'zte-f660.png': './img/roteadores/dev-04.png',
+  'onu-bridge-zte.png': './img/roteadores/dev-06.png',
+  'zte-f601.png': './img/roteadores/dev-06.png',
+  'intelbras-110b.png': './img/roteadores/dev-07.png',
+  'intelbras-rf301k.png': './img/roteadores/dev-08.png',
+  'zte-mesh-ac1200.png': './img/roteadores/dev-09.png',
+  'intelbras-gf1200.png': './img/roteadores/dev-10.png',
+  'klr-301-keo.png': './img/roteadores/dev-11.png',
+  'zte-pro-ac1200.png': './img/roteadores/dev-12.png',
+  'roteador-ax1500.png': './img/roteadores/dev-13.png',
+  'intelbras-w5-1200f.png': './img/roteadores/dev-14.png',
+  'intelbras-rf1200.png': './img/roteadores/dev-15.png',
+  'intelbras-rg1200.png': './img/roteadores/dev-16.png',
+  'onu-bridge-multilaser.png': './img/roteadores/dev-17.png',
+  'zte-f6600.png': './img/roteadores/dev-20.png',
+  'cianet-eb01.png': './img/roteadores/dev-21.png',
+  'intelbras-w5-1200g.png': './img/roteadores/dev-23.png'
+};
+
+let activeStopper = null;
+
+export function stopValorEquipamentos() {
+  if (typeof activeStopper === 'function') {
+    activeStopper();
+    activeStopper = null;
+  }
+}
 
 function getFallbackSVG(cat) {
   if (cat === 'roteador') {
@@ -133,6 +158,7 @@ function getFallbackSVG(cat) {
 }
 
 export function initValorEquipamentos({ container, isLeader = false }) {
+  stopValorEquipamentos();
   if (!container) return;
 
   const state = {
@@ -195,14 +221,14 @@ export function initValorEquipamentos({ container, isLeader = false }) {
     </div>
 
     <!-- Modal de Zoom da Foto -->
-    <div id="ve-img-modal" class="hidden fixed inset-0 bg-slate-950/85 z-50 flex items-center justify-center p-4">
+    <div id="ve-img-modal" class="hidden fixed inset-0 bg-slate-950/85 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
       <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full overflow-hidden shadow-2xl">
         <div class="px-4 py-2.5 bg-slate-800 border-b border-slate-700 flex items-center justify-between">
           <span id="ve-modal-title" class="text-xs font-bold text-white truncate"></span>
-          <button id="ve-modal-close" type="button" class="text-slate-400 hover:text-white font-bold">✕</button>
+          <button id="ve-modal-close" type="button" title="Fechar (ESC)" class="text-slate-400 hover:text-white font-bold">✕</button>
         </div>
         <div class="p-4 bg-white flex items-center justify-center">
-          <img id="ve-modal-img" src="" alt="" class="max-h-72 object-contain" />
+          <img id="ve-modal-img" alt="" class="max-h-72 object-contain" />
         </div>
       </div>
     </div>
@@ -218,6 +244,11 @@ export function initValorEquipamentos({ container, isLeader = false }) {
   const modalEl = container.querySelector('#ve-img-modal');
   const modalTitleEl = container.querySelector('#ve-modal-title');
   const modalImgEl = container.querySelector('#ve-modal-img');
+
+  const closeModal = () => {
+    modalEl.classList.add('hidden');
+    modalImgEl.removeAttribute('src');
+  };
 
   function render() {
     const cfg = TABLES[state.tab];
@@ -248,15 +279,17 @@ export function initValorEquipamentos({ container, isLeader = false }) {
     countEl.textContent = `${filtered.length} equipamento(s)`;
 
     tbodyEl.innerHTML = filtered.length ? filtered.map(it => {
-      const imgPath = `./img/equipamentos/${it.img}`;
+      const imgPath = EXISTING_PHOTOS[it.img] || '';
+      const thumbHtml = imgPath
+        ? `<img src="${esc(imgPath)}" alt="${esc(it.name)}" data-zoom-title="${esc(it.name)}" loading="lazy"
+             class="ve-photo w-full h-full object-contain bg-white p-0.5 cursor-zoom-in" />`
+        : `<div class="w-full h-full flex items-center justify-center">${getFallbackSVG(it.cat)}</div>`;
+
       return `
         <tr class="hover:bg-slate-800/40 transition">
           <td class="py-2 px-3 text-center">
             <div class="ve-thumb w-14 h-12 mx-auto rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center overflow-hidden relative">
-              <img src="${esc(imgPath)}" alt="${esc(it.name)}" data-zoom-title="${esc(it.name)}"
-                class="ve-photo w-full h-full object-contain bg-white p-0.5 cursor-zoom-in"
-                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-              <div style="display:none;" class="w-full h-full items-center justify-center">${getFallbackSVG(it.cat)}</div>
+              ${thumbHtml}
             </div>
           </td>
           <td class="py-2.5 px-3">
@@ -287,14 +320,23 @@ export function initValorEquipamentos({ container, isLeader = false }) {
 
   tbodyEl.addEventListener('click', (e) => {
     const img = e.target.closest('.ve-photo');
-    if (!img || img.style.display === 'none') return;
+    if (!img) return;
     modalTitleEl.textContent = img.dataset.zoomTitle || '';
     modalImgEl.src = img.src;
     modalEl.classList.remove('hidden');
   });
 
-  container.querySelector('#ve-modal-close')?.addEventListener('click', () => modalEl.classList.add('hidden'));
-  modalEl.addEventListener('click', (e) => { if (e.target === modalEl) modalEl.classList.add('hidden'); });
+  container.querySelector('#ve-modal-close')?.addEventListener('click', closeModal);
+  modalEl.addEventListener('click', (e) => { if (e.target === modalEl) closeModal(); });
+
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape' && !modalEl.classList.contains('hidden')) closeModal();
+  };
+  document.addEventListener('keydown', onKeyDown);
+
+  activeStopper = () => {
+    document.removeEventListener('keydown', onKeyDown);
+  };
 
   render();
 }

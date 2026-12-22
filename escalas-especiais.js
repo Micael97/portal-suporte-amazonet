@@ -3,6 +3,7 @@ import {
   onSnapshot,
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { esc, fmtDateTimeBR } from './shared/utils.js';
 
 const DOC_SECTORS = {
   relacionamento: {
@@ -70,9 +71,32 @@ const DOC_SECTORS = {
   }
 };
 
-const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[m]));
+const TABLE_SCHEMAS = {
+  hd: {
+    prop: 'helpdeskRows',
+    addId: 'esp-add-hd',
+    defaultRow: () => ({ id: makeId('h'), name: '', entrada: '08:00:00', intervalo: '', saida: '14:00:00', hidden: false }),
+    cols: [
+      { field: 'name', label: 'Colaborador', thClass: '', inpClass: 'text-slate-100', strikeHidden: true },
+      { field: 'entrada', label: 'Entrada', thClass: 'w-28', inpClass: 'text-emerald-300 font-mono' },
+      { field: 'intervalo', label: 'Intervalo', thClass: 'w-36', inpClass: 'text-slate-200 font-mono', placeholder: 'Ex.: 11:00–12:00' },
+      { field: 'saida', label: 'Saída', thClass: 'w-28', inpClass: 'text-amber-300 font-mono' }
+    ]
+  },
+  tp: {
+    prop: 'teleRows',
+    addId: 'esp-add-tp',
+    defaultRow: () => ({ id: makeId('t'), name: '', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00', hidden: false }),
+    cols: [
+      { field: 'name', label: 'Colaborador', thClass: '', inpClass: 'text-slate-100', strikeHidden: true },
+      { field: 'entrada', label: 'Entrada', thClass: 'w-24', inpClass: 'text-emerald-300 font-mono' },
+      { field: 'int1', label: '1° Int.', thClass: 'w-24', inpClass: 'text-slate-200 font-mono' },
+      { field: 'int2', label: '2° Int.', thClass: 'w-24', inpClass: 'text-slate-200 font-mono' },
+      { field: 'int3', label: '3° Int.', thClass: 'w-24', inpClass: 'text-slate-200 font-mono' },
+      { field: 'saida', label: 'Saída', thClass: 'w-24', inpClass: 'text-amber-300 font-mono' }
+    ]
+  }
+};
 
 function clone(obj) {
   return JSON.parse(JSON.stringify(obj));
@@ -80,17 +104,6 @@ function clone(obj) {
 
 function makeId(prefix) {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-}
-
-function fmtDateTimeBR(iso) {
-  if (!iso) return '—';
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return '—';
-  const d = String(dt.getDate()).padStart(2, '0');
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const mm = String(dt.getMinutes()).padStart(2, '0');
-  return `${d}/${m} às ${hh}:${mm}`;
 }
 
 function normalizeScheduleItem(raw, fallbackDef, fallbackId) {
@@ -174,11 +187,8 @@ function sanitizeScheduleItem(sourceObj, fallbackUpdatedBy = '') {
 function getTopHeaderHTML() {
   return `
     <div style="position:relative;width:100%;height:88px;background:#ffffff;overflow:visible;">
-      <!-- Faixa superior azul-marinho -->
       <div style="width:100%;height:42px;background:#0b1564;"></div>
-      <!-- Filete horizontal vermelho -->
       <div style="width:100%;height:9px;background:#e51c23;"></div>
-      <!-- Círculo azul-marinho fundido sem borda/sombra com o emblema A -->
       <div style="position:absolute;left:42px;top:9px;width:74px;height:74px;border-radius:9999px;background:#0b1564;display:flex;align-items:center;justify-content:center;">
         <svg width="74" height="74" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
           <circle cx="50" cy="50" r="49" fill="#0b1564" />
@@ -231,7 +241,6 @@ function buildOfficialDocumentHTML(data, hasTwoTables) {
             <strong style="color:#0b1564;">Descrição:</strong> ${esc(data.description)}
           </div>` : ''}
 
-        <!-- TABELA 1: HELPDESK / EQUIPE -->
         <div style="margin-bottom:20px;">
           <div style="font-size:13px;font-weight:800;color:#0b1564;text-transform:uppercase;margin-bottom:5px;border-bottom:2px solid #e51c23;padding-bottom:2px;display:inline-block;">
             ${esc(mainTableTitle)}
@@ -258,7 +267,6 @@ function buildOfficialDocumentHTML(data, hasTwoTables) {
           </table>
         </div>
 
-        <!-- TABELA 2: TELEOPERADOR (quando aplicável) -->
         ${hasTwoTables ? `
           <div style="margin-bottom:22px;">
             <div style="font-size:13px;font-weight:800;color:#0b1564;text-transform:uppercase;margin-bottom:5px;border-bottom:2px solid #e51c23;padding-bottom:2px;display:inline-block;">
@@ -290,7 +298,6 @@ function buildOfficialDocumentHTML(data, hasTwoTables) {
             </table>
           </div>` : ''}
 
-        <!-- ASSINATURAS -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:auto;padding-top:32px;text-align:center;">
           <div>
             <div style="border-top:1px solid #334155;padding-top:5px;font-size:12px;font-weight:800;color:#0f172a;">${esc(data.sigLeftTitle || 'Líder do Setor')}</div>
@@ -303,7 +310,6 @@ function buildOfficialDocumentHTML(data, hasTwoTables) {
         </div>
       </div>
 
-      <!-- PRÉ-RODAPÉ (CNPJ E REDES) -->
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 36px;background:#ffffff;font-size:11px;font-weight:700;color:#0b1564;">
         <div>CNPJ: 17.854.435/0002-87</div>
         <div style="display:flex;flex-wrap:wrap;gap:14px;font-weight:600;">
@@ -313,7 +319,6 @@ function buildOfficialDocumentHTML(data, hasTwoTables) {
         </div>
       </div>
 
-      <!-- RODAPÉ TIMBRADO AMAZONET -->
       <div style="background:#0b1564;border-top:7px solid #e51c23;padding:13px 36px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
         ${getFooterLogoSVG()}
         <div style="color:#ffffff;font-size:11px;line-height:1.4;text-align:right;">
@@ -354,6 +359,7 @@ export function initEscalasEspeciais({
 
   const initialSector = normalizedSector === 'sucesso_cliente' ? 'sucesso_cliente' : 'relacionamento';
   let unsub = null;
+  let dragState = null;
 
   const state = {
     sector: initialSector,
@@ -387,9 +393,7 @@ export function initEscalasEspeciais({
 
   container.innerHTML = `
     <div class="space-y-4 w-full max-w-full">
-      <!-- Barra de Controle -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
-        <!-- Linha 1: Setores + Ações da escala selecionada -->
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div id="esp-sector-tabs" class="flex flex-wrap items-center gap-1.5">
             ${Object.entries(DOC_SECTORS).map(([key, cfg]) => `
@@ -402,7 +406,7 @@ export function initEscalasEspeciais({
           <div class="flex flex-wrap items-center gap-2">
             ${isLeader ? `
               <button id="esp-toggle-vis-btn" type="button"
-                class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white transition">
+                class="hidden px-3.5 py-1.5 rounded-lg text-xs font-bold text-white transition">
                 Ocultar Escala
               </button>
             ` : ''}
@@ -412,7 +416,7 @@ export function initEscalasEspeciais({
             </button>
             ${isLeader ? `
               <button id="esp-edit-btn" type="button"
-                class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">
+                class="hidden px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">
                 Editar Escala Especial
               </button>
               <button id="esp-del-sched-btn" type="button"
@@ -424,17 +428,12 @@ export function initEscalasEspeciais({
           </div>
         </div>
 
-        <!-- Linha 2: Lista de Escalas Especiais na mesma aba + Botão Nova Escala -->
         <div id="esp-schedules-bar" class="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-800/80"></div>
-
         <div id="esp-meta-bar" class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400"></div>
         <div id="esp-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
 
-      <!-- Editor (somente liderança autorizada) -->
       <div id="esp-editor-box" class="hidden rounded-xl border border-amber-500/40 bg-slate-900 p-4 space-y-4"></div>
-
-      <!-- Folha Oficial Timbrada (ou aviso quando oculta p/ agentes) -->
       <div id="esp-doc-preview" class="w-full overflow-x-auto pb-2"></div>
     </div>
   `;
@@ -488,7 +487,7 @@ export function initEscalasEspeciais({
 
     const newItem = {
       id: newId,
-      active: false, // Nasce oculta para agentes até a liderança revisar e liberar
+      active: false,
       sectorTitle: base.sectorTitle || def.sectorTitle,
       title: `ESCALA DE TRABALHO - NOVA (${state.schedules.length + 1})`,
       description: '',
@@ -583,12 +582,20 @@ export function initEscalasEspeciais({
 
   async function saveSpecialSchedule() {
     if (!db || !canManageSector() || !state.draft || state.saving) return;
+
+    const rawHdCount = (state.draft.helpdeskRows || []).length;
+    const rawTpCount = (state.draft.teleRows || []).length;
+    const remoteCurrent = state.schedules.find(s => s.id === state.draft.id);
     const nowISO = new Date().toISOString();
     const updatedItem = sanitizeScheduleItem({
       ...state.draft,
+      // Preserva visibilidade mais recente do servidor caso outro líder a tenha alterado durante a edição
+      active: remoteCurrent ? Boolean(remoteCurrent.active) : Boolean(state.draft.active),
       updatedAt: nowISO,
       updatedBy: myName
     }, myName);
+
+    const droppedRows = (rawHdCount - updatedItem.helpdeskRows.length) + (rawTpCount - updatedItem.teleRows.length);
 
     const exists = state.schedules.some(s => s.id === updatedItem.id);
     const nextList = exists
@@ -596,13 +603,17 @@ export function initEscalasEspeciais({
       : [...state.schedules, updatedItem];
 
     state.saving = true;
+    render();
     try {
       await persistSchedules(nextList);
       state.schedules = nextList;
       state.selectedScheduleId = updatedItem.id;
       state.editMode = false;
       state.draft = null;
-      showFeedback('ok', `Escala "${updatedItem.title}" salva e atualizada no documento oficial.`);
+      const dropNote = droppedRows > 0
+        ? ` (${droppedRows} linha(s) sem nome foram descartadas.)`
+        : '';
+      showFeedback('ok', `Escala "${updatedItem.title}" salva e atualizada no documento oficial.${dropNote}`);
     } catch (err) {
       showFeedback('err', `Erro ao salvar: ${err.message}`);
     } finally {
@@ -650,7 +661,11 @@ export function initEscalasEspeciais({
     `);
     win.document.close();
     win.focus();
-    setTimeout(() => win.print(), 350);
+    setTimeout(() => {
+      try {
+        if (!win.closed) win.print();
+      } catch {}
+    }, 350);
   }
 
   function subscribeSector() {
@@ -673,7 +688,6 @@ export function initEscalasEspeciais({
             normalizeScheduleItem(item, def, item?.id || `esp_${idx + 1}`)
           );
         } else {
-          // Migração automática do documento antigo (escala única) para lista de escalas
           state.schedules = [normalizeScheduleItem(d, def, def.id)];
         }
       } else {
@@ -689,7 +703,8 @@ export function initEscalasEspeciais({
       if (!state.editMode) {
         render();
       } else {
-        // Atualiza apenas barra de escalas e prévia sem derrubar o foco de quem está digitando no editor
+        const remoteCur = state.schedules.find(s => s.id === state.draft?.id);
+        if (remoteCur && state.draft) state.draft.active = Boolean(remoteCur.active);
         renderSchedulesBar();
       }
     }, (err) => {
@@ -733,23 +748,6 @@ export function initEscalasEspeciais({
           + Nova Escala Especial
         </button>` : ''}
     `;
-
-    schedulesBarEl.querySelectorAll('.esp-sched-pill').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const nextId = btn.dataset.schedId;
-        if (!nextId || nextId === state.selectedScheduleId) return;
-        if (state.editMode && !window.confirm('Deseja trocar de escala? Alterações não salvas no editor serão descartadas.')) {
-          return;
-        }
-        state.selectedScheduleId = nextId;
-        state.editMode = false;
-        state.draft = null;
-        feedbackEl.classList.add('hidden');
-        render();
-      });
-    });
-
-    schedulesBarEl.querySelector('#esp-new-sched-btn')?.addEventListener('click', () => createNewSchedule());
   }
 
   function renderOrderCell(tblKey, idx, total) {
@@ -771,6 +769,64 @@ export function initEscalasEspeciais({
     `;
   }
 
+  function renderTableEditorSection(tblKey, title, rows) {
+    const schema = TABLE_SCHEMAS[tblKey];
+    const visibleCount = rows.filter(r => !r.hidden).length;
+    const hiddenCount = rows.length - visibleCount;
+
+    return `
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold uppercase text-sky-300">${esc(title)}</span>
+            <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] text-slate-300">
+              <strong class="text-emerald-300">${visibleCount}</strong> na escala • <strong class="text-amber-300">${hiddenCount}</strong> oculto(s)
+            </span>
+          </div>
+          <button id="${schema.addId}" type="button" data-add-tbl="${tblKey}" class="esp-add-row px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white">+ Adicionar Linha</button>
+        </div>
+        <div class="overflow-x-auto rounded-lg border border-slate-800">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-950 text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                <th class="p-2 w-16 text-center">Ordem</th>
+                ${schema.cols.map(c => `<th class="p-2 ${c.thClass}">${esc(c.label)}</th>`).join('')}
+                <th class="p-2 w-28 text-center">Na Escala</th>
+                <th class="p-2 w-8 text-center">✕</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70">
+              ${rows.map((r, idx) => {
+                const isHidden = Boolean(r.hidden);
+                return `
+                  <tr data-tbl="${tblKey}" data-idx="${idx}" draggable="false" class="${isHidden ? 'bg-slate-950/75 opacity-55' : ''} transition">
+                    ${renderOrderCell(tblKey, idx, rows.length)}
+                    ${schema.cols.map(c => {
+                      const cls = c.strikeHidden && isHidden ? 'text-slate-400 line-through' : c.inpClass;
+                      const ph = c.placeholder ? ` placeholder="${esc(c.placeholder)}"` : '';
+                      return `<td class="p-1.5"><input data-f="${c.field}" value="${esc(r[c.field] || '')}"${ph} class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 ${cls}" /></td>`;
+                    }).join('')}
+                    <td class="p-1.5 text-center">
+                      <button type="button" data-tog-tbl="${tblKey}" data-tog-idx="${idx}"
+                        title="${isHidden ? 'Mostrar este agente na escala e no PDF' : 'Ocultar este agente da escala e do PDF'}"
+                        class="esp-toggle-row px-2.5 py-1 rounded-lg text-[10px] font-bold border transition whitespace-nowrap ${
+                          isHidden
+                            ? 'bg-sky-600/25 hover:bg-sky-600 border-sky-500/50 text-sky-200 hover:text-white'
+                            : 'bg-amber-600/20 hover:bg-amber-600 border-amber-500/45 text-amber-200 hover:text-white'
+                        }">
+                        ${isHidden ? '👁️ Mostrar' : '🙈 Ocultar'}
+                      </button>
+                    </td>
+                    <td class="p-1.5 text-center"><button type="button" data-del-tbl="${tblKey}" data-del-idx="${idx}" class="esp-del text-rose-400 hover:text-rose-300 font-bold" title="Excluir linha">✕</button></td>
+                  </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
   function renderEditor() {
     if (!state.editMode || !canManageSector() || !state.draft) {
       editorBox.classList.add('hidden');
@@ -779,10 +835,6 @@ export function initEscalasEspeciais({
 
     const d = state.draft;
     const hasTwo = DOC_SECTORS[state.sector].hasTwoTables;
-    const hdVisibleCount = d.helpdeskRows.filter(r => !r.hidden).length;
-    const hdHiddenCount = d.helpdeskRows.length - hdVisibleCount;
-    const tpVisibleCount = d.teleRows.filter(r => !r.hidden).length;
-    const tpHiddenCount = d.teleRows.length - tpVisibleCount;
 
     editorBox.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
@@ -801,269 +853,35 @@ export function initEscalasEspeciais({
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div>
           <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Cabeçalho do Setor</label>
-          <input id="esp-sector-title" value="${esc(d.sectorTitle)}" class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
+          <input data-draft-field="sectorTitle" value="${esc(d.sectorTitle)}" class="esp-meta-inp w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
         </div>
         <div>
           <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Título da Escala</label>
-          <input id="esp-title" value="${esc(d.title)}" class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
+          <input data-draft-field="title" value="${esc(d.title)}" class="esp-meta-inp w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
         </div>
         <div class="md:col-span-2">
           <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Descrição (enviada ao RH)</label>
-          <textarea id="esp-desc" rows="3" class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 resize-y">${esc(d.description)}</textarea>
+          <textarea data-draft-field="description" rows="3" class="esp-meta-inp w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 resize-y">${esc(d.description)}</textarea>
         </div>
       </div>
 
-      <!-- Editor Tabela 1 -->
-      <div class="space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-bold uppercase text-sky-300">${hasTwo ? 'Helpdesk' : 'Equipe Escalada'}</span>
-            <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] text-slate-300">
-              <strong class="text-emerald-300">${hdVisibleCount}</strong> na escala • <strong class="text-amber-300">${hdHiddenCount}</strong> oculto(s)
-            </span>
-          </div>
-          <button id="esp-add-hd" type="button" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white">+ Adicionar Linha</button>
-        </div>
-        <div class="overflow-x-auto rounded-lg border border-slate-800">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="bg-slate-950 text-[10px] uppercase text-slate-400 border-b border-slate-800">
-                <th class="p-2 w-16 text-center">Ordem</th>
-                <th class="p-2">Colaborador</th>
-                <th class="p-2 w-28">Entrada</th>
-                <th class="p-2 w-36">Intervalo</th>
-                <th class="p-2 w-28">Saída</th>
-                <th class="p-2 w-28 text-center">Na Escala</th>
-                <th class="p-2 w-8 text-center">✕</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-800/70">
-              ${d.helpdeskRows.map((r, idx) => {
-                const isHidden = Boolean(r.hidden);
-                return `
-                  <tr data-tbl="hd" data-idx="${idx}" draggable="false" class="${isHidden ? 'bg-slate-950/75 opacity-55' : ''} transition">
-                    ${renderOrderCell('hd', idx, d.helpdeskRows.length)}
-                    <td class="p-1.5"><input data-f="name" value="${esc(r.name)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 ${isHidden ? 'text-slate-400 line-through' : 'text-slate-100'}" /></td>
-                    <td class="p-1.5"><input data-f="entrada" value="${esc(r.entrada)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-emerald-300 font-mono" /></td>
-                    <td class="p-1.5"><input data-f="intervalo" value="${esc(r.intervalo || '')}" placeholder="Ex.: 11:00–12:00" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
-                    <td class="p-1.5"><input data-f="saida" value="${esc(r.saida)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-mono" /></td>
-                    <td class="p-1.5 text-center">
-                      <button type="button" data-tog-tbl="hd" data-tog-idx="${idx}"
-                        title="${isHidden ? 'Mostrar este agente na escala e no PDF' : 'Ocultar este agente da escala e do PDF'}"
-                        class="esp-toggle-row px-2.5 py-1 rounded-lg text-[10px] font-bold border transition whitespace-nowrap ${
-                          isHidden
-                            ? 'bg-sky-600/25 hover:bg-sky-600 border-sky-500/50 text-sky-200 hover:text-white'
-                            : 'bg-amber-600/20 hover:bg-amber-600 border-amber-500/45 text-amber-200 hover:text-white'
-                        }">
-                        ${isHidden ? '👁️ Mostrar' : '🙈 Ocultar'}
-                      </button>
-                    </td>
-                    <td class="p-1.5 text-center"><button type="button" data-del-tbl="hd" data-del-idx="${idx}" class="esp-del text-rose-400 hover:text-rose-300 font-bold" title="Excluir linha">✕</button></td>
-                  </tr>`;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      ${renderTableEditorSection('hd', hasTwo ? 'Helpdesk' : 'Equipe Escalada', d.helpdeskRows)}
+      ${hasTwo ? renderTableEditorSection('tp', 'Teleoperador', d.teleRows) : ''}
 
-      <!-- Editor Tabela 2 (Teleoperador) -->
-      ${hasTwo ? `
-        <div class="space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold uppercase text-sky-300">Teleoperador</span>
-              <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] text-slate-300">
-                <strong class="text-emerald-300">${tpVisibleCount}</strong> na escala • <strong class="text-amber-300">${tpHiddenCount}</strong> oculto(s)
-              </span>
-            </div>
-            <button id="esp-add-tp" type="button" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white">+ Adicionar Linha</button>
-          </div>
-          <div class="overflow-x-auto rounded-lg border border-slate-800">
-            <table class="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr class="bg-slate-950 text-[10px] uppercase text-slate-400 border-b border-slate-800">
-                  <th class="p-2 w-16 text-center">Ordem</th>
-                  <th class="p-2">Colaborador</th>
-                  <th class="p-2 w-24">Entrada</th>
-                  <th class="p-2 w-24">1° Int.</th>
-                  <th class="p-2 w-24">2° Int.</th>
-                  <th class="p-2 w-24">3° Int.</th>
-                  <th class="p-2 w-24">Saída</th>
-                  <th class="p-2 w-28 text-center">Na Escala</th>
-                  <th class="p-2 w-8 text-center">✕</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-800/70">
-                ${d.teleRows.map((r, idx) => {
-                  const isHidden = Boolean(r.hidden);
-                  return `
-                    <tr data-tbl="tp" data-idx="${idx}" draggable="false" class="${isHidden ? 'bg-slate-950/75 opacity-55' : ''} transition">
-                      ${renderOrderCell('tp', idx, d.teleRows.length)}
-                      <td class="p-1.5"><input data-f="name" value="${esc(r.name)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 ${isHidden ? 'text-slate-400 line-through' : 'text-slate-100'}" /></td>
-                      <td class="p-1.5"><input data-f="entrada" value="${esc(r.entrada)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-emerald-300 font-mono" /></td>
-                      <td class="p-1.5"><input data-f="int1" value="${esc(r.int1)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
-                      <td class="p-1.5"><input data-f="int2" value="${esc(r.int2)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
-                      <td class="p-1.5"><input data-f="int3" value="${esc(r.int3)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-slate-200 font-mono" /></td>
-                      <td class="p-1.5"><input data-f="saida" value="${esc(r.saida)}" class="esp-inp w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-mono" /></td>
-                      <td class="p-1.5 text-center">
-                        <button type="button" data-tog-tbl="tp" data-tog-idx="${idx}"
-                          title="${isHidden ? 'Mostrar este agente na escala e no PDF' : 'Ocultar este agente da escala e do PDF'}"
-                          class="esp-toggle-row px-2.5 py-1 rounded-lg text-[10px] font-bold border transition whitespace-nowrap ${
-                            isHidden
-                              ? 'bg-sky-600/25 hover:bg-sky-600 border-sky-500/50 text-sky-200 hover:text-white'
-                              : 'bg-amber-600/20 hover:bg-amber-600 border-amber-500/45 text-amber-200 hover:text-white'
-                          }">
-                          ${isHidden ? '👁️ Mostrar' : '🙈 Ocultar'}
-                        </button>
-                      </td>
-                      <td class="p-1.5 text-center"><button type="button" data-del-tbl="tp" data-del-idx="${idx}" class="esp-del text-rose-400 hover:text-rose-300 font-bold" title="Excluir linha">✕</button></td>
-                    </tr>`;
-                }).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>` : ''}
-
-      <!-- Assinaturas -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-800">
         <div class="space-y-1.5">
           <label class="block text-[10px] font-bold uppercase text-slate-400">Assinatura Esquerda</label>
-          <input id="esp-sig-lt" value="${esc(d.sigLeftTitle)}" placeholder="Ex.: Líder do Setor" class="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100" />
-          <input id="esp-sig-ls" value="${esc(d.sigLeftSub)}" placeholder="Cargo / Setor" class="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-300" />
+          <input data-draft-field="sigLeftTitle" value="${esc(d.sigLeftTitle)}" placeholder="Ex.: Líder do Setor" class="esp-meta-inp w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100" />
+          <input data-draft-field="sigLeftSub" value="${esc(d.sigLeftSub)}" placeholder="Cargo / Setor" class="esp-meta-inp w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-300" />
         </div>
         <div class="space-y-1.5">
           <label class="block text-[10px] font-bold uppercase text-slate-400">Assinatura Direita</label>
-          <input id="esp-sig-rt" value="${esc(d.sigRightTitle)}" placeholder="Ex.: Wilkem Duarte" class="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100" />
-          <input id="esp-sig-rs" value="${esc(d.sigRightSub)}" placeholder="Ex.: Supervisor de Atendimento" class="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-300" />
+          <input data-draft-field="sigRightTitle" value="${esc(d.sigRightTitle)}" placeholder="Ex.: Wilkem Duarte" class="esp-meta-inp w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100" />
+          <input data-draft-field="sigRightSub" value="${esc(d.sigRightSub)}" placeholder="Ex.: Supervisor de Atendimento" class="esp-meta-inp w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-300" />
         </div>
       </div>
     `;
     editorBox.classList.remove('hidden');
-
-    editorBox.querySelector('#esp-sector-title')?.addEventListener('input', e => { state.draft.sectorTitle = e.target.value; });
-    editorBox.querySelector('#esp-title')?.addEventListener('input', e => { state.draft.title = e.target.value; });
-    editorBox.querySelector('#esp-desc')?.addEventListener('input', e => { state.draft.description = e.target.value; });
-    editorBox.querySelector('#esp-sig-lt')?.addEventListener('input', e => { state.draft.sigLeftTitle = e.target.value; });
-    editorBox.querySelector('#esp-sig-ls')?.addEventListener('input', e => { state.draft.sigLeftSub = e.target.value; });
-    editorBox.querySelector('#esp-sig-rt')?.addEventListener('input', e => { state.draft.sigRightTitle = e.target.value; });
-    editorBox.querySelector('#esp-sig-rs')?.addEventListener('input', e => { state.draft.sigRightSub = e.target.value; });
-
-    editorBox.querySelectorAll('.esp-inp').forEach(inp => {
-      inp.addEventListener('input', e => {
-        const tr = e.target.closest('tr');
-        const list = tr.dataset.tbl === 'hd' ? state.draft.helpdeskRows : state.draft.teleRows;
-        list[Number(tr.dataset.idx)][e.target.dataset.f] = e.target.value;
-      });
-    });
-
-    // Reordenação por botões ▲ / ▼ (funciona no PC e no celular)
-    editorBox.querySelectorAll('.esp-move-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const list = btn.dataset.moveTbl === 'hd' ? state.draft.helpdeskRows : state.draft.teleRows;
-        const idx = Number(btn.dataset.moveIdx);
-        const dir = Number(btn.dataset.moveDir);
-        const target = idx + dir;
-        if (target < 0 || target >= list.length) return;
-        const [moved] = list.splice(idx, 1);
-        list.splice(target, 0, moved);
-        renderEditor();
-      });
-    });
-
-    // Reordenação por Drag & Drop (ativada apenas pela alça ⋮⋮)
-    let dragState = null;
-
-    editorBox.querySelectorAll('.esp-drag-handle').forEach(handle => {
-      handle.addEventListener('mousedown', () => {
-        const tr = handle.closest('tr');
-        if (tr) tr.setAttribute('draggable', 'true');
-      });
-      handle.addEventListener('mouseup', () => {
-        const tr = handle.closest('tr');
-        if (tr) tr.setAttribute('draggable', 'false');
-      });
-    });
-
-    editorBox.querySelectorAll('tr[data-tbl]').forEach(tr => {
-      tr.addEventListener('dragstart', (e) => {
-        if (tr.getAttribute('draggable') !== 'true') {
-          e.preventDefault();
-          return;
-        }
-        dragState = { tbl: tr.dataset.tbl, fromIdx: Number(tr.dataset.idx) };
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', `${dragState.tbl}:${dragState.fromIdx}`);
-        tr.classList.add('opacity-40');
-      });
-
-      tr.addEventListener('dragend', () => {
-        tr.setAttribute('draggable', 'false');
-        tr.classList.remove('opacity-40');
-        dragState = null;
-        editorBox.querySelectorAll('tr[data-tbl]').forEach(row => {
-          row.classList.remove('ring-2', 'ring-sky-400', 'bg-sky-950/40');
-        });
-      });
-
-      tr.addEventListener('dragover', (e) => {
-        if (!dragState || dragState.tbl !== tr.dataset.tbl) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        tr.classList.add('ring-2', 'ring-sky-400', 'bg-sky-950/40');
-      });
-
-      tr.addEventListener('dragleave', () => {
-        tr.classList.remove('ring-2', 'ring-sky-400', 'bg-sky-950/40');
-      });
-
-      tr.addEventListener('drop', (e) => {
-        e.preventDefault();
-        tr.classList.remove('ring-2', 'ring-sky-400', 'bg-sky-950/40');
-        if (!dragState || dragState.tbl !== tr.dataset.tbl) return;
-        const toIdx = Number(tr.dataset.idx);
-        const fromIdx = dragState.fromIdx;
-        if (Number.isNaN(fromIdx) || Number.isNaN(toIdx) || fromIdx === toIdx) return;
-        const list = dragState.tbl === 'hd' ? state.draft.helpdeskRows : state.draft.teleRows;
-        const [moved] = list.splice(fromIdx, 1);
-        list.splice(toIdx, 0, moved);
-        dragState = null;
-        renderEditor();
-      });
-    });
-
-    editorBox.querySelectorAll('.esp-toggle-row').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const list = btn.dataset.togTbl === 'hd' ? state.draft.helpdeskRows : state.draft.teleRows;
-        const row = list[Number(btn.dataset.togIdx)];
-        if (row) {
-          row.hidden = !row.hidden;
-          renderEditor();
-        }
-      });
-    });
-
-    editorBox.querySelectorAll('.esp-del').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const list = btn.dataset.delTbl === 'hd' ? state.draft.helpdeskRows : state.draft.teleRows;
-        list.splice(Number(btn.dataset.delIdx), 1);
-        renderEditor();
-      });
-    });
-
-    editorBox.querySelector('#esp-add-hd')?.addEventListener('click', () => {
-      state.draft.helpdeskRows.push({ id: makeId('h'), name: '', entrada: '08:00:00', intervalo: '', saida: '14:00:00', hidden: false });
-      renderEditor();
-    });
-    editorBox.querySelector('#esp-add-tp')?.addEventListener('click', () => {
-      state.draft.teleRows.push({ id: makeId('t'), name: '', entrada: '08:00:00', int1: '09:00:00', int2: '11:00:00', int3: '13:00:00', saida: '14:00:00', hidden: false });
-      renderEditor();
-    });
-    editorBox.querySelector('#esp-cancel')?.addEventListener('click', () => {
-      state.editMode = false;
-      state.draft = null;
-      render();
-    });
-    editorBox.querySelector('#esp-save')?.addEventListener('click', () => saveSpecialSchedule());
   }
 
   function render() {
@@ -1082,14 +900,14 @@ export function initEscalasEspeciais({
     renderSchedulesBar();
 
     if (toggleVisBtn) {
-      toggleVisBtn.classList.toggle('hidden', !canManage || !cur);
+      const shouldHide = !canManage || !cur;
       toggleVisBtn.disabled = state.saving;
       if (isVisibleToAgents) {
         toggleVisBtn.textContent = state.saving ? 'Atualizando...' : '🙈 Ocultar Escala';
-        toggleVisBtn.className = 'px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white transition';
+        toggleVisBtn.className = `${shouldHide ? 'hidden ' : ''}px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white transition disabled:opacity-50`;
       } else {
         toggleVisBtn.textContent = state.saving ? 'Atualizando...' : '👁️ Mostrar Escala';
-        toggleVisBtn.className = 'px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition';
+        toggleVisBtn.className = `${shouldHide ? 'hidden ' : ''}px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition disabled:opacity-50`;
       }
     }
 
@@ -1117,10 +935,10 @@ export function initEscalasEspeciais({
           ${visBadge}
           <span>Documento institucional Amazonet pronto para envio ao RH.</span>
         </div>
-        <span>${cur.updatedAt ? `Última atualização por <strong class="text-slate-200">${esc(cur.updatedBy || 'Liderança')}</strong> em ${esc(fmtDateTimeBR(cur.updatedAt))}` : 'Modelo padrão carregado'}</span>
+        <span>${cur.updatedAt ? `Última atualização por <strong class="text-slate-200">${esc(cur.updatedBy || 'Liderança')}</strong> em ${esc(fmtDateTimeBR(cur.updatedAt) || '—')}` : 'Modelo padrão carregado'}</span>
       `;
     } else if (cur) {
-      metaBarEl.innerHTML = `<span>Escala Especial — <strong>${esc(cfg.label)}</strong></span><span>${cur.updatedAt ? `Atualizada em ${esc(fmtDateTimeBR(cur.updatedAt))}` : ''}</span>`;
+      metaBarEl.innerHTML = `<span>Escala Especial — <strong>${esc(cfg.label)}</strong></span><span>${cur.updatedAt ? `Atualizada em ${esc(fmtDateTimeBR(cur.updatedAt) || '—')}` : ''}</span>`;
     } else {
       metaBarEl.innerHTML = `<span>Escala Especial — <strong>${esc(cfg.label)}</strong></span><span>Aguardando liberação da liderança</span>`;
     }
@@ -1143,6 +961,176 @@ export function initEscalasEspeciais({
     docPreviewEl.innerHTML = buildOfficialDocumentHTML(cur, cfg.hasTwoTables);
   }
 
+  // Event delegation na barra de escalas
+  schedulesBarEl.addEventListener('click', (e) => {
+    if (e.target.closest('#esp-new-sched-btn')) {
+      createNewSchedule();
+      return;
+    }
+    const pill = e.target.closest('.esp-sched-pill');
+    if (!pill) return;
+    const nextId = pill.dataset.schedId;
+    if (!nextId || nextId === state.selectedScheduleId) return;
+    if (state.editMode && !window.confirm('Deseja trocar de escala? Alterações não salvas no editor serão descartadas.')) {
+      return;
+    }
+    state.selectedScheduleId = nextId;
+    state.editMode = false;
+    state.draft = null;
+    feedbackEl.classList.add('hidden');
+    render();
+  });
+
+  // Event delegation no editor (inputs, botões e drag & drop)
+  editorBox.addEventListener('input', (e) => {
+    if (!state.draft) return;
+    const metaField = e.target.dataset?.draftField;
+    if (metaField) {
+      state.draft[metaField] = e.target.value;
+      return;
+    }
+    if (e.target.classList.contains('esp-inp')) {
+      const tr = e.target.closest('tr[data-tbl]');
+      if (!tr) return;
+      const schema = TABLE_SCHEMAS[tr.dataset.tbl];
+      const list = schema ? state.draft[schema.prop] : null;
+      const row = list?.[Number(tr.dataset.idx)];
+      if (row) row[e.target.dataset.f] = e.target.value;
+    }
+  });
+
+  editorBox.addEventListener('click', (e) => {
+    if (!state.draft) return;
+
+    if (e.target.closest('#esp-cancel')) {
+      state.editMode = false;
+      state.draft = null;
+      render();
+      return;
+    }
+    if (e.target.closest('#esp-save')) {
+      saveSpecialSchedule();
+      return;
+    }
+
+    const addBtn = e.target.closest('.esp-add-row');
+    if (addBtn) {
+      const schema = TABLE_SCHEMAS[addBtn.dataset.addTbl];
+      if (schema) {
+        state.draft[schema.prop].push(schema.defaultRow());
+        renderEditor();
+      }
+      return;
+    }
+
+    const moveBtn = e.target.closest('.esp-move-btn');
+    if (moveBtn) {
+      const schema = TABLE_SCHEMAS[moveBtn.dataset.moveTbl];
+      const list = schema ? state.draft[schema.prop] : null;
+      if (!list) return;
+      const idx = Number(moveBtn.dataset.moveIdx);
+      const target = idx + Number(moveBtn.dataset.moveDir);
+      if (target < 0 || target >= list.length) return;
+      const [moved] = list.splice(idx, 1);
+      list.splice(target, 0, moved);
+      renderEditor();
+      return;
+    }
+
+    const togBtn = e.target.closest('.esp-toggle-row');
+    if (togBtn) {
+      const schema = TABLE_SCHEMAS[togBtn.dataset.togTbl];
+      const row = schema ? state.draft[schema.prop]?.[Number(togBtn.dataset.togIdx)] : null;
+      if (row) {
+        row.hidden = !row.hidden;
+        renderEditor();
+      }
+      return;
+    }
+
+    const delBtn = e.target.closest('.esp-del');
+    if (delBtn) {
+      const schema = TABLE_SCHEMAS[delBtn.dataset.delTbl];
+      const list = schema ? state.draft[schema.prop] : null;
+      if (list) {
+        list.splice(Number(delBtn.dataset.delIdx), 1);
+        renderEditor();
+      }
+    }
+  });
+
+  const clearDraggableRows = () => {
+    editorBox.querySelectorAll('tr[data-tbl][draggable="true"]').forEach(row => {
+      row.setAttribute('draggable', 'false');
+    });
+  };
+
+  editorBox.addEventListener('mousedown', (e) => {
+    const handle = e.target.closest('.esp-drag-handle');
+    if (!handle) return;
+    const tr = handle.closest('tr[data-tbl]');
+    if (tr) tr.setAttribute('draggable', 'true');
+  });
+
+  window.addEventListener('mouseup', clearDraggableRows);
+
+  editorBox.addEventListener('dragstart', (e) => {
+    const tr = e.target.closest('tr[data-tbl]');
+    if (!tr || tr.getAttribute('draggable') !== 'true') {
+      e.preventDefault();
+      return;
+    }
+    dragState = { tbl: tr.dataset.tbl, fromIdx: Number(tr.dataset.idx) };
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', `${dragState.tbl}:${dragState.fromIdx}`);
+    tr.classList.add('opacity-40');
+  });
+
+  editorBox.addEventListener('dragend', (e) => {
+    const tr = e.target.closest('tr[data-tbl]');
+    if (tr) {
+      tr.setAttribute('draggable', 'false');
+      tr.classList.remove('opacity-40');
+    }
+    dragState = null;
+    editorBox.querySelectorAll('tr[data-tbl]').forEach(row => {
+      row.classList.remove('ring-2', 'ring-sky-400', 'bg-sky-950/40');
+    });
+  });
+
+  editorBox.addEventListener('dragover', (e) => {
+    const tr = e.target.closest('tr[data-tbl]');
+    if (!tr || !dragState || dragState.tbl !== tr.dataset.tbl) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    tr.classList.add('ring-2', 'ring-sky-400', 'bg-sky-950/40');
+  });
+
+  editorBox.addEventListener('dragleave', (e) => {
+    const tr = e.target.closest('tr[data-tbl]');
+    if (!tr) return;
+    if (e.relatedTarget && tr.contains(e.relatedTarget)) return;
+    tr.classList.remove('ring-2', 'ring-sky-400', 'bg-sky-950/40');
+  });
+
+  editorBox.addEventListener('drop', (e) => {
+    const tr = e.target.closest('tr[data-tbl]');
+    if (!tr) return;
+    e.preventDefault();
+    tr.classList.remove('ring-2', 'ring-sky-400', 'bg-sky-950/40');
+    if (!dragState || dragState.tbl !== tr.dataset.tbl) return;
+    const toIdx = Number(tr.dataset.idx);
+    const fromIdx = dragState.fromIdx;
+    const schema = TABLE_SCHEMAS[dragState.tbl];
+    dragState = null;
+    if (!schema || Number.isNaN(fromIdx) || Number.isNaN(toIdx) || fromIdx === toIdx) return;
+    const list = state.draft?.[schema.prop];
+    if (!list) return;
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    renderEditor();
+  });
+
   sectorTabsEl.addEventListener('click', (e) => {
     const btn = e.target.closest('.esp-sector-btn');
     if (btn && btn.dataset.sector !== state.sector) {
@@ -1154,29 +1142,22 @@ export function initEscalasEspeciais({
     }
   });
 
-  if (toggleVisBtn) {
-    toggleVisBtn.addEventListener('click', () => toggleAgentVisibility());
-  }
-
-  if (delSchedBtn) {
-    delSchedBtn.addEventListener('click', () => deleteSelectedSchedule());
-  }
-
+  toggleVisBtn?.addEventListener('click', () => toggleAgentVisibility());
+  delSchedBtn?.addEventListener('click', () => deleteSelectedSchedule());
   printBtn.addEventListener('click', () => printOfficialPDF());
 
-  if (editBtn) {
-    editBtn.addEventListener('click', () => {
-      if (!canManageSector()) return;
-      const cur = getSelectedSchedule();
-      if (!cur) return;
-      state.editMode = !state.editMode;
-      state.draft = state.editMode ? clone(cur) : null;
-      render();
-    });
-  }
+  editBtn?.addEventListener('click', () => {
+    if (!canManageSector()) return;
+    const cur = getSelectedSchedule();
+    if (!cur) return;
+    state.editMode = !state.editMode;
+    state.draft = state.editMode ? clone(cur) : null;
+    render();
+  });
 
   activeStopper = () => {
     if (typeof unsub === 'function') { unsub(); unsub = null; }
+    window.removeEventListener('mouseup', clearDraggableRows);
   };
 
   subscribeSector();

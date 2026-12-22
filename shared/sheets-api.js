@@ -1,0 +1,364 @@
+// Cliente compartilhado de Google Sheets (GViz) e matching de agentes
+
+import { esc, norm, toISO, dayBR, addDaysISO } from './utils.js';
+
+export const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
+
+export const SHEETS = {
+  agentesBase: 'AGENTES BASE',
+  fotosAgentes: 'FOTOS AGENTES',
+  historicoPodio: 'HISTORICO PODIO',
+  chat: 'CHAT',
+  chatNota: 'CHAT NOTA',
+  ligRecebida: 'LIG. RECEBIDA',
+  ligEfetuada: 'LIG. EFETUADA',
+  ligTabulacao: 'LIG. TABULAÇÃO',
+  ligNota: 'LIG. NOTA',
+  hubsoft: 'HUBSOFT'
+};
+
+export const BI_LEADERS = [
+  { id: 'TODOS', label: 'Todos' },
+  { id: 'MICAEL', label: 'Micael' },
+  { id: 'LEONARDO', label: 'Leonardo' },
+  { id: 'WILL', label: 'Will' },
+  { id: 'LUCAS GABRIEL', label: 'Lucas Gabriel' }
+];
+
+const dTypeCache = new Map();
+
+export function parseGviz(text) {
+  const a = text.indexOf('{');
+  const b = text.lastIndexOf('}');
+  if (a === -1 || b === -1) throw new Error('Resposta inválida do Google Sheets.');
+  const json = JSON.parse(text.slice(a, b + 1));
+  if (json.status === 'error') {
+    throw new Error(json.errors?.[0]?.detailed_message || 'Erro no Sheets.');
+  }
+  return json.table || { cols: [], rows: [] };
+}
+
+export async function fetchGvizTable(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} ao consultar Google Sheets.`);
+  return parseGviz(await res.text());
+}
+
+export function isValidSheetYear(dt) {
+  return Boolean(dt) && !Number.isNaN(dt.getTime()) && dt.getFullYear() >= 2020 && dt.getFullYear() <= 2100;
+}
+
+export function parseDate(cell) {
+  if (!cell) return null;
+  if (typeof cell.v === 'string') {
+    const g = cell.v.match(/Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?\)/);
+    if (g) return new Date(+g[1], +g[2], +g[3], +(g[4] || 0), +(g[5] || 0), +(g[6] || 0));
+  }
+  const txt = String(cell.f || cell.v || '').trim();
+  const br = txt.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (br) {
+    const year = br[3].length === 2 ? 2000 + +br[3] : +br[3];
+    return new Date(year, +br[2] - 1, +br[1], +(br[4] || 0), +(br[5] || 0), +(br[6] || 0));
+  }
+  const iso = txt.match(/(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (iso) {
+    return new Date(+iso[1], +iso[2] - 1, +iso[3], +(iso[4] || 0), +(iso[5] || 0), +(iso[6] || 0));
+  }
+  return null;
+}
+
+export function parseMins(cell) {
+  if (!cell) return null;
+  if (Array.isArray(cell.v) && cell.v.length >= 2) {
+    return (+cell.v[0] || 0) * 60 + (+cell.v[1] || 0) + (+cell.v[2] || 0) / 60;
+  }
+  if (typeof cell.v === 'string') {
+    const g = cell.v.match(/Date\(\d+,\d+,\d+,(\d+),(\d+),(\d+)\)/);
+    if (g) return +g[1] * 60 + +g[2] + +g[3] / 60;
+  }
+  const txt = String(cell.f || cell.v || '').trim();
+  const hms = txt.match(/^(\d{1,3}):(\d{2}):(\d{2})$/);
+  if (hms) return +hms[1] * 60 + +hms[2] + (+hms[3] / 60);
+  const hm = txt.match(/^(\d{1,2}):(\d{2})$/);
+  if (hm) return +hm[1] * 60 + +hm[2];
+  const n = typeof cell.v === 'number' ? cell.v : parseFloat(txt.replace(',', '.'));
+  return (!Number.isNaN(n) && n > 0) ? (n < 1 ? n * 1440 : n) : null;
+}
+
+export const cTxt = (r, i) => (i < 0 || !r?.c?.[i]) ? '' : String(r.c[i].f ?? r.c[i].v ?? '').trim();
+
+export const cNum = (r, i) => {
+  if (i < 0 || !r?.c?.[i]) return null;
+  const v = r.c[i].v;
+  if (typeof v === 'number') return v;
+  const raw = String(r.c[i].f ?? v ?? '').trim();
+  if (!raw) return null;
+  const n = parseFloat(raw.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, ''));
+  return Number.isNaN(n) ? null : n;
+};
+
+export const findHeaderIdx = (cols, kws, fallback = -1) => {
+  const lb = (cols || []).map(c => norm(c.label));
+  for (const kw of kws) {
+    const i = lb.findIndex(l => l.includes(kw));
+    if (i >= 0) return i;
+  }
+  return fallback;
+};
+
+export function scanDatesInfo(rows, colIndex) {
+  let maxISO = '';
+  let invalidCount = 0;
+  for (const r of (rows || [])) {
+    const dt = parseDate(r.c?.[colIndex]);
+    if (!dt) continue;
+    if (!isValidSheetYear(dt)) {
+      invalidCount++;
+      continue;
+    }
+    const dk = toISO(dt);
+    if (dk > maxISO) maxISO = dk;
+  }
+  return { maxISO, invalidCount };
+}
+
+export async function fetchAgentsBase(force = false) {
+  const bust = force ? `&_=${Date.now()}` : '';
+  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.agentesBase)}&tq=${encodeURIComponent('select B, C, D')}${bust}`;
+  const table = await fetchGvizTable(url);
+  const seen = new Set();
+  const list = [];
+  (table.rows || []).forEach(r => {
+    const nome = cTxt(r, 0);
+    const lider = cTxt(r, 1);
+    const funcao = cTxt(r, 2);
+    const n = norm(nome);
+    if (!n || n === 'nome' || n === 'agente' || n === 'bot service account' || seen.has(n)) return;
+    seen.add(n);
+    list.push({
+      nome,
+      normNome: n,
+      lider,
+      normLider: norm(lider),
+      funcao,
+      normFuncao: norm(funcao)
+    });
+  });
+  return list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+export async function fetchSheetSmart(
+  sheetName,
+  selectCols,
+  dateCol,
+  dateIdxInSelect,
+  startISO,
+  endISO,
+  { fullLocal = false, force = false } = {}
+) {
+  const bust = force ? `&_=${Date.now()}` : '';
+  const base = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
+
+  if (fullLocal) {
+    const table = await fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${selectCols}`)}${bust}`);
+    const info = scanDatesInfo(table.rows, dateIdxInSelect);
+    return {
+      table,
+      meta: {
+        sheetName,
+        rows: table.rows.length,
+        dateCol: `${dateCol} (local)`,
+        filteredServer: false,
+        lastDateISO: info.maxISO,
+        invalidDates: info.invalidCount
+      }
+    };
+  }
+
+  const cacheKey = `${sheetName}::${dateCol}`;
+  let dType = !force ? dTypeCache.get(cacheKey) : null;
+
+  const [metaTable, maxTable] = await Promise.all([
+    dType
+      ? Promise.resolve(null)
+      : fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${dateCol} limit 1`)}${bust}`),
+    fetchGvizTable(`${base}&tq=${encodeURIComponent(`select max(${dateCol})`)}${bust}`).catch(() => null)
+  ]);
+
+  if (!dType) {
+    dType = metaTable?.cols?.[0]?.type || 'string';
+    dTypeCache.set(cacheKey, dType);
+  }
+
+  let serverMaxISO = '';
+  if (maxTable) {
+    const dt = parseDate(maxTable.rows?.[0]?.c?.[0]);
+    if (isValidSheetYear(dt)) serverMaxISO = toISO(dt);
+  }
+
+  const endNextISO = addDaysISO(endISO, 1);
+  let q = `select ${selectCols}`;
+  let filteredServer = false;
+  if (dType === 'date' && startISO && endISO) {
+    q = `select ${selectCols} where ${dateCol} >= date '${startISO}' and ${dateCol} <= date '${endISO}'`;
+    filteredServer = true;
+  } else if (dType === 'datetime' && startISO && endNextISO) {
+    q = `select ${selectCols} where ${dateCol} >= datetime '${startISO} 00:00:00' and ${dateCol} < datetime '${endNextISO} 00:00:00'`;
+    filteredServer = true;
+  }
+
+  let table = await fetchGvizTable(`${base}&tq=${encodeURIComponent(q)}${bust}`);
+
+  // Fallback somente se a consulta filtrada retornou 0 linhas e o servidor não confirmou datas recentes (planilha mista texto/data)
+  if (filteredServer && !table.rows.length && (!serverMaxISO || serverMaxISO < startISO)) {
+    const fb = await fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${selectCols} limit 15000`)}${bust}`);
+    if (fb.rows.length) {
+      table = fb;
+      filteredServer = false;
+    }
+  }
+
+  const info = scanDatesInfo(table.rows, dateIdxInSelect);
+  return {
+    table,
+    meta: {
+      sheetName,
+      rows: table.rows.length,
+      dateCol,
+      filteredServer,
+      lastDateISO: info.maxISO > serverMaxISO ? info.maxISO : serverMaxISO,
+      invalidDates: info.invalidCount
+    }
+  };
+}
+
+const STOP_WORDS = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
+
+function nameTokens(normName) {
+  return normName.split(' ').filter(t => t && !STOP_WORDS.has(t));
+}
+
+// Matching estrito por tokens completos (evita colisão entre nomes parciais como "Lucas" ou "da")
+export function matchAgentName(rawName, targetNorm) {
+  const a = norm(rawName);
+  const b = norm(targetNorm);
+  if (!a || !b) return false;
+  if (a === b) return true;
+
+  const ta = nameTokens(a);
+  const tb = nameTokens(b);
+  if (!ta.length || !tb.length) return false;
+
+  // Se algum lado tem apenas 1 palavra, exige correspondência exata ou primeiro nome idêntico com >= 4 letras quando o outro lado só tem 1 palavra
+  if (ta.length === 1 || tb.length === 1) {
+    return ta.length === 1 && tb.length === 1 && ta[0] === tb[0];
+  }
+
+  const shorter = ta.length <= tb.length ? ta : tb;
+  const longerSet = new Set(ta.length <= tb.length ? tb : ta);
+
+  // Todos os tokens significativos do nome mais curto existem no nome completo (ex.: "Micael Sousa" -> "Micael Alexander Brito Sousa")
+  if (shorter.every(t => longerSet.has(t))) return true;
+
+  // Primeiro e último nome idênticos
+  return ta[0] === tb[0] && ta[ta.length - 1] === tb[tb.length - 1];
+}
+
+// Busca o melhor agente sem ambiguidade (exato -> tokens completos -> único primeiro nome se 1 palavra)
+export function findAgentInfo(rawName, agentsBase) {
+  const n = norm(rawName);
+  if (!n || !agentsBase?.length) return null;
+
+  const exact = agentsBase.find(a => a.normNome === n);
+  if (exact) return exact;
+
+  const tokenMatches = agentsBase.filter(a => matchAgentName(n, a.normNome));
+  if (tokenMatches.length === 1) return tokenMatches[0];
+  if (tokenMatches.length > 1) {
+    // Desempata pelo maior número de tokens em comum
+    const rawSet = new Set(nameTokens(n));
+    let best = null;
+    let bestScore = -1;
+    let tie = false;
+    for (const cand of tokenMatches) {
+      const score = nameTokens(cand.normNome).filter(t => rawSet.has(t)).length;
+      if (score > bestScore) {
+        bestScore = score;
+        best = cand;
+        tie = false;
+      } else if (score === bestScore) {
+        tie = true;
+      }
+    }
+    if (!tie && best) return best;
+  }
+
+  // Fallback para nome único (ex.: "Wilken" ou "Syndel") somente se houver correspondência única
+  const parts = nameTokens(n);
+  if (parts.length === 1 && parts[0].length >= 3) {
+    const firstMatches = agentsBase.filter(a => nameTokens(a.normNome)[0] === parts[0]);
+    if (firstMatches.length === 1) return firstMatches[0];
+  }
+
+  return null;
+}
+
+// Identifica exclusivamente o operador logado sem expor colegas com nome parecido
+export function matchLoggedOperator(agents, userName, userEmail) {
+  if (!agents?.length) return [];
+  const nUser = norm(userName);
+  const emailPrefix = norm(String(userEmail || '').split('@')[0].replace(/[._-]+/g, ' '));
+
+  if (nUser) {
+    const byName = findAgentInfo(nUser, agents);
+    if (byName) return [byName];
+  }
+  if (emailPrefix && nameTokens(emailPrefix).length >= 2) {
+    const byEmail = findAgentInfo(emailPrefix, agents);
+    if (byEmail) return [byEmail];
+  }
+  if (emailPrefix && nameTokens(emailPrefix).length === 1 && emailPrefix.length >= 4) {
+    const exactSingle = agents.filter(a => nameTokens(a.normNome)[0] === emailPrefix);
+    if (exactSingle.length === 1) return [exactSingle[0]];
+  }
+  return [];
+}
+
+export function matchesLeader(leaderText, selectedLeader) {
+  if (!selectedLeader || selectedLeader === 'TODOS' || selectedLeader === 'TODAS') return true;
+  const l = norm(leaderText);
+  const t = norm(selectedLeader);
+  if (!l) return false;
+  return t === 'will' ? (l.includes('will') || l.includes('wilkem') || l.includes('wilken')) : l.includes(t);
+}
+
+export function matchesSector(funcaoText, selectedSector) {
+  if (!selectedSector || selectedSector === 'todos') return true;
+  const f = norm(funcaoText);
+  if (!f) return false;
+  if (selectedSector === 'helpdesk') return f.includes('helpdesk') || f.includes('chat') || f.includes('suporte');
+  if (selectedSector === 'teleoperadores') return f.includes('teleoperador') || f.includes('ligac');
+  if (selectedSector === 'sucesso_cliente') return f.includes('sucesso') || f.includes('cs') || f.includes('relacionamento');
+  return true;
+}
+
+export function renderLastDatesBar(lastDates, refEndISO) {
+  if (!lastDates?.length) return '';
+  return `
+    <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
+      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Última data lançada:</span>
+      ${lastDates.map(item => {
+        const dt = item.lastDateISO;
+        const isBehind = !dt || (refEndISO && dt < refEndISO);
+        const hasInv = (item.invalidDates || 0) > 0;
+        const cls = hasInv
+          ? 'bg-rose-950/60 border-rose-700 text-rose-200'
+          : !dt
+            ? 'bg-rose-950/60 border-rose-800 text-rose-300'
+            : isBehind
+              ? 'bg-amber-950/50 border-amber-700/80 text-amber-200'
+              : 'bg-emerald-950/40 border-emerald-800/70 text-emerald-300';
+        return `<span class="px-2 py-0.5 rounded-md border text-[10px] font-semibold ${cls}">${esc(item.label)}: ${dt ? dayBR(dt) : 'Sem data'}${isBehind ? ' ⚠' : ''}${hasInv ? ` (${item.invalidDates} ano inválido)` : ''}</span>`;
+      }).join('')}
+    </div>`;
+}

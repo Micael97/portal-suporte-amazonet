@@ -4,68 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MANUAL-RF-01 — Potência de RF (dB, dBm, dBi e EIRP)</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-  <style>
-    * {
-      box-sizing: border-box;
-      -webkit-font-smoothing: antialiased;
-    }
-    html {
-      scroll-behavior: smooth;
-    }
-    html, body {
-      margin: 0;
-      padding: 0;
-      background-color: #02040a;
-      color: #e2e8f0;
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    }
-    body {
-      background-image:
-        radial-gradient(ellipse 65% 40% at 85% 0%, rgba(14, 165, 233, 0.16), transparent 70%),
-        radial-gradient(ellipse 55% 40% at 10% 100%, rgba(29, 78, 216, 0.16), transparent 70%);
-      min-height: 100vh;
-    }
-    .font-mono-num {
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-    .glass-box {
-      background: rgba(7, 16, 34, 0.86);
-      border: 1px solid rgba(56, 189, 248, 0.16);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-    }
-    .sub-box {
-      background: rgba(3, 9, 22, 0.78);
-      border: 1px solid rgba(148, 163, 184, 0.16);
-    }
-    .toc-link {
-      border-left: 2px solid transparent;
-      transition: all 0.15s ease;
-    }
-    .toc-link:hover {
-      background: rgba(14, 165, 233, 0.10);
-      color: #e0f2fe;
-    }
-    .toc-link.active {
-      background: rgba(14, 165, 233, 0.18);
-      border-left-color: #38bdf8;
-      color: #7dd3fc;
-      font-weight: 700;
-    }
-    input[type="range"] {
-      accent-color: #38bdf8;
-    }
-    section[data-chapter] {
-      scroll-margin-top: 20px;
-    }
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: #02040a; }
-    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.48); }
-  </style>
+  <link rel="stylesheet" href="./shared/manual-common.css" />
 </head>
 <body class="p-3 sm:p-5">
   <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -105,7 +49,7 @@
     <main class="lg:col-span-9 space-y-6 pb-10">
 
       <!-- CAPA / CABEÇALHO DO MANUAL -->
-      <header class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
+      <header id="top" class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
             Manual Técnico • MANUAL-RF-01
@@ -459,22 +403,22 @@
           </div>
 
           <div class="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2">
-            <div class="grid grid-cols-7 items-center text-center font-mono-num gap-1">
+            <div class="grid grid-cols-2 sm:grid-cols-7 items-center text-center font-mono-num gap-1.5 sm:gap-1">
               <div class="rounded-lg bg-slate-900 border border-slate-700 p-2">
                 <div class="text-[9px] font-sans text-slate-400 uppercase">TX Rádio</div>
                 <div id="card-tx" class="text-xs sm:text-sm font-extrabold text-sky-300">17 dBm</div>
               </div>
-              <div class="text-slate-500 font-extrabold">−</div>
+              <div class="hidden sm:block text-slate-500 font-extrabold">−</div>
               <div class="rounded-lg bg-slate-900 border border-rose-500/40 p-2">
                 <div class="text-[9px] font-sans text-rose-300 uppercase">Perdas</div>
                 <div id="card-loss" class="text-xs sm:text-sm font-extrabold text-rose-300">1 dB</div>
               </div>
-              <div class="text-slate-500 font-extrabold">+</div>
+              <div class="hidden sm:block text-slate-500 font-extrabold">+</div>
               <div class="rounded-lg bg-slate-900 border border-indigo-500/40 p-2">
                 <div class="text-[9px] font-sans text-indigo-300 uppercase">Antena</div>
                 <div id="card-gain" class="text-xs sm:text-sm font-extrabold text-indigo-300">5 dBi</div>
               </div>
-              <div class="text-slate-500 font-extrabold">=</div>
+              <div class="hidden sm:block text-slate-500 font-extrabold">=</div>
               <div class="rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2">
                 <div class="text-[9px] font-sans text-emerald-300 uppercase font-bold">EIRP Final</div>
                 <div id="card-eirp" class="text-xs sm:text-sm font-extrabold text-emerald-300">21 dBm</div>
@@ -573,7 +517,7 @@
               <input id="inp-isp-cto" type="range" min="-28" max="-14" step="0.5" value="-19" class="w-full cursor-pointer" />
               <div class="flex justify-between text-[10px] font-mono-num text-slate-400">
                 <span>-28 dBm (CTO Atenuada)</span>
-                <span>-20 dBm (Normal)</span>
+                <span>-21 dBm (Normal)</span>
                 <span>-14 dBm (Forte)</span>
               </div>
             </div>
@@ -586,8 +530,8 @@
               <input id="inp-isp-drop" type="range" min="0.5" max="12" step="0.5" value="1.0" class="w-full cursor-pointer" />
               <div class="flex justify-between text-[10px] font-mono-num text-slate-400">
                 <span>-0.5 dB (Ótimo)</span>
-                <span>-1.5 dB (Normal)</span>
-                <span>-6.0 dB (Fibra Dobrada)</span>
+                <span>-4.0 dB (Alto)</span>
+                <span>-8.0 dB (Fibra Dobrada)</span>
                 <span>-12.0 dB (Conector Ruim)</span>
               </div>
             </div>
@@ -699,7 +643,7 @@
           <p class="max-w-2xl">
             <strong class="text-sky-300">Síntese final:</strong> <strong class="text-white">dB</strong> descreve a variação, <strong class="text-white">dBm</strong> descreve a potência real e <strong class="text-white">dBi</strong> descreve o foco da antena. O objetivo do projeto sem fio é colocar a <strong class="text-white">quantidade certa de energia nos lugares certos</strong>.
           </p>
-          <a href="#cap-1" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
+          <a href="#top" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
             ↑ Voltar ao topo
           </a>
         </div>
@@ -708,6 +652,7 @@
     </main>
   </div>
 
+  <script src="./shared/manual-common.js"></script>
   <script>
     const state = {
       simDbm: -50,
@@ -744,8 +689,9 @@
     function renderEirpCalculator() {
       const eirp = state.tx - state.loss + state.gain;
       const atAntenna = state.tx - state.loss;
-      const txMw = Math.pow(10, state.tx / 10).toFixed(1);
-      const eirpMw = Math.pow(10, eirp / 10).toFixed(1);
+      const fmtMw = (v) => (v < 1 ? v.toFixed(3) : v.toFixed(1));
+      const txMw = fmtMw(Math.pow(10, state.tx / 10));
+      const eirpMw = fmtMw(Math.pow(10, eirp / 10));
 
       document.getElementById('val-tx').textContent = `${state.tx} dBm (${txMw} mW)`;
       document.getElementById('val-loss').textContent = `-${state.loss} dB`;
@@ -775,58 +721,50 @@
       const onuEl = document.getElementById('card-isp-onu');
       const diag = document.getElementById('box-isp-diagnosis');
 
-      const ctoWeak = cto <= -24.5;
+      const ctoWeak = cto < -22.0;
       const dropHigh = drop > 2.0;
 
-      if (onuRx >= -25.0) {
+      if (onuRx > -16.0) {
+        wrap.className = 'rounded-lg bg-amber-950/70 border border-amber-500/60 p-2';
+        onuEl.className = 'text-xs sm:text-sm font-extrabold text-amber-300';
+        diag.innerHTML = `<strong class="text-amber-300">Sinal Muito Alto / Risco de Saturação (${onuRx.toFixed(1)} dBm):</strong> Embora pareça "forte", potência acima de <strong>-16,0 dBm</strong> na ONU pode saturar o receptor óptico e gerar erros/quedas. Validar necessidade de atenuador óptico ou conferir splitter na CTO.`;
+      } else if (onuRx >= -25.0) {
         wrap.className = 'rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2';
         onuEl.className = 'text-xs sm:text-sm font-extrabold text-emerald-300';
-        const dropWarn = dropHigh
-          ? ` <span class="text-amber-300">(Observação: embora a ONU ainda esteja dentro do limite, a perda de -${drop.toFixed(1)} dB no drop está acima do ideal de 0,5 a 1,5 dB.)</span>`
-          : '';
-        diag.innerHTML = `<strong class="text-emerald-300">Sinal Óptico Dentro do Padrão (${onuRx.toFixed(1)} dBm):</strong> A CTO entrega <strong>${cto.toFixed(1)} dBm</strong> e o drop perde <strong>-${drop.toFixed(1)} dB</strong> até a residência.${dropWarn} Se houver relato de lentidão, analise o Wi-Fi (-50 vs -75 dBm).`;
-      } else if (ctoWeak && dropHigh) {
-        wrap.className = 'rounded-lg bg-rose-950/70 border border-rose-500/60 p-2';
-        onuEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
-        diag.innerHTML = `<strong class="text-rose-300">Falha Combinada — CTO Atenuada + Perda Excessiva no Drop (CTO: ${cto.toFixed(1)} dBm → ONU: ${onuRx.toFixed(1)} dBm):</strong> Além de o sinal já chegar fraco na CTO do poste, há perda acima do normal (<strong>-${drop.toFixed(1)} dB</strong>) no drop até a residência. Validar ramal no PuTTY (<code class="font-mono-num text-sky-300">show pon power onu-rx</code>) e verificar também o drop/conectores do cliente.`;
-      } else if (ctoWeak) {
-        wrap.className = 'rounded-lg bg-rose-950/70 border border-rose-500/60 p-2';
-        onuEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
-        diag.innerHTML = `<strong class="text-amber-300">Atenuação Externa na CTO / Ramal (CTO: ${cto.toFixed(1)} dBm → ONU: ${onuRx.toFixed(1)} dBm):</strong> O sinal já chega fraco na CTO do poste, mesmo com perda normal no drop. No PuTTY (<code class="font-mono-num text-sky-300">show pon power onu-rx</code>), os vizinhos da mesma CTO também estarão atenuados — acionar manutenção de rede externa.`;
-      } else {
-        wrap.className = 'rounded-lg bg-rose-950/70 border border-rose-500/60 p-2';
-        onuEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
-        diag.innerHTML = `<strong class="text-rose-300">Atenuação Individual no Drop / Casa do Cliente (CTO: ${cto.toFixed(1)} dBm → ONU: ${onuRx.toFixed(1)} dBm):</strong> O sinal na CTO está saudável, mas há perda excessiva de <strong>-${drop.toFixed(1)} dB</strong> até a ONU (fibra dobrada, conector sujo ou cordão danificado). Abrir <strong>O.S. de Visita Técnica</strong>.`;
-      }
-    }
-
-    function initScrollSpy() {
-      const chapters = Array.from(document.querySelectorAll('section[data-chapter]'));
-      const links = Array.from(document.querySelectorAll('#toc-nav a[data-toc]'));
-      if (!chapters.length || !links.length) return;
-
-      const setActive = (id) => {
-        links.forEach(a => a.classList.toggle('active', a.dataset.toc === id));
-      };
-
-      const observer = new IntersectionObserver((entries) => {
-        const visible = entries
-          .filter(e => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length) {
-          setActive(visible[0].target.dataset.chapter);
+        const notes = [];
+        if (ctoWeak) {
+          notes.push(`CTO em ${cto.toFixed(1)} dBm já está abaixo do ideal (-15 a -22 dBm)`);
         }
-      }, { rootMargin: '-10% 0px -65% 0px', threshold: 0.05 });
+        if (dropHigh) {
+          notes.push(`perda de -${drop.toFixed(1)} dB no drop está acima do ideal de 0,5 a 1,5 dB`);
+        }
+        const warnHtml = notes.length
+          ? ` <span class="text-amber-300">(Observação: embora a ONU ainda esteja dentro do limite, ${notes.join(' e ')}.)</span>`
+          : '';
+        diag.innerHTML = `<strong class="text-emerald-300">Sinal Óptico Dentro do Padrão (${onuRx.toFixed(1)} dBm):</strong> A CTO entrega <strong>${cto.toFixed(1)} dBm</strong> e o drop perde <strong>-${drop.toFixed(1)} dB</strong> até a residência.${warnHtml} Se houver relato de lentidão, analise o Wi-Fi (-50 vs -75 dBm).`;
+      } else {
+        const isAlert = onuRx >= -27.5;
+        const levelLabel = isAlert ? 'Alerta / Atenuado' : 'Crítico / Risco de LOS';
+        const titleColor = isAlert ? 'text-amber-300' : 'text-rose-300';
+        wrap.className = isAlert
+          ? 'rounded-lg bg-amber-950/70 border border-amber-500/60 p-2'
+          : 'rounded-lg bg-rose-950/70 border border-rose-500/60 p-2';
+        onuEl.className = `text-xs sm:text-sm font-extrabold ${titleColor}`;
 
-      chapters.forEach(sec => observer.observe(sec));
-      links.forEach(a => a.addEventListener('click', () => setActive(a.dataset.toc)));
+        if (ctoWeak && dropHigh) {
+          diag.innerHTML = `<strong class="${titleColor}">${levelLabel} — Falha Combinada (CTO Atenuada + Drop) (CTO: ${cto.toFixed(1)} dBm → ONU: ${onuRx.toFixed(1)} dBm):</strong> Além de o sinal já chegar abaixo do padrão na CTO do poste (&lt; -22 dBm), há perda excessiva (<strong>-${drop.toFixed(1)} dB</strong>) no drop até a residência. Validar ramal no PuTTY (<code class="font-mono-num text-sky-300">show pon power onu-rx</code>) e verificar também o drop/conectores do cliente.`;
+        } else if (ctoWeak) {
+          diag.innerHTML = `<strong class="${titleColor}">${levelLabel} — Atenuação Externa na CTO / Ramal (CTO: ${cto.toFixed(1)} dBm → ONU: ${onuRx.toFixed(1)} dBm):</strong> O sinal já chega abaixo do padrão na CTO do poste (&lt; -22 dBm), mesmo com perda normal no drop. No PuTTY (<code class="font-mono-num text-sky-300">show pon power onu-rx</code>), os vizinhos da mesma CTO também estarão atenuados — acionar manutenção de rede externa.`;
+        } else {
+          diag.innerHTML = `<strong class="${titleColor}">${levelLabel} — Atenuação Individual no Drop / Casa do Cliente (CTO: ${cto.toFixed(1)} dBm → ONU: ${onuRx.toFixed(1)} dBm):</strong> O sinal na CTO está saudável, mas há perda excessiva de <strong>-${drop.toFixed(1)} dB</strong> até a ONU (fibra dobrada, conector sujo ou cordão danificado). Abrir <strong>O.S. de Visita Técnica</strong>.`;
+        }
+      }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
       renderDbmSimulator();
       renderEirpCalculator();
       renderIspSimulator();
-      initScrollSpy();
 
       document.getElementById('rng-dbm').addEventListener('input', (e) => {
         state.simDbm = parseInt(e.target.value, 10);

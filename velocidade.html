@@ -4,93 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MANUAL-REDE-06 — Teste de Velocidade (SpeedTest): Medição e Auditoria | Amazonet</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-  <style>
-    * {
-      box-sizing: border-box;
-      -webkit-font-smoothing: antialiased;
-    }
-    html {
-      scroll-behavior: smooth;
-    }
-    html, body {
-      margin: 0;
-      padding: 0;
-      background-color: #02040a;
-      color: #e2e8f0;
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    }
-    body {
-      background-image:
-        radial-gradient(ellipse 65% 40% at 85% 0%, rgba(14, 165, 233, 0.16), transparent 70%),
-        radial-gradient(ellipse 55% 40% at 10% 100%, rgba(29, 78, 216, 0.16), transparent 70%);
-      min-height: 100vh;
-    }
-    .font-mono-code {
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-    .glass-box {
-      background: rgba(7, 16, 34, 0.86);
-      border: 1px solid rgba(56, 189, 248, 0.16);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-    }
-    .sub-box {
-      background: rgba(3, 9, 22, 0.78);
-      border: 1px solid rgba(148, 163, 184, 0.16);
-    }
-    .toc-link {
-      border-left: 2px solid transparent;
-      transition: all 0.15s ease;
-    }
-    .toc-link:hover {
-      background: rgba(14, 165, 233, 0.10);
-      color: #e0f2fe;
-    }
-    .toc-link.active {
-      background: rgba(14, 165, 233, 0.18);
-      border-left-color: #38bdf8;
-      color: #7dd3fc;
-      font-weight: 700;
-    }
-    .dark-input {
-      background-color: #040a18;
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      color: #f1f5f9;
-      border-radius: 0.5rem;
-    }
-    .dark-input:focus {
-      outline: none;
-      border-color: #38bdf8;
-      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
-    }
-    .dark-input option {
-      background-color: #061226;
-      color: #e2e8f0;
-    }
-    input[type="range"] {
-      accent-color: #38bdf8;
-    }
-    section[data-chapter] {
-      scroll-margin-top: 20px;
-    }
-    details summary {
-      cursor: pointer;
-      list-style: none;
-    }
-    details summary::-webkit-details-marker {
-      display: none;
-    }
-    details[open] summary .chev {
-      transform: rotate(180deg);
-    }
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: #02040a; }
-    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.48); }
-  </style>
+  <link rel="stylesheet" href="./shared/manual-common.css" />
 </head>
 <body class="p-3 sm:p-5">
   <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -129,7 +48,7 @@
     <main class="lg:col-span-9 space-y-6 pb-10">
 
       <!-- CAPA DO MANUAL -->
-      <header class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
+      <header id="top" class="glass-box rounded-2xl p-5 sm:p-6 space-y-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
             Manual Técnico • MANUAL-REDE-06
@@ -510,7 +429,7 @@
           <p class="max-w-2xl">
             <strong class="text-sky-300">Regra de ouro:</strong> auditar velocidade exige método — <strong class="text-white">cabo Gigabit</strong>, <strong class="text-white">1 aparelho isolado</strong>, <strong class="text-white">3 medições</strong> e leitura conjunta de <strong class="text-white">Download, Upload, Ping e Jitter</strong>.
           </p>
-          <a href="#cap-1" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
+          <a href="#top" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 shrink-0 transition">
             ↑ Voltar ao topo
           </a>
         </div>
@@ -522,6 +441,7 @@
   <!-- TOAST -->
   <div id="toast" class="hidden fixed bottom-4 right-4 bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
 
+  <script src="./shared/manual-common.js"></script>
   <script>
     const SPEED_MASK = `--- REGISTRO DE TESTE DE VELOCIDADE (SPEEDTEST) ---
 PLANO CONTRATADO: 
@@ -566,14 +486,6 @@ LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
       simDown: 540,
       simJitter: 4
     };
-
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      t.textContent = msg;
-      t.classList.remove('hidden');
-      clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
-    }
 
     function renderSpeedtestSimulator() {
       const plan = state.simPlan;
@@ -632,6 +544,13 @@ LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
           <p class="mt-1">Medição realizada via <strong>${med === 'wifi24' ? 'Wi-Fi 2,4 GHz / Quarto Distante' : 'Wi-Fi 5 GHz'}</strong>, sujeita a perdas por distância, paredes e limite de rádio do aparelho. <strong>Conduta:</strong> repetir a auditoria via <strong>cabo Ethernet Gigabit</strong> (meta ≥ <strong>${min80} Mbps</strong>) antes de abrir O.S. de lentidão.</p>
           ${jitterWarn}
         `;
+      } else if (pct >= 80 && jitter > 30) {
+        box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-amber-950/35 border-amber-500/50 text-amber-100';
+        box.innerHTML = `
+          <div class="font-extrabold uppercase text-amber-300">Velocidade OK (${down} Mbps = ${pct}%), mas Jitter Crítico (${jitter} ms &gt; 30 ms)</div>
+          <p class="mt-1">A taxa de download atingiu a meta operacional (<strong>≥ ${min80} Mbps</strong>), porém a oscilação de latência está crítica. <strong>Conduta:</strong> testar via cabo Ethernet isolado, encerrar uploads em 2º plano e auditar perda de pacotes/dBm óptico na OLT.</p>
+          ${jitterWarn}
+        `;
       } else if (pct >= 80) {
         box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-emerald-950/30 border-emerald-500/45 text-emerald-100';
         box.innerHTML = `
@@ -639,56 +558,27 @@ LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
           <p class="mt-1">Acima da meta operacional de 80% (<strong>≥ ${min80} Mbps</strong>). O link de fibra está entregando a velocidade esperada.</p>
           ${jitterWarn}
         `;
+      } else if (pct >= 40) {
+        box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-amber-950/30 border-amber-500/45 text-amber-100';
+        box.innerHTML = `
+          <div class="font-extrabold uppercase text-amber-300">Abaixo da meta média de 80% no cabo (${down} Mbps = ${pct}% | Meta: ${min80} Mbps)</div>
+          <p class="mt-1">Acima do piso instantâneo de 40% (${min40} Mbps), mas abaixo da meta média de 80%. <strong>Conduta:</strong> (1) confirmar 1 único aparelho e 0 downloads em 2º plano, (2) repetir 3 medições em servidor regional, (3) reiniciar ONU por 60s e checar dBm óptico na OLT.</p>
+          ${jitterWarn}
+        `;
       } else {
         box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-rose-950/35 border-rose-500/45 text-rose-100';
         box.innerHTML = `
-          <div class="font-extrabold uppercase text-rose-300">Abaixo da meta no cabo (${down} Mbps = ${pct}% de ${plan} Mega | Meta 80%: ${min80} Mbps)</div>
-          <p class="mt-1">Mesmo no cabo Ethernet ficou abaixo de 80% (piso instantâneo 40% = ${min40} Mbps). <strong>Conduta:</strong> (1) confirmar 1 único aparelho e 0 downloads em 2º plano, (2) reiniciar ONU por 60s, (3) checar dBm óptico na OLT e (4) abrir O.S. com os prints das 3 medições.</p>
+          <div class="font-extrabold uppercase text-rose-300">Crítico — Abaixo do piso mínimo instantâneo de 40% (${down} Mbps = ${pct}% | Piso: ${min40} Mbps)</div>
+          <p class="mt-1">Mesmo no cabo Ethernet ficou abaixo do piso mínimo instantâneo de 40% (meta 80% = ${min80} Mbps). <strong>Conduta:</strong> (1) confirmar 1 único aparelho e cabo Gigabit, (2) reiniciar ONU por 60s, (3) checar dBm óptico na OLT e (4) abrir O.S. com os prints das 3 medições.</p>
           ${jitterWarn}
         `;
       }
     }
 
-    function renderFaq() {
-      const wrap = document.getElementById('faq-container');
-      wrap.innerHTML = FAQ_LIST.map((item, idx) => `
-        <details ${idx === 0 ? 'open' : ''} class="sub-box rounded-xl overflow-hidden">
-          <summary class="px-4 py-3 flex items-center justify-between gap-3 font-bold text-slate-100 hover:bg-slate-800/40 transition">
-            <span>${item.q}</span>
-            <span class="chev text-sky-400 transition-transform shrink-0">▾</span>
-          </summary>
-          <div class="px-4 pb-3.5 pt-1 text-slate-300 leading-relaxed border-t border-slate-800/70">
-            ${item.a}
-          </div>
-        </details>
-      `).join('');
-    }
-
-    function initScrollSpy() {
-      const chapters = Array.from(document.querySelectorAll('section[data-chapter]'));
-      const links = Array.from(document.querySelectorAll('#toc-nav a[data-toc]'));
-      if (!chapters.length || !links.length) return;
-
-      const setActive = (id) => {
-        links.forEach(a => a.classList.toggle('active', a.dataset.toc === id));
-      };
-
-      const observer = new IntersectionObserver((entries) => {
-        const visible = entries
-          .filter(e => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length) setActive(visible[0].target.dataset.chapter);
-      }, { rootMargin: '-10% 0px -65% 0px', threshold: 0.05 });
-
-      chapters.forEach(sec => observer.observe(sec));
-      links.forEach(a => a.addEventListener('click', () => setActive(a.dataset.toc)));
-    }
-
     document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('speed-mask-box').textContent = SPEED_MASK;
       renderSpeedtestSimulator();
-      renderFaq();
-      initScrollSpy();
+      window.AMZManual.renderFaq('faq-container', FAQ_LIST);
 
       const selPlan = document.getElementById('sel-sim-plan');
       const selMed = document.getElementById('sel-sim-medium');
@@ -733,25 +623,10 @@ LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
       document.getElementById('btn-preset-wifi').addEventListener('click', () => syncAudit(600, 'wifi24', 75, 18));
 
       document.getElementById('btn-copy-checklist').addEventListener('click', () => {
-        const done = () => showToast('✓ Máscara de SpeedTest copiada para o protocolo!');
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(SPEED_MASK).then(done).catch(() => fallbackCopy(SPEED_MASK, done));
-        } else {
-          fallbackCopy(SPEED_MASK, done);
-        }
+        window.AMZManual.copyText(SPEED_MASK, () => {
+          window.AMZManual.showToast('✓ Máscara de SpeedTest copiada para o protocolo!');
+        });
       });
-
-      function fallbackCopy(text, cb) {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        try { document.execCommand('copy'); } catch (_) {}
-        document.body.removeChild(ta);
-        cb();
-      }
     });
   </script>
 </body>
