@@ -3,10 +3,12 @@ import { SHEETS, fetchSheetSmart, parseDate, cTxt, findHeaderIdx } from './share
 
 function parseNota(cell) {
   if (!cell) return null;
-  if (typeof cell.v === 'number' && cell.v >= 1 && cell.v <= 5) return Math.round(cell.v);
+  if (typeof cell.v === 'number') {
+    return (cell.v >= 1 && cell.v <= 5) ? Math.round(cell.v) : null;
+  }
   const txt = String(cell.f ?? cell.v ?? '').trim();
-  const m = txt.match(/[1-5]/);
-  return m ? Number(m[0]) : null;
+  const m = txt.match(/(?:^|[^\d])([1-5])(?:[.,]\d+)?(?:[^\d]|$)/);
+  return m ? Math.round(Number(m[1])) : null;
 }
 
 function notaBadge(nota) {
@@ -187,6 +189,7 @@ export function initTicketsAvaliados({ container }) {
   }
 
   async function load(force = false) {
+    const myReq = ++requestId;
     const startISO = inpStart.value;
     const endISO = inpEnd.value;
     const dateErr = validateDateRange(startISO, endISO);
@@ -198,7 +201,6 @@ export function initTicketsAvaliados({ container }) {
 
     state.startISO = startISO;
     state.endISO = endISO;
-    const myReq = ++requestId;
     bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando tickets avaliados (${dayBR(startISO)} a ${dayBR(endISO)})...</div>`;
 
     try {
@@ -209,7 +211,11 @@ export function initTicketsAvaliados({ container }) {
       const idxAgente = findHeaderIdx(cols, ['agente', 'atendente', 'analista', 'usuario', 'operador'], 0);
       const idxData = findHeaderIdx(cols, ['data', 'inicio', 'criacao', 'abertura'], 2);
       const idxNota = findHeaderIdx(cols, ['nota', 'avaliacao', 'estrela', 'csat'], 20);
-      const idxTicket = findHeaderIdx(cols, ['protocolo', 'ticket', 'chamado', 'codigo', 'id'], 1);
+      let idxTicket = findHeaderIdx(cols, ['protocolo', 'ticket', 'chamado', 'codigo'], -1);
+      if (idxTicket < 0) {
+        idxTicket = cols.findIndex(c => /\bid\b/.test(norm(c.label)));
+        if (idxTicket < 0) idxTicket = 1;
+      }
       const idxComent = findHeaderIdx(cols, ['comentario', 'observacao', 'feedback', 'justificativa', 'mensagem'], -1);
 
       const records = [];

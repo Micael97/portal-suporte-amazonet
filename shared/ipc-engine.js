@@ -254,9 +254,16 @@ export function computeIpcTele(tables, agents, rangeKeys, dayMode = 'periodo') {
     if (!keySet.has(toISO(parseDate(r.c?.[0])))) return;
     const st = findStat(cTxt(r, 1));
     if (!st) return;
-    st.avalTotal++;
-    const v = cNum(r, 2);
-    if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
+    let v = cNum(r, 2);
+    if (v === null) {
+      const m = cTxt(r, 2).match(/(?:^|[^\d])([1-5])(?:[.,]\d+)?(?:[^\d]|$)/);
+      if (m) v = parseFloat(m[1]);
+    }
+    if (v !== null && v >= 1 && v <= 5) {
+      st.avalTotal++;
+      st.notaS += v;
+      st.notaC++;
+    }
   });
 
   // LIG. TABULAÇÃO

@@ -17,6 +17,7 @@ import {
   parseMins,
   cTxt,
   cNum,
+  findColByLetter,
   findHeaderIdx,
   fetchAgentsBase,
   fetchSheetSmart,
@@ -42,19 +43,22 @@ const topN = (obj, n = 10) => Object.entries(obj)
   .sort((a, b) => b[1] - a[1])
   .slice(0, n);
 
-function allowRecord(agentName, rowLeader, sector, leaderFilter, agentsBase) {
-  if (norm(agentName) === 'bot service account') return false;
+function resolveAllowedAgent(agentName, rowLeader, sector, leaderFilter, agentsBase) {
+  if (norm(agentName) === 'bot service account') return null;
   const info = findAgentInfo(agentName, agentsBase);
-  if (sector !== 'todos' && (!info || !matchesSector(info.normFuncao || info.funcao, sector))) return false;
+  if (sector !== 'todos' && (!info || !matchesSector(info.normFuncao || info.funcao, sector))) return null;
   if (leaderFilter !== 'TODOS') {
     const eff = rowLeader || (info ? (info.normLider || info.lider) : '');
-    if (!matchesLeader(eff, leaderFilter)) return false;
+    if (!matchesLeader(eff, leaderFilter)) return null;
   }
-  return true;
+  return info ? info.nome : agentName;
 }
 
 function aggHubsoft(hubTable, keySet, sector, leaderFilter, agentsBase) {
   const cols = hubTable.cols || [];
+  const idxAg = findColByLetter(cols, 'A', 0);
+  const idxDt = findColByLetter(cols, 'H', 7);
+  const idxStatus = findColByLetter(cols, 'O', 14);
   const idxTipo = findHeaderIdx(cols, ['tipo', 'assunto', 'categoria']);
   const idxMotivo = findHeaderIdx(cols, ['motivo', 'fechamento', 'solucao']);
   const idxCidade = findHeaderIdx(cols, ['cidade', 'municipio', 'local']);
@@ -63,12 +67,12 @@ function aggHubsoft(hubTable, keySet, sector, leaderFilter, agentsBase) {
   let total = 0;
 
   (hubTable.rows || []).forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[7])))) return;
-    const ag = cTxt(r, 0);
-    if (!allowRecord(ag, '', sector, leaderFilter, agentsBase)) return;
+    if (!keySet.has(toISO(parseDate(r.c?.[idxDt])))) return;
+    const canonAg = resolveAllowedAgent(cTxt(r, idxAg), '', sector, leaderFilter, agentsBase);
+    if (canonAg === null) return;
     total++;
-    if (ag) agent[ag] = (agent[ag] || 0) + 1;
-    const st = cTxt(r, 14); if (st) status[st] = (status[st] || 0) + 1;
+    if (canonAg) agent[canonAg] = (agent[canonAg] || 0) + 1;
+    const st = cTxt(r, idxStatus); if (st) status[st] = (status[st] || 0) + 1;
     const tp = cTxt(r, idxTipo); if (tp) tipo[tp] = (tipo[tp] || 0) + 1;
     const mt = cTxt(r, idxMotivo); if (mt) motivo[mt] = (motivo[mt] || 0) + 1;
     const cd = cTxt(r, idxCidade); if (cd) cidade[cd] = (cidade[cd] || 0) + 1;
@@ -100,8 +104,8 @@ function buildChatDataset(tables, startISO, endISO, sector, leaderFilter, agents
     const dt = parseDate(r.c?.[1]);
     const dk = toISO(dt);
     if (!keySet.has(dk)) return;
-    const agent = cTxt(r, 0);
-    if (!allowRecord(agent, '', sector, leaderFilter, agentsBase)) return;
+    const agent = resolveAllowedAgent(cTxt(r, 0), '', sector, leaderFilter, agentsBase);
+    if (agent === null) return;
 
     const tab = cTxt(r, 3);
     const tmr = parseMins(r.c?.[5]);
@@ -124,11 +128,11 @@ function buildChatDataset(tables, startISO, endISO, sector, leaderFilter, agents
   let notaSum = 0, notaCnt = 0;
   notaRows.forEach(r => {
     if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
-    if (!allowRecord(cTxt(r, 0), '', sector, leaderFilter, agentsBase)) return;
+    if (resolveAllowedAgent(cTxt(r, 0), '', sector, leaderFilter, agentsBase) === null) return;
     let v = cNum(r, 2);
-    if (v === null) { const m = cTxt(r, 2).match(/[1-5]/); if (m) v = +m[0]; }
-    if (v > 0 && v <= 5) {
-      const rd = Math.round(v);
+    if (v === null) { const m = cTxt(r, 2).match(/(?:^|[^\d])([1-5])(?:[.,]\d+)?(?:[^\d]|$)/); if (m) v = +m[1]; }
+    if (v >= 1 && v <= 5) {
+      const rd = Math.max(1, Math.min(5, Math.round(v)));
       stars[rd === 1 ? '1 Estrela' : `${rd} Estrelas`]++;
       notaSum += v; notaCnt++;
     }
@@ -179,8 +183,8 @@ function buildTeleDataset(tables, startISO, endISO, leaderFilter, agentsBase, la
   recRows.forEach(r => {
     const dk = toISO(parseDate(r.c?.[0]));
     if (!keySet.has(dk)) return;
-    const ag = cTxt(r, 1);
-    if (!allowRecord(ag, cTxt(r, 2), 'todos', leaderFilter, agentsBase)) return;
+    const ag = resolveAllowedAgent(cTxt(r, 1), cTxt(r, 2), 'todos', leaderFilter, agentsBase);
+    if (ag === null) return;
     const qty = cNum(r, 3) ?? 0;
     if (qty > 0) { byDay[dk].rec += qty; totRec += qty; if (ag) byAgent[ag] = (byAgent[ag] || 0) + qty; }
     const tTot = parseMins(r.c?.[4]);
@@ -192,8 +196,8 @@ function buildTeleDataset(tables, startISO, endISO, leaderFilter, agentsBase, la
   efeRows.forEach(r => {
     const dk = toISO(parseDate(r.c?.[0]));
     if (!keySet.has(dk)) return;
-    const ag = cTxt(r, 1);
-    if (!allowRecord(ag, cTxt(r, 2), 'todos', leaderFilter, agentsBase)) return;
+    const ag = resolveAllowedAgent(cTxt(r, 1), cTxt(r, 2), 'todos', leaderFilter, agentsBase);
+    if (ag === null) return;
     const qty = cNum(r, 3) ?? 0;
     if (qty > 0) { byDay[dk].efe += qty; totEfe += qty; if (ag) byAgent[ag] = (byAgent[ag] || 0) + qty; }
   });
@@ -202,10 +206,11 @@ function buildTeleDataset(tables, startISO, endISO, leaderFilter, agentsBase, la
   let notaSum = 0, notaCnt = 0;
   notaRows.forEach(r => {
     if (!keySet.has(toISO(parseDate(r.c?.[0])))) return;
-    if (!allowRecord(cTxt(r, 1), cTxt(r, 2), 'todos', leaderFilter, agentsBase)) return;
-    const v = cNum(r, 3);
-    if (v > 0 && v <= 5) {
-      const rd = Math.round(v);
+    if (resolveAllowedAgent(cTxt(r, 1), cTxt(r, 2), 'todos', leaderFilter, agentsBase) === null) return;
+    let v = cNum(r, 3);
+    if (v === null) { const m = cTxt(r, 3).match(/(?:^|[^\d])([1-5])(?:[.,]\d+)?(?:[^\d]|$)/); if (m) v = +m[1]; }
+    if (v >= 1 && v <= 5) {
+      const rd = Math.max(1, Math.min(5, Math.round(v)));
       stars[rd === 1 ? '1 Estrela' : `${rd} Estrelas`]++;
       notaSum += v; notaCnt++;
     }
@@ -218,7 +223,7 @@ function buildTeleDataset(tables, startISO, endISO, leaderFilter, agentsBase, la
   const byTab = {};
   (tabTbl.rows || []).forEach(r => {
     if (!keySet.has(toISO(parseDate(r.c?.[tDateIdx])))) return;
-    if (tAgIdx >= 0 && !allowRecord(cTxt(r, tAgIdx), '', 'todos', leaderFilter, agentsBase)) return;
+    if (tAgIdx >= 0 && resolveAllowedAgent(cTxt(r, tAgIdx), '', 'todos', leaderFilter, agentsBase) === null) return;
     const lb = cTxt(r, tNameIdx);
     if (lb && !/^\d{2}\/\d{2}\/\d{4}/.test(lb)) byTab[lb] = (byTab[lb] || 0) + 1;
   });
@@ -523,6 +528,7 @@ export function initRelatorio(container) {
     alertEl.classList.add('hidden');
 
     // Snapshot imutável dos parâmetros da requisição (evita race condition e cache corrompido)
+    const myReq = ++requestId;
     const reqSector = activeSector;
     const reqLeader = activeLeader;
     const reqStart = startISO;
@@ -536,7 +542,6 @@ export function initRelatorio(container) {
       return;
     }
 
-    const myReq = ++requestId;
     const cKey = `${CACHE_PREFIX}${reqSector}_${reqLeader}_${reqStart}_${reqEnd}`;
     const cached = !force ? readCache(cKey, CACHE_TTL_MS) : null;
     if (cached) {
@@ -548,17 +553,30 @@ export function initRelatorio(container) {
     }
 
     try {
+      const warns = [];
       let agentsBase = cachedAgentsBase;
+      let agentsFailed = false;
       if (!agentsBase || !agentsBase.length || force) {
         try {
           agentsBase = await fetchAgentsBase(force);
           cachedAgentsBase = agentsBase;
-        } catch {
-          // Não persiste array vazio no cache para permitir nova tentativa
+        } catch (err) {
+          agentsFailed = true;
+          warns.push(`AGENTES BASE: ${err.message}`);
           agentsBase = [];
         }
       }
       if (disposed || myReq !== requestId) return;
+
+      if (agentsFailed && reqSector !== 'todos') {
+        alertEl.className = 'rounded-xl border border-amber-700 bg-amber-950/40 text-amber-200 px-4 py-3 text-xs';
+        alertEl.innerHTML = `<strong>Atenção na leitura:</strong> ${esc(warns.join(' | '))}`;
+        alertEl.classList.remove('hidden');
+        if (!cached) {
+          bodyEl.innerHTML = `<div class="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-xs text-rose-200"><strong>Não foi possível carregar a base de agentes.</strong> Tente clicar em "Atualizar".</div>`;
+        }
+        return;
+      }
 
       const isTele = reqSector === 'teleoperadores';
       const jobs = isTele
@@ -578,7 +596,7 @@ export function initRelatorio(container) {
       const tables = {};
       const lastDates = [];
       const diagLines = [`<div><strong class="text-emerald-300">AGENTES BASE:</strong> ${agentsBase.length} agentes</div>`];
-      const warns = [];
+      let jobFailCount = 0;
 
       await Promise.all(jobs.map(async job => {
         try {
@@ -587,6 +605,7 @@ export function initRelatorio(container) {
           lastDates.push({ label: job.label, lastDateISO: res.meta.lastDateISO, invalidDates: res.meta.invalidDates });
           diagLines.push(`<div><strong class="text-blue-300">${esc(res.meta.sheetName)}:</strong> ${res.meta.rows} linhas • Última data: ${dayBR(res.meta.lastDateISO)} • Modo: ${res.meta.filteredServer ? 'Servidor' : 'Local'}</div>`);
         } catch (e) {
+          jobFailCount++;
           warns.push(`${job.s}: ${e.message}`);
           tables[job.k] = { cols: [], rows: [] };
           lastDates.push({ label: job.label, lastDateISO: '' });
@@ -597,6 +616,14 @@ export function initRelatorio(container) {
       if (disposed || myReq !== requestId) return;
 
       diagEl.innerHTML = `<p class="font-bold text-white mb-1">Status da Planilha (${dayBR(reqStart)} a ${dayBR(reqEnd)})</p>${diagLines.join('')}`;
+
+      if (cached && jobFailCount === jobs.length) {
+        alertEl.className = 'rounded-xl border border-amber-700 bg-amber-950/40 text-amber-200 px-4 py-3 text-xs';
+        alertEl.innerHTML = `<strong>Exibindo dados em cache (falha ao atualizar):</strong> ${esc(warns.join(' | '))}`;
+        alertEl.classList.remove('hidden');
+        return;
+      }
+
       const ds = isTele
         ? buildTeleDataset(tables, reqStart, reqEnd, reqLeader, agentsBase, lastDates)
         : buildChatDataset(tables, reqStart, reqEnd, reqSector, reqLeader, agentsBase, lastDates);
@@ -627,10 +654,12 @@ export function initRelatorio(container) {
     const b = e.target.closest('.rel-pre-btn');
     if (!b) return;
     activePreset = b.dataset.preset;
-    if (activePreset === 'diario') { startISO = yesterdayISO; endISO = yesterdayISO; }
-    else if (activePreset === 'semanal') { startISO = addDaysISO(yesterdayISO, -6); endISO = yesterdayISO; }
-    else if (activePreset === 'mensal') { startISO = addDaysISO(yesterdayISO, -30); endISO = yesterdayISO; }
-    else if (activePreset === 'mes_atual') { startISO = `${todayISO.slice(0, 7)}-01`; endISO = todayISO; }
+    const nowToday = toISO(new Date());
+    const nowYesterday = addDaysISO(nowToday, -1);
+    if (activePreset === 'diario') { startISO = nowYesterday; endISO = nowYesterday; }
+    else if (activePreset === 'semanal') { startISO = addDaysISO(nowYesterday, -6); endISO = nowYesterday; }
+    else if (activePreset === 'mensal') { startISO = addDaysISO(nowYesterday, -30); endISO = nowYesterday; }
+    else if (activePreset === 'mes_atual') { startISO = `${nowToday.slice(0, 7)}-01`; endISO = nowToday; }
     inpStart.value = startISO; inpEnd.value = endISO; load(false);
   });
   container.querySelector('#rel-apply-dates').addEventListener('click', () => { activePreset = 'custom'; startISO = inpStart.value; endISO = inpEnd.value; load(false); });

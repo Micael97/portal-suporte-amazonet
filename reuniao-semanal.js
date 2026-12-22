@@ -422,6 +422,14 @@ export function initReuniaoSemanal({
       muralFormSlot.appendChild(taskFormEl);
     }
 
+    const toEpochMs = (v) => {
+      if (!v) return 0;
+      if (typeof v?.toMillis === 'function') return v.toMillis();
+      if (typeof v?.toDate === 'function') return v.toDate().getTime() || 0;
+      const t = Date.parse(v);
+      return Number.isNaN(t) ? 0 : t;
+    };
+
     const sortByDonePrioDate = (a, b) => {
       const doneA = getStatusKey(a.status) === 'concluido' ? 1 : 0;
       const doneB = getStatusKey(b.status) === 'concluido' ? 1 : 0;
@@ -429,7 +437,7 @@ export function initReuniaoSemanal({
       const wA = PRIORITY_META[getPriorityKey(a.priority)].weight;
       const wB = PRIORITY_META[getPriorityKey(b.priority)].weight;
       if (wA !== wB) return wA - wB;
-      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+      return toEpochMs(b.createdAt) - toEpochMs(a.createdAt);
     };
 
     const topics = state.items.filter(i => {
@@ -549,7 +557,7 @@ export function initReuniaoSemanal({
       const nextStatus = col.dataset.kanbanCol;
       if (!id || !nextStatus) return;
       const item = state.items.find(x => x.id === id);
-      if (!item || getStatusKey(item.status) === nextStatus) return;
+      if (!item || item.type !== 'tarefa' || getStatusKey(item.status) === nextStatus) return;
       try {
         await updateDoc(doc(db, 'reuniao_semanal', id), {
           status: nextStatus,
@@ -562,14 +570,20 @@ export function initReuniaoSemanal({
     });
   });
 
+  let savingTopic = false;
   rootEl.querySelector('#rs-topic-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (savingTopic) return;
+    const form = e.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
     const titleEl = rootEl.querySelector('#rs-topic-title');
     const notesEl = rootEl.querySelector('#rs-topic-notes');
     const prioEl = rootEl.querySelector('#rs-topic-priority');
     const title = titleEl.value.trim();
     if (!title) return;
 
+    savingTopic = true;
+    if (submitBtn) submitBtn.disabled = true;
     const id = `top_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     try {
       await setDoc(doc(db, 'reuniao_semanal', id), {
@@ -588,11 +602,17 @@ export function initReuniaoSemanal({
       feedbackEl.classList.add('hidden');
     } catch (err) {
       showFeedback('err', `Erro ao salvar tópico: ${err.message}`);
+    } finally {
+      savingTopic = false;
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 
+  let savingTask = false;
   taskFormEl.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (savingTask) return;
+    const submitBtn = taskFormEl.querySelector('button[type="submit"]');
     const titleEl = taskFormEl.querySelector('#rs-task-title');
     const descEl = taskFormEl.querySelector('#rs-task-desc');
     const prioEl = taskFormEl.querySelector('#rs-task-priority');
@@ -604,6 +624,8 @@ export function initReuniaoSemanal({
       return;
     }
 
+    savingTask = true;
+    if (submitBtn) submitBtn.disabled = true;
     const id = `tar_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     try {
       await setDoc(doc(db, 'reuniao_semanal', id), {
@@ -628,6 +650,9 @@ export function initReuniaoSemanal({
       feedbackEl.classList.add('hidden');
     } catch (err) {
       showFeedback('err', `Erro ao salvar tarefa: ${err.message}`);
+    } finally {
+      savingTask = false;
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 
@@ -690,7 +715,8 @@ export function initReuniaoSemanal({
     const cycleBtn = e.target.closest('.rs-cycle-task');
     if (cycleBtn) {
       const id = cycleBtn.dataset.cycleTask;
-      const cur = getStatusKey(cycleBtn.dataset.curStatus);
+      const item = state.items.find(x => x.id === id);
+      const cur = getStatusKey(item ? item.status : cycleBtn.dataset.curStatus);
       const next = cur === 'pendente' ? 'em_andamento' : (cur === 'em_andamento' ? 'concluido' : 'pendente');
       try {
         await updateDoc(doc(db, 'reuniao_semanal', id), {
@@ -719,14 +745,51 @@ export function initReuniaoSemanal({
 
   if (db) {
     unsub = onSnapshot(collection(db, 'reuniao_semanal'), (snap) => {
-      state.items = snap.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
-      // Preserva edição inline em andamento para não apagar texto digitado em tempo real
+      state.items = snap.docs.map(d => ({ ...(d.data() || {}), id: d.id }));
+      // Captura rascunho de edição inline antes de re-renderizar para não congelar o mural nem perder o texto digitado
+      let savedDraft = null;
       if (state.editingTaskId && state.items.some(i => i.id === state.editingTaskId)) {
-        refreshOwnerFilterOptions();
-        return;
+        const eid = state.editingTaskId;
+        const descEl = document.getElementById(`rs-edit-desc-${eid}`);
+        const prioEl = document.getElementById(`rs-edit-prio-${eid}`);
+        const dueEl = document.getElementById(`rs-edit-due-${eid}`);
+        const activeId = document.activeElement?.id || '';
+        const selStart = typeof document.activeElement?.selectionStart === 'number' ? document.activeElement.selectionStart : null;
+        const selEnd = typeof document.activeElement?.selectionEnd === 'number' ? document.activeElement.selectionEnd : null;
+        if (descEl || prioEl || dueEl) {
+          savedDraft = {
+            eid,
+            desc: descEl ? descEl.value : null,
+            prio: prioEl ? prioEl.value : null,
+            due: dueEl ? dueEl.value : null,
+            activeId,
+            selStart,
+            selEnd
+          };
+        }
+      } else {
+        state.editingTaskId = null;
       }
-      state.editingTaskId = null;
+
       render();
+
+      if (savedDraft) {
+        const descEl = document.getElementById(`rs-edit-desc-${savedDraft.eid}`);
+        const prioEl = document.getElementById(`rs-edit-prio-${savedDraft.eid}`);
+        const dueEl = document.getElementById(`rs-edit-due-${savedDraft.eid}`);
+        if (descEl && savedDraft.desc !== null) descEl.value = savedDraft.desc;
+        if (prioEl && savedDraft.prio !== null) prioEl.value = savedDraft.prio;
+        if (dueEl && savedDraft.due !== null) dueEl.value = savedDraft.due;
+        if (savedDraft.activeId) {
+          const focusEl = document.getElementById(savedDraft.activeId);
+          if (focusEl) {
+            focusEl.focus();
+            if (savedDraft.selStart !== null && typeof focusEl.setSelectionRange === 'function') {
+              try { focusEl.setSelectionRange(savedDraft.selStart, savedDraft.selEnd); } catch (_) {}
+            }
+          }
+        }
+      }
     }, (err) => {
       showFeedback('warn', `Sem permissão de leitura em "reuniao_semanal" no Firestore: ${err.message}`);
     });

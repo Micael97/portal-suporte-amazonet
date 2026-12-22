@@ -55,14 +55,23 @@ export function parseDate(cell) {
     if (g) return new Date(+g[1], +g[2], +g[3], +(g[4] || 0), +(g[5] || 0), +(g[6] || 0));
   }
   const txt = String(cell.f || cell.v || '').trim();
-  const br = txt.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  const br = txt.match(/(?:^|\D)(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(?!\d)(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (br) {
+    const day = +br[1];
+    const month = +br[2];
     const year = br[3].length === 2 ? 2000 + +br[3] : +br[3];
-    return new Date(year, +br[2] - 1, +br[1], +(br[4] || 0), +(br[5] || 0), +(br[6] || 0));
+    const dt = new Date(year, month - 1, day, +(br[4] || 0), +(br[5] || 0), +(br[6] || 0));
+    if (dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day) return dt;
+    return null;
   }
-  const iso = txt.match(/(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  const iso = txt.match(/(?:^|\D)(\d{4})-(\d{2})-(\d{2})(?!\d)(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (iso) {
-    return new Date(+iso[1], +iso[2] - 1, +iso[3], +(iso[4] || 0), +(iso[5] || 0), +(iso[6] || 0));
+    const year = +iso[1];
+    const month = +iso[2];
+    const day = +iso[3];
+    const dt = new Date(year, month - 1, day, +(iso[4] || 0), +(iso[5] || 0), +(iso[6] || 0));
+    if (dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day) return dt;
+    return null;
   }
   return null;
 }
@@ -72,14 +81,29 @@ export function parseMins(cell) {
   if (Array.isArray(cell.v) && cell.v.length >= 2) {
     return (+cell.v[0] || 0) * 60 + (+cell.v[1] || 0) + (+cell.v[2] || 0) / 60;
   }
+  // Checa cell.f (ex.: "26:30:00") antes do Date(...) de 1899 do GViz para preservar durações >= 24h
+  const fmtTxt = String(cell.f || '').trim();
+  const fHms = fmtTxt.match(/^(\d+):(\d{2}):(\d{2})$/);
+  if (fHms) return +fHms[1] * 60 + +fHms[2] + (+fHms[3] / 60);
+  const fHm = fmtTxt.match(/^(\d+):(\d{2})$/);
+  if (fHm) return +fHm[1] * 60 + +fHm[2];
+
   if (typeof cell.v === 'string') {
-    const g = cell.v.match(/Date\(\d+,\d+,\d+,(\d+),(\d+),(\d+)\)/);
-    if (g) return +g[1] * 60 + +g[2] + +g[3] / 60;
+    const g = cell.v.match(/Date\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)/);
+    if (g) {
+      const y = +g[1], mo = +g[2], d = +g[3], h = +g[4], mi = +g[5], s = +g[6];
+      let extraDays = 0;
+      if (y <= 1900) {
+        const diffDays = Math.round((Date.UTC(y, mo, d) - Date.UTC(1899, 11, 30)) / 86400000);
+        if (diffDays > 0) extraDays = diffDays;
+      }
+      return extraDays * 1440 + h * 60 + mi + s / 60;
+    }
   }
   const txt = String(cell.f || cell.v || '').trim();
-  const hms = txt.match(/^(\d{1,3}):(\d{2}):(\d{2})$/);
+  const hms = txt.match(/^(\d+):(\d{2}):(\d{2})$/);
   if (hms) return +hms[1] * 60 + +hms[2] + (+hms[3] / 60);
-  const hm = txt.match(/^(\d{1,2}):(\d{2})$/);
+  const hm = txt.match(/^(\d+):(\d{2})$/);
   if (hm) return +hm[1] * 60 + +hm[2];
   const n = typeof cell.v === 'number' ? cell.v : parseFloat(txt.replace(',', '.'));
   return (!Number.isNaN(n) && n > 0) ? (n < 1 ? n * 1440 : n) : null;
@@ -93,8 +117,20 @@ export const cNum = (r, i) => {
   if (typeof v === 'number') return v;
   const raw = String(r.c[i].f ?? v ?? '').trim();
   if (!raw) return null;
-  const n = parseFloat(raw.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, ''));
+  let cleaned = raw.replace(/[^\d.,-]/g, '');
+  if (!cleaned) return null;
+  if (cleaned.includes(',')) {
+    cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+    cleaned = cleaned.replace(/\./g, '');
+  }
+  const n = parseFloat(cleaned);
   return Number.isNaN(n) ? null : n;
+};
+
+export const findColByLetter = (cols, letter, fallback = -1) => {
+  const idx = (cols || []).findIndex(c => String(c.id || '').toUpperCase() === String(letter || '').toUpperCase());
+  return idx >= 0 ? idx : fallback;
 };
 
 export const findHeaderIdx = (cols, kws, fallback = -1) => {
@@ -211,7 +247,7 @@ export async function fetchSheetSmart(
 
   // Fallback somente se a consulta filtrada retornou 0 linhas e o servidor não confirmou datas recentes (planilha mista texto/data)
   if (filteredServer && !table.rows.length && (!serverMaxISO || serverMaxISO < startISO)) {
-    const fb = await fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${selectCols} limit 15000`)}${bust}`);
+    const fb = await fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${selectCols}`)}${bust}`);
     if (fb.rows.length) {
       table = fb;
       filteredServer = false;
@@ -238,7 +274,7 @@ function nameTokens(normName) {
   return normName.split(' ').filter(t => t && !STOP_WORDS.has(t));
 }
 
-// Matching estrito por tokens completos (evita colisão entre nomes parciais como "Lucas" ou "da")
+// Matching estrito por tokens completos (evita colisão entre nomes parciais como "Lucas" ou nomes do meio conflitantes)
 export function matchAgentName(rawName, targetNorm) {
   const a = norm(rawName);
   const b = norm(targetNorm);
@@ -249,7 +285,6 @@ export function matchAgentName(rawName, targetNorm) {
   const tb = nameTokens(b);
   if (!ta.length || !tb.length) return false;
 
-  // Se algum lado tem apenas 1 palavra, exige correspondência exata ou primeiro nome idêntico com >= 4 letras quando o outro lado só tem 1 palavra
   if (ta.length === 1 || tb.length === 1) {
     return ta.length === 1 && tb.length === 1 && ta[0] === tb[0];
   }
@@ -260,8 +295,11 @@ export function matchAgentName(rawName, targetNorm) {
   // Todos os tokens significativos do nome mais curto existem no nome completo (ex.: "Micael Sousa" -> "Micael Alexander Brito Sousa")
   if (shorter.every(t => longerSet.has(t))) return true;
 
-  // Primeiro e último nome idênticos
-  return ta[0] === tb[0] && ta[ta.length - 1] === tb[tb.length - 1];
+  // Primeiro e último nome idênticos somente quando ao menos um lado tem apenas 2 tokens (evita colisão de nomes do meio distintos)
+  if (ta.length === 2 || tb.length === 2) {
+    return ta[0] === tb[0] && ta[ta.length - 1] === tb[tb.length - 1];
+  }
+  return false;
 }
 
 // Busca o melhor agente sem ambiguidade (exato -> tokens completos -> único primeiro nome se 1 palavra)
@@ -336,8 +374,8 @@ export function matchesSector(funcaoText, selectedSector) {
   if (!selectedSector || selectedSector === 'todos') return true;
   const f = norm(funcaoText);
   if (!f) return false;
-  if (selectedSector === 'helpdesk') return f.includes('helpdesk') || f.includes('chat') || f.includes('suporte');
   if (selectedSector === 'teleoperadores') return f.includes('teleoperador') || f.includes('ligac');
+  if (selectedSector === 'helpdesk') return !f.includes('teleoperador') && (f.includes('helpdesk') || f.includes('chat') || f.includes('suporte'));
   if (selectedSector === 'sucesso_cliente') return f.includes('sucesso') || f.includes('cs') || f.includes('relacionamento');
   return true;
 }

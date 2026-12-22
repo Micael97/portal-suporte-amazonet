@@ -5,7 +5,9 @@ import {
   setDoc,
   updateDoc,
   deleteField,
-  arrayUnion
+  arrayUnion,
+  arrayRemove,
+  runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { esc, norm, fmtDateTimeBR } from './shared/utils.js';
 import {
@@ -27,6 +29,7 @@ import {
   buildMonthDays,
   getWeekRanges,
   gridUsesExplicitE,
+  gridHasAnyData,
   evaluateFemaleSundayViolations
 } from './shared/escala-data.js';
 import {
@@ -590,8 +593,9 @@ export function initEscalaHelpdesk({
     if (sess.holderUid === myUid) return 'holder';
     const invitedList = Array.isArray(sess.invited) ? sess.invited : [];
     const invitedUids = Array.isArray(sess.invitedUids) ? sess.invitedUids : [];
+    const optedOutUids = Array.isArray(sess.optedOutUids) ? sess.optedOutUids : [];
     const explicitlyInvited = invitedUids.includes(myUid) || invitedList.some(i => i.uid === myUid);
-    if (sess.inviteAllLeaders || explicitlyInvited) return 'coeditor';
+    if (explicitlyInvited || (sess.inviteAllLeaders && !optedOutUids.includes(myUid))) return 'coeditor';
     return 'observer';
   }
 
@@ -826,6 +830,7 @@ export function initEscalaHelpdesk({
       lastHeartbeat: Date.now(),
       invited: [],
       invitedUids: [],
+      optedOutUids: [],
       inviteAllLeaders: false,
       requests: [],
       lastAction: actionMsg,
@@ -906,6 +911,7 @@ export function initEscalaHelpdesk({
       await updateDoc(getDocRef(), {
         'editSession.invited': invited,
         'editSession.invitedUids': invited.map(i => i.uid),
+        'editSession.optedOutUids': arrayUnion(myUid),
         [`observers.${myObsKey}`]: deleteField()
       });
       showFeedback('ok', 'Você saiu da coedição.');
@@ -941,6 +947,7 @@ export function initEscalaHelpdesk({
       await updateDoc(getDocRef(), {
         'editSession.invited': invited,
         'editSession.invitedUids': invited.map(i => i.uid),
+        'editSession.optedOutUids': arrayRemove(targetUid),
         'editSession.requests': requests,
         'editSession.lastAction': `${myName} convidou ${targetName} para editar junto.`,
         'editSession.lastActionAt': new Date().toISOString()
@@ -972,6 +979,7 @@ export function initEscalaHelpdesk({
     try {
       await updateDoc(getDocRef(), {
         'editSession.inviteAllLeaders': nextVal,
+        'editSession.optedOutUids': [],
         'editSession.lastAction': nextVal
           ? `${myName} liberou a coedição para os gestores autorizados deste setor.`
           : `${myName} fechou a coedição aberta.`,
@@ -1024,28 +1032,43 @@ export function initEscalaHelpdesk({
       summary: actionText
     };
 
-    const payload = {
-      [`draftGrid.${staffId}.${dayKey}`]: nextCode ? nextCode : deleteField(),
-      hasPendingDraft: true,
-      'editSession.lastAction': `${myName} alterou ${actionText}`,
-      'editSession.lastActionBy': myName,
-      'editSession.lastActionAt': nowISO,
-      'editSession.lastCell': { staffId, dayKey },
-      pendingHistory: arrayUnion(logEntry),
-      updatedAt: nowISO
-    };
-
-    // Apenas o titular da trava renova o heartbeat da sessão (evita manter trava de titular offline viva via coeditor)
-    if (getMyRoleInSession() === 'holder') {
-      payload['editSession.lastHeartbeat'] = Date.now();
-    }
-
+    const docRef = getDocRef();
     try {
       setStatusText('Sincronizando...');
-      await updateDoc(getDocRef(), payload);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(docRef);
+        const liveData = snap.exists() ? (snap.data() || {}) : null;
+        const liveSess = liveData?.editSession;
+        if (!liveData || !liveSess?.active || !liveData.draftGrid) {
+          throw new Error('A sessão de edição foi encerrada ou publicada por outro líder.');
+        }
+        const liveInvited = Array.isArray(liveSess.invited) ? liveSess.invited : [];
+        const liveInvitedUids = Array.isArray(liveSess.invitedUids) ? liveSess.invitedUids : [];
+        const liveOptedOut = Array.isArray(liveSess.optedOutUids) ? liveSess.optedOutUids : [];
+        const isLiveHolder = liveSess.holderUid === myUid;
+        const isLiveCoeditor = liveInvitedUids.includes(myUid) || liveInvited.some(i => i.uid === myUid) || (liveSess.inviteAllLeaders && !liveOptedOut.includes(myUid));
+        if (!isLiveHolder && !isLiveCoeditor) {
+          throw new Error('Sua permissão de coedição foi revogada pelo titular da sessão.');
+        }
+
+        const payload = {
+          [`draftGrid.${staffId}.${dayKey}`]: nextCode ? nextCode : deleteField(),
+          hasPendingDraft: true,
+          'editSession.lastAction': `${myName} alterou ${actionText}`,
+          'editSession.lastActionBy': myName,
+          'editSession.lastActionAt': nowISO,
+          'editSession.lastCell': { staffId, dayKey },
+          pendingHistory: arrayUnion(logEntry),
+          updatedAt: nowISO
+        };
+        if (isLiveHolder) {
+          payload['editSession.lastHeartbeat'] = Date.now();
+        }
+        tx.update(docRef, payload);
+      });
       setStatusText('Rascunho salvo ✓', 1500);
     } catch (err) {
-      // Reverte estado otimista em caso de falha na gravação
+      // Reverte estado otimista em caso de falha na gravação ou sessão encerrada
       state.draftGrid = prevDraftSnapshot;
       state.hasPendingDraft = prevHasPending;
       render();
@@ -1055,10 +1078,10 @@ export function initEscalaHelpdesk({
   }
 
   async function saveBulkDraft(newGrid, summaryText) {
-    if (!db || !canManageSector()) return;
+    if (!db || !canManageSector()) return false;
     if (isSessionAlive() && !canIEditNow()) {
       showFeedback('warn', `${state.editSession.holderName} está editando esta escala. ${isCreator ? 'Clique em "Sobrescrever e Assumir" antes de importar.' : 'Aguarde ou solicite convite.'}`);
-      return;
+      return false;
     }
 
     const nowISO = new Date().toISOString();
@@ -1075,46 +1098,55 @@ export function initEscalaHelpdesk({
       summary: summaryText
     };
 
-    const existingInvited = Array.isArray(state.editSession?.invited) ? state.editSession.invited : [];
-    const sessionPayload = isSessionAlive()
-      ? {
-          ...state.editSession,
-          invited: existingInvited,
-          invitedUids: existingInvited.map(i => i.uid),
-          lastHeartbeat: state.editSession.holderUid === myUid ? Date.now() : state.editSession.lastHeartbeat,
-          lastAction: `${myName}: ${summaryText}`,
-          lastActionBy: myName,
-          lastActionAt: nowISO,
-          lastCell: null
-        }
-      : {
-          active: true,
-          holderUid: myUid,
-          holderName: myName,
-          startedAt: nowISO,
-          lastHeartbeat: Date.now(),
-          invited: [],
-          invitedUids: [],
-          inviteAllLeaders: false,
-          requests: [],
-          lastAction: `${myName}: ${summaryText}`,
-          lastActionBy: myName,
-          lastActionAt: nowISO,
-          lastCell: null
-        };
+    const aliveSession = isSessionAlive();
+    const newSessionPayload = {
+      active: true,
+      holderUid: myUid,
+      holderName: myName,
+      startedAt: nowISO,
+      lastHeartbeat: Date.now(),
+      invited: [],
+      invitedUids: [],
+      optedOutUids: [],
+      inviteAllLeaders: false,
+      requests: [],
+      lastAction: `${myName}: ${summaryText}`,
+      lastActionBy: myName,
+      lastActionAt: nowISO,
+      lastCell: null
+    };
 
     try {
       setStatusText('Salvando rascunho...');
       if (state.docExists) {
-        await updateDoc(getDocRef(), {
-          monthKey: state.monthKey,
-          sector: state.sector,
-          draftGrid: cloneObj(newGrid),
-          hasPendingDraft: true,
-          editSession: sessionPayload,
-          pendingHistory: arrayUnion(logEntry),
-          updatedAt: nowISO
-        });
+        if (aliveSession) {
+          const updatePayload = {
+            monthKey: state.monthKey,
+            sector: state.sector,
+            draftGrid: cloneObj(newGrid),
+            hasPendingDraft: true,
+            'editSession.lastAction': `${myName}: ${summaryText}`,
+            'editSession.lastActionBy': myName,
+            'editSession.lastActionAt': nowISO,
+            'editSession.lastCell': null,
+            pendingHistory: arrayUnion(logEntry),
+            updatedAt: nowISO
+          };
+          if (state.editSession?.holderUid === myUid) {
+            updatePayload['editSession.lastHeartbeat'] = Date.now();
+          }
+          await updateDoc(getDocRef(), updatePayload);
+        } else {
+          await updateDoc(getDocRef(), {
+            monthKey: state.monthKey,
+            sector: state.sector,
+            draftGrid: cloneObj(newGrid),
+            hasPendingDraft: true,
+            editSession: newSessionPayload,
+            pendingHistory: arrayUnion(logEntry),
+            updatedAt: nowISO
+          });
+        }
       } else {
         await setDoc(getDocRef(), {
           monthKey: state.monthKey,
@@ -1122,18 +1154,20 @@ export function initEscalaHelpdesk({
           grid: cloneObj(state.officialGrid),
           draftGrid: cloneObj(newGrid),
           hasPendingDraft: true,
-          editSession: sessionPayload,
+          editSession: newSessionPayload,
           pendingHistory: [logEntry],
           history: [],
           updatedAt: nowISO
         });
         state.docExists = true;
       }
-      if (sessionPayload.holderUid === myUid) startHeartbeat(getDocKey());
+      if (!aliveSession || state.editSession?.holderUid === myUid) startHeartbeat(getDocKey());
       setStatusText('Rascunho pronto p/ aprovação ✓', 2500);
+      return true;
     } catch (err) {
       showFeedback('err', `Erro ao salvar rascunho: ${err.message}`);
       setStatusText('');
+      return false;
     }
   }
 
@@ -2086,11 +2120,12 @@ export function initEscalaHelpdesk({
     if (blockedOp) {
       container.querySelector('#esc-day-stats').textContent = 'Em Produção';
     } else {
+      const useImplicitE = !hasExplicitE && gridHasAnyData(activeGrid);
       let work = 0, off = 0, empty = 0;
       sectorCfg.staff.forEach(p => {
         const c = (activeGrid[p.id] || {})[dObj.key] || '';
         if (c === 'F' || c === 'FE' || c === 'FER') off++;
-        else if (c === 'E' || c === 'HE' || !hasExplicitE) work++;
+        else if (c === 'E' || c === 'HE' || useImplicitE) work++;
         else empty++;
       });
       container.querySelector('#esc-day-stats').textContent = empty > 0
@@ -2108,6 +2143,7 @@ export function initEscalaHelpdesk({
     const sectorCfg = getSectorCfg();
     const activeGrid = getDisplayedGrid();
     const hasExplicitE = gridUsesExplicitE(activeGrid);
+    const useImplicitE = !hasExplicitE && gridHasAnyData(activeGrid);
     const dObj = buildMonthDays(monthCfg).find(d => d.key === dayKey);
     if (!dObj) return;
 
@@ -2116,7 +2152,7 @@ export function initEscalaHelpdesk({
       const code = (activeGrid[p.id] || {})[dayKey] || '';
       const item = { ...p, code, hours: SHIFT_HOURS[p.turno] || '' };
       if (code === 'F' || code === 'FE' || code === 'FER') off.push(item);
-      else if (code === 'E' || code === 'HE' || !hasExplicitE) working.push(item);
+      else if (code === 'E' || code === 'HE' || useImplicitE) working.push(item);
       else emptyList.push(item);
     });
 
@@ -2158,6 +2194,7 @@ export function initEscalaHelpdesk({
     const sectorCfg = getSectorCfg();
     const activeGrid = getDisplayedGrid();
     const hasExplicitE = gridUsesExplicitE(activeGrid);
+    const useImplicitE = !hasExplicitE && gridHasAnyData(activeGrid);
     const person = sectorCfg.staff.find(p => p.id === staffId);
     if (!person) return;
 
@@ -2169,9 +2206,9 @@ export function initEscalaHelpdesk({
       if (byCode[c]) byCode[c].push(`${d.d}/${d.m}`);
     });
 
-    const workedDays = hasExplicitE
-      ? (byCode.E.length + byCode.HE.length)
-      : (days.length - byCode.F.length - byCode.FE.length - byCode.FER.length);
+    const workedDays = useImplicitE
+      ? (days.length - byCode.F.length - byCode.FE.length - byCode.FER.length)
+      : (byCode.E.length + byCode.HE.length);
 
     const { violatedStaff } = evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, state.neighborGrids);
     const pViolations = violatedStaff[person.id] || [];
@@ -2353,6 +2390,7 @@ export function initEscalaHelpdesk({
 
     const targetCell = state.hoveredCell || state.focusedCell;
     if (!targetCell) return;
+    if (!getVisibleDays().some(d => d.key === targetCell.dayKey)) return;
 
     e.preventDefault();
     state.focusedCell = { staffId: targetCell.staffId, dayKey: targetCell.dayKey };
@@ -2402,6 +2440,8 @@ export function initEscalaHelpdesk({
 
   periodSelect.addEventListener('change', (e) => {
     state.periodFilter = e.target.value;
+    state.focusedCell = null;
+    state.hoveredCell = null;
     render();
   });
 
@@ -2496,8 +2536,10 @@ export function initEscalaHelpdesk({
           const parsed = JSON.parse(await file.text());
           const rawGrid = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.grid) ? parsed.grid : parsed;
           const newGrid = fillImportedGridWithE(rawGrid, sectorCfg.staff, monthCfg, baseGrid);
-          await saveBulkDraft(newGrid, `Importou arquivo JSON "${file.name}" (células vazias preenchidas com E)`);
-          showFeedback('ok', `Arquivo JSON "${file.name}" carregado no rascunho. Clique em "Aprovar e Publicar" para salvar.`);
+          const saved = await saveBulkDraft(newGrid, `Importou arquivo JSON "${file.name}" (células vazias preenchidas com E)`);
+          if (saved) {
+            showFeedback('ok', `Arquivo JSON "${file.name}" carregado no rascunho. Clique em "Aprovar e Publicar" para salvar.`);
+          }
           return;
         }
 
@@ -2514,8 +2556,10 @@ export function initEscalaHelpdesk({
 
         const { grid, matchedStaff, dayRangeLabel } = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg, baseGrid);
         const rangeInfo = dayRangeLabel ? ` • ${dayRangeLabel}` : '';
-        await saveBulkDraft(grid, `Importou "${file.name}" (${matchedStaff} colaboradores de ${sectorCfg.label}${rangeInfo})`);
-        showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}). Clique em "Aprovar e Publicar" para salvar.`);
+        const saved = await saveBulkDraft(grid, `Importou "${file.name}" (${matchedStaff} colaboradores de ${sectorCfg.label}${rangeInfo})`);
+        if (saved) {
+          showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}). Clique em "Aprovar e Publicar" para salvar.`);
+        }
       } catch (err) {
         console.error('Erro no upload da escala:', err);
         showFeedback('err', `Falha ao importar "${file.name}": ${err.message}`);
@@ -2528,7 +2572,7 @@ export function initEscalaHelpdesk({
   modalEl.addEventListener('click', (e) => { if (e.target === modalEl) modalEl.classList.add('hidden'); });
 
   clockCheckTimer = setInterval(() => {
-    if (canManageSector() && state.editSession?.active) {
+    if (isLeader && state.editSession?.active) {
       renderCollabBar();
     } else if (!isLeader && lastOpBlockedState !== isOperatorBlocked()) {
       render();

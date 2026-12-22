@@ -111,7 +111,7 @@ function normalizeScheduleItem(raw, fallbackDef, fallbackId) {
   return {
     id: String(d.id || fallbackId || makeId('esp')),
     active: d.active !== undefined ? Boolean(d.active) : Boolean(fallbackDef.active),
-    sectorTitle: String(d.sectorTitle || fallbackDef.sectorTitle),
+    sectorTitle: String(d.sectorTitle ?? fallbackDef.sectorTitle),
     title: String(d.title || fallbackDef.title),
     description: String(d.description ?? fallbackDef.description),
     helpdeskRows: Array.isArray(d.helpdeskRows)
@@ -136,9 +136,9 @@ function normalizeScheduleItem(raw, fallbackDef, fallbackId) {
           hidden: Boolean(r.hidden)
         }))
       : clone(fallbackDef.teleRows),
-    sigLeftTitle: String(d.sigLeftTitle || fallbackDef.sigLeftTitle),
+    sigLeftTitle: String(d.sigLeftTitle ?? fallbackDef.sigLeftTitle),
     sigLeftSub: String(d.sigLeftSub ?? fallbackDef.sigLeftSub),
-    sigRightTitle: String(d.sigRightTitle || fallbackDef.sigRightTitle),
+    sigRightTitle: String(d.sigRightTitle ?? fallbackDef.sigRightTitle),
     sigRightSub: String(d.sigRightSub ?? fallbackDef.sigRightSub),
     updatedAt: String(d.updatedAt || ''),
     updatedBy: String(d.updatedBy || '')
@@ -705,7 +705,7 @@ export function initEscalasEspeciais({
       } else {
         const remoteCur = state.schedules.find(s => s.id === state.draft?.id);
         if (remoteCur && state.draft) state.draft.active = Boolean(remoteCur.active);
-        renderSchedulesBar();
+        render({ skipEditor: true });
       }
     }, (err) => {
       showFeedback('warn', `Aviso Firestore: ${err.message}`);
@@ -884,7 +884,7 @@ export function initEscalasEspeciais({
     editorBox.classList.remove('hidden');
   }
 
-  function render() {
+  function render({ skipEditor = false } = {}) {
     const canManage = canManageSector();
     const cfg = DOC_SECTORS[state.sector];
     const cur = getSelectedSchedule();
@@ -943,7 +943,7 @@ export function initEscalasEspeciais({
       metaBarEl.innerHTML = `<span>Escala Especial — <strong>${esc(cfg.label)}</strong></span><span>Aguardando liberação da liderança</span>`;
     }
 
-    renderEditor();
+    if (!skipEditor) renderEditor();
 
     if (!cur || (!isLeader && !isVisibleToAgents)) {
       docPreviewEl.innerHTML = `

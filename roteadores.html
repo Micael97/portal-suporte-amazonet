@@ -637,6 +637,12 @@
             <h3 class="text-xs font-bold text-slate-700 border-b border-slate-200 pb-1">MAC Address Filtering</h3>
             <form onsubmit="addMac(event)" class="space-y-2">
               <table class="fw-table">
+                <tr><th>Enable MAC Filter</th><td>
+                  <label class="inline-flex items-center gap-1.5 text-xs text-slate-700">
+                    <input id="f-macEnabled" type="checkbox" ${st.macEnabled ? 'checked' : ''} onchange="toggleMacEnabled(this.checked)" />
+                    ${st.macEnabled ? 'Enabled' : 'Disabled'}
+                  </label>
+                </td></tr>
                 <tr><th>Filter Mode</th><td>
                   <select id="f-macMode" class="fw-input" onchange="setMacMode(this.value)">
                     <option value="Blacklist" ${st.macMode === 'Blacklist' ? 'selected' : ''}>Blacklist (Deny)</option>
@@ -673,7 +679,7 @@
               </table>
               <div class="flex items-center justify-between">
                 <label class="text-xs text-slate-700 flex items-center gap-1.5">
-                  <input type="checkbox" ${st.dmzEnabled ? 'checked' : ''} onchange="toggleDmz()" /> Enable DMZ (${esc(st.dmzIp)})
+                  <input type="checkbox" ${st.dmzEnabled ? 'checked' : ''} onchange="toggleDmz(this)" /> Enable DMZ (${esc(st.dmzIp)})
                 </label>
                 <button type="submit" class="px-4 py-1.5 rounded text-xs font-semibold ${btnCls}">Add Rule</button>
               </div>
@@ -757,12 +763,12 @@
             </div>
             <div class="p-4 space-y-3 text-xs text-slate-700">
               <div>
-                <label class="block font-semibold mb-1">Username</label>
-                <input type="text" value="${esc(dev.user)}" class="fw-input font-mono-code" />
+                <label class="block font-semibold mb-1" for="f-loginUser">Username</label>
+                <input id="f-loginUser" type="text" value="${esc(dev.user)}" class="fw-input font-mono-code" />
               </div>
               <div>
-                <label class="block font-semibold mb-1">Password</label>
-                <input type="text" value="${esc(st.adminPass)}" class="fw-input font-mono-code" />
+                <label class="block font-semibold mb-1" for="f-loginPass">Password</label>
+                <input id="f-loginPass" type="text" value="${esc(st.adminPass)}" class="fw-input font-mono-code" />
               </div>
               <button type="submit" class="w-full py-2 rounded font-semibold text-xs ${btnCls}">Login</button>
             </div>
@@ -986,6 +992,18 @@
       }).join('');
     }
 
+    function syncMacClientBlocks(st) {
+      const macSet = new Set((st.macList || []).map(m => m.toUpperCase()));
+      st.clients.forEach(c => {
+        const inList = macSet.has(c.mac.toUpperCase());
+        if (!st.macEnabled) {
+          c.blocked = false;
+        } else {
+          c.blocked = st.macMode === 'Whitelist' ? !inList : inList;
+        }
+      });
+    }
+
     // Handlers globais do simulador
     window.navPage = (p, blockId) => {
       appState.page = p;
@@ -994,7 +1012,22 @@
       renderSimulator();
     };
     window.toggleLogin = () => { appState.loginView = !appState.loginView; renderSimulator(); };
-    window.doLogin = (e) => { e.preventDefault(); appState.loginView = false; appState.page = 'home'; appState.blockId = 'home'; renderSimulator(); notify('Login autenticado.'); };
+    window.doLogin = (e) => {
+      e.preventDefault();
+      const dev = getDev();
+      const st = getDevState(dev);
+      const userVal = (document.getElementById('f-loginUser')?.value || '').trim();
+      const passVal = document.getElementById('f-loginPass')?.value || '';
+      if (userVal !== dev.user || passVal !== st.adminPass) {
+        notify('Erro: Usuário ou senha inválidos para este equipamento.');
+        return;
+      }
+      appState.loginView = false;
+      appState.page = 'home';
+      appState.blockId = 'home';
+      renderSimulator();
+      notify('Login autenticado.');
+    };
     window.setOptical = (rx, tx, stateTxt) => {
       const st = getDevState(getDev());
       st.rxDbm = rx; st.txDbm = tx; st.ponState = stateTxt;
@@ -1004,15 +1037,38 @@
       const st = getDevState(getDev());
       const c = st.clients[idx];
       if (!c) return;
-      c.blocked = !c.blocked;
-      if (c.blocked && !st.macList.includes(c.mac)) st.macList.unshift(c.mac);
-      if (!c.blocked) st.macList = st.macList.filter(m => m !== c.mac);
+      const macUpper = c.mac.toUpperCase();
+      const wantBlocked = !c.blocked;
+      st.macEnabled = true;
+      if (st.macMode === 'Whitelist') {
+        if (wantBlocked) {
+          st.macList = st.macList.filter(m => m.toUpperCase() !== macUpper);
+        } else if (!st.macList.some(m => m.toUpperCase() === macUpper)) {
+          st.macList.unshift(macUpper);
+        }
+      } else {
+        if (wantBlocked && !st.macList.some(m => m.toUpperCase() === macUpper)) {
+          st.macList.unshift(macUpper);
+        } else if (!wantBlocked) {
+          st.macList = st.macList.filter(m => m.toUpperCase() !== macUpper);
+        }
+      }
+      syncMacClientBlocks(st);
       renderSimulator();
-      notify(c.blocked ? `MAC ${c.mac} bloqueado.` : `MAC ${c.mac} liberado.`);
+      notify(c.blocked ? `MAC ${c.mac} bloqueado (${st.macMode}).` : `MAC ${c.mac} liberado (${st.macMode}).`);
+    };
+    window.toggleMacEnabled = (checked) => {
+      const st = getDevState(getDev());
+      st.macEnabled = Boolean(checked);
+      syncMacClientBlocks(st);
+      renderSimulator();
+      notify(st.macEnabled ? `Filtro MAC ativado (${st.macMode}).` : 'Filtro MAC desativado.');
     };
     window.setMacMode = (mode) => {
       const st = getDevState(getDev());
       st.macMode = mode;
+      syncMacClientBlocks(st);
+      renderSimulator();
       notify(`Modo de filtro MAC alterado para ${mode}.`);
     };
     window.addMac = (e) => {
@@ -1020,21 +1076,22 @@
       const st = getDevState(getDev());
       st.macMode = document.getElementById('f-macMode').value;
       const val = document.getElementById('f-newMac').value.trim().toUpperCase();
-      if (val && !st.macList.includes(val)) {
-        st.macList.unshift(val);
-        if (st.macMode === 'Blacklist') {
-          st.clients.forEach(c => { if (c.mac.toUpperCase() === val) c.blocked = true; });
-        }
+      if (!val) {
+        notify('Informe um endereço MAC válido.');
+        return;
       }
+      st.macEnabled = true;
+      if (!st.macList.some(m => m.toUpperCase() === val)) {
+        st.macList.unshift(val);
+      }
+      syncMacClientBlocks(st);
       renderSimulator();
-      notify('Filtro MAC atualizado.');
+      notify(`Filtro MAC atualizado (${st.macMode}).`);
     };
     window.delMac = (idx) => {
       const st = getDevState(getDev());
-      const [removed] = st.macList.splice(idx, 1);
-      if (removed) {
-        st.clients.forEach(c => { if (c.mac.toUpperCase() === removed.toUpperCase()) c.blocked = false; });
-      }
+      st.macList.splice(idx, 1);
+      syncMacClientBlocks(st);
       renderSimulator();
       notify('MAC removido da lista.');
     };
@@ -1052,7 +1109,11 @@
       notify('Regra de porta adicionada.');
     };
     window.delPort = (idx) => { getDevState(getDev()).portRules.splice(idx, 1); renderSimulator(); };
-    window.toggleDmz = () => { const st = getDevState(getDev()); st.dmzEnabled = !st.dmzEnabled; renderSimulator(); };
+    window.toggleDmz = (checkboxEl) => {
+      const st = getDevState(getDev());
+      st.dmzEnabled = checkboxEl ? Boolean(checkboxEl.checked) : !st.dmzEnabled;
+      notify(st.dmzEnabled ? `DMZ ativado para ${st.dmzIp}.` : 'DMZ desativado.');
+    };
     window.runPing = (e) => {
       e.preventDefault();
       const st = getDevState(getDev());

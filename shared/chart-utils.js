@@ -9,24 +9,28 @@ export function ensureChartJS() {
   if (chartJsPromise) return chartJsPromise;
 
   chartJsPromise = new Promise((resolve, reject) => {
+    const onFail = (el) => {
+      try { el?.remove(); } catch (_) {}
+      chartJsPromise = null;
+      reject(new Error('Falha ao carregar Chart.js.'));
+    };
+    const onLoad = (el) => {
+      if (window.Chart) resolve(window.Chart);
+      else onFail(el);
+    };
+
     const existing = document.querySelector('script[data-amz-chartjs]');
     if (existing) {
-      existing.addEventListener('load', () => resolve(window.Chart), { once: true });
-      existing.addEventListener('error', () => {
-        chartJsPromise = null;
-        reject(new Error('Falha ao carregar Chart.js.'));
-      }, { once: true });
+      existing.addEventListener('load', () => onLoad(existing), { once: true });
+      existing.addEventListener('error', () => onFail(existing), { once: true });
       return;
     }
 
     const s = document.createElement('script');
     s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js';
     s.dataset.amzChartjs = '1';
-    s.onload = () => resolve(window.Chart);
-    s.onerror = () => {
-      chartJsPromise = null;
-      reject(new Error('Falha ao carregar Chart.js.'));
-    };
+    s.onload = () => onLoad(s);
+    s.onerror = () => onFail(s);
     document.head.appendChild(s);
   });
 

@@ -258,6 +258,10 @@ export function gridUsesExplicitE(grid) {
   return Object.values(grid || {}).some(row => Object.values(row || {}).includes('E'));
 }
 
+export function gridHasAnyData(grid) {
+  return Object.values(grid || {}).some(row => Object.values(row || {}).some(v => Boolean(String(v || '').trim())));
+}
+
 export function evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, neighborGrids) {
   const prevInfo = getAdjacentMonthInfo(monthCfg.year, monthCfg.month, -1);
   const nextInfo = getAdjacentMonthInfo(monthCfg.year, monthCfg.month, +1);
@@ -275,13 +279,15 @@ export function evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, 
   const collectWorkedSundays = (gridObj, staffId, y, m, startD, endD, isCurrentMonth) => {
     const pSched = (gridObj && gridObj[staffId]) || {};
     const usesExplicitE = gridUsesExplicitE(gridObj);
-    const hasStaffData = Object.keys(pSched).length > 0;
+    // Só trata células vazias como 'E' implícito em escalas legadas preenchidas (>= 4 registros do colaborador sem nenhum 'E' no setor)
+    const filledKeysCount = Object.values(pSched).filter(v => Boolean(String(v || '').trim())).length;
+    const isLegacyImplicit = !usesExplicitE && filledKeysCount >= 4;
     const list = [];
     for (let d = startD; d <= endD; d++) {
       if (new Date(y, m, d).getDay() !== 0) continue;
       const dk = String(d).padStart(2, '0');
       const code = pSched[dk] || '';
-      const workedAsE = code === 'E' || (!code && hasStaffData && !usesExplicitE);
+      const workedAsE = code === 'E' || (!code && isLegacyImplicit);
       if (workedAsE) {
         list.push({
           dayKey: dk,

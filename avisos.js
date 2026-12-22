@@ -177,6 +177,13 @@ export function initAvisos({ db, container, isLeader }) {
   if (isLeader && formEl) {
     formEl.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const titulo = container.querySelector('#aviso-titulo').value.trim();
+      const mensagem = container.querySelector('#aviso-msg').value.trim();
+      if (!titulo || !mensagem) {
+        alert('Preencha o título e a mensagem do aviso.');
+        return;
+      }
+
       submitBtn.disabled = true;
       submitBtn.textContent = 'Publicando...';
 
@@ -189,9 +196,9 @@ export function initAvisos({ db, container, isLeader }) {
         }
 
         await addDoc(collection(db, 'avisos'), {
-          titulo: container.querySelector('#aviso-titulo').value.trim(),
+          titulo,
           categoria: container.querySelector('#aviso-categoria').value,
-          mensagem: container.querySelector('#aviso-msg').value.trim(),
+          mensagem,
           imagemBase64,
           ativo: true,
           createdAt: serverTimestamp()

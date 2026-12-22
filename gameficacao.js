@@ -17,7 +17,8 @@ import {
   cTxt,
   fetchGvizTable,
   fetchAgentsBase,
-  matchAgentName
+  matchAgentName,
+  matchesSector
 } from './shared/sheets-api.js';
 import {
   fetchIpcHelpdeskTables,
@@ -56,9 +57,9 @@ function extractYearFromMonthLabel(mesLabel) {
 function normalizeImageUrl(rawUrl) {
   const url = String(rawUrl || '').trim();
   if (!/^https?:\/\//i.test(url)) return '';
-  const driveFile = url.match(/drive\.google\.com\/file\/d\/([^/]+)/i);
+  const driveFile = url.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i);
   if (driveFile) return `https://lh3.googleusercontent.com/d/${driveFile[1]}`;
-  const driveId = url.match(/drive\.google\.com\/(?:open|uc)\?.*id=([^&]+)/i);
+  const driveId = url.match(/drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([^&#]+)/i);
   if (driveId) return `https://lh3.googleusercontent.com/d/${driveId[1]}`;
   return url;
 }
@@ -93,12 +94,13 @@ async function loadPhotosMap(force = false) {
         if (key.length >= 3 && !key.includes('foto') && !key.includes('link')) map[key] = imgUrl;
       });
     });
+    memoryPhotos = map;
+    writeCache(PHOTOS_CACHE_KEY, map);
+    return map;
   } catch (err) {
     console.warn('Erro ao ler FOTOS AGENTES:', err);
+    return memoryPhotos || map;
   }
-  memoryPhotos = map;
-  writeCache(PHOTOS_CACHE_KEY, map);
-  return map;
 }
 
 let memoryPodiumHistory = null;
@@ -125,11 +127,12 @@ async function fetchPodiumHistory(force = false) {
         third: cTxt(r, 4)
       });
     });
+    memoryPodiumHistory = list;
+    return list;
   } catch (err) {
     console.warn('Aba HISTORICO PODIO ainda não disponível:', err.message);
+    return memoryPodiumHistory || list;
   }
-  memoryPodiumHistory = list;
-  return list;
 }
 
 function countAgentTrophies(agentName, sectorId, historyList, targetYear) {
@@ -142,7 +145,9 @@ function countAgentTrophies(agentName, sectorId, historyList, targetYear) {
     if (row.sector !== sectorId) continue;
     if (yearStr) {
       const mesStr = String(row.mes || '');
-      const matchesYear = row.year === yearStr || mesStr.includes(yearSuffix) || mesStr.includes(yearStr);
+      const matchesYear = row.year
+        ? row.year === yearStr
+        : (mesStr.includes(yearSuffix) || mesStr.includes(yearStr));
       if (!matchesYear) continue;
     }
     if (row.first && matchAgentName(row.first, target)) gold++;
@@ -326,6 +331,7 @@ function renderChampionsHistoryView(podiumHistory, photosMap, histSector, histYe
       tallyList.push(entry);
     } else if (clean.length > entry.nome.length) {
       entry.nome = clean;
+      entry.normNome = norm(clean);
     }
     entry[type]++;
   };
@@ -537,6 +543,7 @@ export function initGameficacao(arg) {
             <input id="gamef-end" type="date" value="${state.endISO}" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
             <button id="gamef-consultar" type="button" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Consultar</button>
           </div>
+          <button id="gamef-refresh-champs" type="button" class="hidden px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Atualizar Histórico</button>
         </div>
 
         <div id="gamef-months" class="flex flex-wrap items-center gap-1.5">
@@ -553,6 +560,7 @@ export function initGameficacao(arg) {
 
   const bodyEl = container.querySelector('#gamef-body');
   const dateControlsEl = container.querySelector('#gamef-date-controls');
+  const refreshChampsBtn = container.querySelector('#gamef-refresh-champs');
   const monthsBarEl = container.querySelector('#gamef-months');
   const inpStart = container.querySelector('#gamef-start');
   const inpEnd = container.querySelector('#gamef-end');
@@ -585,6 +593,7 @@ export function initGameficacao(arg) {
   function syncButtons() {
     const isChamp = state.panel === 'campeoes';
     dateControlsEl.classList.toggle('hidden', isChamp);
+    refreshChampsBtn.classList.toggle('hidden', !isChamp);
     monthsBarEl.classList.toggle('hidden', isChamp);
 
     container.querySelectorAll('.gamef-tab-btn').forEach(b => {
@@ -602,6 +611,7 @@ export function initGameficacao(arg) {
   }
 
   async function load(force = false) {
+    const myReq = ++requestId;
     const targetPanel = state.panel;
     const reqStart = inpStart.value;
     const reqEnd = inpEnd.value;
@@ -617,7 +627,6 @@ export function initGameficacao(arg) {
       state.endISO = reqEnd;
     }
 
-    const myReq = ++requestId;
     const panelCfg = PANELS.find(p => p.id === targetPanel) || PANELS[0];
     bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando ${esc(panelCfg.label)}...</div>`;
 
@@ -646,13 +655,13 @@ export function initGameficacao(arg) {
       let metricCols = [];
 
       if (targetPanel === 'helpdesk') {
-        const hdAgents = agents.filter(a => a.normFuncao.includes('helpdesk'));
+        const hdAgents = agents.filter(a => matchesSector(a.normFuncao || a.funcao, 'helpdesk'));
         const { tables } = await fetchIpcHelpdeskTables(reqStart, reqEnd, force);
         if (disposed || myReq !== requestId) return;
         items = formatRankingRows(computeIpcHelpdesk(tables, hdAgents, rangeKeys, 'periodo'), 'helpdesk');
         metricCols = ['Chats', 'TMR', 'TMA', 'Nota', 'Hubsoft'];
       } else {
-        const tpAgents = agents.filter(a => a.normFuncao.includes('teleoperador'));
+        const tpAgents = agents.filter(a => matchesSector(a.normFuncao || a.funcao, 'teleoperadores'));
         const { tables } = await fetchIpcTeleTables(reqStart, reqEnd, force);
         if (disposed || myReq !== requestId) return;
         items = formatRankingRows(computeIpcTele(tables, tpAgents, rangeKeys, 'periodo'), 'teleoperadores');
@@ -689,15 +698,20 @@ export function initGameficacao(arg) {
     if (!b) return;
     const mObj = yearMonths.find(m => m.key === b.dataset.mkey);
     if (!mObj) return;
+    const nowYesterday = addDaysISO(toISO(new Date()), -1);
     state.activeMonth = mObj.key;
     inpStart.value = mObj.start;
     // Garante que meses futuros não gerem intervalo invertido (start > end)
-    inpEnd.value = (mObj.start <= yesterdayISO && mObj.end > yesterdayISO) ? yesterdayISO : mObj.end;
+    inpEnd.value = (mObj.start <= nowYesterday && mObj.end > nowYesterday) ? nowYesterday : mObj.end;
     load(false);
   });
 
   container.querySelector('#gamef-consultar').addEventListener('click', () => {
     state.activeMonth = '';
+    load(true);
+  });
+
+  refreshChampsBtn.addEventListener('click', () => {
     load(true);
   });
 

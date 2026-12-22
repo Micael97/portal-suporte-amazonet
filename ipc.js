@@ -11,6 +11,7 @@ import {
 import {
   fetchAgentsBase,
   matchesLeader,
+  matchesSector,
   matchLoggedOperator,
   renderLastDatesBar
 } from './shared/sheets-api.js';
@@ -374,6 +375,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
   }
 
   async function load(force = false) {
+    const myReq = ++requestId;
     const startISO = inpStart.value;
     const endISO = inpEnd.value;
     const dateErr = validateDateRange(startISO, endISO);
@@ -383,7 +385,6 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
       return;
     }
 
-    const myReq = ++requestId;
     state.startISO = startISO;
     state.endISO = endISO;
     if (selLider) state.lideranca = selLider.value;
@@ -399,7 +400,7 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
 
       if (!isLeader && !state.autoDetectedSector) {
         const [self] = matchLoggedOperator(agentsBase, userName, userEmail);
-        if (self && self.normFuncao.includes('teleoperador')) state.panel = 'teleoperador';
+        if (self && matchesSector(self.normFuncao || self.funcao, 'teleoperadores')) state.panel = 'teleoperador';
         state.autoDetectedSector = true;
       }
 
@@ -418,10 +419,10 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
           : 'ipc-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
       });
 
-      const fnKey = targetPanel === 'helpdesk' ? 'helpdesk' : 'teleoperador';
+      const sectorKey = targetPanel === 'helpdesk' ? 'helpdesk' : 'teleoperadores';
       const effLeader = state.equipe !== 'TODAS' ? state.equipe : state.lideranca;
 
-      let targetAgents = agentsBase.filter(a => a.normFuncao.includes(fnKey));
+      let targetAgents = agentsBase.filter(a => matchesSector(a.normFuncao || a.funcao, sectorKey));
       if (isLeader) {
         targetAgents = targetAgents.filter(a => matchesLeader(a.normLider, effLeader));
       } else {

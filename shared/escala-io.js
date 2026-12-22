@@ -1,7 +1,7 @@
 // Importação (XLSX/CSV/TSV/JSON) e exportação CSV para a Escala Mensal
 
 import { norm } from './utils.js';
-import { DOW_LETTERS, MONTH_FULL, buildMonthDays, gridUsesExplicitE } from './escala-data.js';
+import { DOW_LETTERS, MONTH_FULL, buildMonthDays, gridUsesExplicitE, gridHasAnyData } from './escala-data.js';
 
 let xlsxPromise = null;
 
@@ -10,24 +10,28 @@ export function ensureXLSX() {
   if (xlsxPromise) return xlsxPromise;
 
   xlsxPromise = new Promise((resolve, reject) => {
+    const onFail = (el) => {
+      try { el?.remove(); } catch (_) {}
+      xlsxPromise = null;
+      reject(new Error('Falha ao carregar leitor de Excel (SheetJS).'));
+    };
+    const onLoad = (el) => {
+      if (window.XLSX) resolve(window.XLSX);
+      else onFail(el);
+    };
+
     const existing = document.querySelector('script[data-amz-xlsx]');
     if (existing) {
-      existing.addEventListener('load', () => resolve(window.XLSX), { once: true });
-      existing.addEventListener('error', () => {
-        xlsxPromise = null;
-        reject(new Error('Falha ao carregar leitor de Excel (SheetJS).'));
-      }, { once: true });
+      existing.addEventListener('load', () => onLoad(existing), { once: true });
+      existing.addEventListener('error', () => onFail(existing), { once: true });
       return;
     }
 
     const s = document.createElement('script');
     s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.full.min.js';
     s.dataset.amzXlsx = '1';
-    s.onload = () => resolve(window.XLSX);
-    s.onerror = () => {
-      xlsxPromise = null;
-      reject(new Error('Falha ao carregar leitor de Excel (SheetJS).'));
-    };
+    s.onload = () => onLoad(s);
+    s.onerror = () => onFail(s);
     document.head.appendChild(s);
   });
 
@@ -35,8 +39,9 @@ export function ensureXLSX() {
 }
 
 export function parseDelimitedText(text) {
+  const src = String(text ?? '');
   // Analisa as 5 primeiras linhas não vazias para detectar o delimitador com precisão (mesmo quando a linha 1 é um título)
-  const sampleLines = String(text || '').split(/\r?\n/).filter(l => l.trim()).slice(0, 5);
+  const sampleLines = src.split(/\r?\n/).filter(l => l.trim()).slice(0, 5);
   const sample = sampleLines.join('\n');
   const semiCount = (sample.match(/;/g) || []).length;
   const commaCount = (sample.match(/,/g) || []).length;
@@ -48,8 +53,8 @@ export function parseDelimitedText(text) {
 
   const rows = [];
   let row = [], field = '', inQuotes = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i], next = text[i + 1];
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i], next = src[i + 1];
     if (inQuotes) {
       if (ch === '"' && next === '"') { field += '"'; i++; }
       else if (ch === '"') inQuotes = false;
@@ -286,6 +291,7 @@ export function mapRowsToSchedule(rows, staffList, monthCfg, baseGrid = null) {
           mergedGrid[person.id][dk] = 'FER';
           vacRemain--;
         } else {
+          mergedGrid[person.id][dk] = 'E';
           vacRemain = 0;
         }
       } else {
@@ -314,6 +320,7 @@ function csvCell(val) {
 export function buildScheduleCSV(sectorCfg, monthCfg, grid) {
   const days = buildMonthDays(monthCfg);
   const hasExplicitE = gridUsesExplicitE(grid);
+  const useImplicitE = !hasExplicitE && gridHasAnyData(grid);
 
   const header1 = [];
   const header2 = [];
@@ -334,7 +341,7 @@ export function buildScheduleCSV(sectorCfg, monthCfg, grid) {
 
     days.forEach(d => {
       const raw = pSched[d.key] || '';
-      const exportVal = (!raw && !hasExplicitE) ? 'E' : raw;
+      const exportVal = (!raw && useImplicitE) ? 'E' : raw;
       row.push(exportVal);
     });
 

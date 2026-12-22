@@ -15,7 +15,7 @@ export const norm = (str) => String(str ?? '')
   .replace(/\s+/g, ' ')
   .trim();
 
-export const toISO = (dt) => dt
+export const toISO = (dt) => (dt instanceof Date && !Number.isNaN(dt.getTime()))
   ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
   : '';
 
@@ -51,6 +51,10 @@ export function validateDateRange(startISO, endISO) {
     return 'Formato de data inválido.';
   }
   if (startISO > endISO) return 'A data inicial não pode ser maior que a data final.';
+  const [sy, sm, sd] = startISO.split('-').map(Number);
+  const [ey, em, ed] = endISO.split('-').map(Number);
+  const diffDays = Math.round((Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd)) / 86400000) + 1;
+  if (diffDays > 366) return 'O período máximo de consulta é de 366 dias.';
   return null;
 }
 

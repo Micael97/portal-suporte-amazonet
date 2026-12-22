@@ -56,8 +56,14 @@ export function initJornadaTrabalho({
     filterTurno: 'todos',
     filterFuncao: 'todas',
     editMode: false,
+    saving: false,
     draft: null
   };
+
+  const DEFAULT_FUNCOES = ['Helpdesk', 'Ligação', 'Líder', 'Supervisor'];
+  const DEFAULT_TURNOS = ['Madrugada', 'Manhã', 'Inter', 'Tarde', 'Noite', 'Comercial'];
+  let lastFuncaoSig = '';
+  let lastTurnoSig = '';
 
   container.innerHTML = `
     <div class="space-y-3 w-full max-w-full">
@@ -74,19 +80,11 @@ export function initJornadaTrabalho({
               class="w-44 sm:w-52 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500" />
             <select id="jt-filter-funcao" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
               <option value="todas">Todas as funções</option>
-              <option value="Helpdesk">Helpdesk</option>
-              <option value="Ligação">Ligação</option>
-              <option value="Líder">Líder</option>
-              <option value="Supervisor">Supervisor</option>
+              ${DEFAULT_FUNCOES.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}
             </select>
             <select id="jt-filter-turno" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
               <option value="todos">Todos os turnos</option>
-              <option value="Madrugada">Madrugada</option>
-              <option value="Manhã">Manhã</option>
-              <option value="Inter">Inter</option>
-              <option value="Tarde">Tarde</option>
-              <option value="Noite">Noite</option>
-              <option value="Comercial">Comercial</option>
+              ${DEFAULT_TURNOS.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}
             </select>
             ${isLeader ? `
               <button id="jt-edit-btn" type="button"
@@ -147,8 +145,51 @@ export function initJornadaTrabalho({
     feedbackEl.classList.remove('hidden');
   }
 
+  function buildUniqueOptions(defaults, values) {
+    const seen = new Set();
+    const out = [];
+    for (const raw of [...defaults, ...values]) {
+      const v = String(raw || '').trim();
+      const key = norm(v);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(v);
+    }
+    return out;
+  }
+
+  function syncFilterOptions() {
+    const funcoes = buildUniqueOptions(DEFAULT_FUNCOES, state.rows.map(r => r.funcao));
+    const fSig = funcoes.join('|');
+    if (fSig !== lastFuncaoSig) {
+      lastFuncaoSig = fSig;
+      filterFuncaoEl.innerHTML = `<option value="todas">Todas as funções</option>${funcoes.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}`;
+      if (state.filterFuncao !== 'todas' && !funcoes.some(f => norm(f) === norm(state.filterFuncao))) {
+        state.filterFuncao = 'todas';
+      }
+      filterFuncaoEl.value = state.filterFuncao;
+    }
+
+    const turnos = buildUniqueOptions(DEFAULT_TURNOS, state.rows.map(r => r.turno));
+    const tSig = turnos.join('|');
+    if (tSig !== lastTurnoSig) {
+      lastTurnoSig = tSig;
+      filterTurnoEl.innerHTML = `<option value="todos">Todos os turnos</option>${turnos.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}`;
+      if (state.filterTurno !== 'todos' && !turnos.some(t => norm(t) === norm(state.filterTurno))) {
+        state.filterTurno = 'todos';
+      }
+      filterTurnoEl.value = state.filterTurno;
+    }
+  }
+
   async function saveChanges() {
-    if (!db || !isLeader || !state.draft) return;
+    if (!db || !isLeader || !state.draft || state.saving) return;
+    state.saving = true;
+    const saveBtn = editorBox.querySelector('#jt-save');
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Salvando...';
+    }
     const cleanRows = state.draft
       .map((r, i) => ({
         id: r.id || `jt_${Date.now()}_${i}`,
@@ -173,6 +214,13 @@ export function initJornadaTrabalho({
       render();
     } catch (err) {
       showFeedback('err', `Erro ao salvar (adicione "jornada_trabalho" nas regras do Firestore): ${err.message}`);
+    } finally {
+      state.saving = false;
+      const curSaveBtn = editorBox.querySelector('#jt-save');
+      if (curSaveBtn) {
+        curSaveBtn.disabled = false;
+        curSaveBtn.textContent = 'Salvar';
+      }
     }
   }
 
@@ -189,7 +237,7 @@ export function initJornadaTrabalho({
         <div class="flex items-center gap-2">
           <button id="jt-add-row" type="button" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white">+ Adicionar Colaborador</button>
           <button id="jt-cancel" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 font-semibold">Cancelar</button>
-          <button id="jt-save" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white">Salvar</button>
+          <button id="jt-save" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-[11px] font-bold text-white">Salvar</button>
         </div>
       </div>
 
@@ -257,6 +305,7 @@ export function initJornadaTrabalho({
   });
 
   function renderTableOnly() {
+    syncFilterOptions();
     if (editBtn) editBtn.textContent = state.editMode ? 'Fechar Editor' : 'Editar Jornada';
     subtitleEl.textContent = state.updatedAt
       ? `Atualizado por ${state.updatedBy || 'Liderança'} em ${fmtDateTimeBR(state.updatedAt)}`
@@ -309,7 +358,7 @@ export function initJornadaTrabalho({
 
   if (db) {
     unsub = onSnapshot(doc(db, 'jornada_trabalho', 'padrao'), (snap) => {
-      if (snap.exists() && Array.isArray(snap.data()?.rows) && snap.data().rows.length) {
+      if (snap.exists() && Array.isArray(snap.data()?.rows)) {
         const d = snap.data();
         state.rows = d.rows;
         state.updatedAt = d.updatedAt || '';

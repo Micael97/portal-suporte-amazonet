@@ -559,6 +559,8 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
       search: '',
       lastCopied: '',
       termStage: 'login',
+      termMode: 'exec',
+      pendingAction: null,
       cmdHistory: [],
       historyIndex: -1,
       termLines: [
@@ -604,6 +606,14 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
       if (state.termLines.length > 250) {
         state.termLines = state.termLines.slice(-250);
       }
+    }
+
+    function getTermPrompt() {
+      if (state.termMode === 'config') return 'OLT-AMAZONET-STM(config)#';
+      if (state.termMode === 'config-if') return 'OLT-AMAZONET-STM(config-if)#';
+      if (state.termMode === 'gpon-onu-mng') return 'OLT-AMAZONET-STM(gpon-onu-mng)#';
+      if (state.termMode === 'confirm-reboot') return 'Confirm [yes/no]:';
+      return 'OLT-AMAZONET-STM#';
     }
 
     function matchOltCommand(rawInput) {
@@ -664,10 +674,12 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
         badgeEl.textContent = '2º Passo: Senha';
         badgeEl.className = 'text-[10px] px-2 py-0.5 rounded-full font-bold bg-sky-500/20 border border-sky-400/40 text-sky-200';
       } else {
-        promptEl.textContent = 'OLT-AMAZONET-STM#';
+        promptEl.textContent = getTermPrompt();
         inpEl.type = 'text';
-        inpEl.placeholder = 'Digite um comando OLT, "help", "clear" ou clique em ▶ Executar...';
-        badgeEl.textContent = '● Conectado';
+        inpEl.placeholder = state.termMode === 'confirm-reboot'
+          ? 'Digite yes para confirmar ou no para cancelar...'
+          : 'Digite um comando OLT, "help", "clear" ou clique em ▶ Executar...';
+        badgeEl.textContent = state.termMode === 'exec' ? '● Conectado' : `● ${state.termMode}`;
         badgeEl.className = 'text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/20 border border-emerald-400/40 text-emerald-300';
       }
     }
@@ -696,6 +708,8 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
           pushTermLines(`Password: ******** (Autenticado com sucesso)`, 'muted');
           pushTermLines(`✓ Bem-vindo à OLT-AMAZONET-STM! Digite um comando ou "help".`, 'ok');
           state.termStage = 'ready';
+          state.termMode = 'exec';
+          state.pendingAction = null;
         } else {
           pushTermLines(`Erro: Access denied. A senha do simulador é @@amz2302`, 'err');
         }
@@ -713,6 +727,30 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
       state.historyIndex = state.cmdHistory.length;
 
       const lower = val.toLowerCase();
+      const curPrompt = getTermPrompt();
+
+      if (state.termMode === 'confirm-reboot' && !explicitCmdObj) {
+        pushTermLines(`${curPrompt} ${val}`, 'prompt');
+        if (lower === 'yes' || lower === 'y') {
+          if (state.pendingAction === 'factory') {
+            pushTermLines('Restoring factory settings on gpon-onu_1/1/2:15... OK.', 'ok');
+          } else {
+            pushTermLines('Rebooting gpon-onu_1/1/2:15... OK.', 'ok');
+          }
+          state.termMode = 'gpon-onu-mng';
+          state.pendingAction = null;
+        } else if (lower === 'no' || lower === 'n') {
+          pushTermLines('Operação cancelada pelo operador.', 'muted');
+          state.termMode = 'gpon-onu-mng';
+          state.pendingAction = null;
+        } else {
+          pushTermLines('Responda "yes" para confirmar ou "no" para cancelar.', 'err');
+        }
+        renderTerminal();
+        inpEl.focus();
+        return { kind: 'util' };
+      }
+
       if (lower === 'clear' || lower === 'cls') {
         state.termLines = [{ type: 'ok', text: '✓ Tela limpa. OLT-AMAZONET-STM pronta para novos comandos.' }];
         renderTerminal();
@@ -720,8 +758,31 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
         return { kind: 'util' };
       }
 
+      if (lower === 'end' && state.termMode !== 'exec') {
+        pushTermLines(`${curPrompt} ${val}`, 'prompt');
+        state.termMode = 'exec';
+        state.pendingAction = null;
+        renderTerminal();
+        inpEl.focus();
+        return { kind: 'util' };
+      }
+
       if (lower === 'exit' || lower === 'logout') {
+        if (lower === 'exit' && state.termMode !== 'exec') {
+          pushTermLines(`${curPrompt} exit`, 'prompt');
+          if (state.termMode === 'gpon-onu-mng' || state.termMode === 'config-if') {
+            state.termMode = 'config';
+          } else {
+            state.termMode = 'exec';
+          }
+          state.pendingAction = null;
+          renderTerminal();
+          inpEl.focus();
+          return { kind: 'util' };
+        }
         state.termStage = 'login';
+        state.termMode = 'exec';
+        state.pendingAction = null;
         state.termLines = [{ type: 'muted', text: 'Sessão encerrada. Digite "stt" para reconectar.' }];
         renderTerminal();
         inpEl.focus();
@@ -729,11 +790,14 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
       }
 
       if (lower === 'help' || lower === '?') {
-        pushTermLines('OLT-AMAZONET-STM# help', 'prompt');
+        pushTermLines(`${curPrompt} help`, 'prompt');
         pushTermLines(
           'Comandos simulados disponíveis:\n' +
-          PUTTY_COMMANDS.map(c => `  ${c.shortTitle.padEnd(28)} -> ${c.cmd.split('\n')[0]}`).join('\n') +
-          '\nUtilitários: clear | exit | setas ↑/↓ (histórico)',
+          PUTTY_COMMANDS.map(c => {
+            const preview = c.cmd.split('\n').map(s => s.trim()).filter(Boolean).join(' ; ');
+            return `  ${c.shortTitle.padEnd(28)} -> ${preview}`;
+          }).join('\n') +
+          '\nUtilitários: configure terminal | clear | end | exit | logout | setas ↑/↓ (histórico)',
           'muted'
         );
         renderTerminal();
@@ -741,17 +805,67 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
         return { kind: 'util' };
       }
 
+      // Execução passo a passo de comandos de contexto OLT (linha única sem ;)
+      const isSingleStep = !explicitCmdObj && !val.includes('\n') && !val.includes(';');
+      if (isSingleStep) {
+        if (lower === 'configure terminal' || lower === 'conf t' || lower === 'configure') {
+          pushTermLines(`${curPrompt} ${val}`, 'prompt');
+          state.termMode = 'config';
+          pushTermLines('Enter configuration commands, one per line. End with "end" or "exit".', 'muted');
+          renderTerminal();
+          inpEl.focus();
+          return { kind: 'custom' };
+        }
+        if (/^interface\s+gpon-olt/i.test(val)) {
+          pushTermLines(`${curPrompt} ${val}`, 'prompt');
+          state.termMode = 'config-if';
+          pushTermLines('Modo de interface PON ativo. Ex.: no onu 15 | exit', 'muted');
+          renderTerminal();
+          inpEl.focus();
+          return { kind: 'custom' };
+        }
+        if (/^pon-onu-mng\s+/i.test(val)) {
+          pushTermLines(`${curPrompt} ${val}`, 'prompt');
+          state.termMode = 'gpon-onu-mng';
+          pushTermLines('Modo gerenciamento ONU ativo. Ex.: reboot | restore factory | security-mgmt ... | exit', 'muted');
+          renderTerminal();
+          inpEl.focus();
+          return { kind: 'custom' };
+        }
+        if (state.termMode === 'gpon-onu-mng' && lower === 'reboot') {
+          pushTermLines(`${curPrompt} ${val}`, 'prompt');
+          pushTermLines('Confirm to reboot ONU? [yes/no]:', 'header');
+          state.termMode = 'confirm-reboot';
+          state.pendingAction = 'reboot';
+          renderTerminal();
+          inpEl.focus();
+          return { kind: 'custom' };
+        }
+        if (state.termMode === 'gpon-onu-mng' && lower === 'restore factory') {
+          pushTermLines(`${curPrompt} ${val}`, 'prompt');
+          pushTermLines('Confirm to restore factory defaults on ONU? [yes/no]:', 'header');
+          state.termMode = 'confirm-reboot';
+          state.pendingAction = 'factory';
+          renderTerminal();
+          inpEl.focus();
+          return { kind: 'custom' };
+        }
+      }
+
       const matched = explicitCmdObj || matchOltCommand(val);
       if (matched) {
         if (!matched.output.startsWith('OLT-AMAZONET-STM')) {
           val.split('\n').forEach(line => {
-            if (line.trim()) pushTermLines(`OLT-AMAZONET-STM# ${line.trim()}`, 'prompt');
+            if (line.trim()) pushTermLines(`${curPrompt} ${line.trim()}`, 'prompt');
           });
         }
         pushTermLines(matched.output);
         pushTermLines(' ', 'muted');
+        if (matched.output.includes('(config)#') || matched.output.includes('(gpon-onu-mng)#') || matched.output.includes('(config-if)#')) {
+          state.termMode = 'exec';
+        }
       } else {
-        pushTermLines(`OLT-AMAZONET-STM# ${val.split('\n')[0]}`, 'prompt');
+        pushTermLines(`${curPrompt} ${val.split('\n')[0]}`, 'prompt');
         if (lower.startsWith('show')) {
           pushTermLines(`gpon-onu_1/1/2:15  enable  working  Rx: -19.85(dbm)`, 'ok');
         } else {
@@ -771,6 +885,8 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
       }
       if (state.termStage !== 'ready') {
         state.termStage = 'ready';
+        state.termMode = 'exec';
+        state.pendingAction = null;
         pushTermLines('✓ Auto-Login (stt / @@amz2302) aplicado para teste.', 'ok');
       }
       return handleTerminalInput(cmdText, explicitCmdObj);
@@ -1031,19 +1147,26 @@ ${sessionBody}`;
       document.getElementById('btn-term-paste').addEventListener('click', async () => {
         if (navigator.clipboard && navigator.clipboard.readText) {
           try {
-            const clip = await navigator.clipboard.readText();
-            if (clip) {
-              inpTerm.value = clip.replace(/\s*\n\s*/g, ' ; ');
+            const clip = await Promise.race([
+              navigator.clipboard.readText(),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('clipboard timeout')), 250))
+            ]);
+            if (clip && clip.trim()) {
+              inpTerm.value = clip.trim().replace(/\s*\n\s*/g, ' ; ');
               inpTerm.focus();
               showToast('✓ Conteúdo colado no prompt!');
               return;
             }
           } catch (_) {}
         }
-        const fallback = state.lastCopied || document.getElementById('det-cmd-box').value || 'stt';
+        const fallback = state.termStage === 'login'
+          ? (state.lastCopied || 'stt')
+          : state.termStage === 'password'
+            ? (state.lastCopied || '@@amz2302')
+            : (state.lastCopied || document.getElementById('det-cmd-box').value || 'show card');
         inpTerm.value = fallback.replace(/\s*\n\s*/g, ' ; ');
         inpTerm.focus();
-        showToast('✓ Comando colado no prompt!');
+        showToast('✓ Conteúdo colado no prompt!');
       });
 
       document.getElementById('btn-term-quicklogin').addEventListener('click', () => {
@@ -1053,6 +1176,8 @@ ${sessionBody}`;
           return;
         }
         state.termStage = 'ready';
+        state.termMode = 'exec';
+        state.pendingAction = null;
         pushTermLines('login as: stt', 'prompt');
         pushTermLines('Password: ******** (Autenticado com sucesso)', 'muted');
         pushTermLines('✓ Acesso liberado! OLT-AMAZONET-STM pronta para comandos.', 'ok');
@@ -1068,6 +1193,8 @@ ${sessionBody}`;
 
       document.getElementById('btn-term-reset').addEventListener('click', () => {
         state.termStage = 'login';
+        state.termMode = 'exec';
+        state.pendingAction = null;
         state.termLines = [
           { type: 'muted', text: 'Sessão reiniciada.' },
           { type: 'muted', text: 'Digite o usuário "stt" (ou clique em Colar / Auto-Login) e pressione Enter.' }

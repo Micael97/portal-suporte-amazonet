@@ -847,6 +847,7 @@
           const el = document.getElementById(id);
           if (el) el.innerHTML = '';
         });
+        document.getElementById('login-form')?.reset();
         setEscalaSubtab('helpdesk', false);
         switchTab('avisos');
         loginView.classList.remove('hidden');
@@ -882,11 +883,9 @@
       } catch (err) {
         if (mySessionId !== authSessionId) return;
         console.error(err);
-        if (isGoogleLogin) {
-          await signOut(auth);
-          showLoginError('Não foi possível validar sua permissão de acesso.');
-          return;
-        }
+        await signOut(auth).catch(() => {});
+        showLoginError('Não foi possível validar sua permissão de acesso. Verifique sua conexão e tente novamente.');
+        return;
       }
 
       const isCreator = role === 'admin';
@@ -911,8 +910,8 @@
       document.getElementById('user-name').textContent = nome;
       userBadgeEl.textContent = badgeLabel;
       userBadgeEl.className = isCreator
-        ? 'text-xs px-2.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 uppercase font-bold tracking-wide'
-        : 'text-xs px-2 py-0.5 rounded bg-slate-800 text-sky-300 uppercase font-semibold';
+        ? 'text-[11px] sm:text-xs px-2.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 uppercase font-bold tracking-wide max-w-[120px] sm:max-w-none truncate'
+        : 'text-[11px] sm:text-xs px-2 py-0.5 rounded bg-slate-800 text-sky-300 uppercase font-semibold max-w-[120px] sm:max-w-none truncate';
 
       document.getElementById('nav-relatorio-lideranca')?.classList.toggle('hidden', !isLeader);
       document.getElementById('nav-tickets-avaliados')?.classList.toggle('hidden', !isLeader);
@@ -927,8 +926,10 @@
       loginError.classList.add('hidden');
       loginInfo.classList.add('hidden');
       loginBtn.disabled = true;
+      const passEl = document.getElementById('password');
       try {
-        await signInWithEmailAndPassword(auth, document.getElementById('email').value.trim(), document.getElementById('password').value);
+        await signInWithEmailAndPassword(auth, document.getElementById('email').value.trim(), passEl.value);
+        passEl.value = '';
       } catch (err) {
         showLoginError('E-mail ou senha inválidos.');
       } finally {
@@ -968,8 +969,9 @@
     logoutBtn.addEventListener('click', async () => {
       logoutBtn.disabled = true;
       try {
-        await runCleanups();
         await signOut(auth);
+      } catch (err) {
+        console.error('Erro ao encerrar sessão:', err);
       } finally {
         logoutBtn.disabled = false;
       }

@@ -59,14 +59,19 @@ function injectAnivStyles() {
 
 function parseBirthDayMonth(cell) {
   if (!cell) return null;
+  const gvizMatch = String(cell.v || '').match(/Date\(\d+,(\d+),(\d+)(?:,\d+,\d+,\d+)?\)/);
+  if (gvizMatch) {
+    const month = parseInt(gvizMatch[1], 10) + 1;
+    const day = parseInt(gvizMatch[2], 10);
+    if (day >= 1 && day <= 31 && month >= 1 && month <= 12) return { day, month };
+    return null;
+  }
   const text = String(cell.f || cell.v || '').trim();
   const brMatch = text.match(/^(\d{1,2})\/(\d{1,2})/);
   if (brMatch) {
-    return { day: parseInt(brMatch[1], 10), month: parseInt(brMatch[2], 10) };
-  }
-  const gvizMatch = String(cell.v || '').match(/Date\(\d+,(\d+),(\d+)\)/);
-  if (gvizMatch) {
-    return { day: parseInt(gvizMatch[2], 10), month: parseInt(gvizMatch[1], 10) + 1 };
+    const day = parseInt(brMatch[1], 10);
+    const month = parseInt(brMatch[2], 10);
+    if (day >= 1 && day <= 31 && month >= 1 && month <= 12) return { day, month };
   }
   return null;
 }
@@ -251,6 +256,7 @@ export function initAniversarios(container) {
       const total = byMonth.reduce((acc, m) => acc + m.length, 0);
       status.textContent = `Sincronizado com Google Sheets • ${total} colaboradores carregados`;
     } catch (err) {
+      if (disposed || myReq !== requestId) return;
       grid.innerHTML = `
         <div class="col-span-full bg-rose-950/40 border border-rose-800 text-rose-200 rounded-xl p-4 text-xs space-y-1">
           <p class="font-bold">Não foi possível ler a aba "Aniversários" do Google Sheets.</p>

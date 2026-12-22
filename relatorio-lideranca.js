@@ -4,7 +4,7 @@ import {
 } from './shared/utils.js';
 import {
   SHEETS, BI_LEADERS, parseDate, isValidSheetYear, parseMins,
-  cTxt, cNum, findHeaderIdx, fetchAgentsBase, fetchSheetSmart,
+  cTxt, cNum, findColByLetter, findHeaderIdx, fetchAgentsBase, fetchSheetSmart,
   findAgentInfo, matchesLeader, matchesSector
 } from './shared/sheets-api.js';
 import { ensureChartJS, amzDataLabelsPlugin, destroyCharts } from './shared/chart-utils.js';
@@ -25,12 +25,6 @@ const topN = (obj, n = 10) => Object.entries(obj)
   .filter(([k, v]) => k && v > 0)
   .sort((a, b) => b[1] - a[1])
   .slice(0, n);
-
-const findColByLetter = (cols, letter, fallback) => {
-  const target = String(letter || '').toUpperCase();
-  const idx = (cols || []).findIndex(c => String(c?.id || '').toUpperCase() === target);
-  return idx >= 0 ? idx : fallback;
-};
 
 function classifyHubStatus(rawStatus) {
   const s = norm(rawStatus);
@@ -62,12 +56,11 @@ function processHubsoft(hubTable, keySet, findAgent) {
     if (!st) return;
 
     const bucket = classifyHubStatus(cTxt(r, idxStatus));
-    if (bucket) {
-      st[bucket]++;
-      if (bucket === 'resolvido') res++;
-      else if (bucket === 'pendente') pen++;
-      else agu++;
-    }
+    if (!bucket) return;
+    st[bucket]++;
+    if (bucket === 'resolvido') res++;
+    else if (bucket === 'pendente') pen++;
+    else agu++;
 
     const tp = cTxt(r, idxTipo);
     if (tp) tipoMap[tp] = (tipoMap[tp] || 0) + 1;
@@ -147,9 +140,9 @@ function buildHelpdeskDataset(tables, agents, startISO, endISO, modeLabel) {
     const st = findAgent(cTxt(r, 0));
     if (!st) return;
     let v = cNum(r, 2);
-    if (v === null) { const m = cTxt(r, 2).match(/[1-5]/); if (m) v = +m[0]; }
-    if (v > 0 && v <= 5) {
-      const rd = Math.round(v);
+    if (v === null) { const m = cTxt(r, 2).match(/(?:^|[^\d])([1-5])(?:[.,]\d+)?(?:[^\d]|$)/); if (m) v = +m[1]; }
+    if (v >= 1 && v <= 5) {
+      const rd = Math.max(1, Math.min(5, Math.round(v)));
       stars[rd === 1 ? '1 Estrela' : `${rd} Estrelas`]++;
       st.notaS += v; st.notaC++; notaS += v; notaC++;
     }
@@ -242,9 +235,10 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
     if (!isValidSheetYear(dt) || !keySet.has(toISO(dt))) return;
     const st = findAgent(cTxt(r, 1));
     if (!st) return;
-    const v = cNum(r, 2);
-    if (v > 0 && v <= 5) {
-      const rd = Math.round(v);
+    let v = cNum(r, 2);
+    if (v === null) { const m = cTxt(r, 2).match(/(?:^|[^\d])([1-5])(?:[.,]\d+)?(?:[^\d]|$)/); if (m) v = +m[1]; }
+    if (v >= 1 && v <= 5) {
+      const rd = Math.max(1, Math.min(5, Math.round(v)));
       stars[rd === 1 ? '1 Estrela' : `${rd} Estrelas`]++;
       st.notaS += v; st.notaC++; notaS += v; notaC++;
     }

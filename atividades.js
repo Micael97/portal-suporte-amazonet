@@ -70,9 +70,11 @@ export function initAtividades({ db, container, isLeader }) {
   stopAtividades();
   if (!container) return;
 
+  const cloneOps = (arr) => (arr || []).map(op => ({ ...op, days: { ...(op.days || {}) } }));
+
   const state = {
+    savedOperators: [],
     operators: [],
-    pendingRemote: null,
     query: '',
     shiftFilter: 'all',
     roleFilter: null,
@@ -205,7 +207,7 @@ export function initAtividades({ db, container, isLeader }) {
     const dayObj = DAYS.find(d => d.id === state.selectedDay) || DAYS[0];
     ROLE_ORDER.forEach(rKey => {
       const names = state.operators
-        .filter(op => (op.days || {})[dayObj.id] === rKey)
+        .filter(op => ((op.days || {})[dayObj.id] || 'OFFLINE') === rKey)
         .map(op => `${op.name.split(' ')[0]} (${op.shiftGroup === 'manha' ? 'M' : 'T'})`);
       const el = container.querySelector(`#ativ-who-${rKey}`);
       if (el) el.textContent = `Na ${dayObj.label}: ${names.join(' • ') || 'Ninguém escalado'}`;
@@ -360,25 +362,34 @@ export function initAtividades({ db, container, isLeader }) {
   if (isLeader) {
     const toggleBtn = container.querySelector('#ativ-toggle-edit');
     const saveBtn = container.querySelector('#ativ-save-btn');
-    toggleBtn.addEventListener('click', () => {
-      state.editMode = !state.editMode;
-      if (!state.editMode && state.pendingRemote) {
-        state.operators = state.pendingRemote;
-        state.pendingRemote = null;
-      }
+
+    const setEditMode = (enabled) => {
+      state.editMode = Boolean(enabled);
+      state.operators = cloneOps(state.savedOperators);
       toggleBtn.textContent = `Modo Edição: ${state.editMode ? 'ON' : 'OFF'}`;
       toggleBtn.className = state.editMode
         ? 'px-3 py-1.5 rounded bg-amber-500 text-slate-950 text-xs font-extrabold'
         : 'px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200';
+    };
+
+    toggleBtn.addEventListener('click', () => {
+      setEditMode(!state.editMode);
       render();
     });
 
     container.querySelector('#ativ-add-form').addEventListener('submit', (e) => {
       e.preventDefault();
+      const name = container.querySelector('#ativ-op-name').value.trim();
+      const hours = container.querySelector('#ativ-op-hours').value.trim();
+      if (!name || !hours) {
+        alert('Preencha o nome e o horário do teleoperador.');
+        return;
+      }
+      if (!state.editMode) setEditMode(true);
       state.operators.push({
-        name: container.querySelector('#ativ-op-name').value.trim(),
+        name,
         shiftGroup: container.querySelector('#ativ-op-shift').value,
-        hours: container.querySelector('#ativ-op-hours').value.trim(),
+        hours,
         days: {
           seg: 'OFFLINE', ter: 'RECORRENTES', qua: 'TITULARIDADE',
           qui: 'OFFLINE', sex: 'RECORRENTES', sab: 'TITULARIDADE'
@@ -392,11 +403,12 @@ export function initAtividades({ db, container, isLeader }) {
       saveBtn.disabled = true;
       saveBtn.textContent = 'Salvando...';
       try {
+        const payload = cloneOps(state.operators);
         await setDoc(doc(db, 'escalas', 'atividades_teleoperadores'), {
-          operators: state.operators,
+          operators: payload,
           updatedAt: serverTimestamp()
         });
-        state.pendingRemote = null;
+        state.savedOperators = cloneOps(payload);
         alert('Atividades dos teleoperadores salvas com sucesso!');
       } catch (err) {
         alert('Erro ao salvar: ' + err.message);
@@ -412,11 +424,9 @@ export function initAtividades({ db, container, isLeader }) {
     const nextOps = saved.length
       ? saved
       : DEFAULT_OPERATORS.map(op => ({ ...op, days: { ...op.days } }));
-    if (state.editMode) {
-      state.pendingRemote = nextOps;
-      return;
-    }
-    state.operators = nextOps;
+    state.savedOperators = cloneOps(nextOps);
+    if (state.editMode) return;
+    state.operators = cloneOps(nextOps);
     render();
   }, (err) => {
     const tbl = container.querySelector('#ativ-table');
