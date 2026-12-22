@@ -114,7 +114,11 @@
         radial-gradient(ellipse 68% 48% at 74% 6%, rgba(14, 165, 233, 0.30) 0%, rgba(12, 74, 110, 0.16) 38%, transparent 70%),
         radial-gradient(ellipse 64% 46% at 14% 94%, rgba(29, 78, 216, 0.32) 0%, rgba(30, 58, 138, 0.15) 40%, transparent 72%),
         linear-gradient(148deg, #02040a 0%, #040b1a 48%, #02050d 100%);
-      background-attachment: fixed;
+    }
+    @media (min-width: 768px) {
+      #app-view.portal-bg {
+        background-attachment: fixed;
+      }
     }
 
     #app-view header,
@@ -289,25 +293,30 @@
 
   <!-- PAINEL LOGADO -->
   <div id="app-view" class="portal-bg hidden min-h-screen flex flex-col">
-    <header class="bg-slate-900 border-b border-slate-800 px-4 md:px-6 py-3 flex items-center justify-between sticky top-0 z-20">
-      <div class="flex items-center gap-3">
-        <button id="menu-toggle" class="md:hidden px-2 py-1 rounded bg-slate-800 text-slate-200 text-sm" title="Abrir menu">☰</button>
-        <div class="flex items-center gap-2.5">
+    <header class="bg-slate-900 border-b border-slate-800 px-3 sm:px-4 md:px-6 py-3 flex items-center justify-between gap-2 sticky top-0 z-20">
+      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+        <button id="menu-toggle" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="sidebar"
+          class="md:hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm shrink-0 transition">☰</button>
+        <div class="flex items-center gap-2 shrink-0">
           <img src="./favicon.svg?v=1" alt="Ícone Suporte" class="w-7 h-7 rounded-lg shrink-0" />
           <span class="font-bold text-white tracking-tight">Suporte</span>
         </div>
-        <span id="user-badge" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-sky-300 uppercase font-semibold"></span>
+        <span id="user-badge" class="text-[11px] sm:text-xs px-2 py-0.5 rounded bg-slate-800 text-sky-300 uppercase font-semibold max-w-[120px] sm:max-w-none truncate"></span>
       </div>
-      <div class="flex items-center gap-4">
-        <span id="user-name" class="text-sm text-slate-300 hidden sm:inline"></span>
-        <button id="logout-btn" class="text-xs px-3 py-1.5 rounded bg-slate-800 hover:bg-red-600 transition">Sair</button>
+      <div class="flex items-center gap-2.5 sm:gap-4 shrink-0">
+        <span id="user-name" class="text-sm text-slate-300 hidden sm:inline max-w-[180px] lg:max-w-none truncate"></span>
+        <button id="logout-btn" type="button" class="text-xs px-3 py-1.5 rounded bg-slate-800 hover:bg-red-600 transition shrink-0">Sair</button>
       </div>
     </header>
 
-    <div class="flex flex-1">
-      <aside id="sidebar" class="hidden md:flex flex-col w-56 bg-slate-900 border-r border-slate-800 p-3 space-y-1 shrink-0 transition-all duration-200">
+    <div id="sidebar-backdrop" class="hidden fixed inset-0 z-30 bg-slate-950/75 backdrop-blur-sm md:hidden"></div>
+
+    <div class="flex flex-1 relative min-w-0">
+      <aside id="sidebar" class="hidden md:flex fixed inset-y-0 left-0 z-40 w-64 md:static md:z-auto md:w-56 flex-col bg-slate-900 border-r border-slate-800 p-3 space-y-1 shrink-0 overflow-y-auto shadow-2xl md:shadow-none transition-all duration-200">
         <div class="sidebar-top flex items-center justify-between px-2 pb-2 mb-1 border-b border-slate-800/80">
           <p class="sidebar-title text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Navegação</p>
+          <button id="sidebar-mobile-close" type="button" aria-label="Fechar menu"
+            class="md:hidden flex items-center justify-center w-8 h-8 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition text-sm font-bold">✕</button>
           <button id="sidebar-collapse-btn" type="button" title="Fechar barra lateral"
             class="hidden md:flex items-center justify-center w-8 h-8 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition">
             <svg id="collapse-icon" class="w-4 h-4 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -538,6 +547,9 @@
     const logoutBtn = document.getElementById('logout-btn');
     const userBadgeEl = document.getElementById('user-badge');
     const sidebar = document.getElementById('sidebar');
+    const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+    const menuToggleBtn = document.getElementById('menu-toggle');
+    const mobileCloseBtn = document.getElementById('sidebar-mobile-close');
     const collapseBtn = document.getElementById('sidebar-collapse-btn');
 
     const cleanups = [];
@@ -556,6 +568,22 @@
       cargo: '',
       sector: ''
     };
+
+    function setMobileDrawer(open) {
+      if (window.innerWidth >= 768) {
+        sidebarBackdrop?.classList.add('hidden');
+        sidebar.classList.remove('flex');
+        sidebar.classList.add('hidden');
+        menuToggleBtn?.setAttribute('aria-expanded', 'false');
+        document.body.classList.remove('overflow-hidden');
+        return;
+      }
+      sidebar.classList.toggle('hidden', !open);
+      sidebar.classList.toggle('flex', open);
+      sidebarBackdrop?.classList.toggle('hidden', !open);
+      menuToggleBtn?.setAttribute('aria-expanded', open ? 'true' : 'false');
+      document.body.classList.toggle('overflow-hidden', open);
+    }
 
     async function runCleanups() {
       const tasks = [];
@@ -594,16 +622,22 @@
     try { if (localStorage.getItem('portal_sidebar_collapsed') === '1') applySidebarState(true); } catch (_) {}
     collapseBtn.addEventListener('click', () => applySidebarState(!sidebar.classList.contains('sidebar-collapsed')));
 
-    function renderModuleError(container, fileName, err) {
+    function renderModuleError(container, fileName, err, onRetry) {
       if (!container) return;
       container.innerHTML = `
-        <div class="bg-rose-950/50 border border-rose-800 rounded-xl p-4 text-xs text-rose-300">
-          <strong>Erro ao carregar ${esc(fileName)}:</strong> ${esc(err.message)}<br>
-          Verifique se o arquivo <code>${esc(fileName)}</code> está na raiz do repositório com o nome exato em minúsculas.
+        <div class="bg-rose-950/50 border border-rose-800 rounded-xl p-4 text-xs text-rose-300 space-y-2.5">
+          <div>
+            <strong>Erro ao carregar ${esc(fileName)}:</strong> ${esc(err.message)}<br>
+            Verifique sua conexão ou se o arquivo <code>${esc(fileName)}</code> está disponível no servidor.
+          </div>
+          ${onRetry ? '<button type="button" class="amz-retry-mod px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold transition">Tentar novamente</button>' : ''}
         </div>`;
+      if (onRetry) {
+        container.querySelector('.amz-retry-mod')?.addEventListener('click', onRetry);
+      }
     }
 
-    async function loadModule(fileName, container, initFnName, stopFnName, params, expectedSessionId = authSessionId) {
+    async function loadModule(fileName, container, initFnName, stopFnName, params, expectedSessionId = authSessionId, loadKey = '', onRetry = null) {
       try {
         const mod = await import(`./${fileName}`);
         if (expectedSessionId !== authSessionId) return;
@@ -611,8 +645,9 @@
         mod[initFnName](params);
       } catch (err) {
         if (expectedSessionId !== authSessionId) return;
+        if (loadKey) loadedKeys.delete(loadKey);
         console.error(`Falha em ${fileName}:`, err);
-        renderModuleError(container, fileName, err);
+        renderModuleError(container, fileName, err, onRetry);
       }
     }
 
@@ -624,6 +659,7 @@
 
       const container = document.getElementById(`subtab-${subtabKey}`);
       const sid = authSessionId;
+      const retry = () => ensureEscalaSubtabLoaded(subtabKey);
 
       if (subtabKey === 'helpdesk') {
         loadModule('escala-helpdesk.js', container, 'initEscalaHelpdesk', 'stopEscalaHelpdesk', {
@@ -637,11 +673,11 @@
           userName: session.name,
           userEmail: session.email,
           userCargo: session.cargo
-        }, sid);
+        }, sid, loadKey, retry);
       } else if (subtabKey === 'atividades') {
         loadModule('atividades.js', container, 'initAtividades', 'stopAtividades', {
           db, container, isLeader: session.isLeader, isCreator: session.isCreator
-        }, sid);
+        }, sid, loadKey, retry);
       } else if (subtabKey === 'especiais') {
         loadModule('escalas-especiais.js', container, 'initEscalasEspeciais', 'stopEscalasEspeciais', {
           db,
@@ -652,7 +688,7 @@
           userSector: session.sector,
           userName: session.name,
           userEmail: session.email
-        }, sid);
+        }, sid, loadKey, retry);
       } else if (subtabKey === 'jornada') {
         loadModule('jornada-trabalho.js', container, 'initJornadaTrabalho', 'stopJornadaTrabalho', {
           db,
@@ -660,7 +696,7 @@
           isLeader: session.isLeader,
           userName: session.name,
           userEmail: session.email
-        }, sid);
+        }, sid, loadKey, retry);
       }
     }
 
@@ -746,12 +782,12 @@
         btn.classList.toggle('text-white', active);
         btn.classList.toggle('text-slate-300', !active);
         btn.classList.toggle('hover:bg-slate-800', !active);
+        if (active) btn.setAttribute('aria-current', 'page');
+        else btn.removeAttribute('aria-current');
       });
 
-      if (window.innerWidth < 768) {
-        sidebar.classList.add('hidden');
-        sidebar.classList.remove('flex');
-      }
+      setMobileDrawer(false);
+      window.scrollTo({ top: 0, behavior: 'auto' });
 
       if (!session.loggedIn) return;
 
@@ -765,14 +801,20 @@
       const spec = getTabSpec(tabName);
       if (!spec) return;
       loadedKeys.add(loadKey);
-      loadModule(spec[0], spec[1], spec[2], spec[3], spec[4], authSessionId);
+      loadModule(spec[0], spec[1], spec[2], spec[3], spec[4], authSessionId, loadKey, () => switchTab(tabName));
     }
 
     document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-    document.getElementById('menu-toggle').addEventListener('click', () => {
-      const opening = sidebar.classList.contains('hidden');
-      sidebar.classList.toggle('hidden', !opening);
-      sidebar.classList.toggle('flex', opening);
+    menuToggleBtn.addEventListener('click', () => setMobileDrawer(sidebar.classList.contains('hidden')));
+    mobileCloseBtn?.addEventListener('click', () => setMobileDrawer(false));
+    sidebarBackdrop?.addEventListener('click', () => setMobileDrawer(false));
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && window.innerWidth < 768 && !sidebar.classList.contains('hidden')) {
+        setMobileDrawer(false);
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (window.innerWidth >= 768) setMobileDrawer(false);
     });
 
     document.querySelectorAll('.subtab-btn').forEach(btn => {

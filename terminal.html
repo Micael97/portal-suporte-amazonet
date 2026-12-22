@@ -124,7 +124,7 @@
       <!-- VIEW 1 (PADRÃO): TERMINAL PUTTY GRANDE + FAIXA COMPACTA DO COMANDO SELECIONADO -->
       <div id="view-terminal" class="flex-1 min-h-0 flex flex-col p-3 gap-2.5 overflow-hidden">
         <!-- Janela Principal do Terminal PuTTY (ocupa toda a área livre) -->
-        <div class="putty-shell rounded-xl flex-1 min-h-[300px] flex flex-col overflow-hidden">
+        <div class="putty-shell rounded-xl flex-1 min-h-[260px] sm:min-h-[300px] flex flex-col overflow-hidden">
           <div class="putty-titlebar px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-2 min-w-0">
               <div class="flex gap-1.5 shrink-0">
@@ -136,7 +136,7 @@
                 stt@10.20.0.1 — PuTTY Release 0.80 (OLT-AMAZONET-STM)
               </span>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0">
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
               <button id="btn-term-quicklogin" type="button"
                 class="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition">
                 Auto-Login
@@ -157,20 +157,22 @@
             class="flex-1 overflow-y-auto overflow-x-auto p-3.5 font-mono-code text-xs leading-relaxed space-y-1"></div>
 
           <!-- Prompt Interativo -->
-          <div class="bg-[#0b1220] border-t border-slate-800 px-3 py-2 flex items-center gap-2 shrink-0">
+          <div class="bg-[#0b1220] border-t border-slate-800 px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
             <span id="term-prompt-label" class="font-mono-code text-xs text-sky-400 font-bold shrink-0">login as:</span>
             <input id="inp-term-cmd" type="text" autocomplete="off" spellcheck="false"
               placeholder="Digite 'stt' ou clique em Auto-Login..."
-              class="flex-1 min-w-0 bg-slate-950 text-emerald-300 font-mono-code text-xs px-2.5 py-1.5 rounded-lg border border-slate-700 focus:outline-none focus:border-emerald-400" />
-            <button id="btn-term-paste" type="button"
-              class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold shrink-0 transition"
-              title="Colar último comando copiado">
-              Colar
-            </button>
-            <button id="btn-term-send" type="button"
-              class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 transition">
-              Enter ↵
-            </button>
+              class="flex-1 min-w-[160px] bg-slate-950 text-emerald-300 font-mono-code text-xs px-2.5 py-1.5 rounded-lg border border-slate-700 focus:outline-none focus:border-emerald-400" />
+            <div class="flex items-center gap-1.5 shrink-0 ml-auto">
+              <button id="btn-term-paste" type="button"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold shrink-0 transition"
+                title="Colar último comando copiado">
+                Colar
+              </button>
+              <button id="btn-term-send" type="button"
+                class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 transition">
+                Enter ↵
+              </button>
+            </div>
           </div>
         </div>
 

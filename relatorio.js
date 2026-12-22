@@ -377,7 +377,7 @@ export function initRelatorio(container) {
     addChart(Chart, id, {
       type: 'doughnut',
       data: { labels: Object.keys(stars), datasets: [{ data: Object.values(stars), backgroundColor: ['#22c55e', '#38bdf8', '#facc15', '#fb923c', '#ef4444'], borderColor: '#0f172a', borderWidth: 2 }] },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: '#cbd5e1', font: { size: 11 }, boxWidth: 12 } } } }
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: window.innerWidth < 640 ? 'bottom' : 'right', labels: { color: '#cbd5e1', font: { size: 11 }, boxWidth: 12 } } } }
     });
   };
 

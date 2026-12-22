@@ -139,16 +139,16 @@ export function initPops(arg) {
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div id="pops-areas" class="flex flex-wrap items-center gap-1.5"></div>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="relative flex items-center">
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div class="relative flex items-center flex-1 sm:flex-none">
                 <input id="pops-search" type="text" placeholder="Buscar manual, código ou tema..."
-                  class="w-48 sm:w-60 pl-3 pr-7 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+                  class="w-full sm:w-60 pl-3 pr-7 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500" />
                 <button id="pops-clear-search" type="button" title="Limpar busca"
                   class="hidden absolute right-2 text-slate-400 hover:text-white text-xs font-bold">✕</button>
               </div>
 
               <a id="pop-open-external" href="./${esc(MANUALS[0].file)}" target="_blank" rel="noopener noreferrer"
-                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition shrink-0">
                 Abrir em Tela Cheia ↗
               </a>
             </div>
@@ -171,7 +171,7 @@ export function initPops(arg) {
         <div id="pop-frame-wrap" class="w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-xl">
           <iframe id="pop-iframe"
             title="Manual Técnico"
-            class="w-full h-[80vh] min-h-[600px] bg-slate-950 border-0"
+            class="w-full h-[72dvh] sm:h-[80vh] min-h-[460px] md:min-h-[600px] bg-slate-950 border-0"
             loading="lazy"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
             allowfullscreen>

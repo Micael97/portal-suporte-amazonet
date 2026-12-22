@@ -110,8 +110,13 @@ export function initEscalaHelpdesk({
     ? normalizedSector
     : 'helpdesk';
 
-  const initialMonths = BASE_MONTHS.map(m => buildMonthCfg(m.key, m.visibleNow)).filter(Boolean);
   const currentYM = getCurrentYM();
+  const initialMap = new Map(BASE_MONTHS.map(m => [m.key, buildMonthCfg(m.key, m.visibleNow)]).filter(([, v]) => Boolean(v)));
+  if (!initialMap.has(currentYM)) {
+    const curCfg = buildMonthCfg(currentYM, true);
+    if (curCfg) initialMap.set(currentYM, curCfg);
+  }
+  const initialMonths = [...initialMap.values()].sort((a, b) => b.key.localeCompare(a.key));
   const initialMonthKey = initialMonths.some(m => m.key === currentYM)
     ? currentYM
     : (initialMonths[0]?.key || currentYM);
@@ -241,8 +246,8 @@ export function initEscalaHelpdesk({
       <div class="relative w-full">
         <div id="esc-content-blur-target" class="flex flex-col xl:flex-row gap-3 items-start w-full transition duration-200">
           <div class="w-full xl:flex-1 min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
-            <div class="hidden md:block w-full overflow-hidden">
-              <table id="esc-table" class="w-full table-fixed border-collapse"></table>
+            <div class="hidden md:block w-full overflow-x-auto">
+              <table id="esc-table" class="w-full min-w-[960px] xl:min-w-0 table-fixed border-collapse"></table>
             </div>
             <div id="esc-mobile-cards" class="md:hidden p-3 space-y-3"></div>
           </div>
@@ -317,7 +322,7 @@ export function initEscalaHelpdesk({
       ${isLeader ? `<div id="esc-history-panel" class="hidden rounded-xl border border-slate-800 bg-slate-900 overflow-hidden"></div>` : ''}
     </div>
 
-    <div id="esc-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="esc-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div class="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh]">
         <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
           <h3 id="esc-modal-title" class="font-bold text-sm text-white"></h3>
@@ -328,25 +333,25 @@ export function initEscalaHelpdesk({
     </div>
 
     ${isLeader ? `
-      <div id="esc-invite-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-sky-500/35 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
-          <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
+      <div id="esc-invite-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-sky-500/35 rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+          <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700 shrink-0">
             <h3 class="font-bold text-sm text-white">Convidar Líderes para Edição</h3>
             <button id="esc-invite-close" type="button" class="text-slate-400 hover:text-white font-bold text-base">✕</button>
           </div>
-          <div id="esc-invite-body" class="p-4 space-y-3 text-xs"></div>
+          <div id="esc-invite-body" class="p-4 space-y-3 text-xs overflow-y-auto"></div>
         </div>
       </div>
     ` : ''}
 
     ${canManageMonthConfig ? `
-      <div id="esc-new-month-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[65] flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-indigo-500/40 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
-          <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
+      <div id="esc-new-month-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[65] flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-indigo-500/40 rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+          <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700 shrink-0">
             <h3 class="font-bold text-sm text-white">Adicionar Novo Mês de Escala</h3>
             <button id="esc-nm-close" type="button" class="text-slate-400 hover:text-white font-bold text-base">✕</button>
           </div>
-          <form id="esc-nm-form" class="p-4 space-y-3 text-xs">
+          <form id="esc-nm-form" class="p-4 space-y-3 text-xs overflow-y-auto">
             <div>
               <label for="esc-nm-input" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Selecione o Mês e Ano</label>
               <input id="esc-nm-input" type="month" required
@@ -496,12 +501,17 @@ export function initEscalaHelpdesk({
     renderMonthSelector();
     if (!db) return;
     unsubMonths = onSnapshot(doc(db, 'escalas_mensais', MONTHS_CONFIG_DOC_ID), (snap) => {
-      const map = new Map(BASE_MONTHS.map(m => [m.key, buildMonthCfg(m.key, m.visibleNow)]));
+      const map = new Map(BASE_MONTHS.map(m => [m.key, buildMonthCfg(m.key, m.visibleNow)]).filter(([, v]) => Boolean(v)));
       if (snap.exists() && Array.isArray(snap.data()?.months)) {
         snap.data().months.forEach(item => {
           const parsed = buildMonthCfg(item.key, item.visibleNow);
           if (parsed) map.set(parsed.key, parsed);
         });
+      }
+      const curYM = getCurrentYM();
+      if (!map.has(curYM)) {
+        const curCfg = buildMonthCfg(curYM, true);
+        if (curCfg) map.set(curYM, curCfg);
       }
       state.monthsList = [...map.values()].sort((a, b) => b.key.localeCompare(a.key));
       const prevKey = state.monthKey;

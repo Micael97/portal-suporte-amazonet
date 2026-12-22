@@ -745,7 +745,7 @@ export function initRelatorioLideranca(arg) {
           maintainAspectRatio: false,
           plugins: {
             datalabels: { display: false },
-            legend: { position: 'right', labels: { color: '#cbd5e1', font: { size: 11 }, boxWidth: 12 } },
+            legend: { position: window.innerWidth < 640 ? 'bottom' : 'right', labels: { color: '#cbd5e1', font: { size: 11 }, boxWidth: 12 } },
             tooltip: {
               callbacks: {
                 label: ctx => {

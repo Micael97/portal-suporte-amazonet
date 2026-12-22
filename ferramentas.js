@@ -38,7 +38,7 @@ export function initFerramentas(container) {
       <div class="w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-xl">
         <iframe id="tool-iframe"
           title="Ferramenta Técnica"
-          class="w-full h-[80vh] min-h-[600px] bg-slate-950 border-0"
+          class="w-full h-[74dvh] sm:h-[80vh] min-h-[480px] md:min-h-[600px] bg-slate-950 border-0"
           loading="lazy"
           allow="accelerometer; autoplay; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
           allowfullscreen>

@@ -117,9 +117,9 @@ export function initAtividades({ db, container, isLeader }) {
       <!-- BARRA DE FILTROS -->
       <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <input id="ativ-search" type="text" placeholder="Digite seu nome p/ filtrar..."
-              class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs w-52" />
+              class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs w-full sm:w-52" />
             <button id="ativ-clear-search" class="hidden px-2.5 py-1.5 rounded bg-slate-700 text-xs text-slate-200">Limpar</button>
           </div>
           <div class="flex items-center gap-1 bg-slate-800 p-1 rounded-lg border border-slate-700">
@@ -133,8 +133,8 @@ export function initAtividades({ db, container, isLeader }) {
       </section>
 
       <!-- GRADE PRINCIPAL EM LARGURA TOTAL -->
-      <section class="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 overflow-x-auto md:overflow-hidden">
-        <table id="ativ-table" class="w-full table-fixed border-collapse text-xs"></table>
+      <section class="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 overflow-x-auto lg:overflow-hidden">
+        <table id="ativ-table" class="w-full min-w-[680px] lg:min-w-0 table-fixed border-collapse text-xs"></table>
       </section>
 
       <!-- CARDS DE ATIVIDADES LADO A LADO -->

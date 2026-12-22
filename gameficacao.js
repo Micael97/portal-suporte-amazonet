@@ -239,8 +239,8 @@ function renderPodium(items, photosMap, podiumHistory, sectorId, targetYear) {
 
 function renderDesktopTable(items, metricCols, photosMap) {
   return `
-    <div class="hidden md:block rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
-      <table class="w-full table-fixed border-collapse text-left">
+    <div class="hidden lg:block rounded-xl border border-slate-800 bg-slate-900/70 overflow-x-auto">
+      <table class="w-full min-w-[820px] xl:min-w-0 table-fixed border-collapse text-left">
         <thead>
           <tr class="border-b border-slate-800 bg-slate-900 text-[10px] uppercase tracking-wider text-slate-400">
             <th class="py-2.5 px-1.5 text-center w-11">Pos.</th>
@@ -279,7 +279,7 @@ function renderDesktopTable(items, metricCols, photosMap) {
 
 function renderMobileCards(items, metricCols, photosMap) {
   return `
-    <div class="md:hidden space-y-3">
+    <div class="lg:hidden space-y-3">
       ${items.map((item, idx) => {
         const pctColor = item.ipcNum >= 71 ? 'text-emerald-400' : item.ipcNum >= 51 ? 'text-amber-300' : 'text-rose-400';
         return `
@@ -295,7 +295,7 @@ function renderMobileCards(items, metricCols, photosMap) {
               </div>
               <span class="text-sm font-extrabold ${pctColor}">${item.ipcNum.toFixed(1).replace('.', ',')}%</span>
             </div>
-            <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-800">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-2 border-t border-slate-800">
               ${item.metrics.map((val, i) => `
                 <div class="bg-slate-950/70 rounded-lg px-2 py-1 text-center">
                   <p class="text-[9px] text-slate-500 uppercase truncate">${esc(metricCols[i])}</p>
@@ -351,7 +351,7 @@ function renderChampionsHistoryView(podiumHistory, photosMap, histSector, histYe
           }">Helpdesk</button>
         </div>
 
-        <div class="flex items-center gap-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
           <span class="text-[10px] font-bold uppercase text-slate-400">Temporada:</span>
           <button type="button" data-chyear="TODOS" class="ch-year-btn px-2.5 py-1 rounded-md text-[11px] transition ${
             histYear === 'TODOS' ? 'font-bold bg-blue-600 text-white' : 'font-medium bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800'
@@ -375,6 +375,7 @@ function renderChampionsHistoryView(podiumHistory, photosMap, histSector, histYe
           <div class="bg-slate-800/80 px-4 py-2.5 border-b border-slate-800">
             <h3 class="text-xs font-extrabold uppercase text-white">Quadro de Medalhas (${histYear === 'TODOS' ? 'Geral' : esc(histYear)})</h3>
           </div>
+          <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs">
             <thead>
               <tr class="border-b border-slate-800 text-[10px] uppercase text-slate-400">
@@ -401,6 +402,7 @@ function renderChampionsHistoryView(podiumHistory, photosMap, histSector, histYe
                 </tr>`).join('')}
             </tbody>
           </table>
+          </div>
         </div>
 
         <div class="lg:col-span-7 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
