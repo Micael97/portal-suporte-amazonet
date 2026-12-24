@@ -4,6 +4,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { esc, fmtDateTimeBR } from './shared/utils.js';
+import { logLeaderAction } from './shared/audit-log.js';
 
 const DOC_SECTORS = {
   relacionamento: {
@@ -344,6 +345,7 @@ export function initEscalasEspeciais({
   container,
   isLeader = false,
   isCreator = false,
+  userUid = '',
   userRole = '',
   userSector = '',
   userName = '',
@@ -356,6 +358,7 @@ export function initEscalasEspeciais({
   const normalizedSector = String(userSector || '').trim().toLowerCase();
   const isSupervisor = normalizedRole === 'supervisor';
   const myName = String(userName || userEmail || 'Líder').trim();
+  const actor = { uid: userUid, name: myName, email: userEmail, role: normalizedRole };
 
   const initialSector = normalizedSector === 'sucesso_cliente' ? 'sucesso_cliente' : 'relacionamento';
   let unsub = null;
@@ -510,6 +513,15 @@ export function initEscalasEspeciais({
       state.selectedScheduleId = newId;
       state.editMode = true;
       state.draft = clone(newItem);
+      logLeaderAction({
+        db,
+        module: 'escalas_especiais',
+        action: 'create',
+        summary: `Criou nova Escala Especial "${newItem.title}"`,
+        target: DOC_SECTORS[state.sector].label,
+        details: 'Criada inicialmente oculta para agentes.',
+        actor
+      });
       showFeedback('ok', 'Nova Escala Especial criada (oculta para agentes). Ajuste o título, horários e clique em "Salvar Documento".');
     } catch (err) {
       showFeedback('err', `Erro ao criar nova escala: ${err.message}`);
@@ -538,6 +550,14 @@ export function initEscalasEspeciais({
       state.selectedScheduleId = nextList[0].id;
       state.editMode = false;
       state.draft = null;
+      logLeaderAction({
+        db,
+        module: 'escalas_especiais',
+        action: 'delete',
+        summary: `Excluiu Escala Especial "${cur.title}"`,
+        target: DOC_SECTORS[state.sector].label,
+        actor
+      });
       showFeedback('warn', `Escala "${cur.title}" excluída.`);
     } catch (err) {
       showFeedback('err', `Erro ao excluir escala: ${err.message}`);
@@ -566,6 +586,16 @@ export function initEscalasEspeciais({
       await persistSchedules(nextList);
       state.schedules = nextList;
       if (state.draft && state.draft.id === cur.id) state.draft.active = nextActive;
+      logLeaderAction({
+        db,
+        module: 'escalas_especiais',
+        action: 'visibility',
+        summary: nextActive
+          ? `Liberou Escala Especial "${cur.title}" para agentes`
+          : `Ocultou Escala Especial "${cur.title}" para agentes`,
+        target: DOC_SECTORS[state.sector].label,
+        actor
+      });
       showFeedback(
         nextActive ? 'ok' : 'warn',
         nextActive
@@ -613,6 +643,15 @@ export function initEscalasEspeciais({
       const dropNote = droppedRows > 0
         ? ` (${droppedRows} linha(s) sem nome foram descartadas.)`
         : '';
+      logLeaderAction({
+        db,
+        module: 'escalas_especiais',
+        action: 'update',
+        summary: `Salvou Escala Especial "${updatedItem.title}"`,
+        target: DOC_SECTORS[state.sector].label,
+        details: `${updatedItem.helpdeskRows.length} linha(s) Helpdesk${DOC_SECTORS[state.sector].hasTwoTables ? ` • ${updatedItem.teleRows.length} linha(s) Teleoperadores` : ''}${updatedItem.active ? ' • Visível para agentes' : ' • Oculta para agentes'}`,
+        actor
+      });
       showFeedback('ok', `Escala "${updatedItem.title}" salva e atualizada no documento oficial.${dropNote}`);
     } catch (err) {
       showFeedback('err', `Erro ao salvar: ${err.message}`);

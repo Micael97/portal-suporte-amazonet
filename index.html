@@ -446,6 +446,15 @@
           <span class="nav-label truncate">Reunião Semanal</span>
         </button>
 
+        <button id="nav-logs-lideranca" data-tab="logs-lideranca" title="Logs Liderança"
+          class="hidden nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 8v4l3 3"></path>
+            <circle cx="12" cy="12" r="9"></circle>
+          </svg>
+          <span class="nav-label truncate">Logs Liderança</span>
+        </button>
+
         <button data-tab="aniversario" title="Aniversário"
           class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -489,6 +498,7 @@
         <div id="tab-relatorio-lideranca" class="tab-content hidden"></div>
         <div id="tab-tickets-avaliados" class="tab-content hidden"></div>
         <div id="tab-reuniao-semanal" class="tab-content hidden"></div>
+        <div id="tab-logs-lideranca" class="tab-content hidden"></div>
         <div id="tab-aniversario" class="tab-content hidden"></div>
       </main>
     </div>
@@ -530,12 +540,12 @@
       operador: 'Operador'
     };
 
-    const LEADER_ONLY_TABS = new Set(['relatorio-lideranca', 'tickets-avaliados', 'reuniao-semanal']);
+    const LEADER_ONLY_TABS = new Set(['relatorio-lideranca', 'tickets-avaliados', 'reuniao-semanal', 'logs-lideranca']);
     const ESCALA_SUBTABS = ['helpdesk', 'atividades', 'especiais', 'jornada'];
     const ALL_CONTAINERS = [
       'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'subtab-especiais', 'subtab-jornada',
       'tab-pops', 'tab-ferramentas', 'tab-native', 'tab-valor-equipamentos', 'tab-gameficacao', 'tab-ipc',
-      'tab-relatorio', 'tab-relatorio-lideranca', 'tab-tickets-avaliados', 'tab-reuniao-semanal', 'tab-aniversario'
+      'tab-relatorio', 'tab-relatorio-lideranca', 'tab-tickets-avaliados', 'tab-reuniao-semanal', 'tab-logs-lideranca', 'tab-aniversario'
     ];
 
     const loginView = document.getElementById('login-view');
@@ -676,7 +686,14 @@
         }, sid, loadKey, retry);
       } else if (subtabKey === 'atividades') {
         loadModule('atividades.js', container, 'initAtividades', 'stopAtividades', {
-          db, container, isLeader: session.isLeader, isCreator: session.isCreator
+          db,
+          container,
+          isLeader: session.isLeader,
+          isCreator: session.isCreator,
+          userUid: session.uid,
+          userName: session.name,
+          userEmail: session.email,
+          userRole: session.role
         }, sid, loadKey, retry);
       } else if (subtabKey === 'especiais') {
         loadModule('escalas-especiais.js', container, 'initEscalasEspeciais', 'stopEscalasEspeciais', {
@@ -684,6 +701,7 @@
           container,
           isLeader: session.isLeader,
           isCreator: session.isCreator,
+          userUid: session.uid,
           userRole: session.role,
           userSector: session.sector,
           userName: session.name,
@@ -694,6 +712,8 @@
           db,
           container,
           isLeader: session.isLeader,
+          userUid: session.uid,
+          userRole: session.role,
           userName: session.name,
           userEmail: session.email
         }, sid, loadKey, retry);
@@ -719,7 +739,14 @@
       switch (tabName) {
         case 'avisos':
           return ['avisos.js', container, 'initAvisos', 'stopAvisos', {
-            db, container, isLeader: session.isLeader, isCreator: session.isCreator
+            db,
+            container,
+            isLeader: session.isLeader,
+            isCreator: session.isCreator,
+            userUid: session.uid,
+            userName: session.name,
+            userEmail: session.email,
+            userRole: session.role
           }];
         case 'aniversario':
           return ['aniversarios.js', container, 'initAniversarios', 'stopAniversarios', container];
@@ -761,8 +788,16 @@
             db,
             container,
             isLeader: session.isLeader,
+            userUid: session.uid,
+            userRole: session.role,
             userName: session.name,
             userEmail: session.email
+          }];
+        case 'logs-lideranca':
+          return ['logs-lideranca.js', container, 'initLogsLideranca', 'stopLogsLideranca', {
+            db,
+            container,
+            isLeader: session.isLeader
           }];
         default:
           return null;
@@ -843,6 +878,7 @@
         document.getElementById('nav-relatorio-lideranca')?.classList.add('hidden');
         document.getElementById('nav-tickets-avaliados')?.classList.add('hidden');
         document.getElementById('nav-reuniao-semanal')?.classList.add('hidden');
+        document.getElementById('nav-logs-lideranca')?.classList.add('hidden');
         ALL_CONTAINERS.forEach(id => {
           const el = document.getElementById(id);
           if (el) el.innerHTML = '';
@@ -916,6 +952,7 @@
       document.getElementById('nav-relatorio-lideranca')?.classList.toggle('hidden', !isLeader);
       document.getElementById('nav-tickets-avaliados')?.classList.toggle('hidden', !isLeader);
       document.getElementById('nav-reuniao-semanal')?.classList.toggle('hidden', !isLeader);
+      document.getElementById('nav-logs-lideranca')?.classList.toggle('hidden', !isLeader);
 
       setEscalaSubtab('helpdesk', false);
       switchTab('avisos');

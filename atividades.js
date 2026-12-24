@@ -56,6 +56,7 @@ const DAYS = [
 ];
 
 import { esc, norm } from "./shared/utils.js";
+import { logLeaderAction } from "./shared/audit-log.js";
 
 let unsub = null;
 
@@ -66,9 +67,24 @@ export function stopAtividades() {
   }
 }
 
-export function initAtividades({ db, container, isLeader }) {
+export function initAtividades({
+  db,
+  container,
+  isLeader = false,
+  userUid = '',
+  userName = '',
+  userEmail = '',
+  userRole = ''
+}) {
   stopAtividades();
   if (!container) return;
+
+  const actor = {
+    uid: userUid,
+    name: String(userName || userEmail || 'Líder').trim(),
+    email: userEmail,
+    role: userRole
+  };
 
   const cloneOps = (arr) => (arr || []).map(op => ({ ...op, days: { ...(op.days || {}) } }));
 
@@ -403,12 +419,28 @@ export function initAtividades({ db, container, isLeader }) {
       saveBtn.disabled = true;
       saveBtn.textContent = 'Salvando...';
       try {
+        const prevNames = new Set((state.savedOperators || []).map(o => o.name));
         const payload = cloneOps(state.operators);
+        const nextNames = new Set(payload.map(o => o.name));
+        const added = [...nextNames].filter(n => !prevNames.has(n));
+        const removed = [...prevNames].filter(n => !nextNames.has(n));
         await setDoc(doc(db, 'escalas', 'atividades_teleoperadores'), {
           operators: payload,
           updatedAt: serverTimestamp()
         });
         state.savedOperators = cloneOps(payload);
+        const diffParts = [`${payload.length} teleoperador(es) na grade`];
+        if (added.length) diffParts.push(`Adicionados: ${added.join(', ')}`);
+        if (removed.length) diffParts.push(`Removidos: ${removed.join(', ')}`);
+        logLeaderAction({
+          db,
+          module: 'atividades',
+          action: 'update',
+          summary: 'Atualizou grade de Atividades dos Teleoperadores',
+          target: 'Teleoperadores (Seg–Sáb)',
+          details: diffParts.join(' • '),
+          actor
+        });
         alert('Atividades dos teleoperadores salvas com sucesso!');
       } catch (err) {
         alert('Erro ao salvar: ' + err.message);

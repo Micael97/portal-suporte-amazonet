@@ -10,6 +10,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 import { esc } from "./shared/utils.js";
+import { logLeaderAction } from "./shared/audit-log.js";
 
 const MAX_INPUT_MB = 8;
 const MAX_BASE64_CHARS = 800000;
@@ -58,9 +59,25 @@ function compressImageToBase64(file, maxWidth = 1000, quality = 0.72) {
   });
 }
 
-export function initAvisos({ db, container, isLeader }) {
+export function initAvisos({
+  db,
+  container,
+  isLeader = false,
+  userUid = '',
+  userName = '',
+  userEmail = '',
+  userRole = ''
+}) {
   stopAvisos();
   if (!container) return;
+
+  const actor = {
+    uid: userUid,
+    name: String(userName || userEmail || 'Líder').trim(),
+    email: userEmail,
+    role: userRole
+  };
+  const noticesById = new Map();
 
   container.innerHTML = `
     <div class="space-y-6">
@@ -179,6 +196,7 @@ export function initAvisos({ db, container, isLeader }) {
       e.preventDefault();
       const titulo = container.querySelector('#aviso-titulo').value.trim();
       const mensagem = container.querySelector('#aviso-msg').value.trim();
+      const categoria = container.querySelector('#aviso-categoria').value;
       if (!titulo || !mensagem) {
         alert('Preencha o título e a mensagem do aviso.');
         return;
@@ -197,11 +215,21 @@ export function initAvisos({ db, container, isLeader }) {
 
         await addDoc(collection(db, 'avisos'), {
           titulo,
-          categoria: container.querySelector('#aviso-categoria').value,
+          categoria,
           mensagem,
           imagemBase64,
           ativo: true,
           createdAt: serverTimestamp()
+        });
+
+        logLeaderAction({
+          db,
+          module: 'avisos',
+          action: 'create',
+          summary: `Publicou aviso "${titulo}"`,
+          target: `Categoria: ${categoria}`,
+          details: `${mensagem}${imagemBase64 ? ' • (com imagem anexada)' : ''}`,
+          actor
         });
 
         e.target.reset();
@@ -228,11 +256,21 @@ export function initAvisos({ db, container, isLeader }) {
     if (!confirm('Deseja realmente excluir este aviso?')) return;
 
     const docId = btn.dataset.id;
+    const prevNotice = noticesById.get(docId);
     btn.disabled = true;
     btn.textContent = 'Excluindo...';
 
     try {
       await deleteDoc(doc(db, 'avisos', docId));
+      logLeaderAction({
+        db,
+        module: 'avisos',
+        action: 'delete',
+        summary: `Excluiu aviso "${prevNotice?.titulo || docId}"`,
+        target: prevNotice?.categoria ? `Categoria: ${prevNotice.categoria}` : 'Mural de Avisos',
+        details: prevNotice?.mensagem || '',
+        actor
+      });
     } catch (err) {
       alert('Erro ao excluir aviso: ' + err.message);
       btn.disabled = false;
@@ -242,6 +280,9 @@ export function initAvisos({ db, container, isLeader }) {
 
   const q = query(collection(db, 'avisos'), orderBy('createdAt', 'desc'));
   unsub = onSnapshot(q, (snapshot) => {
+    noticesById.clear();
+    snapshot.docs.forEach(d => noticesById.set(d.id, d.data() || {}));
+
     if (snapshot.empty) {
       listEl.innerHTML = '<p class="text-slate-500">Nenhum aviso publicado.</p>';
       return;

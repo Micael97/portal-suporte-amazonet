@@ -25,6 +25,7 @@ const DEFAULT_JORNADA = [
 ];
 
 import { esc, norm, fmtDateTimeBR } from "./shared/utils.js";
+import { logLeaderAction } from "./shared/audit-log.js";
 
 let activeStopper = null;
 
@@ -39,6 +40,8 @@ export function initJornadaTrabalho({
   db,
   container,
   isLeader = false,
+  userUid = '',
+  userRole = '',
   userName = '',
   userEmail = ''
 }) {
@@ -46,6 +49,7 @@ export function initJornadaTrabalho({
   stopJornadaTrabalho();
 
   const myName = String(userName || userEmail || 'Líder').trim();
+  const actor = { uid: userUid, name: myName, email: userEmail, role: userRole };
   let unsub = null;
 
   const state = {
@@ -203,10 +207,26 @@ export function initJornadaTrabalho({
       .filter(r => r.name);
 
     try {
+      const prevNames = new Set((state.rows || []).map(r => r.name));
+      const nextNames = new Set(cleanRows.map(r => r.name));
+      const added = [...nextNames].filter(n => !prevNames.has(n));
+      const removed = [...prevNames].filter(n => !nextNames.has(n));
       await setDoc(doc(db, 'jornada_trabalho', 'padrao'), {
         rows: cleanRows,
         updatedBy: myName,
         updatedAt: new Date().toISOString()
+      });
+      const diffParts = [`${cleanRows.length} colaborador(es) na tabela`];
+      if (added.length) diffParts.push(`Adicionados: ${added.join(', ')}`);
+      if (removed.length) diffParts.push(`Removidos: ${removed.join(', ')}`);
+      logLeaderAction({
+        db,
+        module: 'jornada',
+        action: 'update',
+        summary: 'Atualizou Jornada de Trabalho (Base 5x2)',
+        target: 'Horários e Intervalos',
+        details: diffParts.join(' • '),
+        actor
       });
       state.editMode = false;
       state.draft = null;

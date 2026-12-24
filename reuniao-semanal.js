@@ -7,6 +7,7 @@ import {
   deleteDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { esc, toISO, dayBR, fmtDateTimeBR } from "./shared/utils.js";
+import { logLeaderAction } from "./shared/audit-log.js";
 
 const DEFAULT_LEADERS = [
   'Micael Alexander',
@@ -57,6 +58,8 @@ export function initReuniaoSemanal({
   db,
   container,
   isLeader = false,
+  userUid = '',
+  userRole = '',
   userName = '',
   userEmail = ''
 }) {
@@ -72,6 +75,7 @@ export function initReuniaoSemanal({
   }
 
   const myName = String(userName || userEmail || 'Líder').trim();
+  const actor = { uid: userUid, name: myName, email: userEmail, role: userRole };
   let unsub = null;
 
   const state = {
@@ -557,12 +561,22 @@ export function initReuniaoSemanal({
       const nextStatus = col.dataset.kanbanCol;
       if (!id || !nextStatus) return;
       const item = state.items.find(x => x.id === id);
-      if (!item || item.type !== 'tarefa' || getStatusKey(item.status) === nextStatus) return;
+      const prevStatus = item ? getStatusKey(item.status) : '';
+      if (!item || item.type !== 'tarefa' || prevStatus === nextStatus) return;
       try {
         await updateDoc(doc(db, 'reuniao_semanal', id), {
           status: nextStatus,
           updatedBy: myName,
           updatedAt: new Date().toISOString()
+        });
+        logLeaderAction({
+          db,
+          module: 'reuniao',
+          action: 'status',
+          summary: `Moveu tarefa "${item.title}" para ${STATUS_META[nextStatus]?.lbl || nextStatus}`,
+          target: item.owner ? `Responsável: ${item.owner}` : 'Kanban',
+          details: `${STATUS_META[prevStatus]?.lbl || prevStatus} → ${STATUS_META[nextStatus]?.lbl || nextStatus}`,
+          actor
         });
       } catch (err) {
         showFeedback('err', `Erro ao mover tarefa: ${err.message}`);
@@ -585,16 +599,27 @@ export function initReuniaoSemanal({
     savingTopic = true;
     if (submitBtn) submitBtn.disabled = true;
     const id = `top_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const notes = notesEl.value.trim();
+    const priority = prioEl.value;
     try {
       await setDoc(doc(db, 'reuniao_semanal', id), {
         id,
         type: 'topico',
         title,
-        notes: notesEl.value.trim(),
-        priority: prioEl.value,
+        notes,
+        priority,
         status: 'pendente',
         createdBy: myName,
         createdAt: new Date().toISOString()
+      });
+      logLeaderAction({
+        db,
+        module: 'reuniao',
+        action: 'create',
+        summary: `Adicionou tópico de pauta "${title}"`,
+        target: `Prioridade: ${PRIORITY_META[getPriorityKey(priority)].lbl}`,
+        details: notes,
+        actor
       });
       titleEl.value = '';
       notesEl.value = '';
@@ -627,18 +652,30 @@ export function initReuniaoSemanal({
     savingTask = true;
     if (submitBtn) submitBtn.disabled = true;
     const id = `tar_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const description = descEl.value.trim();
+    const priority = prioEl.value || 'normal';
+    const dueDate = dueEl.value || '';
     try {
       await setDoc(doc(db, 'reuniao_semanal', id), {
         id,
         type: 'tarefa',
         title,
-        description: descEl.value.trim(),
-        priority: prioEl.value || 'normal',
+        description,
+        priority,
         owner,
-        dueDate: dueEl.value || '',
+        dueDate,
         status: 'pendente',
         createdBy: myName,
         createdAt: new Date().toISOString()
+      });
+      logLeaderAction({
+        db,
+        module: 'reuniao',
+        action: 'create',
+        summary: `Criou tarefa "${title}"`,
+        target: `Responsável: ${owner}${dueDate ? ` • Prazo: ${dayBR(dueDate)}` : ''}`,
+        details: `Prioridade: ${PRIORITY_META[getPriorityKey(priority)].lbl}${description ? ` • ${description}` : ''}`,
+        actor
       });
       titleEl.value = '';
       descEl.value = '';
@@ -674,6 +711,7 @@ export function initReuniaoSemanal({
     const saveEditBtn = e.target.closest('.rs-save-edit');
     if (saveEditBtn) {
       const id = saveEditBtn.dataset.saveEdit;
+      const item = state.items.find(x => x.id === id);
       const descVal = document.getElementById(`rs-edit-desc-${id}`)?.value.trim() || '';
       const prioVal = document.getElementById(`rs-edit-prio-${id}`)?.value || 'normal';
       const dueVal = document.getElementById(`rs-edit-due-${id}`)?.value || '';
@@ -684,6 +722,15 @@ export function initReuniaoSemanal({
           dueDate: dueVal,
           updatedBy: myName,
           updatedAt: new Date().toISOString()
+        });
+        logLeaderAction({
+          db,
+          module: 'reuniao',
+          action: 'update',
+          summary: `Editou tarefa "${item?.title || id}"`,
+          target: item?.owner ? `Responsável: ${item.owner}` : 'Reunião Semanal',
+          details: `Prioridade: ${PRIORITY_META[getPriorityKey(prioVal)].lbl}${dueVal ? ` • Prazo: ${dayBR(dueVal)}` : ''}${descVal ? ` • ${descVal}` : ''}`,
+          actor
         });
         state.editingTaskId = null;
         feedbackEl.classList.add('hidden');
@@ -706,6 +753,16 @@ export function initReuniaoSemanal({
           updatedBy: myName,
           updatedAt: new Date().toISOString()
         });
+        logLeaderAction({
+          db,
+          module: 'reuniao',
+          action: 'status',
+          summary: nextStatus === 'concluido'
+            ? `Marcou tópico "${item.title}" como discutido`
+            : `Reabriu tópico "${item.title}"`,
+          target: 'Pauta da Reunião',
+          actor
+        });
       } catch (err) {
         showFeedback('err', `Erro ao atualizar tópico: ${err.message}`);
       }
@@ -724,6 +781,15 @@ export function initReuniaoSemanal({
           updatedBy: myName,
           updatedAt: new Date().toISOString()
         });
+        logLeaderAction({
+          db,
+          module: 'reuniao',
+          action: 'status',
+          summary: `Alterou status da tarefa "${item?.title || id}" para ${STATUS_META[next]?.lbl || next}`,
+          target: item?.owner ? `Responsável: ${item.owner}` : 'Plano de Ação',
+          details: `${STATUS_META[cur]?.lbl || cur} → ${STATUS_META[next]?.lbl || next}`,
+          actor
+        });
       } catch (err) {
         showFeedback('err', `Erro ao atualizar tarefa: ${err.message}`);
       }
@@ -733,10 +799,19 @@ export function initReuniaoSemanal({
     const delBtn = e.target.closest('.rs-del-btn');
     if (delBtn) {
       const id = delBtn.dataset.delId;
+      const item = state.items.find(x => x.id === id);
       if (!window.confirm('Remover este item do mural da Reunião Semanal?')) return;
       try {
         if (state.editingTaskId === id) state.editingTaskId = null;
         await deleteDoc(doc(db, 'reuniao_semanal', id));
+        logLeaderAction({
+          db,
+          module: 'reuniao',
+          action: 'delete',
+          summary: `Excluiu ${item?.type === 'topico' ? 'tópico' : 'tarefa'} "${item?.title || id}"`,
+          target: item?.owner ? `Responsável: ${item.owner}` : 'Reunião Semanal',
+          actor
+        });
       } catch (err) {
         showFeedback('err', `Erro ao excluir item: ${err.message}`);
       }

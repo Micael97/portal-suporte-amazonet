@@ -10,6 +10,7 @@ import {
   runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { esc, norm, fmtDateTimeBR } from './shared/utils.js';
+import { logLeaderAction } from './shared/audit-log.js';
 import {
   MONTHS_CONFIG_DOC_ID,
   BASE_MONTHS,
@@ -106,6 +107,7 @@ export function initEscalaHelpdesk({
   const myName = String(userName || domName || userEmail || 'Líder').trim();
   const normalizedRole = String(userRole || '').trim().toLowerCase();
   const normalizedSector = String(userSector || '').trim().toLowerCase();
+  const actor = { uid: myUid, name: myName, email: userEmail, role: normalizedRole };
   const isSupervisor = normalizedRole === 'supervisor';
   const canManageMonthConfig = isLeader && (isCreator || isSupervisor || normalizedSector !== 'sucesso_cliente');
 
@@ -468,6 +470,15 @@ export function initEscalaHelpdesk({
       state.periodFilter = 'all';
       renderMonthSelector();
       subscribeCurrentSchedule();
+      logLeaderAction({
+        db,
+        module: 'escalas',
+        action: 'create',
+        summary: `Adicionou competência ${cfg.baseLabel} às Escalas`,
+        target: `${cfg.baseLabel}`,
+        details: visibleNow ? 'Liberada imediatamente para operadores.' : 'Criada em aprovação (oculta para operadores).',
+        actor
+      });
       showFeedback(
         'ok',
         visibleNow
@@ -489,6 +500,16 @@ export function initEscalaHelpdesk({
       state.monthsList = updated;
       renderMonthSelector();
       render();
+      logLeaderAction({
+        db,
+        module: 'escalas',
+        action: 'visibility',
+        summary: nextVal
+          ? `Liberou visualização de ${mCfg.baseLabel} para operadores`
+          : `Ocultou visualização de ${mCfg.baseLabel} para operadores`,
+        target: mCfg.baseLabel,
+        actor
+      });
       showFeedback(
         nextVal ? 'ok' : 'warn',
         nextVal
@@ -781,6 +802,17 @@ export function initEscalaHelpdesk({
         state.docExists = true;
       }
       setStatusText(nextVal ? 'Manutenção ativa ✓' : 'Visualização liberada ✓', 2200);
+      logLeaderAction({
+        db,
+        module: 'escalas',
+        action: 'maintenance',
+        summary: nextVal
+          ? `Ativou Modo Manutenção (${getSectorCfg().label} — ${mCfg.baseLabel})`
+          : `Desativou Modo Manutenção (${getSectorCfg().label} — ${mCfg.baseLabel})`,
+        target: `${getSectorCfg().label} • ${mCfg.baseLabel}`,
+        details: logEntry.summary,
+        actor
+      });
       showFeedback(
         nextVal ? 'warn' : 'ok',
         nextVal
@@ -815,7 +847,6 @@ export function initEscalaHelpdesk({
     const baseDraft = state.draftGrid ? cloneObj(state.draftGrid) : cloneObj(baseOfficial);
     const nowISO = new Date().toISOString();
     const prevHolderName = state.editSession?.holderName || 'outro líder';
-
     const actionMsg = activeForeign
       ? `${myName} (O Criador) assumiu a edição em andamento de ${prevHolderName}.`
       : forceTakeover
@@ -876,6 +907,16 @@ export function initEscalaHelpdesk({
           updatedAt: nowISO
         });
         state.docExists = true;
+      }
+      if (activeForeign || forceTakeover) {
+        logLeaderAction({
+          db,
+          module: 'escalas',
+          action: 'takeover',
+          summary: actionMsg,
+          target: `${getSectorCfg().label} • ${getMonthCfg().baseLabel}`,
+          actor
+        });
       }
       startHeartbeat(docKey);
       setStatusText('Modo Edição ativo ✓', 2000);
@@ -1162,6 +1203,15 @@ export function initEscalaHelpdesk({
         state.docExists = true;
       }
       if (!aliveSession || state.editSession?.holderUid === myUid) startHeartbeat(getDocKey());
+      logLeaderAction({
+        db,
+        module: 'escalas',
+        action: 'import',
+        summary: summaryText,
+        target: `${getSectorCfg().label} • ${getMonthCfg().baseLabel}`,
+        details: 'Salvo em rascunho aguardando aprovação/publicação.',
+        actor
+      });
       setStatusText('Rascunho pronto p/ aprovação ✓', 2500);
       return true;
     } catch (err) {
@@ -1266,6 +1316,15 @@ export function initEscalaHelpdesk({
       stopTimers();
       state.showInviteModal = false;
       inviteModalEl?.classList.add('hidden');
+      logLeaderAction({
+        db,
+        module: 'escalas',
+        action: 'publish',
+        summary: `Aprovou e publicou Escala ${getSectorCfg().label} — ${mCfg.baseLabel} (${pending.length} alteração(ões))`,
+        target: `${getSectorCfg().label} • ${mCfg.baseLabel}`,
+        details: affectedNames.length ? `Colaboradores alterados: ${affectedNames.join(', ')}` : approvalEntry.summary,
+        actor
+      });
       setStatusText('Aprovado e publicado ✓', 3000);
       showFeedback('ok', 'Escala aprovada com sucesso!');
     } catch (err) {
@@ -1296,6 +1355,7 @@ export function initEscalaHelpdesk({
     }
 
     try {
+      const discardedCount = (state.pendingHistory || []).length;
       await updateDoc(getDocRef(), {
         draftGrid: deleteField(),
         hasPendingDraft: false,
@@ -1313,6 +1373,15 @@ export function initEscalaHelpdesk({
       stopTimers();
       state.showInviteModal = false;
       inviteModalEl?.classList.add('hidden');
+      logLeaderAction({
+        db,
+        module: 'escalas',
+        action: 'discard',
+        summary: `Descartou rascunho de Escala ${getSectorCfg().label} — ${getMonthCfg().baseLabel}`,
+        target: `${getSectorCfg().label} • ${getMonthCfg().baseLabel}`,
+        details: discardedCount ? `${discardedCount} movimentação(ões) pendente(s) descartada(s).` : 'Sem movimentações pendentes.',
+        actor
+      });
       showFeedback('warn', 'Rascunho descartado. A escala oficial permanece inalterada.');
     } catch (err) {
       showFeedback('err', `Erro ao descartar rascunho: ${err.message}`);
