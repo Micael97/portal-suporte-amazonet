@@ -28,6 +28,9 @@ export function ensureChartJS() {
 
     const s = document.createElement('script');
     s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js';
+    s.integrity = 'sha384-NrKB+u6Ts6AtkIhwPixiKTzgSKNblyhlk0Sohlgar9UHUBzai/sgnNNWWd291xqt';
+    s.crossOrigin = 'anonymous';
+    s.referrerPolicy = 'no-referrer';
     s.dataset.amzChartjs = '1';
     s.onload = () => onLoad(s);
     s.onerror = () => onFail(s);

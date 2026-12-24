@@ -675,6 +675,7 @@ export function initEscalasEspeciais({
       showFeedback('warn', 'Pop-up bloqueado pelo navegador. Libere pop-ups para gerar o PDF.');
       return;
     }
+    try { win.opener = null; } catch (_) {}
     win.document.write(`
       <!DOCTYPE html>
       <html lang="pt-BR">

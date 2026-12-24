@@ -40,6 +40,8 @@ export function initFerramentas(container) {
           title="Ferramenta Técnica"
           class="w-full h-[74dvh] sm:h-[80vh] min-h-[480px] md:min-h-[600px] bg-slate-950 border-0"
           loading="lazy"
+          referrerpolicy="strict-origin-when-cross-origin"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals"
           allow="accelerometer; autoplay; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
           allowfullscreen>
         </iframe>

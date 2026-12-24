@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://www.gstatic.com https://cdn.jsdelivr.net https://cdn.sheetjs.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.gstatic.com https://docs.google.com https://*.googleusercontent.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src 'self' https://portal-suporte-et.firebaseapp.com https://accounts.google.com https://*.firebaseapp.com https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <title>Portal Suporte Técnico — Amazonet</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -502,12 +504,32 @@
         <div id="tab-aniversario" class="tab-content hidden"></div>
       </main>
     </div>
+
+    <!-- Aviso de expiração de sessão por inatividade -->
+    <div id="idle-warn-banner" role="alert"
+      class="hidden fixed bottom-4 right-4 z-50 max-w-sm rounded-xl border border-amber-500/60 bg-slate-950/95 backdrop-blur-md p-4 shadow-2xl space-y-2.5 text-xs">
+      <div class="flex items-start gap-2.5">
+        <span class="text-base leading-none">⏳</span>
+        <div class="space-y-1">
+          <p class="font-bold text-amber-300">Sessão prestes a expirar por inatividade</p>
+          <p class="text-slate-300">Por segurança, você será desconectado em menos de 2 minutos se não houver atividade.</p>
+        </div>
+      </div>
+      <div class="flex justify-end">
+        <button id="idle-stay-btn" type="button"
+          class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold transition">
+          Continuar conectado
+        </button>
+      </div>
+    </div>
   </div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import {
       getAuth,
+      setPersistence,
+      browserSessionPersistence,
       signInWithEmailAndPassword,
       signInWithPopup,
       GoogleAuthProvider,
@@ -532,6 +554,10 @@
     const db = getFirestore(app);
     const googleProvider = new GoogleAuthProvider();
     googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+    const persistenceReady = setPersistence(auth, browserSessionPersistence).catch((err) => {
+      console.warn('Não foi possível aplicar browserSessionPersistence:', err?.message || err);
+    });
 
     const ROLE_DEFAULT_LABELS = {
       admin: 'O Criador',
@@ -856,8 +882,93 @@
       btn.addEventListener('click', () => setEscalaSubtab(btn.dataset.subtab, true));
     });
 
+    const IDLE_TIMEOUT_MS = 60 * 60 * 1000;
+    const IDLE_WARN_BEFORE_MS = 2 * 60 * 1000;
+    const idleWarnBanner = document.getElementById('idle-warn-banner');
+    const idleStayBtn = document.getElementById('idle-stay-btn');
+    let lastActivityAt = Date.now();
+    let lastTouchThrottleAt = 0;
+    let idleCheckTimer = null;
+    let idleSigningOut = false;
+
+    function clearPortalCaches() {
+      try {
+        const toRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('amz_')) toRemove.push(k);
+        }
+        toRemove.forEach(k => localStorage.removeItem(k));
+      } catch (_) {}
+      try {
+        const toRemoveSess = [];
+        for (let i = 0; i < sessionStorage.length; i++) {
+          const k = sessionStorage.key(i);
+          if (k && k.startsWith('amz_')) toRemoveSess.push(k);
+        }
+        toRemoveSess.forEach(k => sessionStorage.removeItem(k));
+      } catch (_) {}
+    }
+
+    function hideIdleWarn() {
+      idleWarnBanner?.classList.add('hidden');
+    }
+
+    function markUserActivity(force = false) {
+      if (!session.loggedIn || idleSigningOut) return;
+      const now = Date.now();
+      if (!force && (now - lastTouchThrottleAt) < 15000 && idleWarnBanner?.classList.contains('hidden')) return;
+      lastActivityAt = now;
+      lastTouchThrottleAt = now;
+      hideIdleWarn();
+    }
+
+    async function checkIdleTimeout() {
+      if (!session.loggedIn || idleSigningOut) return;
+      const elapsed = Date.now() - lastActivityAt;
+      if (elapsed >= IDLE_TIMEOUT_MS) {
+        idleSigningOut = true;
+        stopIdleMonitor();
+        try {
+          await signOut(auth);
+        } catch (_) {}
+        showLoginInfo('Sessão encerrada automaticamente após 60 minutos de inatividade por segurança.');
+        return;
+      }
+      if (elapsed >= (IDLE_TIMEOUT_MS - IDLE_WARN_BEFORE_MS)) {
+        idleWarnBanner?.classList.remove('hidden');
+      } else {
+        hideIdleWarn();
+      }
+    }
+
+    function startIdleMonitor() {
+      stopIdleMonitor();
+      idleSigningOut = false;
+      lastActivityAt = Date.now();
+      lastTouchThrottleAt = lastActivityAt;
+      idleCheckTimer = setInterval(checkIdleTimeout, 30000);
+    }
+
+    function stopIdleMonitor() {
+      if (idleCheckTimer) {
+        clearInterval(idleCheckTimer);
+        idleCheckTimer = null;
+      }
+      hideIdleWarn();
+    }
+
+    ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(ev => {
+      window.addEventListener(ev, () => markUserActivity(false), { passive: true });
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && session.loggedIn) checkIdleTimeout();
+    });
+    idleStayBtn?.addEventListener('click', () => markUserActivity(true));
+
     onAuthStateChanged(auth, async (user) => {
       const mySessionId = ++authSessionId;
+      stopIdleMonitor();
       await runCleanups();
       if (mySessionId !== authSessionId) return;
 
@@ -875,6 +986,7 @@
           cargo: '',
           sector: ''
         });
+        clearPortalCaches();
         document.getElementById('nav-relatorio-lideranca')?.classList.add('hidden');
         document.getElementById('nav-tickets-avaliados')?.classList.add('hidden');
         document.getElementById('nav-reuniao-semanal')?.classList.add('hidden');
@@ -900,22 +1012,25 @@
       try {
         const snap = await getDoc(doc(db, 'users', user.uid));
         if (mySessionId !== authSessionId) return;
-        if (snap.exists()) {
-          const data = snap.data() || {};
-          if (data.active === false) {
-            await signOut(auth);
-            showLoginError('Seu acesso está desativado. Procure a liderança.');
-            return;
-          }
-          role = String(data.role || 'operador').trim().toLowerCase();
-          nome = String(data.name || nome).trim();
-          cargo = String(data.cargo || '').trim();
-          sector = String(data.sector || '').trim().toLowerCase();
-        } else if (isGoogleLogin) {
+        if (!snap.exists()) {
           await signOut(auth);
-          showLoginError('Conta Google não autorizada. Solicite à liderança o cadastro do seu acesso.');
+          showLoginError(
+            isGoogleLogin
+              ? 'Conta Google não autorizada. Solicite à liderança o cadastro do seu acesso.'
+              : 'Usuário sem perfil ativo no portal. Solicite à liderança o cadastro do seu acesso.'
+          );
           return;
         }
+        const data = snap.data() || {};
+        if (data.active === false) {
+          await signOut(auth);
+          showLoginError('Seu acesso está desativado. Procure a liderança.');
+          return;
+        }
+        role = String(data.role || 'operador').trim().toLowerCase();
+        nome = String(data.name || nome).trim();
+        cargo = String(data.cargo || '').trim();
+        sector = String(data.sector || '').trim().toLowerCase();
       } catch (err) {
         if (mySessionId !== authSessionId) return;
         console.error(err);
@@ -954,6 +1069,7 @@
       document.getElementById('nav-reuniao-semanal')?.classList.toggle('hidden', !isLeader);
       document.getElementById('nav-logs-lideranca')?.classList.toggle('hidden', !isLeader);
 
+      startIdleMonitor();
       setEscalaSubtab('helpdesk', false);
       switchTab('avisos');
     });
@@ -965,6 +1081,7 @@
       loginBtn.disabled = true;
       const passEl = document.getElementById('password');
       try {
+        await persistenceReady;
         await signInWithEmailAndPassword(auth, document.getElementById('email').value.trim(), passEl.value);
         passEl.value = '';
       } catch (err) {
@@ -993,6 +1110,7 @@
       loginInfo.classList.add('hidden');
       googleBtn.disabled = true;
       try {
+        await persistenceReady;
         await signInWithPopup(auth, googleProvider);
       } catch (err) {
         if (err.code !== 'auth/popup-closed-by-user') {

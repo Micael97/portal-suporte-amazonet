@@ -288,9 +288,17 @@ export function initAvisos({
       return;
     }
 
+    const sanitizeAvisoImageSrc = (raw) => {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      if (/^https:\/\//i.test(s)) return s;
+      if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+      return '';
+    };
+
     listEl.innerHTML = snapshot.docs.map(d => {
       const item = d.data();
-      const imgSrc = item.imagemBase64 || item.imagemUrl || '';
+      const imgSrc = sanitizeAvisoImageSrc(item.imagemBase64 || item.imagemUrl || '');
       return `
         <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
@@ -307,7 +315,7 @@ export function initAvisos({
           <p class="text-slate-300 whitespace-pre-line">${esc(item.mensagem)}</p>
           ${imgSrc ? `
             <div class="pt-1">
-              <img src="${esc(imgSrc)}" alt="Imagem do comunicado" title="Clique para ampliar"
+              <img src="${esc(imgSrc)}" alt="Imagem do comunicado" title="Clique para ampliar" referrerpolicy="no-referrer"
                 class="aviso-img-expand cursor-zoom-in max-h-80 rounded-lg border border-slate-700 object-contain bg-slate-950/60 hover:opacity-90 transition" />
             </div>` : ''}
         </div>`;
