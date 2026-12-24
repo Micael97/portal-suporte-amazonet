@@ -84,6 +84,83 @@ export function parseDelimitedText(text) {
   return rows;
 }
 
+export function isTeamTransferMarker(raw) {
+  const v = norm(raw);
+  if (!v) return false;
+  return /\bescala\s+equipe\b/.test(v) || /\bver\s+equipe\b/.test(v) || /\btransfer/.test(v);
+}
+
+function colLettersToIdx(letters) {
+  let idx = 0;
+  for (let i = 0; i < letters.length; i++) {
+    idx = idx * 26 + (letters.charCodeAt(i) - 64);
+  }
+  return idx - 1;
+}
+
+function parseRefOrigin(ref) {
+  const m = String(ref || '').trim().match(/^([A-Z]+)(\d+)/i);
+  if (!m) return { baseR: 0, baseC: 0 };
+  return {
+    baseR: Math.max(0, parseInt(m[2], 10) - 1),
+    baseC: Math.max(0, colLettersToIdx(m[1].toUpperCase()))
+  };
+}
+
+function rowLooksLikeDayHeader(row) {
+  let dayNums = 0;
+  (row || []).forEach(cell => {
+    if (/^0?([1-9]|[12]\d|3[01])$/.test(String(cell ?? '').trim())) dayNums++;
+  });
+  return dayNums >= 5;
+}
+
+export function expandWorksheetMerges(ws, rows) {
+  const out = (rows || []).map(r => (Array.isArray(r) ? [...r] : []));
+  if (!ws || !Array.isArray(ws['!merges']) || !ws['!merges'].length) {
+    return { rows: out, hasMergeMetadata: false };
+  }
+
+  const { baseR, baseC } = parseRefOrigin(ws['!ref']);
+
+  ws['!merges'].forEach(merge => {
+    if (!merge?.s || !merge?.e) return;
+    // Expande apenas mesclagens horizontais na mesma linha (ex.: barras de Férias ou "Escala Equipe 1/2")
+    if (merge.s.r !== merge.e.r || merge.e.c <= merge.s.c) return;
+
+    const rIdx = merge.s.r - baseR;
+    const cStart = merge.s.c - baseC;
+    const cEnd = merge.e.c - baseC;
+    if (rIdx < 0 || rIdx >= out.length || cStart < 0 || cEnd <= cStart) return;
+
+    const row = out[rIdx];
+    if (rowLooksLikeDayHeader(row)) return;
+    while (row.length <= cEnd) row.push('');
+
+    const rawVal = String(row[cStart] ?? '').trim();
+    const normCode = normalizeScheduleCode(rawVal);
+
+    if (normCode === 'FER') {
+      for (let c = cStart; c <= cEnd; c++) row[c] = 'FER';
+    } else if (isTeamTransferMarker(rawVal)) {
+      for (let c = cStart; c <= cEnd; c++) row[c] = rawVal;
+    } else if (!rawVal && (cEnd - cStart) >= 4) {
+      // Barra horizontal mesclada e vazia em linha de colaborador (ex.: férias pintadas de cinza sem texto)
+      const hasNamePrefix = row
+        .slice(0, Math.min(4, cStart))
+        .some(c => {
+          const s = norm(c);
+          return s.length >= 4 && !/^\d+$/.test(s);
+        });
+      if (hasNamePrefix) {
+        for (let c = cStart; c <= cEnd; c++) row[c] = 'FER';
+      }
+    }
+  });
+
+  return { rows: out, hasMergeMetadata: true };
+}
+
 export function normalizeScheduleCode(raw) {
   const v = norm(raw).toUpperCase();
   if (!v) return '';
@@ -195,7 +272,10 @@ function selectBestMonthSegment(headerRow, dowRow, titleRow, monthCfg) {
   bestSeg.forEach(({ cIdx, dayNum }) => {
     dayColMap[dayNum] = cIdx;
   });
-  return dayColMap;
+  return {
+    dayColMap,
+    allDayCols: cells.map(item => item.cIdx)
+  };
 }
 
 function findMatchingStaffInRow(rowNormCells, staffList) {
@@ -226,15 +306,25 @@ function findMatchingStaffInRow(rowNormCells, staffList) {
   return null;
 }
 
-export function mapRowsToSchedule(rows, staffList, monthCfg, baseGrid = null) {
+const CODE_MERGE_PRIORITY = {
+  E: 1,
+  FER_OPEN: 2,
+  F: 3,
+  HE: 3,
+  FE: 3,
+  FER: 4
+};
+
+export function mapRowsToSchedule(rows, staffList, monthCfg, baseGrid = null, options = {}) {
+  const hasMergeMetadata = Boolean(options?.hasMergeMetadata);
   const headerMaps = new Map();
 
   for (let i = 0; i < rows.length; i++) {
     const dowRow = i + 1 < rows.length ? rows[i + 1] : null;
     const titleRow = i > 0 ? rows[i - 1] : null;
-    const dayColMap = selectBestMonthSegment(rows[i], dowRow, titleRow, monthCfg);
-    if (dayColMap) {
-      headerMaps.set(i, dayColMap);
+    const segInfo = selectBestMonthSegment(rows[i], dowRow, titleRow, monthCfg);
+    if (segInfo) {
+      headerMaps.set(i, segInfo);
     }
   }
 
@@ -246,72 +336,161 @@ export function mapRowsToSchedule(rows, staffList, monthCfg, baseGrid = null) {
 
   // Preserva colaboradores não presentes na planilha e dias fora do recorte em importações parciais
   const mergedGrid = baseGrid && typeof baseGrid === 'object' ? JSON.parse(JSON.stringify(baseGrid)) : {};
-  const matchedIds = new Set();
-  let activeDayMap = null;
+  const personRowMaps = new Map();
+  const personById = new Map(staffList.map(p => [p.id, p]));
+  let activeHeader = null;
   let minDaySeen = Infinity;
   let maxDaySeen = 0;
 
   for (let i = 0; i < rows.length; i++) {
     if (headerMaps.has(i)) {
-      activeDayMap = headerMaps.get(i);
+      activeHeader = headerMaps.get(i);
       continue;
     }
-    if (!activeDayMap) continue;
+    if (!activeHeader) continue;
 
     const r = rows[i];
     const rowNormCells = r.map(norm);
     const person = findMatchingStaffInRow(rowNormCells, staffList);
     if (!person) continue;
 
-    matchedIds.add(person.id);
-    if (!mergedGrid[person.id]) mergedGrid[person.id] = {};
-
-    const sortedDays = Object.entries(activeDayMap)
+    const sortedDays = Object.entries(activeHeader.dayColMap)
       .map(([d, cIdx]) => [parseInt(d, 10), cIdx])
       .filter(([d]) => d >= 1 && d <= monthCfg.daysCount)
       .sort((a, b) => a[0] - b[0]);
 
-    if (sortedDays.length) {
-      minDaySeen = Math.min(minDaySeen, sortedDays[0][0]);
-      maxDaySeen = Math.max(maxDaySeen, sortedDays[sortedDays.length - 1][0]);
-    }
+    if (!sortedDays.length) continue;
 
-    let vacRemain = 0;
+    minDaySeen = Math.min(minDaySeen, sortedDays[0][0]);
+    maxDaySeen = Math.max(maxDaySeen, sortedDays[sortedDays.length - 1][0]);
+
+    const colToDayKey = new Map();
     sortedDays.forEach(([dayNum, colIdx]) => {
-      const rawVal = colIdx < r.length ? r[colIdx] : '';
-      const code = normalizeScheduleCode(rawVal);
-      const dk = String(dayNum).padStart(2, '0');
+      colToDayKey.set(colIdx, String(dayNum).padStart(2, '0'));
+    });
 
-      if (code === 'FER') {
-        mergedGrid[person.id][dk] = 'FER';
-        const vDays = extractVacationDays(rawVal);
-        if (vDays > 1) vacRemain = vDays - 1;
-      } else if (code) {
-        mergedGrid[person.id][dk] = code;
-        vacRemain = 0;
-      } else if (vacRemain > 0) {
-        if (!String(rawVal ?? '').trim()) {
-          mergedGrid[person.id][dk] = 'FER';
-          vacRemain--;
-        } else {
-          mergedGrid[person.id][dk] = 'E';
+    // Percorre TODAS as colunas de dia da linha (inclusive mês anterior) para detectar Férias ou "Escala Equipe" iniciadas antes do dia 1
+    const scanCols = activeHeader.allDayCols?.length
+      ? activeHeader.allDayCols
+      : sortedDays.map(([, cIdx]) => cIdx);
+
+    const rowDayState = {};
+    let mode = 'normal'; // 'normal' | 'fer_counted' | 'fer_open' | 'delegated'
+    let vacRemain = 0;
+    let sawExplicitAfterOpenFer = false;
+    let hasOpenFerInTarget = false;
+
+    scanCols.forEach(colIdx => {
+      const rawVal = colIdx < r.length ? r[colIdx] : '';
+      const trimmed = String(rawVal ?? '').trim();
+      const code = normalizeScheduleCode(rawVal);
+      const dk = colToDayKey.get(colIdx);
+
+      let cellState = 'E';
+
+      if (isTeamTransferMarker(rawVal)) {
+        cellState = 'DELEGATED';
+        if (!hasMergeMetadata) {
+          mode = 'delegated';
           vacRemain = 0;
         }
+      } else if (code === 'FER') {
+        cellState = 'FER';
+        if (!hasMergeMetadata) {
+          const vDays = extractVacationDays(rawVal);
+          if (vDays > 1) {
+            mode = 'fer_counted';
+            vacRemain = vDays - 1;
+          } else {
+            mode = 'fer_open';
+            vacRemain = 0;
+          }
+        }
+      } else if (code) {
+        if (dk && hasOpenFerInTarget) sawExplicitAfterOpenFer = true;
+        cellState = code;
+        mode = 'normal';
+        vacRemain = 0;
+      } else if (!trimmed) {
+        if (mode === 'delegated') {
+          cellState = 'DELEGATED';
+        } else if (mode === 'fer_counted' && vacRemain > 0) {
+          cellState = 'FER';
+          vacRemain--;
+          if (vacRemain === 0) mode = 'normal';
+        } else if (mode === 'fer_open') {
+          cellState = 'FER_OPEN';
+          if (dk) hasOpenFerInTarget = true;
+        } else {
+          cellState = 'E';
+        }
       } else {
-        mergedGrid[person.id][dk] = 'E';
+        if (dk && hasOpenFerInTarget) sawExplicitAfterOpenFer = true;
+        cellState = 'E';
+        mode = 'normal';
+        vacRemain = 0;
       }
+
+      if (dk) rowDayState[dk] = cellState;
+    });
+
+    if (!personRowMaps.has(person.id)) personRowMaps.set(person.id, []);
+    personRowMaps.get(person.id).push({
+      days: rowDayState,
+      ambiguousOpenFer: hasOpenFerInTarget && sawExplicitAfterOpenFer
     });
   }
 
-  if (!matchedIds.size) {
+  if (!personRowMaps.size) {
     throw new Error('Nenhum colaborador deste setor foi identificado no arquivo enviado.');
+  }
+
+  const csvOpenVacNames = new Set();
+
+  personRowMaps.forEach((entries, staffId) => {
+    if (!mergedGrid[staffId]) mergedGrid[staffId] = {};
+    const allKeys = new Set();
+    entries.forEach(entry => Object.keys(entry.days).forEach(k => allKeys.add(k)));
+
+    let usedOpenFer = false;
+    allKeys.forEach(dk => {
+      const activeVals = entries
+        .map(entry => entry.days[dk])
+        .filter(v => v && v !== 'DELEGATED');
+
+      if (!activeVals.length) {
+        mergedGrid[staffId][dk] = 'E';
+        return;
+      }
+
+      activeVals.sort((a, b) => (CODE_MERGE_PRIORITY[b] || 0) - (CODE_MERGE_PRIORITY[a] || 0));
+      const best = activeVals[0];
+      if (best === 'FER_OPEN') {
+        mergedGrid[staffId][dk] = 'FER';
+        usedOpenFer = true;
+      } else {
+        mergedGrid[staffId][dk] = best;
+      }
+    });
+
+    if (usedOpenFer && entries.some(e => e.ambiguousOpenFer)) {
+      const p = personById.get(staffId);
+      if (p?.name) csvOpenVacNames.add(p.name);
+    }
+  });
+
+  const warnings = [];
+  if (csvOpenVacNames.size > 0) {
+    warnings.push(
+      `Arquivos .CSV não guardam o limite exato de células mescladas de Férias (${[...csvOpenVacNames].join(', ')}). Para leitura 100% exata das células mescladas, exporte como .XLSX ou revise os últimos dias de FER no rascunho.`
+    );
   }
 
   const dayRangeLabel = minDaySeen <= maxDaySeen
     ? `dias ${String(minDaySeen).padStart(2, '0')} a ${String(maxDaySeen).padStart(2, '0')}`
     : '';
 
-  return { grid: mergedGrid, matchedStaff: matchedIds.size, dayRangeLabel };
+  return { grid: mergedGrid, matchedStaff: personRowMaps.size, dayRangeLabel, warnings };
 }
 
 function csvCell(val) {

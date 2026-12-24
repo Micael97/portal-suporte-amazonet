@@ -36,6 +36,7 @@ import {
 import {
   ensureXLSX,
   parseDelimitedText,
+  expandWorksheetMerges,
   fillImportedGridWithE,
   mapRowsToSchedule,
   buildScheduleCSV
@@ -2612,22 +2613,38 @@ export function initEscalaHelpdesk({
           return;
         }
 
-        let rows = [];
+        let parsedResult = null;
         if (ext === 'xlsx' || ext === 'xls') {
           const XLSX = await ensureXLSX();
           const buf = await file.arrayBuffer();
           const wb = XLSX.read(buf, { type: 'array' });
-          const ws = wb.Sheets[wb.SheetNames[0]];
-          rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          let lastErr = null;
+          for (const sheetName of wb.SheetNames) {
+            const ws = wb.Sheets[sheetName];
+            const rawRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', blankrows: true });
+            const { rows, hasMergeMetadata } = expandWorksheetMerges(ws, rawRows);
+            try {
+              parsedResult = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg, baseGrid, { hasMergeMetadata });
+              break;
+            } catch (sheetErr) {
+              lastErr = sheetErr;
+            }
+          }
+          if (!parsedResult) throw lastErr || new Error('Nenhuma aba compatível encontrada na planilha Excel.');
         } else {
-          rows = parseDelimitedText(await file.text());
+          const rows = parseDelimitedText(await file.text());
+          parsedResult = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg, baseGrid, { hasMergeMetadata: false });
         }
 
-        const { grid, matchedStaff, dayRangeLabel } = mapRowsToSchedule(rows, sectorCfg.staff, monthCfg, baseGrid);
+        const { grid, matchedStaff, dayRangeLabel, warnings = [] } = parsedResult;
         const rangeInfo = dayRangeLabel ? ` • ${dayRangeLabel}` : '';
         const saved = await saveBulkDraft(grid, `Importou "${file.name}" (${matchedStaff} colaboradores de ${sectorCfg.label}${rangeInfo})`);
         if (saved) {
-          showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}). Clique em "Aprovar e Publicar" para salvar.`);
+          if (warnings.length) {
+            showFeedback('warn', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}). ${warnings.join(' ')}`);
+          } else {
+            showFeedback('ok', `Importação carregada no rascunho (${matchedStaff} colaboradores${rangeInfo}). Clique em "Aprovar e Publicar" para salvar.`);
+          }
         }
       } catch (err) {
         console.error('Erro no upload da escala:', err);
