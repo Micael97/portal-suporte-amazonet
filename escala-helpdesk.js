@@ -2094,8 +2094,15 @@ export function initEscalaHelpdesk({
       const isVisible = matchSearch && matchShift && matchCode;
       const dimmed = isVisible ? '' : 'dimmed-row';
 
-      const staffAlertBadge = personViolations.length
-        ? `<span class="ml-1 px-1 py-0.2 rounded bg-rose-600/30 border border-rose-400/60 text-[8.5px] font-extrabold text-rose-200 uppercase" title="${esc(personViolations.map(v => `Comp. ${v.compLabel}: ${v.count} domingos (${v.dates.join(', ')})`).join(' | '))}">Regra Violada</span>`
+      const hasViolation = personViolations.length > 0;
+      const violTooltip = hasViolation
+        ? `${person.name} — REGRA VIOLADA: ${personViolations.map(v => `Comp. ${v.compLabel}: ${v.count} domingos (${v.dates.join(', ')})`).join(' | ')}`
+        : person.name;
+      const staffAlertBadge = hasViolation
+        ? `<span class="shrink-0 px-1 py-0.2 rounded bg-rose-600/45 border border-rose-300/75 text-[8px] font-extrabold text-rose-100 uppercase shadow-sm" title="${esc(violTooltip)}">!</span>`
+        : '';
+      const mobileAlertBadge = hasViolation
+        ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-600/40 border border-rose-400/70 text-[9px] font-extrabold text-rose-100 uppercase">Regra Violada</span>`
         : '';
 
       html += `<tr class="${dimmed} transition-opacity">`;
@@ -2103,7 +2110,7 @@ export function initEscalaHelpdesk({
         html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-slate-400 text-[10px] truncate px-0.5">${esc(person.team)}</td>`;
       }
       html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-blue-300 text-[10px] truncate px-0.5" title="${esc(SHIFT_HOURS[person.turno] || '')}">${esc(person.turno)}</td>`;
-      html += `<td data-staffid="${person.id}" class="esc-staff-cell border border-slate-800 bg-slate-900 hover:bg-slate-800 text-left px-2 py-1.5 font-semibold text-slate-100 text-[11px] truncate cursor-pointer" title="${esc(person.name)}">${esc(person.name)}${staffAlertBadge}</td>`;
+      html += `<td data-staffid="${person.id}" class="esc-staff-cell border ${hasViolation ? 'esc-staff-violated border-rose-500/80' : 'border-slate-800 bg-slate-900 hover:bg-slate-800'} text-left px-2 py-1.5 font-semibold text-slate-100 text-[11px] cursor-pointer" title="${esc(violTooltip)}"><div class="flex items-center justify-between gap-1 min-w-0"><span class="truncate ${hasViolation ? 'esc-name-violated' : ''}">${esc(person.name)}</span>${staffAlertBadge}</div></td>`;
 
       visibleDays.forEach(d => {
         const code = blockedOp ? '' : (pSched[d.key] || '');
@@ -2131,10 +2138,10 @@ export function initEscalaHelpdesk({
 
       if (isVisible) {
         mobileCards.push(`
-          <div class="rounded-xl border ${personViolations.length ? 'border-rose-500/60' : 'border-slate-800'} bg-slate-950/70 p-3 space-y-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <button type="button" data-staffid="${person.id}" class="esc-staff-cell text-left min-w-0">
-                <p class="text-xs font-bold text-white truncate">${esc(person.name)}${staffAlertBadge}</p>
+          <div class="rounded-xl border ${hasViolation ? 'border-rose-500/80 shadow-lg shadow-rose-950/40' : 'border-slate-800'} bg-slate-950/70 p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 ${hasViolation ? 'esc-staff-violated rounded-lg px-2 py-1.5 -mx-1' : ''}">
+              <button type="button" data-staffid="${person.id}" class="esc-staff-cell text-left min-w-0" title="${esc(violTooltip)}">
+                <p class="text-xs font-bold text-white truncate"><span class="${hasViolation ? 'esc-name-violated' : ''}">${esc(person.name)}</span>${mobileAlertBadge}</p>
                 <p class="text-[10px] text-slate-400">${person.team ? `Eq. ${esc(person.team)} • ` : ''}Turno <strong class="text-blue-300">${esc(person.turno)}</strong></p>
               </button>
               <span class="text-[10px] px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 shrink-0">
