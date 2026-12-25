@@ -1,4 +1,4 @@
-// Helpers de interface Slim 3 (Painel Retrátil + Cobertura) e Escala Geral de Folgas (Liderança)
+// Helpers de interface Slim 3 (Card Horizontal Retrátil + Cobertura) e Escala Geral de Folgas (Liderança)
 import { esc, norm } from './utils.js';
 import {
   SECTORS,
@@ -26,6 +26,27 @@ export function isWorkingCode(code, useImplicitE = false) {
   if (code === 'E' || code === 'HE') return true;
   if (!code && useImplicitE) return true;
   return false;
+}
+
+/**
+ * Formata nome completo exibindo somente o primeiro e o último nome.
+ */
+export function formatFirstLastName(fullName) {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 2) return parts.join(' ');
+  return `${parts[0]} ${parts[parts.length - 1]}`;
+}
+
+/**
+ * Converte o código de turno (ex.: M, Inter, N) no horário compacto do agente (ex.: 07:00–16:24).
+ */
+export function formatCompactHours(turno) {
+  const key = String(turno || '').trim();
+  if (!key) return '—';
+  if (key === 'N→Inter') return '12:36→09:00';
+  const raw = SHIFT_HOURS[key];
+  if (!raw) return key;
+  return raw.replace(/\s+às\s+/i, '–');
 }
 
 export function getSlimCellBadgeClasses(code, softE = true) {
@@ -117,14 +138,8 @@ export function computeSectorDayStats(sectorCfg, grid, dayKey, staffFilterList =
   };
 }
 
-function shortDisplayName(fullName) {
-  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length <= 2) return parts.join(' ');
-  return `${parts[0]} ${parts[1]}`;
-}
-
 /**
- * Renderiza o Painel Lateral Retrátil (Slim 3) para um setor individual.
+ * Renderiza o Card Horizontal de Plantão (acima da tabela) para um setor individual.
  */
 export function renderSlimTodayDrawer({
   sectorCfg,
@@ -138,12 +153,9 @@ export function renderSlimTodayDrawer({
 }) {
   if (blockedOp) {
     return `
-      <div class="rounded-xl border border-slate-800 bg-slate-900/90 p-3 space-y-2 text-xs">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
-          <span class="font-bold text-amber-300">Plantão do Dia</span>
-          <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-bold">Em Produção</span>
-        </div>
-        <p class="text-[11px] text-slate-400">Resumo indisponível enquanto a escala está em atualização pela liderança.</p>
+      <div class="rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="font-bold text-amber-300">Plantão do Dia</span>
+        <span class="text-[11px] text-slate-400">Resumo indisponível enquanto a escala está em atualização pela liderança.</span>
       </div>
     `;
   }
@@ -165,83 +177,93 @@ export function renderSlimTodayDrawer({
     });
   });
 
+  const activeGroups = [...groups.entries()].filter(([, members]) => members.length > 0);
+  const gridColsCls = activeGroups.length <= 1
+    ? 'grid-cols-1'
+    : (activeGroups.length === 2
+      ? 'grid-cols-1 md:grid-cols-2'
+      : (activeGroups.length === 3
+        ? 'grid-cols-1 md:grid-cols-3'
+        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'));
+
   const headingLabel = isTodaySelected
     ? `Plantão HOJE • ${dayObj.d}/${dayObj.m}`
     : `Plantão • ${dayObj.d}/${dayObj.m} (${dayObj.dow})`;
 
-  const sectionsHtml = [...groups.entries()]
-    .filter(([, members]) => members.length > 0)
-    .map(([shKey, members]) => {
-      const onlineCnt = members.filter(m => m.effectiveWorking).length;
-      const isFiltered = activeShiftFilter === shKey;
-      const hoursHint = SHIFT_HOURS[shKey] ? ` • ${SHIFT_HOURS[shKey]}` : '';
-      return `
-        <div class="space-y-1">
-          <button type="button" data-shift="${esc(shKey)}"
-            class="esc-shift-btn w-full flex items-center justify-between gap-1 px-2 py-1 rounded-md border text-[11px] transition ${
-              isFiltered
-                ? 'border-sky-400/70 bg-sky-500/20 text-sky-100 font-bold'
-                : 'border-slate-800/90 bg-slate-950/60 text-slate-300 hover:bg-slate-800/80'
-            }"
-            title="Filtrar grade por turno ${esc(shKey)}${esc(hoursHint)}">
-            <span class="truncate font-bold text-sky-300">${esc(shKey)}</span>
-            <span class="shrink-0 font-bold ${onlineCnt > 0 ? 'text-emerald-300' : 'text-rose-300'}">${onlineCnt}/${members.length}</span>
-          </button>
-          <div class="space-y-1">
-            ${members.map(m => {
-              const badgeTxt = m.code || (stats.useImplicitE ? 'E' : '·');
-              const badgeCls = m.code === 'F'
-                ? 'bg-rose-500/20 text-rose-300 border-rose-500/35'
-                : (m.code === 'FER'
-                  ? 'bg-purple-500/25 text-purple-200 border-purple-500/40'
-                  : (m.code === 'FE'
-                    ? 'bg-blue-500/20 text-blue-300 border-blue-500/35'
-                    : (m.code === 'HE'
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/35'
-                      : (m.effectiveWorking
-                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                        : 'bg-slate-800 text-slate-500 border-slate-700'))));
-              return `
-                <button type="button" data-staffid="${esc(m.id)}"
-                  class="esc-staff-cell w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-md border text-[11px] text-left transition ${
-                    m.hasViolation
-                      ? 'esc-staff-violated border-rose-500/80'
-                      : 'border-slate-800/70 bg-slate-950/50 hover:bg-slate-800/70'
-                  }"
-                  title="${esc(m.name)} (${esc(m.turno)}${SHIFT_HOURS[m.turno] ? ' • ' + SHIFT_HOURS[m.turno] : ''}) — ${esc(CODE_LABELS[m.code] || badgeTxt)}">
-                  <span class="truncate font-medium ${m.hasViolation ? 'esc-name-violated' : 'text-slate-200'}">${esc(shortDisplayName(m.name))}</span>
-                  <span class="shrink-0 px-1.5 py-0.2 rounded border text-[10px] font-extrabold ${badgeCls}">${esc(badgeTxt)}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
+  const sectionsHtml = activeGroups.map(([shKey, members]) => {
+    const onlineCnt = members.filter(m => m.effectiveWorking).length;
+    const isFiltered = activeShiftFilter === shKey;
+    const hoursLbl = formatCompactHours(shKey);
+    const fullHours = SHIFT_HOURS[shKey] || shKey;
+
+    return `
+      <div class="rounded-lg border ${isFiltered ? 'border-sky-400/70 bg-sky-950/20' : 'border-slate-800/90 bg-slate-950/60'} p-2 space-y-1.5 min-w-0">
+        <button type="button" data-shift="${esc(shKey)}"
+          class="esc-shift-btn w-full flex items-center justify-between gap-2 pb-1 border-b border-slate-800/80 text-[11px] transition hover:text-white"
+          title="Filtrar grade por horário ${esc(fullHours)}">
+          <span class="font-extrabold text-sky-300 truncate">${esc(hoursLbl)}</span>
+          <span class="shrink-0 px-1.5 py-0.2 rounded text-[10px] font-extrabold ${
+            onlineCnt > 0
+              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+              : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+          }">${onlineCnt}/${members.length} on</span>
+        </button>
+
+        <div class="flex flex-wrap gap-1">
+          ${members.map(m => {
+            const badgeTxt = m.code || (stats.useImplicitE ? 'E' : '·');
+            const badgeCls = m.code === 'F'
+              ? 'bg-rose-500/20 text-rose-300 border-rose-500/35'
+              : (m.code === 'FER'
+                ? 'bg-purple-500/25 text-purple-200 border-purple-500/40'
+                : (m.code === 'FE'
+                  ? 'bg-blue-500/20 text-blue-300 border-blue-500/35'
+                  : (m.code === 'HE'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/35'
+                    : (m.effectiveWorking
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : 'bg-slate-800 text-slate-500 border-slate-700'))));
+            return `
+              <button type="button" data-staffid="${esc(m.id)}"
+                class="esc-staff-cell inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] transition ${
+                  m.hasViolation
+                    ? 'esc-staff-violated border-rose-500/80'
+                    : 'border-slate-800 bg-slate-900/90 hover:bg-slate-800'
+                }"
+                title="${esc(m.name)} (${esc(SHIFT_HOURS[m.turno] || m.turno)}) — ${esc(CODE_LABELS[m.code] || badgeTxt)}">
+                <span class="font-medium ${m.hasViolation ? 'esc-name-violated' : 'text-slate-200'}">${esc(formatFirstLastName(m.name))}</span>
+                <span class="px-1 rounded border text-[9px] font-extrabold ${badgeCls}">${esc(badgeTxt)}</span>
+              </button>
+            `;
+          }).join('')}
         </div>
-      `;
-    }).join('');
+      </div>
+    `;
+  }).join('');
 
   return `
-    <div class="rounded-xl border border-slate-800 bg-slate-900/95 p-2.5 space-y-2.5 text-xs shadow-lg">
-      <div class="flex items-center justify-between gap-1.5 pb-2 border-b border-slate-800">
-        <div class="min-w-0">
-          <p class="font-extrabold text-sky-300 truncate text-[11px] uppercase tracking-wide">${esc(headingLabel)}</p>
-          <p class="text-[10px] text-slate-400">
-            <strong class="text-emerald-300">${stats.working}</strong> on •
-            <strong class="text-rose-300">${stats.off}</strong> aus.${stats.empty ? ` • ${stats.empty} vaz.` : ''}
-          </p>
+    <div class="rounded-xl border border-slate-800 bg-slate-900/95 p-2.5 space-y-2 text-xs shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span class="font-extrabold text-sky-300 text-[11px] uppercase tracking-wide">${esc(headingLabel)}</span>
+          <span class="text-[11px] text-slate-400">
+            <strong class="text-emerald-300">${stats.working}</strong> escalados •
+            <strong class="text-rose-300">${stats.off}</strong> ausentes${stats.empty ? ` • ${stats.empty} vazios` : ''}
+          </span>
         </div>
         ${hasTodayInMonth && !isTodaySelected ? `
           <button type="button" id="esc-jump-today-btn"
             class="shrink-0 px-2 py-0.5 rounded bg-sky-600/80 hover:bg-sky-500 text-[10px] font-bold text-white transition"
             title="Voltar para o dia de hoje">
-            Hoje
+            Voltar p/ Hoje
           </button>
         ` : `
-          <span class="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-extrabold">
-            ${stats.working}/${stats.total}
+          <span class="shrink-0 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-extrabold">
+            ${stats.working}/${stats.total} online
           </span>
         `}
       </div>
-      <div class="space-y-2 max-h-[540px] overflow-y-auto pr-0.5">
+      <div class="grid ${gridColsCls} gap-2">
         ${sectionsHtml}
       </div>
     </div>
@@ -249,7 +271,7 @@ export function renderSlimTodayDrawer({
 }
 
 /**
- * Renderiza o chip slim de inspeção do dia selecionado (para setores individuais).
+ * Renderiza o chip slim de inspeção do dia selecionado (usando horários compactos).
  */
 export function renderSlimDayInspectorHtml(sectorCfg, grid, dayObj, blockedOp) {
   if (blockedOp) {
@@ -258,13 +280,13 @@ export function renderSlimDayInspectorHtml(sectorCfg, grid, dayObj, blockedOp) {
   const stats = computeSectorDayStats(sectorCfg, grid, dayObj.key);
   const shiftChips = Object.entries(stats.byShift)
     .filter(([, s]) => s.total > 0)
-    .map(([sh, s]) => `<span class="text-slate-300">${esc(sh)}: <strong class="${s.working > 0 ? 'text-emerald-300' : 'text-rose-300'}">${s.working}</strong></span>`)
+    .map(([sh, s]) => `<span class="text-slate-300">${esc(formatCompactHours(sh))}: <strong class="${s.working > 0 ? 'text-emerald-300' : 'text-rose-300'}">${s.working}</strong></span>`)
     .join('<span class="text-slate-600">•</span>');
 
   return `
     <span class="font-bold text-amber-300">${esc(dayObj.d)}/${esc(dayObj.m)} (${esc(dayObj.dow)}):</span>
     <span class="text-slate-200">Escalados <strong class="${getCoverageToneClass(stats.working, stats.total)}">${stats.working}/${stats.total}</strong></span>
-    ${shiftChips ? `<span class="text-slate-600 hidden sm:inline">|</span><span class="hidden sm:inline-flex items-center gap-1.5">${shiftChips}</span>` : ''}
+    ${shiftChips ? `<span class="text-slate-600 hidden lg:inline">|</span><span class="hidden lg:inline-flex items-center gap-1.5">${shiftChips}</span>` : ''}
     <span class="text-slate-600">•</span>
     <span class="text-slate-300">Ausentes: <strong class="text-rose-300">${stats.off}</strong></span>
   `;
@@ -315,6 +337,9 @@ export function computeGeneralDaySummary(generalGrids, dayKey, sectorFilter = 'a
   return { totalOff, totalWorking, totalStaff, bySector };
 }
 
+/**
+ * Renderiza o Card Horizontal de Folgas (acima da tabela) na Escala Geral da Liderança.
+ */
 export function renderGeneralOffDrawer({
   generalGrids,
   generalMeta = {},
@@ -329,14 +354,15 @@ export function renderGeneralOffDrawer({
   const headingLabel = isTodaySelected
     ? `Folgas HOJE • ${dayObj.d}/${dayObj.m}`
     : `Folgas • ${dayObj.d}/${dayObj.m} (${dayObj.dow})`;
+  const colsCls = sectorsToShow.length <= 1 ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-3';
 
   const groupsHtml = sectorsToShow.map(secKey => {
     const secMeta = GENERAL_SECTOR_META[secKey] || { label: secKey, badgeCls: '' };
     const info = summary.bySector[secKey] || { offList: [], working: 0, total: 0 };
     const isDraft = Boolean(generalMeta?.[secKey]?.isDraft);
     return `
-      <div class="space-y-1">
-        <div class="flex items-center justify-between gap-1 px-2 py-1 rounded-md border border-slate-800/90 bg-slate-950/70 text-[11px]">
+      <div class="rounded-lg border border-slate-800/90 bg-slate-950/60 p-2 space-y-1.5 min-w-0">
+        <div class="flex items-center justify-between gap-1.5 pb-1 border-b border-slate-800/80 text-[11px]">
           <span class="font-bold text-slate-200 truncate">
             ${esc(secMeta.label)}
             ${isDraft ? '<span class="ml-1 text-[9px] text-amber-300">(Rasc.)</span>' : ''}
@@ -346,53 +372,52 @@ export function renderGeneralOffDrawer({
           </span>
         </div>
         ${info.offList.length ? `
-          <div class="space-y-1">
+          <div class="flex flex-wrap gap-1">
             ${info.offList.map(p => {
               const badgeCls = p.code === 'F'
                 ? 'bg-rose-500/20 text-rose-300 border-rose-500/35'
                 : (p.code === 'FER'
                   ? 'bg-purple-500/25 text-purple-200 border-purple-500/40'
                   : 'bg-blue-500/20 text-blue-300 border-blue-500/35');
+              const hrs = formatCompactHours(p.turno);
               return `
                 <button type="button" data-gen-sector="${esc(secKey)}" data-gen-staffid="${esc(p.id)}"
-                  class="esc-gen-staff-btn w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-md border border-slate-800/70 bg-slate-950/50 hover:bg-slate-800/70 text-[11px] text-left transition"
-                  title="${esc(p.name)} • ${esc(secMeta.label)} (${esc(p.turno)}) — ${esc(CODE_LABELS[p.code] || p.code)}">
-                  <div class="min-w-0">
-                    <p class="truncate font-medium text-slate-100">${esc(shortDisplayName(p.name))}</p>
-                    <p class="text-[9px] text-slate-400 truncate">${esc(p.turno)}</p>
-                  </div>
-                  <span class="shrink-0 px-1.5 py-0.5 rounded border text-[10px] font-extrabold ${badgeCls}">${esc(p.code)}</span>
+                  class="esc-gen-staff-btn inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-slate-800 bg-slate-900/90 hover:bg-slate-800 text-[11px] transition"
+                  title="${esc(p.name)} • ${esc(secMeta.label)} (${esc(hrs)}) — ${esc(CODE_LABELS[p.code] || p.code)}">
+                  <span class="font-medium text-slate-100">${esc(formatFirstLastName(p.name))}</span>
+                  <span class="text-[9px] text-slate-400">${esc(hrs)}</span>
+                  <span class="px-1 rounded border text-[9px] font-extrabold ${badgeCls}">${esc(p.code)}</span>
                 </button>
               `;
             }).join('')}
           </div>
-        ` : `<p class="text-[10px] text-emerald-400/80 px-2 py-0.5 italic">Sem folgas neste dia ✓</p>`}
+        ` : `<p class="text-[10px] text-emerald-400/80 py-0.5 italic">Sem folgas neste dia ✓</p>`}
       </div>
     `;
   }).join('');
 
   return `
-    <div class="rounded-xl border border-slate-800 bg-slate-900/95 p-2.5 space-y-2.5 text-xs shadow-lg">
-      <div class="flex items-center justify-between gap-1.5 pb-2 border-b border-slate-800">
-        <div class="min-w-0">
-          <p class="font-extrabold text-rose-300 truncate text-[11px] uppercase tracking-wide">${esc(headingLabel)}</p>
-          <p class="text-[10px] text-slate-400">
+    <div class="rounded-xl border border-slate-800 bg-slate-900/95 p-2.5 space-y-2 text-xs shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span class="font-extrabold text-rose-300 text-[11px] uppercase tracking-wide">${esc(headingLabel)}</span>
+          <span class="text-[11px] text-slate-400">
             <strong class="text-rose-300">${summary.totalOff}</strong> ausentes •
             <strong class="text-emerald-300">${summary.totalWorking}</strong> escalados
-          </p>
+          </span>
         </div>
         ${hasTodayInMonth && !isTodaySelected ? `
           <button type="button" id="esc-jump-today-btn"
             class="shrink-0 px-2 py-0.5 rounded bg-sky-600/80 hover:bg-sky-500 text-[10px] font-bold text-white transition">
-            Hoje
+            Voltar p/ Hoje
           </button>
         ` : `
-          <span class="shrink-0 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 text-[10px] font-extrabold">
-            ${summary.totalOff} off
+          <span class="shrink-0 px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 text-[10px] font-extrabold">
+            ${summary.totalOff} de folga/ausência
           </span>
         `}
       </div>
-      <div class="space-y-2.5 max-h-[540px] overflow-y-auto pr-0.5">
+      <div class="grid ${colsCls} gap-2">
         ${groupsHtml}
       </div>
     </div>
@@ -436,21 +461,21 @@ export function buildGeneralOffViews({
   const isCompactMonth = visibleDays.length > 15;
   const normalizedSearch = norm(search);
 
-  const turnoColPct = 6.5;
-  const nomeColPct = isCompactMonth ? 16 : 21;
-  const qtdColPct = 4;
-  const fixedPct = turnoColPct + nomeColPct + qtdColPct;
+  const horarioColPct = 8.5;
+  const nomeColPct = isCompactMonth ? 12.5 : 17;
+  const qtdColPct = 3.5;
+  const fixedPct = horarioColPct + nomeColPct + qtdColPct;
   const dayPct = ((100 - fixedPct) / Math.max(visibleDays.length, 1)).toFixed(3);
 
   let colgroup = '<colgroup>';
-  colgroup += `<col style="width: ${turnoColPct}%;" />`;
+  colgroup += `<col style="width: ${horarioColPct}%;" />`;
   colgroup += `<col style="width: ${nomeColPct}%;" />`;
   colgroup += `<col style="width: ${qtdColPct}%;" />`;
   visibleDays.forEach(() => { colgroup += `<col style="width: ${dayPct}%;" />`; });
   colgroup += '</colgroup>';
 
   let html = colgroup + '<thead><tr class="bg-slate-800 text-slate-200 border-b border-slate-700">';
-  html += '<th rowspan="2" class="border border-slate-700 py-1 text-[10px] font-bold">Turno</th>';
+  html += '<th rowspan="2" class="border border-slate-700 py-1 text-[10px] font-bold">Horário</th>';
   html += '<th rowspan="2" class="esc-sticky-col bg-slate-800 border border-slate-700 py-1 px-2 text-left text-[10px] font-bold">Colaborador</th>';
   html += '<th rowspan="2" class="border border-slate-700 py-1 text-[10px] font-bold text-rose-300" title="Quantidade de folgas/ausências no período exibido">Aus.</th>';
 
@@ -492,9 +517,11 @@ export function buildGeneralOffViews({
 
     const matchedPeople = secCfg.staff.filter(person => {
       const pSched = grid[person.id] || {};
+      const hrs = formatCompactHours(person.turno);
       const matchSearch = !normalizedSearch ||
         norm(person.name).includes(normalizedSearch) ||
         norm(person.turno).includes(normalizedSearch) ||
+        norm(hrs).includes(normalizedSearch) ||
         norm(secMeta.label).includes(normalizedSearch);
       if (!matchSearch) return false;
       if (onlyWithOff) {
@@ -533,6 +560,9 @@ export function buildGeneralOffViews({
     matchedPeople.forEach(person => {
       visibleRowCount++;
       const pSched = grid[person.id] || {};
+      const shortName = formatFirstLastName(person.name);
+      const compactHours = formatCompactHours(person.turno);
+      const fullHours = SHIFT_HOURS[person.turno] || person.turno;
       const offCountPeriod = visibleDays.reduce((acc, d) => {
         const c = pSched[d.key] || '';
         const match = offMode === 'full' ? isOffCode(c) : matchesGeneralOffFilter(c, offMode);
@@ -540,11 +570,11 @@ export function buildGeneralOffViews({
       }, 0);
 
       html += '<tr class="hover:bg-slate-800/35 transition">';
-      html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-blue-300 text-[10px] truncate px-0.5" title="${esc(SHIFT_HOURS[person.turno] || '')}">${esc(person.turno)}</td>`;
+      html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-sky-300 text-[10px] tabular-nums truncate px-1" title="${esc(fullHours)}">${esc(compactHours)}</td>`;
       html += `<td data-gen-sector="${esc(secKey)}" data-gen-staffid="${esc(person.id)}"
         class="esc-gen-staff-btn esc-sticky-col border border-slate-800 bg-slate-900 hover:bg-slate-800 text-left px-2 py-1 font-semibold text-slate-100 text-[11px] cursor-pointer truncate"
-        title="${esc(person.name)} • ${esc(secMeta.label)} (${esc(person.turno)})">
-        ${esc(person.name)}
+        title="${esc(person.name)} • ${esc(secMeta.label)} (${esc(fullHours)})">
+        ${esc(shortName)}
       </td>`;
       html += `<td class="border border-slate-800 bg-slate-900/90 text-center text-[10px] font-extrabold ${offCountPeriod > 0 ? 'text-rose-300' : 'text-slate-600'}">${offCountPeriod}</td>`;
 
@@ -581,12 +611,12 @@ export function buildGeneralOffViews({
       mobileCards.push(`
         <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-2.5 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <button type="button" data-gen-sector="${esc(secKey)}" data-gen-staffid="${esc(person.id)}" class="esc-gen-staff-btn text-left min-w-0">
+            <button type="button" data-gen-sector="${esc(secKey)}" data-gen-staffid="${esc(person.id)}" class="esc-gen-staff-btn text-left min-w-0" title="${esc(person.name)}">
               <div class="flex items-center gap-1.5">
                 <span class="px-1.5 py-0.5 rounded border text-[9px] font-extrabold ${secMeta.badgeCls}">${esc(secMeta.short)}</span>
-                <p class="text-xs font-bold text-white truncate">${esc(person.name)}</p>
+                <p class="text-xs font-bold text-white truncate">${esc(shortName)}</p>
               </div>
-              <p class="text-[10px] text-slate-400 mt-0.5">Turno <strong class="text-blue-300">${esc(person.turno)}</strong></p>
+              <p class="text-[10px] text-slate-400 mt-0.5">Horário <strong class="text-sky-300 tabular-nums">${esc(compactHours)}</strong></p>
             </button>
             <span class="text-[10px] px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/35 text-rose-200 font-bold shrink-0">
               ${offCountPeriod} ${offCountPeriod === 1 ? 'folga' : 'folgas'}
@@ -630,7 +660,7 @@ export function buildGeneralOffViews({
           class="esc-cov-day-btn w-full h-5 rounded text-[10px] tabular-nums transition ${
             isSel ? 'bg-rose-500 text-white font-extrabold' : `${tone} hover:bg-slate-800`
           }"
-          title="Dia ${d.d}/${d.m}: ${sum.totalOff} de folga/ausência • Clique para ver no painel">
+          title="Dia ${d.d}/${d.m}: ${sum.totalOff} de folga/ausência • Clique para ver no card de plantão">
           ${sum.totalOff}
         </button>
       </td>`;
@@ -685,7 +715,7 @@ export function buildGeneralOffCSV(monthCfg, generalGrids, days) {
   };
   const header = [
     'Setor',
-    'Turno',
+    'Horário',
     'Colaborador',
     'Total Folgas/Ausências',
     ...days.map(d => `${d.key}/${MONTH_SHORT[monthCfg.month]}`)
@@ -707,7 +737,7 @@ export function buildGeneralOffCSV(monthCfg, generalGrids, days) {
         }
         return c || '';
       });
-      lines.push([secCfg.label, person.turno, person.name, offCnt, ...dayCols].map(escCell).join(';'));
+      lines.push([secCfg.label, formatCompactHours(person.turno), person.name, offCnt, ...dayCols].map(escCell).join(';'));
     });
   });
 

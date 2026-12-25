@@ -45,6 +45,8 @@ import {
   GENERAL_OFF_SECTOR_KEY,
   GENERAL_OFF_SECTORS,
   isOffCode,
+  formatFirstLastName,
+  formatCompactHours,
   getSlimCellBadgeClasses,
   getCoverageToneClass,
   computeSectorDayStats,
@@ -316,7 +318,7 @@ export function initEscalaHelpdesk({
             </button>
 
             <span class="text-slate-700 hidden md:inline">|</span>
-            <span id="esc-shifts-title" class="text-[10px] font-bold uppercase text-slate-500 hidden lg:inline">Turnos:</span>
+            <span id="esc-shifts-title" class="text-[10px] font-bold uppercase text-slate-500 hidden lg:inline">Horários:</span>
             <div id="esc-shifts-list" class="flex flex-wrap items-center gap-1"></div>
           </div>
 
@@ -357,23 +359,23 @@ export function initEscalaHelpdesk({
         <div id="esc-upload-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
 
-      <!-- Barra Slim 3: Botão Retrátil do Painel HOJE + Inspetor do Dia Selecionado -->
+      <!-- Barra Slim 3: Botão Retrátil do Card Horizontal HOJE + Inspetor do Dia Selecionado -->
       <div class="flex flex-wrap items-center justify-between gap-2">
         <button id="esc-drawer-toggle-btn" type="button"
-          class="px-3 py-1.5 rounded-lg border text-xs font-bold transition inline-flex items-center gap-1.5">
-          ◂ Ocultar Plantão HOJE
+          class="px-3 py-1 rounded-lg border text-xs font-bold transition inline-flex items-center gap-1.5">
+          ▴ Ocultar Plantão HOJE
         </button>
         <div id="esc-day-inspector-chip"
-          class="px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-900/90 text-[11px] flex flex-wrap items-center gap-1.5">
+          class="px-3 py-1 rounded-lg border border-slate-800 bg-slate-900/90 text-[11px] flex flex-wrap items-center gap-1.5">
         </div>
       </div>
 
-      <!-- Corpo Principal Slim 3: Painel Lateral Retrátil (Esquerda) + Grade 31 Dias Largura Total (Direita) -->
+      <!-- Corpo Principal Slim 3: Card Horizontal de Plantão (Topo) + Grade 31 Dias Largura Total (Abaixo) -->
       <div class="relative w-full">
-        <div id="esc-content-blur-target" class="flex flex-col xl:flex-row gap-2.5 items-start w-full transition duration-200">
-          <aside id="esc-today-drawer" class="w-full xl:w-[232px] shrink-0"></aside>
+        <div id="esc-content-blur-target" class="flex flex-col gap-2.5 w-full transition duration-200">
+          <section id="esc-today-drawer" class="w-full"></section>
 
-          <div class="w-full xl:flex-1 min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
+          <div class="w-full min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
             <div class="hidden md:block w-full overflow-x-auto">
               <table id="esc-table" class="w-full min-w-[920px] xl:min-w-0 table-fixed border-collapse"></table>
             </div>
@@ -2232,8 +2234,8 @@ export function initEscalaHelpdesk({
       if (drawerToggleBtn) {
         const lblDay = isTodaySelected ? 'HOJE' : `${dObj.d}/${dObj.m}`;
         drawerToggleBtn.textContent = state.drawerOpen
-          ? `◂ Ocultar Folgas ${lblDay}`
-          : `▸ Mostrar Folgas ${lblDay} (${genSummary.totalOff} ausentes)`;
+          ? `▴ Ocultar Folgas ${lblDay}`
+          : `▾ Mostrar Folgas ${lblDay} (${genSummary.totalOff} ausentes)`;
         drawerToggleBtn.className = state.drawerOpen
           ? 'px-3 py-1 rounded-lg border border-rose-500/60 bg-rose-600/20 text-rose-100 text-xs font-bold transition inline-flex items-center gap-1.5'
           : 'px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-bold transition inline-flex items-center gap-1.5';
@@ -2292,7 +2294,7 @@ export function initEscalaHelpdesk({
     }
 
     // =========================================================================
-    // MODO SETOR NORMAL — SLIM 3 (PAINEL RETRÁTIL + GRADE 31 DIAS + COBERTURA)
+    // MODO SETOR NORMAL — SLIM 3 (CARD HORIZONTAL NO TOPO + GRADE 31D + COBERTURA)
     // =========================================================================
     const sectorCfg = getSectorCfg();
     const activeGrid = getDisplayedGrid();
@@ -2310,15 +2312,16 @@ export function initEscalaHelpdesk({
       ? ' • EM PRODUÇÃO / MANUTENÇÃO'
       : ((canManageSector() && state.draftGrid) ? ' • VISUALIZANDO RASCUNHO (NÃO APROVADO)' : '');
     subtitleEl.textContent = `ESCALA ${sectorCfg.label.toUpperCase()} — ${MONTH_FULL[monthCfg.month].toUpperCase()} DE ${monthCfg.year} | ${sectorCfg.regime || 'BASE 5x2'}${statusTag}`;
-    if (shiftsTitleEl) shiftsTitleEl.textContent = `Turnos:`;
+    if (shiftsTitleEl) shiftsTitleEl.textContent = `Horários:`;
 
     shiftsListEl.innerHTML = sectorCfg.shifts.map(sh => {
       const act = state.shiftFilter === sh;
+      const compactHrs = formatCompactHours(sh);
       return `
-        <button data-shift="${esc(sh)}" class="esc-shift-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] transition ${
+        <button data-shift="${esc(sh)}" class="esc-shift-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] tabular-nums transition ${
           act ? 'border-blue-500 bg-blue-600/25 text-white font-bold' : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:bg-slate-800'
-        }" title="${esc(SHIFT_HOURS[sh] || sh)}">
-          <span class="font-extrabold text-sky-300">${esc(sh)}</span>
+        }" title="Filtrar horário ${esc(SHIFT_HOURS[sh] || sh)}">
+          <span class="font-bold text-sky-300">${esc(compactHrs)}</span>
         </button>`;
     }).join('');
 
@@ -2331,8 +2334,8 @@ export function initEscalaHelpdesk({
     if (drawerToggleBtn) {
       const lblDay = isTodaySelected ? 'HOJE' : `${dObj.d}/${dObj.m}`;
       drawerToggleBtn.textContent = state.drawerOpen
-        ? `◂ Ocultar Plantão ${lblDay}`
-        : `▸ Mostrar Plantão ${lblDay}${blockedOp ? '' : ` (${selectedDayStats.working}/${selectedDayStats.total} on)`}`;
+        ? `▴ Ocultar Plantão ${lblDay}`
+        : `▾ Mostrar Plantão ${lblDay}${blockedOp ? '' : ` (${selectedDayStats.working}/${selectedDayStats.total} on)`}`;
       drawerToggleBtn.className = state.drawerOpen
         ? 'px-3 py-1 rounded-lg border border-sky-500/60 bg-sky-600/20 text-sky-100 text-xs font-bold transition inline-flex items-center gap-1.5'
         : 'px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-bold transition inline-flex items-center gap-1.5';
@@ -2361,13 +2364,13 @@ export function initEscalaHelpdesk({
     const counts = { E: 0, F: 0, HE: 0, FE: 0, FER: 0 };
     const isCompactMonth = visibleDays.length > 15;
 
-    const turnoColPct = sectorCfg.hasTeam ? 5.5 : 8.5;
-    const nomeColPct = isCompactMonth ? 16 : (sectorCfg.hasTeam ? 22 : 21);
-    const fixedPct = (sectorCfg.hasTeam ? 4 : 0) + turnoColPct + nomeColPct;
+    const horarioColPct = 8.5;
+    const nomeColPct = isCompactMonth ? 12.5 : (sectorCfg.hasTeam ? 17 : 18);
+    const fixedPct = (sectorCfg.hasTeam ? 4 : 0) + horarioColPct + nomeColPct;
 
     let colgroup = '<colgroup>';
     if (sectorCfg.hasTeam) colgroup += '<col style="width: 4%;" />';
-    colgroup += `<col style="width: ${turnoColPct}%;" />`;
+    colgroup += `<col style="width: ${horarioColPct}%;" />`;
     colgroup += `<col style="width: ${nomeColPct}%;" />`;
     const dayPct = ((100 - fixedPct) / visibleDays.length).toFixed(3);
     visibleDays.forEach(() => { colgroup += `<col style="width: ${dayPct}%;" />`; });
@@ -2375,7 +2378,7 @@ export function initEscalaHelpdesk({
 
     let html = colgroup + '<thead><tr class="bg-slate-800 text-slate-200 border-b border-slate-700">';
     if (sectorCfg.hasTeam) html += '<th rowspan="2" class="border border-slate-700 py-1 text-[10px] font-bold">Eq.</th>';
-    html += '<th rowspan="2" class="border border-slate-700 py-1 text-[10px] font-bold">Turno</th>';
+    html += '<th rowspan="2" class="border border-slate-700 py-1 text-[10px] font-bold">Horário</th>';
     html += '<th rowspan="2" class="esc-sticky-col bg-slate-800 border border-slate-700 py-1 px-2 text-left text-[10px] font-bold">Colaborador</th>';
     visibleDays.forEach((d, idx) => {
       const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
@@ -2409,6 +2412,9 @@ export function initEscalaHelpdesk({
     sectorCfg.staff.forEach((person) => {
       const pSched = blockedOp ? {} : (activeGrid[person.id] || {});
       const personViolations = violatedStaff[person.id] || [];
+      const shortName = formatFirstLastName(person.name);
+      const compactHours = formatCompactHours(person.turno);
+      const fullHours = SHIFT_HOURS[person.turno] || person.turno;
       if (!blockedOp) {
         visibleDays.forEach(d => {
           const c = pSched[d.key];
@@ -2418,7 +2424,8 @@ export function initEscalaHelpdesk({
 
       const matchSearch = !state.search ||
         norm(person.name).includes(norm(state.search)) ||
-        norm(person.turno).includes(norm(state.search));
+        norm(person.turno).includes(norm(state.search)) ||
+        norm(compactHours).includes(norm(state.search));
       const matchShift = !state.shiftFilter || person.turno.includes(state.shiftFilter);
       const matchCode = blockedOp || !state.codeFilter || visibleDays.some(d => pSched[d.key] === state.codeFilter);
       const isVisible = matchSearch && matchShift && matchCode;
@@ -2439,8 +2446,8 @@ export function initEscalaHelpdesk({
       if (sectorCfg.hasTeam) {
         html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-slate-400 text-[10px] truncate px-0.5">${esc(person.team)}</td>`;
       }
-      html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-blue-300 text-[10px] truncate px-0.5" title="${esc(SHIFT_HOURS[person.turno] || '')}">${esc(person.turno)}</td>`;
-      html += `<td data-staffid="${person.id}" class="esc-staff-cell esc-sticky-col border ${hasViolation ? 'esc-staff-violated border-rose-500/80' : 'border-slate-800 bg-slate-900 hover:bg-slate-800'} text-left px-2 py-1 font-semibold text-slate-100 text-[11px] cursor-pointer" title="${esc(violTooltip)}"><div class="flex items-center justify-between gap-1 min-w-0"><span class="truncate ${hasViolation ? 'esc-name-violated' : ''}">${esc(person.name)}</span>${staffAlertBadge}</div></td>`;
+      html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-sky-300 text-[10px] tabular-nums truncate px-1" title="${esc(fullHours)}">${esc(compactHours)}</td>`;
+      html += `<td data-staffid="${person.id}" class="esc-staff-cell esc-sticky-col border ${hasViolation ? 'esc-staff-violated border-rose-500/80' : 'border-slate-800 bg-slate-900 hover:bg-slate-800'} text-left px-2 py-1 font-semibold text-slate-100 text-[11px] cursor-pointer" title="${esc(violTooltip)}"><div class="flex items-center justify-between gap-1 min-w-0"><span class="truncate ${hasViolation ? 'esc-name-violated' : ''}">${esc(shortName)}</span>${staffAlertBadge}</div></td>`;
 
       visibleDays.forEach((d, idx) => {
         const code = blockedOp ? '' : (pSched[d.key] || '');
@@ -2475,8 +2482,8 @@ export function initEscalaHelpdesk({
           <div class="rounded-xl border ${hasViolation ? 'border-rose-500/80 shadow-lg shadow-rose-950/40' : 'border-slate-800'} bg-slate-950/70 p-2.5 space-y-2">
             <div class="flex items-center justify-between gap-2 ${hasViolation ? 'esc-staff-violated rounded-lg px-2 py-1 -mx-1' : ''}">
               <button type="button" data-staffid="${person.id}" class="esc-staff-cell text-left min-w-0" title="${esc(violTooltip)}">
-                <p class="text-xs font-bold text-white truncate"><span class="${hasViolation ? 'esc-name-violated' : ''}">${esc(person.name)}</span>${mobileAlertBadge}</p>
-                <p class="text-[10px] text-slate-400">${person.team ? `Eq. ${esc(person.team)} • ` : ''}Turno <strong class="text-blue-300">${esc(person.turno)}</strong></p>
+                <p class="text-xs font-bold text-white truncate"><span class="${hasViolation ? 'esc-name-violated' : ''}">${esc(shortName)}</span>${mobileAlertBadge}</p>
+                <p class="text-[10px] text-slate-400">${person.team ? `Eq. ${esc(person.team)} • ` : ''}Horário <strong class="text-sky-300 tabular-nums">${esc(compactHours)}</strong></p>
               </button>
               <span class="text-[10px] px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 shrink-0">
                 ${blockedOp ? '—' : `${visibleDays.filter(d => isOffCode(pSched[d.key])).length} ausências`}
@@ -2531,7 +2538,7 @@ export function initEscalaHelpdesk({
             class="esc-cov-day-btn w-full h-5 rounded text-[10px] tabular-nums font-extrabold transition ${
               isSel ? 'bg-sky-600 text-white' : `${tone} hover:bg-slate-800`
             }"
-            title="Dia ${d.d}/${d.m}: ${dStats.working}/${dStats.total} escalados (${dStats.off} ausentes) — Clique para ver no painel lateral">
+            title="Dia ${d.d}/${d.m}: ${dStats.working}/${dStats.total} escalados (${dStats.off} ausentes) — Clique para atualizar o card de plantão">
             ${dStats.working}
           </button>
         </td>`;
@@ -2541,7 +2548,7 @@ export function initEscalaHelpdesk({
       <tfoot>
         <tr class="bg-slate-950/90 border-t-2 border-slate-700">
           <td colspan="${covLabelColspan}" class="esc-sticky-col bg-slate-950 py-1.5 px-2.5 text-left border-r border-slate-700 text-[10px] font-extrabold text-slate-300 uppercase">
-            Cobertura (Escalados/dia)${state.shiftFilter ? ` • ${esc(state.shiftFilter)}` : ''}
+            Cobertura (Escalados/dia)${state.shiftFilter ? ` • ${esc(formatCompactHours(state.shiftFilter))}` : ''}
           </td>
           ${covCellsHtml}
         </tr>
@@ -2598,7 +2605,7 @@ export function initEscalaHelpdesk({
             </div>
             ${info.offList.length ? info.offList.map(o => `
               <div class="flex items-center justify-between bg-slate-900 px-2 py-1.5 rounded border border-slate-800">
-                <span class="font-semibold text-slate-100 truncate">${esc(o.name)} <span class="text-[10px] text-slate-400">(${esc(o.turno)})</span></span>
+                <span class="font-semibold text-slate-100 truncate">${esc(formatFirstLastName(o.name))} <span class="text-[10px] text-slate-400">(${esc(formatCompactHours(o.turno))})</span></span>
                 <span class="font-extrabold text-rose-300 shrink-0 ml-2">${esc(o.code)}</span>
               </div>`).join('') : '<p class="text-emerald-400/80 italic">Sem folgas registradas neste dia.</p>'}
           </div>`;
@@ -2615,7 +2622,7 @@ export function initEscalaHelpdesk({
     const working = [], off = [], emptyList = [];
     sectorCfg.staff.forEach(p => {
       const code = (activeGrid[p.id] || {})[dayKey] || '';
-      const item = { ...p, code, hours: SHIFT_HOURS[p.turno] || '' };
+      const item = { ...p, code, hours: formatCompactHours(p.turno) };
       if (isOffCode(code)) off.push(item);
       else if (code === 'E' || code === 'HE' || useImplicitE) working.push(item);
       else emptyList.push(item);
@@ -2627,15 +2634,15 @@ export function initEscalaHelpdesk({
         <p class="font-bold text-emerald-300">Em Operação (${working.length})</p>
         ${working.length ? working.map(w => `
           <div class="flex items-center justify-between bg-slate-950/70 px-2 py-1.5 rounded border border-slate-800">
-            <span class="font-semibold text-slate-100 truncate">${esc(w.name)}</span>
-            <span class="text-[11px] text-slate-400 shrink-0 ml-2">${w.code === 'HE' ? '<strong class="text-amber-300 mr-1">HE</strong>' : (w.code === 'E' ? '<strong class="text-emerald-300 mr-1">E</strong>' : '')}${esc(w.turno)}</span>
+            <span class="font-semibold text-slate-100 truncate" title="${esc(w.name)}">${esc(formatFirstLastName(w.name))}</span>
+            <span class="text-[11px] text-slate-400 shrink-0 ml-2 tabular-nums">${w.code === 'HE' ? '<strong class="text-amber-300 mr-1">HE</strong>' : (w.code === 'E' ? '<strong class="text-emerald-300 mr-1">E</strong>' : '')}${esc(w.hours)}</span>
           </div>`).join('') : '<p class="text-slate-500 italic">Nenhum escalado registrado.</p>'}
       </div>
       <div class="rounded-lg border border-rose-800/60 bg-rose-950/20 p-3 space-y-1.5">
         <p class="font-bold text-rose-300">Folga / Férias (${off.length})</p>
         ${off.length ? off.map(o => `
           <div class="flex items-center justify-between bg-slate-950/70 px-2 py-1.5 rounded border border-slate-800">
-            <span class="font-semibold text-slate-100 truncate">${esc(o.name)}</span>
+            <span class="font-semibold text-slate-100 truncate" title="${esc(o.name)}">${esc(formatFirstLastName(o.name))}</span>
             <span class="font-bold text-rose-300 shrink-0 ml-2">${esc(o.code)}</span>
           </div>`).join('') : '<p class="text-slate-500 italic">Nenhuma ausência registrada.</p>'}
       </div>
@@ -2645,8 +2652,8 @@ export function initEscalaHelpdesk({
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             ${emptyList.map(u => `
               <div class="flex items-center justify-between bg-slate-900 px-2 py-1 rounded border border-slate-800">
-                <span class="font-semibold text-slate-300 truncate">${esc(u.name)}</span>
-                <span class="text-[11px] text-slate-500 shrink-0 ml-2">${esc(u.turno)}</span>
+                <span class="font-semibold text-slate-300 truncate" title="${esc(u.name)}">${esc(formatFirstLastName(u.name))}</span>
+                <span class="text-[11px] text-slate-500 shrink-0 ml-2 tabular-nums">${esc(u.hours)}</span>
               </div>`).join('')}
           </div>
         </div>` : ''}`;
@@ -2682,10 +2689,11 @@ export function initEscalaHelpdesk({
       ? []
       : (evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, state.neighborGrids).violatedStaff[person.id] || []);
 
-    modalTitleEl.textContent = `${person.name} — Turno ${person.turno}`;
+    modalTitleEl.textContent = `${formatFirstLastName(person.name)} — ${formatCompactHours(person.turno)}`;
     modalBodyEl.innerHTML = `
       <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5 text-slate-300">
         <p class="font-bold text-blue-300 uppercase">Resumo — ${MONTH_FULL[monthCfg.month]} ${monthCfg.year}</p>
+        <p><strong>Colaborador:</strong> ${esc(person.name)}</p>
         <p><strong>Setor:</strong> ${esc(sectorCfg.label)}${person.team ? ` (Equipe ${person.team})` : ''}</p>
         <p><strong>Horário:</strong> ${esc(SHIFT_HOURS[person.turno] || person.turno)}</p>
         <p><strong>Dias trabalhados:</strong> ${workedDays}</p>
