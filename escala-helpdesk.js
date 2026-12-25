@@ -2846,6 +2846,7 @@ export function initEscalaHelpdesk({
   function openStaffModal(staffId, overrideSectorKey = null) {
     if (!overrideSectorKey && !isGeneralOffMode() && isOperatorBlocked()) return;
     const monthCfg = getMonthCfg();
+    const targetSectorKey = overrideSectorKey || state.sector;
     const sectorCfg = overrideSectorKey ? SECTORS[overrideSectorKey] : getSectorCfg();
     if (!sectorCfg) return;
     const activeGrid = overrideSectorKey
@@ -2858,11 +2859,38 @@ export function initEscalaHelpdesk({
 
     const days = buildMonthDays(monthCfg);
     const pSched = activeGrid[person.id] || {};
+    const specialByDay = buildMonthSpecialIndex({
+      specialDocs: state.specialDocs,
+      sectorKey: targetSectorKey,
+      monthCfg,
+      isLeader,
+      staffList: sectorCfg.staff
+    });
+
     const byCode = { E: [], F: [], HE: [], FE: [], FER: [] };
+    const staffSpecialEntries = [];
     days.forEach(d => {
+      const spDay = specialByDay[d.key];
+      const spRow = spDay ? spDay.byStaffId[person.id] : null;
+      if (spRow) {
+        staffSpecialEntries.push({ day: d, special: spDay, row: spRow });
+        byCode.HE.push(`${d.d}/${d.m}`);
+        return;
+      }
       const c = pSched[d.key];
       if (byCode[c]) byCode[c].push(`${d.d}/${d.m}`);
     });
+
+    // Prioriza no topo o dia especial atualmente selecionado, se houver
+    staffSpecialEntries.sort((a, b) => {
+      const aSel = a.day.key === state.selectedDayKey ? 0 : 1;
+      const bSel = b.day.key === state.selectedDayKey ? 0 : 1;
+      return aSel - bSel;
+    });
+
+    const selectedDayObj = days.find(d => d.key === state.selectedDayKey) || null;
+    const selectedDaySpecial = selectedDayObj ? specialByDay[selectedDayObj.key] : null;
+    const offOnSelectedSpecial = selectedDaySpecial && !selectedDaySpecial.byStaffId[person.id];
 
     const workedDays = useImplicitE
       ? (days.length - byCode.F.length - byCode.FE.length - byCode.FER.length)
@@ -2872,13 +2900,73 @@ export function initEscalaHelpdesk({
       ? []
       : (evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, state.neighborGrids).violatedStaff[person.id] || []);
 
+    const specialCardsHtml = staffSpecialEntries.length ? `
+      <div class="sm:col-span-2 space-y-2">
+        ${staffSpecialEntries.map(({ day, special, row }) => {
+          const isTele = Boolean(special.isTele);
+          return `
+            <div class="rounded-xl border border-amber-500/55 bg-slate-950/90 p-3 space-y-2.5 shadow-md" style="background-image: linear-gradient(180deg, rgba(245,158,11,0.11) 0%, rgba(15,23,42,0) 60%);">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 font-extrabold text-[10px] uppercase tracking-wide">
+                    ★ Horário do Dia Especial • ${esc(day.d)}/${esc(day.m)} (${esc(day.dow)})
+                  </span>
+                  <span class="text-[11px] font-bold text-white truncate">${esc(special.title)}</span>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold shrink-0">HE</span>
+              </div>
+              <div class="grid ${isTele ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-3'} gap-2">
+                <div class="rounded-lg border border-emerald-500/30 bg-emerald-950/25 px-2.5 py-2 text-center">
+                  <p class="text-[9px] uppercase font-bold text-emerald-300/80">Entrada</p>
+                  <p class="text-sm font-mono font-extrabold text-emerald-300 tabular-nums mt-0.5">${esc(row.entradaFmt)}</p>
+                </div>
+                ${isTele ? `
+                  <div class="rounded-lg border border-sky-500/25 bg-sky-950/25 px-2.5 py-2 text-center">
+                    <p class="text-[9px] uppercase font-bold text-sky-300/80">1º Intervalo</p>
+                    <p class="text-sm font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(row.intsFmt[0] || '—')}</p>
+                  </div>
+                  <div class="rounded-lg border border-sky-500/25 bg-sky-950/25 px-2.5 py-2 text-center">
+                    <p class="text-[9px] uppercase font-bold text-sky-300/80">2º Intervalo</p>
+                    <p class="text-sm font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(row.intsFmt[1] || '—')}</p>
+                  </div>
+                  <div class="rounded-lg border border-sky-500/25 bg-sky-950/25 px-2.5 py-2 text-center">
+                    <p class="text-[9px] uppercase font-bold text-sky-300/80">3º Intervalo</p>
+                    <p class="text-sm font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(row.intsFmt[2] || '—')}</p>
+                  </div>
+                ` : `
+                  <div class="rounded-lg border border-sky-500/25 bg-sky-950/25 px-2.5 py-2 text-center">
+                    <p class="text-[9px] uppercase font-bold text-sky-300/80">Intervalo</p>
+                    <p class="text-sm font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(row.intervaloFmt)}</p>
+                  </div>
+                `}
+                <div class="rounded-lg border border-amber-500/35 bg-amber-950/25 px-2.5 py-2 text-center">
+                  <p class="text-[9px] uppercase font-bold text-amber-300/80">Saída</p>
+                  <p class="text-sm font-mono font-extrabold text-amber-300 tabular-nums mt-0.5">${esc(row.saidaFmt)}</p>
+                </div>
+              </div>
+              ${special.description ? `
+                <p class="text-[11px] text-slate-300 leading-snug pt-0.5">
+                  <strong class="text-amber-300">Aviso:</strong> ${esc(special.description)}
+                </p>` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    ` : (offOnSelectedSpecial ? `
+      <div class="sm:col-span-2 rounded-lg border border-slate-700 bg-slate-950/75 px-3 py-2 text-[11px] text-slate-300">
+        <strong class="text-amber-300">★ ${esc(selectedDayObj.d)}/${esc(selectedDayObj.m)} — ${esc(selectedDaySpecial.title)}:</strong>
+        Não escalado neste dia especial (${esc(CODE_LABELS[pSched[selectedDayObj.key]] || 'Folga / Ausência')}).
+      </div>
+    ` : '');
+
     modalTitleEl.textContent = `${formatFirstLastName(person.name)} — ${formatCompactHours(person.turno)}`;
     modalBodyEl.innerHTML = `
+      ${specialCardsHtml}
       <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5 text-slate-300">
         <p class="font-bold text-blue-300 uppercase">Resumo — ${MONTH_FULL[monthCfg.month]} ${monthCfg.year}</p>
         <p><strong>Colaborador:</strong> ${esc(person.name)}</p>
         <p><strong>Setor:</strong> ${esc(sectorCfg.label)}${person.team ? ` (Equipe ${person.team})` : ''}</p>
-        <p><strong>Horário:</strong> ${esc(SHIFT_HOURS[person.turno] || person.turno)}</p>
+        <p><strong>Horário padrão:</strong> ${esc(SHIFT_HOURS[person.turno] || person.turno)}</p>
         <p><strong>Dias trabalhados:</strong> ${workedDays}</p>
       </div>
       <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5 text-slate-300">
@@ -3134,6 +3222,71 @@ export function initEscalaHelpdesk({
     const genStaffBtn = e.target.closest('.esc-gen-staff-btn');
     if (genStaffBtn) {
       openStaffModal(genStaffBtn.dataset.genStaffid, genStaffBtn.dataset.genSector);
+      return;
+    }
+    const spUnmatchedBtn = e.target.closest('.esc-special-unmatched-btn');
+    if (spUnmatchedBtn && !isOperatorBlocked()) {
+      const mCfg = getMonthCfg();
+      const sCfg = getSectorCfg();
+      const spMap = buildMonthSpecialIndex({
+        specialDocs: state.specialDocs,
+        sectorKey: state.sector,
+        monthCfg: mCfg,
+        isLeader,
+        staffList: sCfg.staff
+      });
+      const spDay = spMap[spUnmatchedBtn.dataset.spDaykey];
+      const row = spDay?.rows?.[Number(spUnmatchedBtn.dataset.spIdx)];
+      const dObj = buildMonthDays(mCfg).find(d => d.key === spUnmatchedBtn.dataset.spDaykey);
+      if (spDay && row && dObj) {
+        const isTele = Boolean(spDay.isTele);
+        modalTitleEl.textContent = `★ ${row.fullName} — Dia Especial`;
+        modalBodyEl.innerHTML = `
+          <div class="sm:col-span-2 rounded-xl border border-amber-500/55 bg-slate-950/90 p-3.5 space-y-3" style="background-image: linear-gradient(180deg, rgba(245,158,11,0.11) 0%, rgba(15,23,42,0) 60%);">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 font-extrabold text-[10px] uppercase">
+                ★ Horário do Dia Especial • ${esc(dObj.d)}/${esc(dObj.m)} (${esc(dObj.dow)})
+              </span>
+              <span class="px-2 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold">HE</span>
+            </div>
+            <div>
+              <p class="text-[11px] font-bold text-slate-400 uppercase">${esc(spDay.title)}</p>
+              <p class="text-base font-extrabold text-white mt-0.5">${esc(row.fullName)}</p>
+            </div>
+            <div class="grid ${isTele ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-3'} gap-2">
+              <div class="rounded-lg border border-emerald-500/30 bg-emerald-950/25 px-2.5 py-2 text-center">
+                <p class="text-[9px] uppercase font-bold text-emerald-300/80">Entrada</p>
+                <p class="text-sm font-mono font-extrabold text-emerald-300 tabular-nums mt-0.5">${esc(row.entradaFmt)}</p>
+              </div>
+              ${isTele ? `
+                <div class="rounded-lg border border-sky-500/25 bg-sky-950/25 px-2.5 py-2 text-center">
+                  <p class="text-[9px] uppercase font-bold text-sky-300/80">1º Intervalo</p>
+                  <p class="text-sm font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(row.intsFmt[0] || '—')}</p>
+                </div>
+                <div class="rounded-lg border border-sky-500/25 bg-sky-950/25 px-2.5 py-2 text-center">
+                  <p class="text-[9px] uppercase font-bold text-sky-300/80">2º Intervalo</p>
+                  <p class="text-sm font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(row.intsFmt[1] || '—')}</p>
+                </div>
+                <div class="rounded-lg border border-sky-500/25 bg-sky-950/25 px-2.5 py-2 text-center">
+                  <p class="text-[9px] uppercase font-bold text-sky-300/80">3º Intervalo</p>
+                  <p class="text-sm font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(row.intsFmt[2] || '—')}</p>
+                </div>
+              ` : `
+                <div class="rounded-lg border border-sky-500/25 bg-sky-950/25 px-2.5 py-2 text-center">
+                  <p class="text-[9px] uppercase font-bold text-sky-300/80">Intervalo</p>
+                  <p class="text-sm font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(row.intervaloFmt)}</p>
+                </div>
+              `}
+              <div class="rounded-lg border border-amber-500/35 bg-amber-950/25 px-2.5 py-2 text-center">
+                <p class="text-[9px] uppercase font-bold text-amber-300/80">Saída</p>
+                <p class="text-sm font-mono font-extrabold text-amber-300 tabular-nums mt-0.5">${esc(row.saidaFmt)}</p>
+              </div>
+            </div>
+            ${spDay.description ? `<p class="text-[11px] text-slate-300"><strong class="text-amber-300">Aviso:</strong> ${esc(spDay.description)}</p>` : ''}
+          </div>
+        `;
+        modalEl.classList.remove('hidden');
+      }
       return;
     }
     const staffBtn = e.target.closest('.esc-staff-cell');

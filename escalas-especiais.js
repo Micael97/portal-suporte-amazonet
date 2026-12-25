@@ -5,7 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { esc, fmtDateTimeBR } from './shared/utils.js';
 import { logLeaderAction } from './shared/audit-log.js';
-import { resolveSpecialScheduleDate, formatISODateBR } from './shared/escala-slim-ui.js';
+import { resolveSpecialScheduleDate, formatISODateBR, formatShortTime } from './shared/escala-slim-ui.js';
 
 const DOC_SECTORS = {
   relacionamento: {
@@ -224,10 +224,13 @@ function getFooterLogoSVG() {
   `;
 }
 
-function buildOfficialDocumentHTML(data, hasTwoTables) {
+function buildOfficialDocumentHTML(data, hasTwoTables, { interactive = false } = {}) {
   const hdRows = (Array.isArray(data.helpdeskRows) ? data.helpdeskRows : []).filter(r => !r.hidden);
   const tpRows = (Array.isArray(data.teleRows) ? data.teleRows : []).filter(r => !r.hidden);
   const mainTableTitle = hasTwoTables ? 'Helpdesk' : 'Equipe Escalada';
+  const renderNameCell = (name, tblKey, idx) => interactive
+    ? `<button type="button" class="esp-agent-btn" data-esp-tbl="${tblKey}" data-esp-idx="${idx}" style="background:none;border:0;padding:0;margin:0;font:inherit;color:#0b1564;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px;" title="Clique para ver o horário do dia especial">${esc(name)}</button>`
+    : esc(name);
 
   return `
     <div class="amz-sheet" style="width:794px;min-height:1123px;margin:0 auto;background:#ffffff;color:#0f172a;font-family:Arial,Helvetica,sans-serif;box-shadow:0 20px 45px rgba(0,0,0,0.45);border-radius:4px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;">
@@ -262,7 +265,7 @@ function buildOfficialDocumentHTML(data, hasTwoTables) {
             <tbody>
               ${hdRows.length ? hdRows.map((r, i) => `
                 <tr style="background:${i % 2 === 0 ? '#ffffff' : '#f1f5f9'};">
-                  <td style="border:1px solid #cbd5e1;padding:5.5px 8px;font-weight:600;color:#0f172a;">${esc(r.name)}</td>
+                  <td style="border:1px solid #cbd5e1;padding:5.5px 8px;font-weight:600;color:#0f172a;">${renderNameCell(r.name, 'helpdesk', i)}</td>
                   <td style="border:1px solid #cbd5e1;padding:5.5px 8px;text-align:center;font-family:monospace;font-weight:700;color:#0b1564;">${esc(r.entrada)}</td>
                   <td style="border:1px solid #cbd5e1;padding:5.5px 8px;text-align:center;font-family:monospace;color:#334155;">${esc(r.intervalo || '—')}</td>
                   <td style="border:1px solid #cbd5e1;padding:5.5px 8px;text-align:center;font-family:monospace;font-weight:700;color:#0b1564;">${esc(r.saida)}</td>
@@ -291,7 +294,7 @@ function buildOfficialDocumentHTML(data, hasTwoTables) {
               <tbody>
                 ${tpRows.length ? tpRows.map((r, i) => `
                   <tr style="background:${i % 2 === 0 ? '#ffffff' : '#f1f5f9'};">
-                    <td style="border:1px solid #cbd5e1;padding:5.5px 6px;font-weight:600;color:#0f172a;">${esc(r.name)}</td>
+                    <td style="border:1px solid #cbd5e1;padding:5.5px 6px;font-weight:600;color:#0f172a;">${renderNameCell(r.name, 'tele', i)}</td>
                     <td style="border:1px solid #cbd5e1;padding:5.5px 5px;text-align:center;font-family:monospace;font-weight:700;color:#0b1564;">${esc(r.entrada)}</td>
                     <td style="border:1px solid #cbd5e1;padding:5.5px 5px;text-align:center;font-family:monospace;color:#334155;">${esc(r.int1)}</td>
                     <td style="border:1px solid #cbd5e1;padding:5.5px 5px;text-align:center;font-family:monospace;color:#334155;">${esc(r.int2)}</td>
@@ -442,6 +445,19 @@ export function initEscalasEspeciais({
 
       <div id="esp-editor-box" class="hidden rounded-xl border border-amber-500/40 bg-slate-900 p-4 space-y-4"></div>
       <div id="esp-doc-preview" class="w-full overflow-x-auto pb-2"></div>
+
+      <div id="esp-agent-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div class="w-full max-w-lg rounded-2xl border border-amber-500/50 bg-slate-900 shadow-2xl overflow-hidden">
+          <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-amber-500/25 bg-slate-950/90">
+            <h3 id="esp-agent-modal-title" class="text-sm font-extrabold text-amber-200 truncate">★ Horário do Dia Especial</h3>
+            <button id="esp-agent-modal-close" type="button"
+              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition">
+              Fechar
+            </button>
+          </div>
+          <div id="esp-agent-modal-body" class="p-4 space-y-3 text-xs text-slate-200"></div>
+        </div>
+      </div>
     </div>
   `;
 
@@ -455,6 +471,10 @@ export function initEscalasEspeciais({
   const feedbackEl = container.querySelector('#esp-feedback');
   const editorBox = container.querySelector('#esp-editor-box');
   const docPreviewEl = container.querySelector('#esp-doc-preview');
+  const agentModalEl = container.querySelector('#esp-agent-modal');
+  const agentModalTitleEl = container.querySelector('#esp-agent-modal-title');
+  const agentModalBodyEl = container.querySelector('#esp-agent-modal-body');
+  const agentModalCloseBtn = container.querySelector('#esp-agent-modal-close');
 
   function showFeedback(type, msg) {
     const styles = {
@@ -989,12 +1009,12 @@ export function initEscalasEspeciais({
         <div class="flex flex-wrap items-center gap-2">
           ${visBadge}
           ${linkedDateBadge}
-          <span>Documento institucional Amazonet pronto para envio ao RH.</span>
+          <span>Clique no nome do colaborador para ver o horário do dia especial.</span>
         </div>
         <span>${cur.updatedAt ? `Última atualização por <strong class="text-slate-200">${esc(cur.updatedBy || 'Liderança')}</strong> em ${esc(fmtDateTimeBR(cur.updatedAt) || '—')}` : 'Modelo padrão carregado'}</span>
       `;
     } else if (cur) {
-      metaBarEl.innerHTML = `<div class="flex flex-wrap items-center gap-2"><span>Escala Especial — <strong>${esc(cfg.label)}</strong></span>${linkedDateBadge}</div><span>${cur.updatedAt ? `Atualizada em ${esc(fmtDateTimeBR(cur.updatedAt) || '—')}` : ''}</span>`;
+      metaBarEl.innerHTML = `<div class="flex flex-wrap items-center gap-2"><span>Escala Especial — <strong>${esc(cfg.label)}</strong></span>${linkedDateBadge}<span class="text-slate-300">• Clique no seu nome para ver seu horário do dia especial.</span></div><span>${cur.updatedAt ? `Atualizada em ${esc(fmtDateTimeBR(cur.updatedAt) || '—')}` : ''}</span>`;
     } else {
       metaBarEl.innerHTML = `<span>Escala Especial — <strong>${esc(cfg.label)}</strong></span><span>Aguardando liberação da liderança</span>`;
     }
@@ -1014,7 +1034,7 @@ export function initEscalasEspeciais({
       return;
     }
 
-    docPreviewEl.innerHTML = buildOfficialDocumentHTML(cur, cfg.hasTwoTables);
+    docPreviewEl.innerHTML = buildOfficialDocumentHTML(cur, cfg.hasTwoTables, { interactive: true });
   }
 
   // Event delegation na barra de escalas
@@ -1213,9 +1233,105 @@ export function initEscalasEspeciais({
     render();
   });
 
+  function closeAgentSpecialModal() {
+    agentModalEl?.classList.add('hidden');
+  }
+
+  function openAgentSpecialModal(tblKey, visibleIdx) {
+    const cur = getSelectedSchedule();
+    if (!cur || (!isLeader && !cur.active)) return;
+    const cfg = DOC_SECTORS[state.sector];
+    const isTele = tblKey === 'tele';
+    const rawRows = isTele ? cur.teleRows : cur.helpdeskRows;
+    const visibleRows = (Array.isArray(rawRows) ? rawRows : []).filter(r => !r.hidden);
+    const row = visibleRows[visibleIdx];
+    if (!row) return;
+
+    const linkedIso = resolveSpecialScheduleDate(cur);
+    const dateBR = linkedIso ? formatISODateBR(linkedIso) : '';
+    const roleLabel = isTele ? 'Teleoperador' : (cfg.hasTwoTables ? 'Helpdesk' : cfg.label);
+
+    agentModalTitleEl.textContent = `★ ${row.name}`;
+    agentModalBodyEl.innerHTML = `
+      <div class="rounded-xl border border-amber-500/45 bg-slate-950/85 p-3.5 space-y-3" style="background-image: linear-gradient(180deg, rgba(245,158,11,0.11) 0%, rgba(15,23,42,0) 60%);">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold uppercase">
+              ★ Escala Especial${dateBR ? ` • ${esc(dateBR)}` : ''}
+            </span>
+            <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200 text-[10px] font-bold">
+              ${esc(roleLabel)}
+            </span>
+          </div>
+          <span class="px-2 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold">HE</span>
+        </div>
+
+        <div>
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wide">${esc(cur.title)}</p>
+          <p class="text-base font-extrabold text-white mt-0.5">${esc(row.name)}</p>
+        </div>
+
+        <div class="grid ${isTele ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-3'} gap-2">
+          <div class="rounded-lg border border-emerald-500/35 bg-emerald-950/30 px-2.5 py-2.5 text-center">
+            <p class="text-[9px] uppercase font-bold text-emerald-300/80">Entrada</p>
+            <p class="text-base font-mono font-extrabold text-emerald-300 tabular-nums mt-0.5">${esc(formatShortTime(row.entrada))}</p>
+          </div>
+          ${isTele ? `
+            <div class="rounded-lg border border-sky-500/30 bg-sky-950/25 px-2.5 py-2.5 text-center">
+              <p class="text-[9px] uppercase font-bold text-sky-300/80">1º Intervalo</p>
+              <p class="text-base font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(formatShortTime(row.int1))}</p>
+            </div>
+            <div class="rounded-lg border border-sky-500/30 bg-sky-950/25 px-2.5 py-2.5 text-center">
+              <p class="text-[9px] uppercase font-bold text-sky-300/80">2º Intervalo</p>
+              <p class="text-base font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(formatShortTime(row.int2))}</p>
+            </div>
+            <div class="rounded-lg border border-sky-500/30 bg-sky-950/25 px-2.5 py-2.5 text-center">
+              <p class="text-[9px] uppercase font-bold text-sky-300/80">3º Intervalo</p>
+              <p class="text-base font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(formatShortTime(row.int3))}</p>
+            </div>
+          ` : `
+            <div class="rounded-lg border border-sky-500/30 bg-sky-950/25 px-2.5 py-2.5 text-center">
+              <p class="text-[9px] uppercase font-bold text-sky-300/80">Intervalo</p>
+              <p class="text-base font-mono font-bold text-sky-200 tabular-nums mt-0.5">${esc(formatShortTime(row.intervalo))}</p>
+            </div>
+          `}
+          <div class="rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-2.5 text-center">
+            <p class="text-[9px] uppercase font-bold text-amber-300/80">Saída</p>
+            <p class="text-base font-mono font-extrabold text-amber-300 tabular-nums mt-0.5">${esc(formatShortTime(row.saida))}</p>
+          </div>
+        </div>
+
+        ${cur.description ? `
+          <div class="rounded-lg border border-slate-800 bg-slate-900/80 p-2.5 text-[11px] text-slate-300 leading-relaxed">
+            <strong class="text-amber-300">Aviso:</strong> ${esc(cur.description)}
+          </div>` : ''}
+      </div>
+    `;
+    agentModalEl.classList.remove('hidden');
+  }
+
+  docPreviewEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.esp-agent-btn');
+    if (!btn) return;
+    openAgentSpecialModal(btn.dataset.espTbl, Number(btn.dataset.espIdx));
+  });
+
+  agentModalCloseBtn?.addEventListener('click', closeAgentSpecialModal);
+  agentModalEl?.addEventListener('click', (e) => {
+    if (e.target === agentModalEl) closeAgentSpecialModal();
+  });
+
+  const handleEscKey = (e) => {
+    if (e.key === 'Escape' && agentModalEl && !agentModalEl.classList.contains('hidden')) {
+      closeAgentSpecialModal();
+    }
+  };
+  window.addEventListener('keydown', handleEscKey);
+
   activeStopper = () => {
     if (typeof unsub === 'function') { unsub(); unsub = null; }
     window.removeEventListener('mouseup', clearDraggableRows);
+    window.removeEventListener('keydown', handleEscKey);
   };
 
   subscribeSector();

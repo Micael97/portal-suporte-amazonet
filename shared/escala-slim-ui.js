@@ -976,11 +976,11 @@ export function renderSpecialScheduleTopCard({
     ? '<span class="px-1.5 py-0.5 rounded bg-slate-800 border border-amber-500/40 text-amber-200 text-[10px] font-bold">🙈 Oculta p/ agentes</span>'
     : '';
 
-  const rowsHtml = specialEntry.rows.map(r => {
+  const rowsHtml = specialEntry.rows.map((r, rowIdx) => {
     const hasViol = r.staffId && (violatedStaff[r.staffId] || []).length > 0;
     const nameEl = r.staffId
-      ? `<button type="button" data-staffid="${esc(r.staffId)}" class="esc-staff-cell text-left font-bold hover:text-sky-300 transition ${hasViol ? 'esc-name-violated' : 'text-slate-100'}" title="${esc(r.fullName)}">${esc(r.displayName)}</button>`
-      : `<span class="font-bold text-slate-100" title="${esc(r.fullName)}">${esc(r.displayName)}</span>`;
+      ? `<button type="button" data-staffid="${esc(r.staffId)}" class="esc-staff-cell text-left font-bold hover:text-sky-300 transition ${hasViol ? 'esc-name-violated' : 'text-slate-100'}" title="Clique para ver o horário do dia especial — ${esc(r.fullName)}">${esc(r.displayName)}</button>`
+      : `<button type="button" data-sp-daykey="${esc(dayObj.key)}" data-sp-idx="${rowIdx}" class="esc-special-unmatched-btn text-left font-bold text-slate-100 hover:text-amber-200 transition" title="Clique para ver o horário do dia especial — ${esc(r.fullName)}">${esc(r.displayName)}</button>`;
 
     return `
       <tr class="hover:bg-slate-800/40 transition">
