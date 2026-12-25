@@ -56,7 +56,9 @@ import {
   renderGeneralOffDrawer,
   renderGeneralOffInspectorHtml,
   buildGeneralOffViews,
-  buildGeneralOffCSV
+  buildGeneralOffCSV,
+  buildMonthSpecialIndex,
+  renderSpecialScheduleTopCard
 } from './shared/escala-slim-ui.js';
 
 const HEARTBEAT_MS = 25000;
@@ -109,7 +111,8 @@ export function initEscalaHelpdesk({
   userSector = '',
   userUid = '',
   userName = '',
-  userEmail = ''
+  userEmail = '',
+  initialSpecialDocs = null
 }) {
   if (!container) return;
   stopEscalaHelpdesk();
@@ -141,6 +144,7 @@ export function initEscalaHelpdesk({
 
   let unsubSnapshot = null;
   let unsubGeneral = [];
+  let unsubSpecialDocs = [];
   let unsubMonths = null;
   let heartbeatTimer = null;
   let clockCheckTimer = null;
@@ -171,6 +175,9 @@ export function initEscalaHelpdesk({
     selectedDayKey: String(Math.min(new Date().getDate(), 31)).padStart(2, '0'),
     drawerOpen: defaultDrawerOpen,
     softE: savedSoftEPref,
+    specialDocs: initialSpecialDocs
+      ? cloneObj(initialSpecialDocs)
+      : { relacionamento: [], sucesso_cliente: [] },
     generalGrids: { helpdesk: {}, teleoperadores: {}, lideranca: {} },
     generalMeta: {
       helpdesk: { isDraft: false },
@@ -1521,6 +1528,44 @@ export function initEscalaHelpdesk({
     unsubGeneral = [];
   }
 
+  function stopSpecialSubscriptions() {
+    if (Array.isArray(unsubSpecialDocs) && unsubSpecialDocs.length) {
+      unsubSpecialDocs.forEach(fn => {
+        if (typeof fn === 'function') fn();
+      });
+    }
+    unsubSpecialDocs = [];
+  }
+
+  function subscribeSpecialSchedules() {
+    stopSpecialSubscriptions();
+    if (!db) return;
+    ['relacionamento', 'sucesso_cliente'].forEach(docKey => {
+      try {
+        const unsub = onSnapshot(doc(db, 'escalas_especiais', docKey), (snap) => {
+          if (snap.exists()) {
+            const d = snap.data() || {};
+            if (Array.isArray(d.schedules) && d.schedules.length) {
+              state.specialDocs[docKey] = cloneObj(d.schedules);
+            } else if (d.title || Array.isArray(d.helpdeskRows) || Array.isArray(d.teleRows)) {
+              state.specialDocs[docKey] = [cloneObj(d)];
+            } else {
+              state.specialDocs[docKey] = [];
+            }
+          } else {
+            state.specialDocs[docKey] = [];
+          }
+          render();
+        }, (err) => {
+          console.warn(`Aviso ao ouvir escalas_especiais/${docKey}:`, err.message);
+        });
+        unsubSpecialDocs.push(unsub);
+      } catch (err) {
+        console.warn(`Falha ao integrar escalas_especiais/${docKey}:`, err);
+      }
+    });
+  }
+
   function subscribeCurrentSchedule() {
     if (typeof unsubSnapshot === 'function') { unsubSnapshot(); unsubSnapshot = null; }
     stopGeneralSubscriptions();
@@ -2301,6 +2346,17 @@ export function initEscalaHelpdesk({
     const liveCell = (canManageSector() && isSessionAlive() && state.editSession?.lastCell) ? state.editSession.lastCell : null;
     const editableNow = canIEditNow();
 
+    const specialByDay = blockedOp
+      ? {}
+      : buildMonthSpecialIndex({
+          specialDocs: state.specialDocs,
+          sectorKey: state.sector,
+          monthCfg,
+          isLeader,
+          staffList: sectorCfg.staff
+        });
+    const selectedSpecial = specialByDay[dObj.key] || null;
+
     const { violations, violatedCells, violatedStaff } = blockedOp
       ? { violations: [], violatedCells: {}, violatedStaff: {} }
       : evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, state.neighborGrids);
@@ -2330,35 +2386,71 @@ export function initEscalaHelpdesk({
     const selectedDayStats = blockedOp
       ? { working: 0, off: 0, empty: 0, total: sectorCfg.staff.length }
       : computeSectorDayStats(sectorCfg, activeGrid, dObj.key);
+    const selectedSpecialOffCnt = selectedSpecial
+      ? sectorCfg.staff.filter(p => !selectedSpecial.byStaffId[p.id]).length
+      : 0;
 
     if (drawerToggleBtn) {
       const lblDay = isTodaySelected ? 'HOJE' : `${dObj.d}/${dObj.m}`;
-      drawerToggleBtn.textContent = state.drawerOpen
-        ? `▴ Ocultar Plantão ${lblDay}`
-        : `▾ Mostrar Plantão ${lblDay}${blockedOp ? '' : ` (${selectedDayStats.working}/${selectedDayStats.total} on)`}`;
-      drawerToggleBtn.className = state.drawerOpen
-        ? 'px-3 py-1 rounded-lg border border-sky-500/60 bg-sky-600/20 text-sky-100 text-xs font-bold transition inline-flex items-center gap-1.5'
-        : 'px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-bold transition inline-flex items-center gap-1.5';
+      if (selectedSpecial) {
+        drawerToggleBtn.textContent = state.drawerOpen
+          ? `▴ Ocultar Escala Especial (${lblDay})`
+          : `▾ Mostrar Escala Especial (${lblDay} • ${selectedSpecial.rows.length} HE)`;
+        drawerToggleBtn.className = state.drawerOpen
+          ? 'px-3 py-1 rounded-lg border border-amber-400/70 bg-amber-600/25 text-amber-100 text-xs font-bold transition inline-flex items-center gap-1.5'
+          : 'px-3 py-1 rounded-lg border border-amber-500/50 bg-amber-950/40 hover:bg-amber-900/50 text-amber-200 text-xs font-bold transition inline-flex items-center gap-1.5';
+      } else {
+        drawerToggleBtn.textContent = state.drawerOpen
+          ? `▴ Ocultar Plantão ${lblDay}`
+          : `▾ Mostrar Plantão ${lblDay}${blockedOp ? '' : ` (${selectedDayStats.working}/${selectedDayStats.total} on)`}`;
+        drawerToggleBtn.className = state.drawerOpen
+          ? 'px-3 py-1 rounded-lg border border-sky-500/60 bg-sky-600/20 text-sky-100 text-xs font-bold transition inline-flex items-center gap-1.5'
+          : 'px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-bold transition inline-flex items-center gap-1.5';
+      }
     }
 
     if (todayDrawerEl) {
       todayDrawerEl.classList.toggle('hidden', !state.drawerOpen);
       if (state.drawerOpen) {
-        todayDrawerEl.innerHTML = renderSlimTodayDrawer({
-          sectorCfg,
-          grid: activeGrid,
-          dayObj: dObj,
-          isTodaySelected,
-          hasTodayInMonth: Boolean(todayKeyInMonth),
-          blockedOp,
-          violatedStaff,
-          activeShiftFilter: state.shiftFilter
-        });
+        if (selectedSpecial && !blockedOp) {
+          todayDrawerEl.innerHTML = renderSpecialScheduleTopCard({
+            specialEntry: selectedSpecial,
+            sectorCfg,
+            grid: activeGrid,
+            dayObj: dObj,
+            isTodaySelected,
+            hasTodayInMonth: Boolean(todayKeyInMonth),
+            isLeader,
+            violatedStaff
+          });
+        } else {
+          todayDrawerEl.innerHTML = renderSlimTodayDrawer({
+            sectorCfg,
+            grid: activeGrid,
+            dayObj: dObj,
+            isTodaySelected,
+            hasTodayInMonth: Boolean(todayKeyInMonth),
+            blockedOp,
+            violatedStaff,
+            activeShiftFilter: state.shiftFilter
+          });
+        }
       }
     }
 
     if (dayInspectorChipEl) {
-      dayInspectorChipEl.innerHTML = renderSlimDayInspectorHtml(sectorCfg, activeGrid, dObj, blockedOp);
+      if (selectedSpecial && !blockedOp) {
+        dayInspectorChipEl.innerHTML = `
+          <span class="font-extrabold text-amber-300">★ ${esc(dObj.d)}/${esc(dObj.m)} (${esc(dObj.dow)}):</span>
+          <span class="text-amber-100 font-semibold">Escala Especial</span>
+          <span class="text-slate-600">•</span>
+          <span class="text-slate-200">Escalados <strong class="text-amber-300">${selectedSpecial.rows.length} HE</strong></span>
+          <span class="text-slate-600">•</span>
+          <span class="text-slate-300">Ausentes: <strong class="text-rose-300">${selectedSpecialOffCnt}</strong></span>
+        `;
+      } else {
+        dayInspectorChipEl.innerHTML = renderSlimDayInspectorHtml(sectorCfg, activeGrid, dObj, blockedOp);
+      }
     }
 
     const counts = { E: 0, F: 0, HE: 0, FE: 0, FER: 0 };
@@ -2383,27 +2475,35 @@ export function initEscalaHelpdesk({
     visibleDays.forEach((d, idx) => {
       const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
       const isToday = todayKeyInMonth === d.key;
-      const bg = isToday
-        ? 'bg-sky-600 text-white font-extrabold'
-        : (d.red
-          ? 'bg-rose-900/70 text-rose-200'
-          : (d.seventh ? 'bg-amber-900/60 text-amber-200' : 'bg-slate-800 text-slate-200'));
+      const spDay = specialByDay[d.key];
+      const bg = spDay
+        ? 'bg-amber-600/35 text-amber-200 font-extrabold'
+        : (isToday
+          ? 'bg-sky-600 text-white font-extrabold'
+          : (d.red
+            ? 'bg-rose-900/70 text-rose-200'
+            : (d.seventh ? 'bg-amber-900/60 text-amber-200' : 'bg-slate-800 text-slate-200')));
       const sel = (!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-inset ring-amber-400' : '';
-      const hdrTitle = isToday
-        ? `HOJE (${d.d}/${d.m}) — Abrir plantão`
-        : (d.seventh ? `Ver plantão ${d.d}/${d.m} (Limite 7º dia)` : `Ver plantão ${d.d}/${d.m}`);
-      html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-1 ${wkSep} ${bg} ${sel} cursor-pointer hover:brightness-125 text-[10px] font-bold" title="${hdrTitle}">${d.d}</th>`;
+      const hdrTitle = spDay
+        ? `★ Escala Especial (${d.d}/${d.m}): ${spDay.title}`
+        : (isToday
+          ? `HOJE (${d.d}/${d.m}) — Abrir plantão`
+          : (d.seventh ? `Ver plantão ${d.d}/${d.m} (Limite 7º dia)` : `Ver plantão ${d.d}/${d.m}`));
+      html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-1 ${wkSep} ${bg} ${sel} cursor-pointer hover:brightness-125 text-[10px] font-bold" title="${esc(hdrTitle)}">${spDay ? `★${d.d}` : d.d}</th>`;
     });
     html += '</tr><tr class="bg-slate-800/80 text-slate-400">';
     visibleDays.forEach((d, idx) => {
       const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
       const isToday = todayKeyInMonth === d.key;
-      const bg = isToday
-        ? 'bg-sky-700/90 text-sky-100 font-bold'
-        : (d.red
-          ? 'bg-rose-900/50 text-rose-300'
-          : (d.seventh ? 'bg-amber-900/45 text-amber-300' : 'bg-slate-800/80 text-slate-400'));
-      html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-0.5 ${wkSep} ${bg} cursor-pointer text-[9px]">${isToday ? 'HOJ' : d.dow}</th>`;
+      const spDay = specialByDay[d.key];
+      const bg = spDay
+        ? 'bg-amber-700/40 text-amber-200 font-bold'
+        : (isToday
+          ? 'bg-sky-700/90 text-sky-100 font-bold'
+          : (d.red
+            ? 'bg-rose-900/50 text-rose-300'
+            : (d.seventh ? 'bg-amber-900/45 text-amber-300' : 'bg-slate-800/80 text-slate-400')));
+      html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-0.5 ${wkSep} ${bg} cursor-pointer text-[9px]">${isToday ? 'HOJ' : (spDay ? 'ESP' : d.dow)}</th>`;
     });
     html += '</tr></thead><tbody>';
 
@@ -2417,8 +2517,9 @@ export function initEscalaHelpdesk({
       const fullHours = SHIFT_HOURS[person.turno] || person.turno;
       if (!blockedOp) {
         visibleDays.forEach(d => {
-          const c = pSched[d.key];
-          if (counts[c] !== undefined) counts[c]++;
+          const spRow = (!editableNow && specialByDay[d.key]) ? specialByDay[d.key].byStaffId[person.id] : null;
+          const effCode = spRow ? 'HE' : pSched[d.key];
+          if (counts[effCode] !== undefined) counts[effCode]++;
         });
       }
 
@@ -2427,7 +2528,11 @@ export function initEscalaHelpdesk({
         norm(person.turno).includes(norm(state.search)) ||
         norm(compactHours).includes(norm(state.search));
       const matchShift = !state.shiftFilter || person.turno.includes(state.shiftFilter);
-      const matchCode = blockedOp || !state.codeFilter || visibleDays.some(d => pSched[d.key] === state.codeFilter);
+      const matchCode = blockedOp || !state.codeFilter || visibleDays.some(d => {
+        const spRow = (!editableNow && specialByDay[d.key]) ? specialByDay[d.key].byStaffId[person.id] : null;
+        const effCode = spRow ? 'HE' : pSched[d.key];
+        return effCode === state.codeFilter;
+      });
       const isVisible = matchSearch && matchShift && matchCode;
       const dimmed = isVisible ? '' : 'dimmed-row';
 
@@ -2450,13 +2555,16 @@ export function initEscalaHelpdesk({
       html += `<td data-staffid="${person.id}" class="esc-staff-cell esc-sticky-col border ${hasViolation ? 'esc-staff-violated border-rose-500/80' : 'border-slate-800 bg-slate-900 hover:bg-slate-800'} text-left px-2 py-1 font-semibold text-slate-100 text-[11px] cursor-pointer" title="${esc(violTooltip)}"><div class="flex items-center justify-between gap-1 min-w-0"><span class="truncate ${hasViolation ? 'esc-name-violated' : ''}">${esc(shortName)}</span>${staffAlertBadge}</div></td>`;
 
       visibleDays.forEach((d, idx) => {
-        const code = blockedOp ? '' : (pSched[d.key] || '');
+        const rawCode = blockedOp ? '' : (pSched[d.key] || '');
+        const spDay = specialByDay[d.key];
+        const spRow = (!blockedOp && !editableNow && spDay) ? spDay.byStaffId[person.id] : null;
+        const effectiveCode = spRow ? 'HE' : rawCode;
         const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
         const isToday = todayKeyInMonth === d.key;
         const violationMsg = violatedCells[`${person.id}_${d.key}`];
         const cls = violationMsg
           ? 'bg-rose-600/35 text-rose-100 font-extrabold'
-          : getCellBadgeClasses(code, state.softE && !editableNow);
+          : getCellBadgeClasses(effectiveCode, state.softE && !editableNow);
         const isFocused = editableNow && state.focusedCell && state.focusedCell.staffId === person.id && state.focusedCell.dayKey === d.key;
         const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
         const sel = isFocused
@@ -2466,14 +2574,18 @@ export function initEscalaHelpdesk({
             : (isLiveFocus
               ? 'ring-2 ring-inset ring-sky-400 animate-pulse'
               : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-inset ring-amber-400' : '')));
-        const hi = (!blockedOp && state.codeFilter && code === state.codeFilter) ? 'ring-1 ring-blue-400' : '';
+        const hi = (!blockedOp && state.codeFilter && effectiveCode === state.codeFilter) ? 'ring-1 ring-blue-400' : '';
         const disp = blockedOp
           ? '·'
-          : (isCompactMonth && code === 'FER' ? 'FR' : code);
+          : (isCompactMonth && effectiveCode === 'FER' ? 'FR' : effectiveCode);
+        const spTip = spRow
+          ? `★ ESCALA ESPECIAL (${d.d}/${d.m}) — ${person.name}: Ent ${spRow.entradaFmt} • Int ${spRow.intervaloFmt} • Sai ${spRow.saidaFmt}`
+          : '';
         const titleTxt = blockedOp
           ? 'Em produção / manutenção'
-          : (violationMsg || `${person.name} • ${d.d}/${d.m}: ${CODE_LABELS[code] || code || 'Vazio'}`);
-        html += `<td data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(titleTxt)}" class="esc-cell border border-slate-800 text-center py-1 ${wkSep} ${isToday ? 'esc-today-col' : ''} ${cls} ${sel} ${hi} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer hover:brightness-125 select-none">${esc(disp)}</td>`;
+          : (violationMsg || spTip || `${person.name} • ${d.d}/${d.m}: ${CODE_LABELS[rawCode] || rawCode || 'Vazio'}`);
+        const colTint = spDay ? 'esc-special-col' : (isToday ? 'esc-today-col' : '');
+        html += `<td data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(titleTxt)}" class="esc-cell border border-slate-800 text-center py-1 ${wkSep} ${colTint} ${cls} ${sel} ${hi} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer hover:brightness-125 select-none">${esc(disp)}</td>`;
       });
       html += '</tr>';
 
@@ -2491,23 +2603,29 @@ export function initEscalaHelpdesk({
             </div>
             <div class="grid grid-cols-7 gap-1">
               ${visibleDays.map(d => {
-                const code = blockedOp ? '' : (pSched[d.key] || '');
+                const rawCode = blockedOp ? '' : (pSched[d.key] || '');
+                const spDay = specialByDay[d.key];
+                const spRow = (!blockedOp && !editableNow && spDay) ? spDay.byStaffId[person.id] : null;
+                const effectiveCode = spRow ? 'HE' : rawCode;
                 const violationMsg = violatedCells[`${person.id}_${d.key}`];
                 const cls = violationMsg
                   ? 'bg-rose-600/35 text-rose-100 font-extrabold'
-                  : (code ? getCellBadgeClasses(code, state.softE && !editableNow) : 'bg-slate-900 text-slate-400');
+                  : (effectiveCode ? getCellBadgeClasses(effectiveCode, state.softE && !editableNow) : 'bg-slate-900 text-slate-400');
                 const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
                 const sel = violationMsg
                   ? 'ring-2 ring-rose-400'
                   : (isLiveFocus
                     ? 'ring-2 ring-sky-400 animate-pulse'
                     : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-amber-400' : ''));
-                const borderClr = d.red ? 'border-rose-900/70' : (d.seventh ? 'border-amber-600/70' : 'border-slate-800');
+                const borderClr = spDay
+                  ? 'border-amber-500/70'
+                  : (d.red ? 'border-rose-900/70' : (d.seventh ? 'border-amber-600/70' : 'border-slate-800'));
+                const mobTip = violationMsg || (spRow ? `★ ${spRow.entradaFmt}–${spRow.saidaFmt} (Int: ${spRow.intervaloFmt})` : '');
                 return `
-                  <button type="button" data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(violationMsg || '')}"
+                  <button type="button" data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(mobTip)}"
                     class="esc-cell rounded-md border ${borderClr} ${cls} ${sel} py-1 flex flex-col items-center justify-center leading-tight">
-                    <span class="text-[9px] opacity-75">${d.d}${d.dow}</span>
-                    <span class="text-[10px] font-extrabold">${esc(code || '·')}</span>
+                    <span class="text-[9px] opacity-75">${spDay ? '★' : ''}${d.d}${d.dow}</span>
+                    <span class="text-[10px] font-extrabold">${esc(effectiveCode || '·')}</span>
                   </button>`;
               }).join('')}
             </div>
@@ -2526,20 +2644,25 @@ export function initEscalaHelpdesk({
     const covCellsHtml = visibleDays.map((d, idx) => {
       const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
       const isToday = todayKeyInMonth === d.key;
+      const spDay = specialByDay[d.key];
       if (blockedOp) {
         return `<td class="py-1 text-center border border-slate-800 text-[10px] text-slate-600 ${wkSep}">—</td>`;
       }
       const dStats = computeSectorDayStats(sectorCfg, activeGrid, d.key, covStaffScope);
+      const covCount = (spDay && !state.shiftFilter) ? spDay.rows.length : dStats.working;
       const isSel = state.selectedDayKey === d.key;
-      const tone = getCoverageToneClass(dStats.working, dStats.total);
+      const tone = spDay ? 'text-amber-300' : getCoverageToneClass(covCount, dStats.total);
+      const colTint = spDay ? 'esc-special-col' : (isToday ? 'esc-today-col' : '');
       return `
-        <td class="py-1 px-0.5 text-center border border-slate-800 ${wkSep} ${isToday ? 'esc-today-col' : ''}">
+        <td class="py-1 px-0.5 text-center border border-slate-800 ${wkSep} ${colTint}">
           <button type="button" data-cov-daykey="${d.key}"
             class="esc-cov-day-btn w-full h-5 rounded text-[10px] tabular-nums font-extrabold transition ${
-              isSel ? 'bg-sky-600 text-white' : `${tone} hover:bg-slate-800`
+              isSel
+                ? (spDay ? 'bg-amber-500 text-slate-950' : 'bg-sky-600 text-white')
+                : `${tone} hover:bg-slate-800`
             }"
-            title="Dia ${d.d}/${d.m}: ${dStats.working}/${dStats.total} escalados (${dStats.off} ausentes) — Clique para atualizar o card de plantão">
-            ${dStats.working}
+            title="${spDay ? `★ Escala Especial (${d.d}/${d.m}): ${covCount} escalados (HE)` : `Dia ${d.d}/${d.m}: ${dStats.working}/${dStats.total} escalados (${dStats.off} ausentes)`} — Clique para atualizar o card de plantão">
+            ${covCount}
           </button>
         </td>`;
     }).join('');
@@ -2571,9 +2694,11 @@ export function initEscalaHelpdesk({
       btn.classList.toggle('bg-blue-600/20', act);
     });
 
-    container.querySelector('#esc-selected-day-lbl').textContent = `${dObj.d}/${dObj.m} (${dObj.dow})`;
+    container.querySelector('#esc-selected-day-lbl').textContent = `${selectedSpecial ? '★ ' : ''}${dObj.d}/${dObj.m} (${dObj.dow})`;
     if (blockedOp) {
       container.querySelector('#esc-day-stats').textContent = 'Em Produção';
+    } else if (selectedSpecial) {
+      container.querySelector('#esc-day-stats').textContent = `${selectedSpecial.rows.length} HE Especial • ${selectedSpecialOffCnt} Ausentes`;
     } else {
       container.querySelector('#esc-day-stats').textContent = selectedDayStats.empty > 0
         ? `${selectedDayStats.working} Escalados • ${selectedDayStats.off} Ausentes • ${selectedDayStats.empty} Vazios`
@@ -2616,6 +2741,64 @@ export function initEscalaHelpdesk({
 
     const sectorCfg = getSectorCfg();
     const activeGrid = getDisplayedGrid();
+    const specialByDay = buildMonthSpecialIndex({
+      specialDocs: state.specialDocs,
+      sectorKey: state.sector,
+      monthCfg,
+      isLeader,
+      staffList: sectorCfg.staff
+    });
+    const spDay = specialByDay[dayKey] || null;
+    if (spDay) {
+      const offSpec = sectorCfg.staff
+        .filter(p => !spDay.byStaffId[p.id])
+        .map(p => ({ ...p, code: (activeGrid[p.id] || {})[dayKey] || 'F' }));
+      modalTitleEl.textContent = `★ ${spDay.title} — ${dObj.d} de ${MONTH_FULL[monthCfg.month]} (${dObj.dow})`;
+      modalBodyEl.innerHTML = `
+        <div class="sm:col-span-2 rounded-lg border border-amber-500/45 bg-amber-950/20 p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="font-bold text-amber-300">Escalados na Escala Especial — HE (${spDay.rows.length})</p>
+            <button type="button" class="esc-open-special-tab-btn px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-[11px] font-bold text-white transition">
+              🖨️ Abrir Escala Especial (PDF)
+            </button>
+          </div>
+          ${spDay.description ? `<p class="text-[11px] text-slate-300">${esc(spDay.description)}</p>` : ''}
+          <div class="overflow-x-auto rounded border border-slate-800 bg-slate-950/70">
+            <table class="w-full border-collapse text-[11px]">
+              <thead>
+                <tr class="bg-slate-900 border-b border-slate-800 text-[10px] uppercase text-slate-400">
+                  <th class="py-1 px-2 text-left">Colaborador</th>
+                  <th class="py-1 px-2 text-center text-emerald-300">Ent.</th>
+                  <th class="py-1 px-2 text-center text-sky-300">Intervalo(s)</th>
+                  <th class="py-1 px-2 text-center text-amber-300">Saída</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/70">
+                ${spDay.rows.map(r => `
+                  <tr>
+                    <td class="py-1 px-2 font-semibold text-slate-100">${esc(r.displayName)}</td>
+                    <td class="py-1 px-2 text-center font-mono font-bold text-emerald-300">${esc(r.entradaFmt)}</td>
+                    <td class="py-1 px-2 text-center font-mono text-sky-200/90">${esc(r.intervaloFmt)}</td>
+                    <td class="py-1 px-2 text-center font-mono font-bold text-amber-300">${esc(r.saidaFmt)}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="sm:col-span-2 rounded-lg border border-rose-800/60 bg-rose-950/20 p-3 space-y-1.5">
+          <p class="font-bold text-rose-300">Folga / Férias (${offSpec.length})</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            ${offSpec.length ? offSpec.map(o => `
+              <div class="flex items-center justify-between bg-slate-950/70 px-2 py-1 rounded border border-slate-800">
+                <span class="font-semibold text-slate-100 truncate">${esc(formatFirstLastName(o.name))}</span>
+                <span class="font-bold text-rose-300 shrink-0 ml-2">${esc(o.code)}</span>
+              </div>`).join('') : '<p class="text-slate-500 italic">Nenhuma ausência registrada.</p>'}
+          </div>
+        </div>`;
+      modalEl.classList.remove('hidden');
+      return;
+    }
+
     const hasExplicitE = gridUsesExplicitE(activeGrid);
     const useImplicitE = !hasExplicitE && gridHasAnyData(activeGrid);
 
@@ -2930,6 +3113,10 @@ export function initEscalaHelpdesk({
   });
 
   todayDrawerEl?.addEventListener('click', (e) => {
+    if (e.target.closest('#esc-open-special-tab-btn')) {
+      document.querySelector('.subtab-btn[data-subtab="especiais"]')?.click();
+      return;
+    }
     if (e.target.closest('#esc-jump-today-btn')) {
       const mCfg = getMonthCfg();
       if (mCfg.key === getCurrentYM()) {
@@ -3154,6 +3341,12 @@ export function initEscalaHelpdesk({
   openDayBtn.addEventListener('click', () => openDayModal(state.selectedDayKey));
   container.querySelector('#esc-modal-close').addEventListener('click', () => modalEl.classList.add('hidden'));
   modalEl.addEventListener('click', (e) => { if (e.target === modalEl) modalEl.classList.add('hidden'); });
+  modalBodyEl.addEventListener('click', (e) => {
+    if (e.target.closest('.esc-open-special-tab-btn')) {
+      modalEl.classList.add('hidden');
+      document.querySelector('.subtab-btn[data-subtab="especiais"]')?.click();
+    }
+  });
 
   clockCheckTimer = setInterval(() => {
     if (isLeader && state.editSession?.active) {
@@ -3173,6 +3366,7 @@ export function initEscalaHelpdesk({
   activeStopper = () => {
     if (typeof unsubSnapshot === 'function') { unsubSnapshot(); unsubSnapshot = null; }
     stopGeneralSubscriptions();
+    stopSpecialSubscriptions();
     if (typeof unsubMonths === 'function') { unsubMonths(); unsubMonths = null; }
     stopTimers();
     if (clockCheckTimer) { clearInterval(clockCheckTimer); clockCheckTimer = null; }
@@ -3185,5 +3379,6 @@ export function initEscalaHelpdesk({
   };
 
   subscribeMonthsConfig();
+  subscribeSpecialSchedules();
   subscribeCurrentSchedule();
 }

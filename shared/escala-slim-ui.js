@@ -743,3 +743,337 @@ export function buildGeneralOffCSV(monthCfg, generalGrids, days) {
 
   return '\uFEFF' + lines.join('\r\n');
 }
+
+// =============================================================================
+// INTEGRAÇÃO ESCALAS ESPECIAIS → ESCALA MENSAL (MODELO E — 1 COLUNA + HE)
+// =============================================================================
+
+const IGNORE_NAME_TOKENS = new Set(['da', 'de', 'do', 'dos', 'das', 'e']);
+
+export function formatShortTime(val) {
+  const s = String(val || '').trim();
+  if (!s) return '—';
+  const m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (m) return `${m[1].padStart(2, '0')}:${m[2]}`;
+  return s.replace(/(\d{1,2}:\d{2}):\d{2}/g, '$1');
+}
+
+function timeToMinutes(val) {
+  const s = formatShortTime(val);
+  const m = s.match(/^(\d{2}):(\d{2})$/);
+  if (!m) return 9999;
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+
+/**
+ * Resolve a data (YYYY-MM-DD) de uma Escala Especial:
+ * 1) Usa `sched.eventDate` se preenchido.
+ * 2) Caso contrário, detecta automaticamente DD/MM/YYYY ou DD/MM/YY no título ou descrição.
+ */
+export function resolveSpecialScheduleDate(sched) {
+  if (!sched || typeof sched !== 'object') return '';
+  const explicit = String(sched.eventDate || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(explicit)) return explicit;
+
+  const sources = [String(sched.title || ''), String(sched.description || '')];
+  for (const src of sources) {
+    const m = src.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/);
+    if (m) {
+      const dd = parseInt(m[1], 10);
+      const mm = parseInt(m[2], 10);
+      let yy = parseInt(m[3], 10);
+      if (yy < 100) yy += 2000;
+      if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31 && yy >= 2020 && yy <= 2099) {
+        return `${yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+      }
+    }
+  }
+  return '';
+}
+
+export function formatISODateBR(isoDate) {
+  const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
+function significantTokens(name) {
+  return norm(name)
+    .split(/[^a-z0-9]+/)
+    .filter(t => t.length >= 2 && !IGNORE_NAME_TOKENS.has(t));
+}
+
+/**
+ * Faz o vínculo inteligente entre o nome digitado na Escala Especial
+ * (ex.: "Lucas Bentes", "Antônio Freitas", "Jesue Leão") e o colaborador oficial do setor.
+ */
+export function matchSpecialRowToStaff(rowName, staffList = []) {
+  const targetNorm = norm(rowName);
+  if (!targetNorm || !Array.isArray(staffList) || !staffList.length) return null;
+
+  // 1. Match exato por nome ou alias
+  for (const person of staffList) {
+    if (norm(person.name) === targetNorm) return person;
+    if (Array.isArray(person.aliases) && person.aliases.some(a => norm(a) === targetNorm)) {
+      return person;
+    }
+  }
+
+  // 2. Todos os tokens relevantes da linha existem no nome completo oficial (ou vice-versa)
+  const rowTokens = significantTokens(rowName);
+  if (rowTokens.length) {
+    const candidates = staffList.filter(person => {
+      const pTokens = new Set(significantTokens(person.name));
+      return rowTokens.every(tok => pTokens.has(tok));
+    });
+    if (candidates.length === 1) return candidates[0];
+  }
+
+  // 3. Fallback seguro: primeiro nome único dentro do setor
+  if (rowTokens.length >= 1) {
+    const firstTok = rowTokens[0];
+    const firstMatches = staffList.filter(person => {
+      const pTokens = significantTokens(person.name);
+      return pTokens[0] === firstTok;
+    });
+    if (firstMatches.length === 1) return firstMatches[0];
+  }
+
+  // 4. Fallback por maior sobreposição única de sobrenome/tokens (ex.: "Victória Nogueira" -> "Vitoria Nogueira da Silva")
+  if (rowTokens.length >= 2) {
+    let bestScore = 0;
+    let bestCandidates = [];
+    for (const person of staffList) {
+      const pTokens = new Set(significantTokens(person.name));
+      const score = rowTokens.reduce((acc, tok) => acc + (pTokens.has(tok) ? 1 : 0), 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestCandidates = [person];
+      } else if (score > 0 && score === bestScore) {
+        bestCandidates.push(person);
+      }
+    }
+    if (bestScore >= 1 && bestCandidates.length === 1) return bestCandidates[0];
+  }
+
+  return null;
+}
+
+/**
+ * Indexa as Escalas Especiais do mês por dayKey ('01'..'31') para o setor atual.
+ */
+export function buildMonthSpecialIndex({
+  specialDocs = {},
+  sectorKey,
+  monthCfg,
+  isLeader = false,
+  staffList = []
+}) {
+  const index = {};
+  if (!monthCfg || !monthCfg.key) return index;
+
+  let docKey = null;
+  let rowsProp = 'helpdeskRows';
+  let isTele = false;
+
+  if (sectorKey === 'helpdesk') {
+    docKey = 'relacionamento';
+    rowsProp = 'helpdeskRows';
+  } else if (sectorKey === 'teleoperadores') {
+    docKey = 'relacionamento';
+    rowsProp = 'teleRows';
+    isTele = true;
+  } else if (sectorKey === 'sucesso_cliente') {
+    docKey = 'sucesso_cliente';
+    rowsProp = 'helpdeskRows';
+  } else {
+    return index;
+  }
+
+  const rawList = Array.isArray(specialDocs[docKey]) ? specialDocs[docKey] : [];
+  const eligible = rawList.filter(s => s && (Boolean(s.active) || isLeader));
+
+  // Prioriza escalas liberadas (active === true) se houver duas na mesma data
+  const ordered = [...eligible].sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)));
+
+  ordered.forEach(sched => {
+    const resolvedDate = resolveSpecialScheduleDate(sched);
+    if (!resolvedDate || !resolvedDate.startsWith(`${monthCfg.key}-`)) return;
+    const dayKey = resolvedDate.slice(8, 10);
+    if (index[dayKey]) return;
+
+    const rawRows = Array.isArray(sched[rowsProp]) ? sched[rowsProp] : [];
+    const visibleRows = rawRows.filter(r => r && !r.hidden && String(r.name || '').trim());
+    if (!visibleRows.length) return;
+
+    const byStaffId = {};
+    const enrichedRows = visibleRows.map(r => {
+      const matched = matchSpecialRowToStaff(r.name, staffList);
+      const entradaFmt = formatShortTime(r.entrada);
+      const saidaFmt = formatShortTime(r.saida);
+      const intsFmt = isTele
+        ? [formatShortTime(r.int1), formatShortTime(r.int2), formatShortTime(r.int3)]
+        : [];
+      const intervaloFmt = isTele
+        ? (intsFmt.filter(x => x !== '—').join(' · ') || '—')
+        : formatShortTime(r.intervalo);
+
+      const entry = {
+        rawName: String(r.name || '').trim(),
+        displayName: formatFirstLastName(matched ? matched.name : r.name),
+        fullName: matched ? matched.name : String(r.name || '').trim(),
+        staffId: matched ? matched.id : null,
+        entradaFmt,
+        saidaFmt,
+        intervaloFmt,
+        intsFmt,
+        sortMin: timeToMinutes(r.entrada)
+      };
+      if (matched) byStaffId[matched.id] = entry;
+      return entry;
+    }).sort((a, b) => a.sortMin - b.sortMin);
+
+    index[dayKey] = {
+      scheduleId: String(sched.id || ''),
+      docSector: docKey,
+      title: String(sched.title || 'ESCALA ESPECIAL').trim(),
+      description: String(sched.description || '').trim(),
+      active: Boolean(sched.active),
+      eventDate: resolvedDate,
+      isTele,
+      rows: enrichedRows,
+      byStaffId
+    };
+  });
+
+  return index;
+}
+
+/**
+ * Renderiza o Card Horizontal de Escala Especial no Topo — Modelo E em 1 Coluna Slim
+ * (Colaborador | Ent. | Intervalo(s) | Saída) + faixa compacta de Folgas/Férias e atalho PDF.
+ */
+export function renderSpecialScheduleTopCard({
+  specialEntry,
+  sectorCfg,
+  grid,
+  dayObj,
+  isTodaySelected,
+  hasTodayInMonth,
+  isLeader = false,
+  violatedStaff = {}
+}) {
+  if (!specialEntry) return '';
+
+  const offPeople = (sectorCfg?.staff || [])
+    .filter(p => !specialEntry.byStaffId[p.id])
+    .map(p => ({
+      ...p,
+      code: (grid?.[p.id] || {})[dayObj.key] || 'F'
+    }));
+
+  const isTele = Boolean(specialEntry.isTele);
+  const hiddenTag = !specialEntry.active && isLeader
+    ? '<span class="px-1.5 py-0.5 rounded bg-slate-800 border border-amber-500/40 text-amber-200 text-[10px] font-bold">🙈 Oculta p/ agentes</span>'
+    : '';
+
+  const rowsHtml = specialEntry.rows.map(r => {
+    const hasViol = r.staffId && (violatedStaff[r.staffId] || []).length > 0;
+    const nameEl = r.staffId
+      ? `<button type="button" data-staffid="${esc(r.staffId)}" class="esc-staff-cell text-left font-bold hover:text-sky-300 transition ${hasViol ? 'esc-name-violated' : 'text-slate-100'}" title="${esc(r.fullName)}">${esc(r.displayName)}</button>`
+      : `<span class="font-bold text-slate-100" title="${esc(r.fullName)}">${esc(r.displayName)}</span>`;
+
+    return `
+      <tr class="hover:bg-slate-800/40 transition">
+        <td class="py-1 px-2.5 text-left">${nameEl}</td>
+        <td class="py-1 px-2 text-center font-mono font-bold text-emerald-300 tabular-nums">${esc(r.entradaFmt)}</td>
+        ${isTele ? `
+          <td class="py-1 px-2 text-center font-mono text-sky-200/90 tabular-nums">${esc(r.intsFmt[0] || '—')}</td>
+          <td class="py-1 px-2 text-center font-mono text-sky-200/90 tabular-nums">${esc(r.intsFmt[1] || '—')}</td>
+          <td class="py-1 px-2 text-center font-mono text-sky-200/90 tabular-nums">${esc(r.intsFmt[2] || '—')}</td>
+        ` : `
+          <td class="py-1 px-2 text-center font-mono text-sky-200/90 tabular-nums">${esc(r.intervaloFmt)}</td>
+        `}
+        <td class="py-1 px-2 text-center font-mono font-bold text-amber-300 tabular-nums">${esc(r.saidaFmt)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  return `
+    <div class="rounded-xl border border-amber-500/50 bg-slate-900/95 p-2.5 space-y-2 text-xs shadow-lg" style="background-image: linear-gradient(180deg, rgba(245,158,11,0.09) 0%, rgba(7,16,34,0) 45%);">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-amber-500/25">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 font-extrabold text-[10px] uppercase tracking-wide shrink-0">
+            ★ ${esc(specialEntry.title)} • ${esc(dayObj.d)}/${esc(dayObj.m)}
+          </span>
+          ${hiddenTag}
+          <span class="text-[11px] text-slate-300">
+            <strong class="text-amber-300">${specialEntry.rows.length}</strong> escalados (HE) •
+            <strong class="text-rose-300">${offPeople.length}</strong> folga/férias
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          ${hasTodayInMonth && !isTodaySelected ? `
+            <button type="button" id="esc-jump-today-btn"
+              class="px-2 py-0.5 rounded bg-sky-600/80 hover:bg-sky-500 text-[10px] font-bold text-white transition">
+              Voltar p/ Hoje
+            </button>` : ''}
+          <button type="button" id="esc-open-special-tab-btn"
+            class="px-2.5 py-0.5 rounded-md bg-amber-600 hover:bg-amber-500 text-[10px] font-bold text-white transition"
+            title="Abrir aba Escalas Especiais para visualizar ou imprimir o documento oficial (RH)">
+            🖨️ Escala Especial (PDF)
+          </button>
+        </div>
+      </div>
+
+      ${specialEntry.description ? `
+        <p class="text-[11px] text-slate-300 leading-snug px-1">
+          <strong class="text-amber-300">Aviso:</strong> ${esc(specialEntry.description)}
+        </p>` : ''}
+
+      <!-- Modelo E em 1 Coluna Slim -->
+      <div class="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/70">
+        <table class="w-full border-collapse text-[11px]">
+          <thead>
+            <tr class="bg-slate-900/90 border-b border-slate-800 text-[10px] uppercase text-slate-400">
+              <th class="py-1.5 px-2.5 text-left font-bold">Colaborador</th>
+              <th class="py-1.5 px-2 text-center font-bold text-emerald-300">Ent.</th>
+              ${isTele ? `
+                <th class="py-1.5 px-2 text-center font-bold text-sky-300">1º Int.</th>
+                <th class="py-1.5 px-2 text-center font-bold text-sky-300">2º Int.</th>
+                <th class="py-1.5 px-2 text-center font-bold text-sky-300">3º Int.</th>
+              ` : `
+                <th class="py-1.5 px-2 text-center font-bold text-sky-300">Intervalo</th>
+              `}
+              <th class="py-1.5 px-2 text-center font-bold text-amber-300">Saída</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/70">
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </div>
+
+      ${offPeople.length ? `
+        <div class="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+          <span class="text-[10px] font-bold uppercase text-slate-400">Folga / Férias (${esc(dayObj.d)}/${esc(dayObj.m)}):</span>
+          ${offPeople.map(o => {
+            const isFer = o.code === 'FER';
+            const badge = isFer ? 'FR' : (o.code === 'FE' ? 'FE' : 'F');
+            const badgeCls = isFer
+              ? 'bg-purple-500/25 text-purple-200 border-purple-500/40'
+              : (o.code === 'FE'
+                ? 'bg-blue-500/20 text-blue-300 border-blue-500/35'
+                : 'bg-rose-500/20 text-rose-300 border-rose-500/35');
+            return `
+              <button type="button" data-staffid="${esc(o.id)}"
+                class="esc-staff-cell inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-800 bg-slate-950/70 hover:bg-slate-800 text-[11px] transition"
+                title="${esc(o.name)}">
+                <span class="text-slate-300">${esc(formatFirstLastName(o.name))}</span>
+                <span class="px-1 rounded border text-[9px] font-extrabold ${badgeCls}">${esc(badge)}</span>
+              </button>`;
+          }).join('')}
+        </div>` : ''}
+    </div>
+  `;
+}

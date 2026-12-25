@@ -5,6 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { esc, fmtDateTimeBR } from './shared/utils.js';
 import { logLeaderAction } from './shared/audit-log.js';
+import { resolveSpecialScheduleDate, formatISODateBR } from './shared/escala-slim-ui.js';
 
 const DOC_SECTORS = {
   relacionamento: {
@@ -112,6 +113,7 @@ function normalizeScheduleItem(raw, fallbackDef, fallbackId) {
   return {
     id: String(d.id || fallbackId || makeId('esp')),
     active: d.active !== undefined ? Boolean(d.active) : Boolean(fallbackDef.active),
+    eventDate: String(d.eventDate || '').trim(),
     sectorTitle: String(d.sectorTitle ?? fallbackDef.sectorTitle),
     title: String(d.title || fallbackDef.title),
     description: String(d.description ?? fallbackDef.description),
@@ -148,9 +150,11 @@ function normalizeScheduleItem(raw, fallbackDef, fallbackId) {
 
 function sanitizeScheduleItem(sourceObj, fallbackUpdatedBy = '') {
   const d = sourceObj || {};
+  const rawDate = String(d.eventDate || '').trim();
   return {
     id: String(d.id || makeId('esp')),
     active: Boolean(d.active),
+    eventDate: /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : '',
     sectorTitle: String(d.sectorTitle || '').trim(),
     title: String(d.title || '').trim() || 'ESCALA DE TRABALHO - ESPECIAL',
     description: String(d.description || '').trim(),
@@ -890,7 +894,7 @@ export function initEscalasEspeciais({
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
         <div>
           <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Cabeçalho do Setor</label>
           <input data-draft-field="sectorTitle" value="${esc(d.sectorTitle)}" class="esp-meta-inp w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
@@ -899,7 +903,13 @@ export function initEscalasEspeciais({
           <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Título da Escala</label>
           <input data-draft-field="title" value="${esc(d.title)}" class="esp-meta-inp w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100" />
         </div>
-        <div class="md:col-span-2">
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-amber-300 mb-1">★ Data na Escala Mensal</label>
+          <input type="date" data-draft-field="eventDate" value="${esc(d.eventDate || resolveSpecialScheduleDate(d))}"
+            title="Vincula esta Escala Especial automaticamente à data correspondente na aba Escalas da Equipe"
+            class="esp-meta-inp w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-amber-500/50 text-amber-100" />
+        </div>
+        <div class="md:col-span-3">
           <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Descrição (enviada ao RH)</label>
           <textarea data-draft-field="description" rows="3" class="esp-meta-inp w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 resize-y">${esc(d.description)}</textarea>
         </div>
@@ -965,6 +975,11 @@ export function initEscalasEspeciais({
       printBtn.classList.toggle('hidden', !cur || (!isLeader && !isVisibleToAgents));
     }
 
+    const linkedIsoDate = cur ? resolveSpecialScheduleDate(cur) : '';
+    const linkedDateBadge = linkedIsoDate
+      ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 font-bold">★ Integrada em ${esc(formatISODateBR(linkedIsoDate))} na Escala Mensal</span>`
+      : '';
+
     if (isLeader && cur) {
       const visBadge = isVisibleToAgents
         ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-bold">👁️ Visível para agentes</span>'
@@ -973,12 +988,13 @@ export function initEscalasEspeciais({
       metaBarEl.innerHTML = `
         <div class="flex flex-wrap items-center gap-2">
           ${visBadge}
+          ${linkedDateBadge}
           <span>Documento institucional Amazonet pronto para envio ao RH.</span>
         </div>
         <span>${cur.updatedAt ? `Última atualização por <strong class="text-slate-200">${esc(cur.updatedBy || 'Liderança')}</strong> em ${esc(fmtDateTimeBR(cur.updatedAt) || '—')}` : 'Modelo padrão carregado'}</span>
       `;
     } else if (cur) {
-      metaBarEl.innerHTML = `<span>Escala Especial — <strong>${esc(cfg.label)}</strong></span><span>${cur.updatedAt ? `Atualizada em ${esc(fmtDateTimeBR(cur.updatedAt) || '—')}` : ''}</span>`;
+      metaBarEl.innerHTML = `<div class="flex flex-wrap items-center gap-2"><span>Escala Especial — <strong>${esc(cfg.label)}</strong></span>${linkedDateBadge}</div><span>${cur.updatedAt ? `Atualizada em ${esc(fmtDateTimeBR(cur.updatedAt) || '—')}` : ''}</span>`;
     } else {
       metaBarEl.innerHTML = `<span>Escala Especial — <strong>${esc(cfg.label)}</strong></span><span>Aguardando liberação da liderança</span>`;
     }
@@ -1022,7 +1038,7 @@ export function initEscalasEspeciais({
   });
 
   // Event delegation no editor (inputs, botões e drag & drop)
-  editorBox.addEventListener('input', (e) => {
+  function syncEditorField(e) {
     if (!state.draft) return;
     const metaField = e.target.dataset?.draftField;
     if (metaField) {
@@ -1037,7 +1053,9 @@ export function initEscalasEspeciais({
       const row = list?.[Number(tr.dataset.idx)];
       if (row) row[e.target.dataset.f] = e.target.value;
     }
-  });
+  }
+  editorBox.addEventListener('input', syncEditorField);
+  editorBox.addEventListener('change', syncEditorField);
 
   editorBox.addEventListener('click', (e) => {
     if (!state.draft) return;
