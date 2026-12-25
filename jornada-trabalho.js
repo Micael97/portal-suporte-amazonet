@@ -26,6 +26,12 @@ const DEFAULT_JORNADA = [
 
 import { esc, norm, fmtDateTimeBR } from "./shared/utils.js";
 import { logLeaderAction } from "./shared/audit-log.js";
+import {
+  buildJornadaTimelineItem,
+  formatMinToHHMM,
+  renderJornadaGanttView,
+  renderJornadaDetailModalBody
+} from "./shared/jornada-gantt.js";
 
 let activeStopper = null;
 
@@ -43,7 +49,8 @@ export function initJornadaTrabalho({
   userUid = '',
   userRole = '',
   userName = '',
-  userEmail = ''
+  userEmail = '',
+  nowMinOverride = null
 }) {
   if (!container) return;
   stopJornadaTrabalho();
@@ -51,6 +58,7 @@ export function initJornadaTrabalho({
   const myName = String(userName || userEmail || 'Líder').trim();
   const actor = { uid: userUid, name: myName, email: userEmail, role: userRole };
   let unsub = null;
+  let clockTimer = null;
 
   const state = {
     rows: JSON.parse(JSON.stringify(DEFAULT_JORNADA)),
@@ -59,6 +67,8 @@ export function initJornadaTrabalho({
     search: '',
     filterTurno: 'todos',
     filterFuncao: 'todas',
+    viewMode: 'gantt', // 'gantt' | 'table'
+    liveFilter: 'all', // 'all' | 'working' | 'break' | 'off'
     editMode: false,
     saving: false,
     draft: null
@@ -69,19 +79,38 @@ export function initJornadaTrabalho({
   let lastFuncaoSig = '';
   let lastTurnoSig = '';
 
+  function getNowMin() {
+    if (typeof nowMinOverride === 'number' && !Number.isNaN(nowMinOverride)) {
+      return nowMinOverride;
+    }
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  }
+
   container.innerHTML = `
     <div class="space-y-3 w-full max-w-full">
       <!-- Cabeçalho e Filtros -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 class="text-sm sm:text-base font-extrabold text-white">Jornada de Trabalho — Horários e Intervalos (Base 5x2)</h2>
-            <p id="jt-subtitle" class="text-[11px] text-slate-400">Consulta de entrada, saída e intervalos da equipe</p>
+            <h2 class="text-sm sm:text-base font-extrabold text-white">Jornada de Trabalho — Timeline Gantt de Horários e Intervalos</h2>
+            <p id="jt-subtitle" class="text-[11px] text-slate-400">Consulta visual 24h de entrada, saída e intervalos da equipe (Base 5x2)</p>
           </div>
 
           <div class="flex flex-wrap items-center gap-2 text-xs">
+            <div class="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5">
+              <button type="button" data-jt-view="gantt"
+                class="jt-view-btn px-2.5 py-1 rounded-md text-[11px] font-bold transition bg-sky-600 text-white">
+                📊 Timeline Gantt
+              </button>
+              <button type="button" data-jt-view="table"
+                class="jt-view-btn px-2.5 py-1 rounded-md text-[11px] font-semibold transition text-slate-300 hover:text-white">
+                📋 Tabela
+              </button>
+            </div>
+
             <input id="jt-search" type="text" placeholder="Buscar colaborador..."
-              class="w-44 sm:w-52 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500" />
+              class="w-40 sm:w-48 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500" />
             <select id="jt-filter-funcao" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
               <option value="todas">Todas as funções</option>
               ${DEFAULT_FUNCOES.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}
@@ -104,13 +133,16 @@ export function initJornadaTrabalho({
       <!-- Editor (somente Liderança) -->
       <div id="jt-editor-box" class="hidden rounded-xl border border-amber-500/40 bg-slate-900 p-4 space-y-3"></div>
 
-      <!-- Tabela de Visualização -->
+      <!-- Painel Principal (Timeline Gantt ou Tabela) -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
-        <div class="px-4 py-2.5 bg-slate-800/80 border-b border-slate-800 flex items-center justify-between text-xs">
+        <div class="px-4 py-2.5 bg-slate-800/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span id="jt-count" class="font-bold text-slate-200">0 colaboradores</span>
-          <span class="text-[11px] text-slate-400">Base 5x2 • Horários em formato 24h</span>
+          <span class="text-[11px] text-slate-400">Base 5x2 • Clique em um colaborador para ampliar o turno e ver os intervalos</span>
         </div>
-        <div class="overflow-x-auto">
+
+        <div id="jt-gantt-wrap"></div>
+
+        <div id="jt-table-wrap" class="hidden overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs">
             <thead>
               <tr class="bg-slate-950/70 text-[10px] uppercase text-slate-400 border-b border-slate-800">
@@ -125,6 +157,20 @@ export function initJornadaTrabalho({
           </table>
         </div>
       </div>
+
+      <!-- Modal Detalhado do Turno / Intervalos -->
+      <div id="jt-detail-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div class="w-full max-w-lg rounded-2xl border border-sky-500/40 bg-slate-900 shadow-2xl overflow-hidden">
+          <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-800 bg-slate-950/90">
+            <h3 id="jt-detail-title" class="text-sm font-extrabold text-sky-200 truncate">Jornada do Colaborador</h3>
+            <button id="jt-detail-close" type="button"
+              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition">
+              Fechar
+            </button>
+          </div>
+          <div id="jt-detail-body" class="p-4 space-y-3 text-xs text-slate-200"></div>
+        </div>
+      </div>
     </div>
   `;
 
@@ -136,7 +182,13 @@ export function initJornadaTrabalho({
   const editBtn = container.querySelector('#jt-edit-btn');
   const editorBox = container.querySelector('#jt-editor-box');
   const countEl = container.querySelector('#jt-count');
+  const ganttWrapEl = container.querySelector('#jt-gantt-wrap');
+  const tableWrapEl = container.querySelector('#jt-table-wrap');
   const tbodyEl = container.querySelector('#jt-tbody');
+  const detailModalEl = container.querySelector('#jt-detail-modal');
+  const detailTitleEl = container.querySelector('#jt-detail-title');
+  const detailBodyEl = container.querySelector('#jt-detail-body');
+  const detailCloseBtn = container.querySelector('#jt-detail-close');
 
   function showFeedback(type, msg) {
     const styles = {
@@ -184,6 +236,15 @@ export function initJornadaTrabalho({
       }
       filterTurnoEl.value = state.filterTurno;
     }
+  }
+
+  function syncViewButtons() {
+    container.querySelectorAll('.jt-view-btn').forEach(btn => {
+      const isAct = btn.dataset.jtView === state.viewMode;
+      btn.className = `jt-view-btn px-2.5 py-1 rounded-md text-[11px] transition ${
+        isAct ? 'font-bold bg-sky-600 text-white' : 'font-semibold text-slate-300 hover:text-white'
+      }`;
+    });
   }
 
   async function saveChanges() {
@@ -324,49 +385,117 @@ export function initJornadaTrabalho({
     }
   });
 
-  function renderTableOnly() {
+  function closeDetailModal() {
+    detailModalEl?.classList.add('hidden');
+  }
+
+  function openDetailModal(rowId) {
+    const row = state.rows.find(r => String(r.id) === String(rowId));
+    if (!row) return;
+    const nowMin = getNowMin();
+    const item = buildJornadaTimelineItem(row, nowMin);
+    detailTitleEl.textContent = `${item.shortName} • ${row.entrada || '—'}–${row.saida || '—'}`;
+    detailBodyEl.innerHTML = renderJornadaDetailModalBody(item, nowMin);
+    detailModalEl.classList.remove('hidden');
+  }
+
+  function renderMainView() {
     syncFilterOptions();
+    syncViewButtons();
     if (editBtn) editBtn.textContent = state.editMode ? 'Fechar Editor' : 'Editar Jornada';
     subtitleEl.textContent = state.updatedAt
       ? `Atualizado por ${state.updatedBy || 'Liderança'} em ${fmtDateTimeBR(state.updatedAt)}`
-      : 'Base fixa 5x2 carregada • Consulta de entrada, saída e intervalos';
+      : 'Base fixa 5x2 carregada • Timeline Gantt 24h de entrada, saída e intervalos';
 
     const q = norm(state.search);
-    const filtered = state.rows.filter(r => {
+    const filteredRows = state.rows.filter(r => {
       if (state.filterFuncao !== 'todas' && norm(r.funcao) !== norm(state.filterFuncao)) return false;
       if (state.filterTurno !== 'todos' && norm(r.turno) !== norm(state.filterTurno)) return false;
       if (!q) return true;
       return norm(`${r.name} ${r.funcao} ${r.turno} ${r.entrada} ${r.saida} ${r.intervalo}`).includes(q);
     });
 
-    countEl.textContent = `${filtered.length} colaborador(es)`;
+    const nowMin = getNowMin();
+    const items = filteredRows
+      .map(r => buildJornadaTimelineItem(r, nowMin))
+      .sort((a, b) => a.sortMin - b.sortMin || a.row.name.localeCompare(b.row.name, 'pt-BR'));
 
-    tbodyEl.innerHTML = filtered.length ? filtered.map(r => `
-      <tr class="hover:bg-slate-800/40 transition">
-        <td class="py-2.5 px-3">
-          <div class="font-semibold text-slate-100">${esc(r.name)}</div>
-          ${r.funcao ? `<div class="text-[10px] text-slate-400">${esc(r.funcao)}</div>` : ''}
-        </td>
-        <td class="py-2.5 px-3">
-          <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300">${esc(r.turno || '—')}</span>
-        </td>
-        <td class="py-2.5 px-3 text-center font-mono font-bold text-emerald-300">${esc(r.entrada || '—')}</td>
-        <td class="py-2.5 px-3 text-center font-mono font-bold text-amber-300">${esc(r.saida || '—')}</td>
-        <td class="py-2.5 px-3 text-slate-300">${esc(r.intervalo || '—')}</td>
-      </tr>
-    `).join('') : `
-      <tr><td colspan="5" class="py-6 text-center text-slate-500">Nenhum colaborador encontrado para este filtro.</td></tr>
-    `;
+    const shownCount = state.viewMode === 'gantt' && state.liveFilter !== 'all'
+      ? items.filter(i => i.liveStatus === state.liveFilter).length
+      : items.length;
+    countEl.textContent = `${shownCount} colaborador(es)`;
+
+    const isGantt = state.viewMode === 'gantt';
+    ganttWrapEl.classList.toggle('hidden', !isGantt);
+    tableWrapEl.classList.toggle('hidden', isGantt);
+
+    if (isGantt) {
+      ganttWrapEl.innerHTML = renderJornadaGanttView({
+        items,
+        nowMin,
+        nowLabel: formatMinToHHMM(nowMin),
+        liveFilter: state.liveFilter
+      });
+    } else {
+      tbodyEl.innerHTML = items.length ? items.map(({ row: r }) => `
+        <tr data-jt-id="${esc(r.id)}" class="jt-row-open hover:bg-slate-800/40 transition cursor-pointer">
+          <td class="py-2.5 px-3">
+            <div class="font-semibold text-slate-100">${esc(r.name)}</div>
+            ${r.funcao ? `<div class="text-[10px] text-slate-400">${esc(r.funcao)}</div>` : ''}
+          </td>
+          <td class="py-2.5 px-3">
+            <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300">${esc(r.turno || '—')}</span>
+          </td>
+          <td class="py-2.5 px-3 text-center font-mono font-bold text-emerald-300">${esc(r.entrada || '—')}</td>
+          <td class="py-2.5 px-3 text-center font-mono font-bold text-amber-300">${esc(r.saida || '—')}</td>
+          <td class="py-2.5 px-3 text-slate-300">${esc(r.intervalo || '—')}</td>
+        </tr>
+      `).join('') : `
+        <tr><td colspan="5" class="py-6 text-center text-slate-500">Nenhum colaborador encontrado para este filtro.</td></tr>
+      `;
+    }
   }
 
   function render() {
     renderEditor();
-    renderTableOnly();
+    renderMainView();
   }
 
-  searchEl.addEventListener('input', (e) => { state.search = e.target.value; renderTableOnly(); });
-  filterFuncaoEl.addEventListener('change', (e) => { state.filterFuncao = e.target.value; renderTableOnly(); });
-  filterTurnoEl.addEventListener('change', (e) => { state.filterTurno = e.target.value; renderTableOnly(); });
+  container.addEventListener('click', (e) => {
+    const viewBtn = e.target.closest('.jt-view-btn');
+    if (viewBtn && viewBtn.dataset.jtView !== state.viewMode) {
+      state.viewMode = viewBtn.dataset.jtView;
+      renderMainView();
+      return;
+    }
+    const liveBtn = e.target.closest('.jt-live-filter-btn');
+    if (liveBtn) {
+      const next = liveBtn.dataset.liveFilter;
+      state.liveFilter = state.liveFilter === next && next !== 'all' ? 'all' : next;
+      renderMainView();
+      return;
+    }
+    const rowTrigger = e.target.closest('.jt-row-open');
+    if (rowTrigger && !editorBox.contains(rowTrigger)) {
+      openDetailModal(rowTrigger.dataset.jtId);
+    }
+  });
+
+  detailCloseBtn?.addEventListener('click', closeDetailModal);
+  detailModalEl?.addEventListener('click', (e) => {
+    if (e.target === detailModalEl) closeDetailModal();
+  });
+
+  const handleEscKey = (e) => {
+    if (e.key === 'Escape' && detailModalEl && !detailModalEl.classList.contains('hidden')) {
+      closeDetailModal();
+    }
+  };
+  window.addEventListener('keydown', handleEscKey);
+
+  searchEl.addEventListener('input', (e) => { state.search = e.target.value; renderMainView(); });
+  filterFuncaoEl.addEventListener('change', (e) => { state.filterFuncao = e.target.value; renderMainView(); });
+  filterTurnoEl.addEventListener('change', (e) => { state.filterTurno = e.target.value; renderMainView(); });
 
   if (editBtn) {
     editBtn.addEventListener('click', () => {
@@ -374,6 +503,13 @@ export function initJornadaTrabalho({
       state.draft = state.editMode ? JSON.parse(JSON.stringify(state.rows)) : null;
       render();
     });
+  }
+
+  // Atualiza a agulha de horário ao vivo a cada 60s
+  if (nowMinOverride === null) {
+    clockTimer = setInterval(() => {
+      if (state.viewMode === 'gantt') renderMainView();
+    }, 60000);
   }
 
   if (db) {
@@ -384,9 +520,9 @@ export function initJornadaTrabalho({
         state.updatedAt = d.updatedAt || '';
         state.updatedBy = d.updatedBy || '';
       }
-      renderTableOnly();
+      renderMainView();
     }, () => {
-      renderTableOnly();
+      renderMainView();
     });
   } else {
     render();
@@ -394,5 +530,7 @@ export function initJornadaTrabalho({
 
   activeStopper = () => {
     if (typeof unsub === 'function') { unsub(); unsub = null; }
+    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+    window.removeEventListener('keydown', handleEscKey);
   };
 }
