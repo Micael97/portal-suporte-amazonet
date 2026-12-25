@@ -1,0 +1,715 @@
+// Helpers de interface Slim 3 (Painel Retrátil + Cobertura) e Escala Geral de Folgas (Liderança)
+import { esc, norm } from './utils.js';
+import {
+  SECTORS,
+  SHIFT_HOURS,
+  CODE_LABELS,
+  MONTH_SHORT,
+  gridUsesExplicitE,
+  gridHasAnyData
+} from './escala-data.js';
+
+export const GENERAL_OFF_SECTOR_KEY = 'geral_folgas';
+export const GENERAL_OFF_SECTORS = ['helpdesk', 'teleoperadores', 'lideranca'];
+
+const GENERAL_SECTOR_META = {
+  helpdesk: { short: 'HD', label: 'Helpdesk', badgeCls: 'bg-sky-500/20 text-sky-300 border-sky-500/35' },
+  teleoperadores: { short: 'Tele', label: 'Teleoperadores', badgeCls: 'bg-amber-500/20 text-amber-300 border-amber-500/35' },
+  lideranca: { short: 'Lid', label: 'Liderança', badgeCls: 'bg-purple-500/20 text-purple-300 border-purple-500/35' }
+};
+
+export function isOffCode(code) {
+  return code === 'F' || code === 'FE' || code === 'FER';
+}
+
+export function isWorkingCode(code, useImplicitE = false) {
+  if (code === 'E' || code === 'HE') return true;
+  if (!code && useImplicitE) return true;
+  return false;
+}
+
+export function getSlimCellBadgeClasses(code, softE = true) {
+  if (code === 'E') {
+    return softE
+      ? 'bg-slate-950/35 text-emerald-400/55 font-semibold'
+      : 'bg-emerald-500/20 text-emerald-300 font-extrabold';
+  }
+  if (code === 'F') return 'bg-rose-500/25 text-rose-300 font-extrabold';
+  if (code === 'HE') return 'bg-amber-500/25 text-amber-300 font-extrabold';
+  if (code === 'FE') return 'bg-blue-500/25 text-blue-300 font-extrabold';
+  if (code === 'FER') return 'bg-purple-500/30 text-purple-200 font-extrabold';
+  return 'bg-slate-950/40 text-slate-600';
+}
+
+export function getCoverageToneClass(count, totalStaff) {
+  if (totalStaff <= 0) return 'text-slate-500';
+  const ratio = count / totalStaff;
+  if (count === 0 || ratio < 0.45) return 'text-rose-400';
+  if (ratio < 0.65) return 'text-amber-300';
+  return 'text-emerald-400';
+}
+
+export function getOffToneClass(offCount, totalStaff) {
+  if (offCount === 0) return 'text-slate-500';
+  if (totalStaff > 0 && offCount / totalStaff >= 0.4) return 'text-rose-400 font-extrabold';
+  if (offCount >= 3) return 'text-amber-300 font-bold';
+  return 'text-rose-300 font-semibold';
+}
+
+export function getShiftGroupKey(person, sectorCfg) {
+  const raw = String(person.turno || '').trim();
+  const baseShifts = Array.isArray(sectorCfg?.shifts) ? sectorCfg.shifts : [];
+  if (baseShifts.includes(raw)) return raw;
+  const matched = baseShifts.find(sh => raw.includes(sh));
+  return matched || raw || 'Outros';
+}
+
+export function computeSectorDayStats(sectorCfg, grid, dayKey, staffFilterList = null) {
+  const list = Array.isArray(staffFilterList) ? staffFilterList : (sectorCfg?.staff || []);
+  const hasExplicitE = gridUsesExplicitE(grid);
+  const useImplicitE = !hasExplicitE && gridHasAnyData(grid);
+
+  let working = 0;
+  let off = 0;
+  let fCount = 0;
+  let feCount = 0;
+  let ferCount = 0;
+  let heCount = 0;
+  let empty = 0;
+  const byShift = {};
+
+  (sectorCfg?.shifts || []).forEach(sh => {
+    byShift[sh] = { working: 0, total: 0, off: 0 };
+  });
+
+  list.forEach(person => {
+    const code = (grid?.[person.id] || {})[dayKey] || '';
+    const shKey = getShiftGroupKey(person, sectorCfg);
+    if (!byShift[shKey]) byShift[shKey] = { working: 0, total: 0, off: 0 };
+    byShift[shKey].total++;
+
+    if (isOffCode(code)) {
+      off++;
+      byShift[shKey].off++;
+      if (code === 'F') fCount++;
+      else if (code === 'FE') feCount++;
+      else if (code === 'FER') ferCount++;
+    } else if (isWorkingCode(code, useImplicitE)) {
+      working++;
+      byShift[shKey].working++;
+      if (code === 'HE') heCount++;
+    } else {
+      empty++;
+    }
+  });
+
+  return {
+    working,
+    off,
+    fCount,
+    feCount,
+    ferCount,
+    heCount,
+    empty,
+    total: list.length,
+    byShift,
+    useImplicitE
+  };
+}
+
+function shortDisplayName(fullName) {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 2) return parts.join(' ');
+  return `${parts[0]} ${parts[1]}`;
+}
+
+/**
+ * Renderiza o Painel Lateral Retrátil (Slim 3) para um setor individual.
+ */
+export function renderSlimTodayDrawer({
+  sectorCfg,
+  grid,
+  dayObj,
+  isTodaySelected,
+  hasTodayInMonth,
+  blockedOp,
+  violatedStaff = {},
+  activeShiftFilter = null
+}) {
+  if (blockedOp) {
+    return `
+      <div class="rounded-xl border border-slate-800 bg-slate-900/90 p-3 space-y-2 text-xs">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+          <span class="font-bold text-amber-300">Plantão do Dia</span>
+          <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-bold">Em Produção</span>
+        </div>
+        <p class="text-[11px] text-slate-400">Resumo indisponível enquanto a escala está em atualização pela liderança.</p>
+      </div>
+    `;
+  }
+
+  const stats = computeSectorDayStats(sectorCfg, grid, dayObj.key);
+  const groups = new Map();
+  (sectorCfg.shifts || []).forEach(sh => groups.set(sh, []));
+
+  sectorCfg.staff.forEach(person => {
+    const shKey = getShiftGroupKey(person, sectorCfg);
+    if (!groups.has(shKey)) groups.set(shKey, []);
+    const code = (grid?.[person.id] || {})[dayObj.key] || '';
+    const effectiveWorking = isWorkingCode(code, stats.useImplicitE);
+    groups.get(shKey).push({
+      ...person,
+      code,
+      effectiveWorking,
+      hasViolation: (violatedStaff[person.id] || []).length > 0
+    });
+  });
+
+  const headingLabel = isTodaySelected
+    ? `Plantão HOJE • ${dayObj.d}/${dayObj.m}`
+    : `Plantão • ${dayObj.d}/${dayObj.m} (${dayObj.dow})`;
+
+  const sectionsHtml = [...groups.entries()]
+    .filter(([, members]) => members.length > 0)
+    .map(([shKey, members]) => {
+      const onlineCnt = members.filter(m => m.effectiveWorking).length;
+      const isFiltered = activeShiftFilter === shKey;
+      const hoursHint = SHIFT_HOURS[shKey] ? ` • ${SHIFT_HOURS[shKey]}` : '';
+      return `
+        <div class="space-y-1">
+          <button type="button" data-shift="${esc(shKey)}"
+            class="esc-shift-btn w-full flex items-center justify-between gap-1 px-2 py-1 rounded-md border text-[11px] transition ${
+              isFiltered
+                ? 'border-sky-400/70 bg-sky-500/20 text-sky-100 font-bold'
+                : 'border-slate-800/90 bg-slate-950/60 text-slate-300 hover:bg-slate-800/80'
+            }"
+            title="Filtrar grade por turno ${esc(shKey)}${esc(hoursHint)}">
+            <span class="truncate font-bold text-sky-300">${esc(shKey)}</span>
+            <span class="shrink-0 font-bold ${onlineCnt > 0 ? 'text-emerald-300' : 'text-rose-300'}">${onlineCnt}/${members.length}</span>
+          </button>
+          <div class="space-y-1">
+            ${members.map(m => {
+              const badgeTxt = m.code || (stats.useImplicitE ? 'E' : '·');
+              const badgeCls = m.code === 'F'
+                ? 'bg-rose-500/20 text-rose-300 border-rose-500/35'
+                : (m.code === 'FER'
+                  ? 'bg-purple-500/25 text-purple-200 border-purple-500/40'
+                  : (m.code === 'FE'
+                    ? 'bg-blue-500/20 text-blue-300 border-blue-500/35'
+                    : (m.code === 'HE'
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/35'
+                      : (m.effectiveWorking
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : 'bg-slate-800 text-slate-500 border-slate-700'))));
+              return `
+                <button type="button" data-staffid="${esc(m.id)}"
+                  class="esc-staff-cell w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-md border text-[11px] text-left transition ${
+                    m.hasViolation
+                      ? 'esc-staff-violated border-rose-500/80'
+                      : 'border-slate-800/70 bg-slate-950/50 hover:bg-slate-800/70'
+                  }"
+                  title="${esc(m.name)} (${esc(m.turno)}${SHIFT_HOURS[m.turno] ? ' • ' + SHIFT_HOURS[m.turno] : ''}) — ${esc(CODE_LABELS[m.code] || badgeTxt)}">
+                  <span class="truncate font-medium ${m.hasViolation ? 'esc-name-violated' : 'text-slate-200'}">${esc(shortDisplayName(m.name))}</span>
+                  <span class="shrink-0 px-1.5 py-0.2 rounded border text-[10px] font-extrabold ${badgeCls}">${esc(badgeTxt)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+  return `
+    <div class="rounded-xl border border-slate-800 bg-slate-900/95 p-2.5 space-y-2.5 text-xs shadow-lg">
+      <div class="flex items-center justify-between gap-1.5 pb-2 border-b border-slate-800">
+        <div class="min-w-0">
+          <p class="font-extrabold text-sky-300 truncate text-[11px] uppercase tracking-wide">${esc(headingLabel)}</p>
+          <p class="text-[10px] text-slate-400">
+            <strong class="text-emerald-300">${stats.working}</strong> on •
+            <strong class="text-rose-300">${stats.off}</strong> aus.${stats.empty ? ` • ${stats.empty} vaz.` : ''}
+          </p>
+        </div>
+        ${hasTodayInMonth && !isTodaySelected ? `
+          <button type="button" id="esc-jump-today-btn"
+            class="shrink-0 px-2 py-0.5 rounded bg-sky-600/80 hover:bg-sky-500 text-[10px] font-bold text-white transition"
+            title="Voltar para o dia de hoje">
+            Hoje
+          </button>
+        ` : `
+          <span class="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-extrabold">
+            ${stats.working}/${stats.total}
+          </span>
+        `}
+      </div>
+      <div class="space-y-2 max-h-[540px] overflow-y-auto pr-0.5">
+        ${sectionsHtml}
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Renderiza o chip slim de inspeção do dia selecionado (para setores individuais).
+ */
+export function renderSlimDayInspectorHtml(sectorCfg, grid, dayObj, blockedOp) {
+  if (blockedOp) {
+    return `<span class="text-amber-300 font-bold">Em Produção / Manutenção</span>`;
+  }
+  const stats = computeSectorDayStats(sectorCfg, grid, dayObj.key);
+  const shiftChips = Object.entries(stats.byShift)
+    .filter(([, s]) => s.total > 0)
+    .map(([sh, s]) => `<span class="text-slate-300">${esc(sh)}: <strong class="${s.working > 0 ? 'text-emerald-300' : 'text-rose-300'}">${s.working}</strong></span>`)
+    .join('<span class="text-slate-600">•</span>');
+
+  return `
+    <span class="font-bold text-amber-300">${esc(dayObj.d)}/${esc(dayObj.m)} (${esc(dayObj.dow)}):</span>
+    <span class="text-slate-200">Escalados <strong class="${getCoverageToneClass(stats.working, stats.total)}">${stats.working}/${stats.total}</strong></span>
+    ${shiftChips ? `<span class="text-slate-600 hidden sm:inline">|</span><span class="hidden sm:inline-flex items-center gap-1.5">${shiftChips}</span>` : ''}
+    <span class="text-slate-600">•</span>
+    <span class="text-slate-300">Ausentes: <strong class="text-rose-300">${stats.off}</strong></span>
+  `;
+}
+
+// =============================================================================
+// ESCALA GERAL DE FOLGAS (EXCLUSIVO LIDERANÇA: HELPDESK + TELEOPERADORES + LIDERANÇA)
+// =============================================================================
+
+function matchesGeneralOffFilter(code, mode) {
+  if (mode === 'all_off') return isOffCode(code);
+  if (mode === 'F') return code === 'F';
+  if (mode === 'FE') return code === 'FE';
+  if (mode === 'FER') return code === 'FER';
+  return true; // 'full'
+}
+
+export function computeGeneralDaySummary(generalGrids, dayKey, sectorFilter = 'all', offMode = 'all_off') {
+  const sectorsToInclude = sectorFilter === 'all' ? GENERAL_OFF_SECTORS : [sectorFilter];
+  let totalOff = 0;
+  let totalWorking = 0;
+  let totalStaff = 0;
+  const bySector = {};
+
+  sectorsToInclude.forEach(secKey => {
+    const secCfg = SECTORS[secKey];
+    if (!secCfg) return;
+    const grid = generalGrids?.[secKey] || {};
+    const stats = computeSectorDayStats(secCfg, grid, dayKey);
+    const offList = [];
+    secCfg.staff.forEach(person => {
+      const code = (grid[person.id] || {})[dayKey] || '';
+      const isMatch = offMode === 'full' ? isOffCode(code) : matchesGeneralOffFilter(code, offMode);
+      if (isMatch) {
+        offList.push({ ...person, code, sectorKey: secKey });
+      }
+    });
+    bySector[secKey] = {
+      ...stats,
+      offList,
+      filteredOffCount: offList.length
+    };
+    totalOff += offList.length;
+    totalWorking += stats.working;
+    totalStaff += stats.total;
+  });
+
+  return { totalOff, totalWorking, totalStaff, bySector };
+}
+
+export function renderGeneralOffDrawer({
+  generalGrids,
+  generalMeta = {},
+  dayObj,
+  isTodaySelected,
+  hasTodayInMonth,
+  sectorFilter = 'all',
+  offMode = 'all_off'
+}) {
+  const summary = computeGeneralDaySummary(generalGrids, dayObj.key, sectorFilter, offMode);
+  const sectorsToShow = sectorFilter === 'all' ? GENERAL_OFF_SECTORS : [sectorFilter];
+  const headingLabel = isTodaySelected
+    ? `Folgas HOJE • ${dayObj.d}/${dayObj.m}`
+    : `Folgas • ${dayObj.d}/${dayObj.m} (${dayObj.dow})`;
+
+  const groupsHtml = sectorsToShow.map(secKey => {
+    const secMeta = GENERAL_SECTOR_META[secKey] || { label: secKey, badgeCls: '' };
+    const info = summary.bySector[secKey] || { offList: [], working: 0, total: 0 };
+    const isDraft = Boolean(generalMeta?.[secKey]?.isDraft);
+    return `
+      <div class="space-y-1">
+        <div class="flex items-center justify-between gap-1 px-2 py-1 rounded-md border border-slate-800/90 bg-slate-950/70 text-[11px]">
+          <span class="font-bold text-slate-200 truncate">
+            ${esc(secMeta.label)}
+            ${isDraft ? '<span class="ml-1 text-[9px] text-amber-300">(Rasc.)</span>' : ''}
+          </span>
+          <span class="shrink-0 font-extrabold ${info.offList.length > 0 ? 'text-rose-300' : 'text-emerald-300'}">
+            ${info.offList.length} ${info.offList.length === 1 ? 'folga' : 'folgas'}
+          </span>
+        </div>
+        ${info.offList.length ? `
+          <div class="space-y-1">
+            ${info.offList.map(p => {
+              const badgeCls = p.code === 'F'
+                ? 'bg-rose-500/20 text-rose-300 border-rose-500/35'
+                : (p.code === 'FER'
+                  ? 'bg-purple-500/25 text-purple-200 border-purple-500/40'
+                  : 'bg-blue-500/20 text-blue-300 border-blue-500/35');
+              return `
+                <button type="button" data-gen-sector="${esc(secKey)}" data-gen-staffid="${esc(p.id)}"
+                  class="esc-gen-staff-btn w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-md border border-slate-800/70 bg-slate-950/50 hover:bg-slate-800/70 text-[11px] text-left transition"
+                  title="${esc(p.name)} • ${esc(secMeta.label)} (${esc(p.turno)}) — ${esc(CODE_LABELS[p.code] || p.code)}">
+                  <div class="min-w-0">
+                    <p class="truncate font-medium text-slate-100">${esc(shortDisplayName(p.name))}</p>
+                    <p class="text-[9px] text-slate-400 truncate">${esc(p.turno)}</p>
+                  </div>
+                  <span class="shrink-0 px-1.5 py-0.5 rounded border text-[10px] font-extrabold ${badgeCls}">${esc(p.code)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : `<p class="text-[10px] text-emerald-400/80 px-2 py-0.5 italic">Sem folgas neste dia ✓</p>`}
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="rounded-xl border border-slate-800 bg-slate-900/95 p-2.5 space-y-2.5 text-xs shadow-lg">
+      <div class="flex items-center justify-between gap-1.5 pb-2 border-b border-slate-800">
+        <div class="min-w-0">
+          <p class="font-extrabold text-rose-300 truncate text-[11px] uppercase tracking-wide">${esc(headingLabel)}</p>
+          <p class="text-[10px] text-slate-400">
+            <strong class="text-rose-300">${summary.totalOff}</strong> ausentes •
+            <strong class="text-emerald-300">${summary.totalWorking}</strong> escalados
+          </p>
+        </div>
+        ${hasTodayInMonth && !isTodaySelected ? `
+          <button type="button" id="esc-jump-today-btn"
+            class="shrink-0 px-2 py-0.5 rounded bg-sky-600/80 hover:bg-sky-500 text-[10px] font-bold text-white transition">
+            Hoje
+          </button>
+        ` : `
+          <span class="shrink-0 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 text-[10px] font-extrabold">
+            ${summary.totalOff} off
+          </span>
+        `}
+      </div>
+      <div class="space-y-2.5 max-h-[540px] overflow-y-auto pr-0.5">
+        ${groupsHtml}
+      </div>
+    </div>
+  `;
+}
+
+export function renderGeneralOffInspectorHtml(generalGrids, dayObj, sectorFilter = 'all', offMode = 'all_off') {
+  const summary = computeGeneralDaySummary(generalGrids, dayObj.key, sectorFilter, offMode);
+  const parts = (sectorFilter === 'all' ? GENERAL_OFF_SECTORS : [sectorFilter]).map(secKey => {
+    const meta = GENERAL_SECTOR_META[secKey];
+    const cnt = summary.bySector[secKey]?.filteredOffCount || 0;
+    return `<span class="text-slate-300">${esc(meta.short)}: <strong class="${cnt > 0 ? 'text-rose-300' : 'text-slate-500'}">${cnt}</strong></span>`;
+  }).join('<span class="text-slate-600">•</span>');
+
+  return `
+    <span class="font-bold text-amber-300">${esc(dayObj.d)}/${esc(dayObj.m)} (${esc(dayObj.dow)}):</span>
+    <span class="text-slate-200">Folgas/Ausências <strong class="text-rose-300">${summary.totalOff}</strong></span>
+    <span class="text-slate-600 hidden sm:inline">|</span>
+    <span class="hidden sm:inline-flex items-center gap-1.5">${parts}</span>
+    <span class="text-slate-600">•</span>
+    <span class="text-slate-300">Escalados: <strong class="text-emerald-300">${summary.totalWorking}</strong></span>
+  `;
+}
+
+/**
+ * Constrói a tabela consolidada (Desktop) e os cartões (Mobile) da Escala Geral de Folgas.
+ */
+export function buildGeneralOffViews({
+  generalGrids,
+  generalMeta = {},
+  visibleDays,
+  selectedDayKey,
+  todayKeyInMonth = null,
+  search = '',
+  sectorFilter = 'all',
+  offMode = 'all_off',
+  onlyWithOff = false,
+  softE = true
+}) {
+  const sectorsToInclude = sectorFilter === 'all' ? GENERAL_OFF_SECTORS : [sectorFilter];
+  const isCompactMonth = visibleDays.length > 15;
+  const normalizedSearch = norm(search);
+
+  const turnoColPct = 6.5;
+  const nomeColPct = isCompactMonth ? 16 : 21;
+  const qtdColPct = 4;
+  const fixedPct = turnoColPct + nomeColPct + qtdColPct;
+  const dayPct = ((100 - fixedPct) / Math.max(visibleDays.length, 1)).toFixed(3);
+
+  let colgroup = '<colgroup>';
+  colgroup += `<col style="width: ${turnoColPct}%;" />`;
+  colgroup += `<col style="width: ${nomeColPct}%;" />`;
+  colgroup += `<col style="width: ${qtdColPct}%;" />`;
+  visibleDays.forEach(() => { colgroup += `<col style="width: ${dayPct}%;" />`; });
+  colgroup += '</colgroup>';
+
+  let html = colgroup + '<thead><tr class="bg-slate-800 text-slate-200 border-b border-slate-700">';
+  html += '<th rowspan="2" class="border border-slate-700 py-1 text-[10px] font-bold">Turno</th>';
+  html += '<th rowspan="2" class="esc-sticky-col bg-slate-800 border border-slate-700 py-1 px-2 text-left text-[10px] font-bold">Colaborador</th>';
+  html += '<th rowspan="2" class="border border-slate-700 py-1 text-[10px] font-bold text-rose-300" title="Quantidade de folgas/ausências no período exibido">Aus.</th>';
+
+  visibleDays.forEach((d, idx) => {
+    const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
+    const isToday = todayKeyInMonth === d.key;
+    const bg = isToday
+      ? 'bg-sky-600 text-white font-extrabold'
+      : (d.red
+        ? 'bg-rose-900/70 text-rose-200'
+        : (d.seventh ? 'bg-amber-900/60 text-amber-200' : 'bg-slate-800 text-slate-200'));
+    const sel = selectedDayKey === d.key ? 'ring-1 ring-inset ring-amber-400' : '';
+    html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-1 ${wkSep} ${bg} ${sel} cursor-pointer hover:brightness-125 text-[10px] font-bold" title="Selecionar dia ${d.d}/${d.m}">${d.d}</th>`;
+  });
+  html += '</tr><tr class="bg-slate-800/80 text-slate-400">';
+  visibleDays.forEach((d, idx) => {
+    const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
+    const isToday = todayKeyInMonth === d.key;
+    const bg = isToday
+      ? 'bg-sky-700/90 text-sky-100 font-bold'
+      : (d.red
+        ? 'bg-rose-900/50 text-rose-300'
+        : (d.seventh ? 'bg-amber-900/45 text-amber-300' : 'bg-slate-800/80 text-slate-400'));
+    html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-0.5 ${wkSep} ${bg} cursor-pointer text-[9px]">${isToday ? 'HOJ' : d.dow}</th>`;
+  });
+  html += '</tr></thead><tbody>';
+
+  const mobileCards = [];
+  let visibleRowCount = 0;
+
+  sectorsToInclude.forEach(secKey => {
+    const secCfg = SECTORS[secKey];
+    const secMeta = GENERAL_SECTOR_META[secKey];
+    if (!secCfg || !secMeta) return;
+    const grid = generalGrids?.[secKey] || {};
+    const isDraft = Boolean(generalMeta?.[secKey]?.isDraft);
+    const daySummary = computeGeneralDaySummary(generalGrids, selectedDayKey, secKey, offMode);
+    const offTodaySec = daySummary.bySector[secKey]?.filteredOffCount || 0;
+
+    const matchedPeople = secCfg.staff.filter(person => {
+      const pSched = grid[person.id] || {};
+      const matchSearch = !normalizedSearch ||
+        norm(person.name).includes(normalizedSearch) ||
+        norm(person.turno).includes(normalizedSearch) ||
+        norm(secMeta.label).includes(normalizedSearch);
+      if (!matchSearch) return false;
+      if (onlyWithOff) {
+        return visibleDays.some(d => {
+          const c = pSched[d.key] || '';
+          return offMode === 'full' ? isOffCode(c) : matchesGeneralOffFilter(c, offMode);
+        });
+      }
+      return true;
+    });
+
+    if (!matchedPeople.length) return;
+
+    // Linha divisora slim por setor
+    html += `
+      <tr class="bg-slate-950/95 border-y border-slate-700/80">
+        <td colspan="${visibleDays.length + 3}" class="px-2.5 py-1 text-left">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded border font-extrabold uppercase tracking-wider text-[10px] ${secMeta.badgeCls}">${esc(secMeta.label)}</span>
+              <span class="text-slate-400">${matchedPeople.length} colaborador(es)</span>
+              ${isDraft ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 text-[10px] font-bold">Rascunho não publicado</span>' : ''}
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] text-slate-300">No dia selecionado: <strong class="text-rose-300">${offTodaySec} ausente(s)</strong></span>
+              <button type="button" data-jump-sector="${esc(secKey)}"
+                class="esc-jump-sector-btn px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-sky-300 transition">
+                Abrir aba ${esc(secMeta.label)} →
+              </button>
+            </div>
+          </div>
+        </td>
+      </tr>
+    `;
+
+    matchedPeople.forEach(person => {
+      visibleRowCount++;
+      const pSched = grid[person.id] || {};
+      const offCountPeriod = visibleDays.reduce((acc, d) => {
+        const c = pSched[d.key] || '';
+        const match = offMode === 'full' ? isOffCode(c) : matchesGeneralOffFilter(c, offMode);
+        return acc + (match ? 1 : 0);
+      }, 0);
+
+      html += '<tr class="hover:bg-slate-800/35 transition">';
+      html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-blue-300 text-[10px] truncate px-0.5" title="${esc(SHIFT_HOURS[person.turno] || '')}">${esc(person.turno)}</td>`;
+      html += `<td data-gen-sector="${esc(secKey)}" data-gen-staffid="${esc(person.id)}"
+        class="esc-gen-staff-btn esc-sticky-col border border-slate-800 bg-slate-900 hover:bg-slate-800 text-left px-2 py-1 font-semibold text-slate-100 text-[11px] cursor-pointer truncate"
+        title="${esc(person.name)} • ${esc(secMeta.label)} (${esc(person.turno)})">
+        ${esc(person.name)}
+      </td>`;
+      html += `<td class="border border-slate-800 bg-slate-900/90 text-center text-[10px] font-extrabold ${offCountPeriod > 0 ? 'text-rose-300' : 'text-slate-600'}">${offCountPeriod}</td>`;
+
+      visibleDays.forEach((d, idx) => {
+        const code = pSched[d.key] || '';
+        const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
+        const isToday = todayKeyInMonth === d.key;
+        const isSel = selectedDayKey === d.key;
+        const showThisCode = offMode === 'full'
+          ? Boolean(code)
+          : matchesGeneralOffFilter(code, offMode);
+
+        let cls = 'bg-slate-950/35 text-slate-700';
+        let disp = '';
+        if (showThisCode) {
+          cls = getSlimCellBadgeClasses(code, softE);
+          disp = isCompactMonth && code === 'FER' ? 'FR' : code;
+        } else if (code === 'E') {
+          cls = 'bg-slate-950/25 text-slate-700/60';
+          disp = '·';
+        }
+        const selRing = isSel ? 'ring-1 ring-inset ring-amber-400' : '';
+        const titleTxt = `${person.name} (${secMeta.label}) • ${d.d}/${d.m}: ${CODE_LABELS[code] || code || 'Vazio'}`;
+        html += `<td data-daykey="${d.key}" class="esc-gen-day-cell border border-slate-800 text-center py-1 ${wkSep} ${isToday ? 'esc-today-col' : ''} ${cls} ${selRing} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer select-none" title="${esc(titleTxt)}">${esc(disp)}</td>`;
+      });
+      html += '</tr>';
+
+      // Mobile card
+      const offDaysList = visibleDays.filter(d => {
+        const c = pSched[d.key] || '';
+        return offMode === 'full' ? isOffCode(c) : matchesGeneralOffFilter(c, offMode);
+      });
+
+      mobileCards.push(`
+        <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-2.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" data-gen-sector="${esc(secKey)}" data-gen-staffid="${esc(person.id)}" class="esc-gen-staff-btn text-left min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded border text-[9px] font-extrabold ${secMeta.badgeCls}">${esc(secMeta.short)}</span>
+                <p class="text-xs font-bold text-white truncate">${esc(person.name)}</p>
+              </div>
+              <p class="text-[10px] text-slate-400 mt-0.5">Turno <strong class="text-blue-300">${esc(person.turno)}</strong></p>
+            </button>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/35 text-rose-200 font-bold shrink-0">
+              ${offCountPeriod} ${offCountPeriod === 1 ? 'folga' : 'folgas'}
+            </span>
+          </div>
+          ${offDaysList.length ? `
+            <div class="flex flex-wrap gap-1">
+              ${offDaysList.map(d => {
+                const c = pSched[d.key];
+                const isSel = selectedDayKey === d.key;
+                return `
+                  <button type="button" data-daykey="${d.key}"
+                    class="esc-gen-day-cell px-2 py-0.5 rounded-md border border-slate-800 ${getSlimCellBadgeClasses(c, false)} ${isSel ? 'ring-1 ring-amber-400' : ''} text-[10px]">
+                    ${d.d}/${d.m} (${d.dow}) • ${esc(c)}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          ` : '<p class="text-[10px] text-slate-500 italic">Sem folgas/ausências neste filtro.</p>'}
+        </div>
+      `);
+    });
+  });
+
+  if (visibleRowCount === 0) {
+    html += `<tr><td colspan="${visibleDays.length + 3}" class="py-8 text-center text-xs text-slate-500">Nenhum colaborador encontrado para este filtro.</td></tr>`;
+  }
+
+  html += '</tbody>';
+
+  // Rodapé Consolidado: Folgas/dia + Escalados/dia
+  const offRowCells = visibleDays.map((d, idx) => {
+    const sum = computeGeneralDaySummary(generalGrids, d.key, sectorFilter, offMode);
+    const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
+    const isToday = todayKeyInMonth === d.key;
+    const isSel = selectedDayKey === d.key;
+    const tone = getOffToneClass(sum.totalOff, sum.totalStaff);
+    return `
+      <td class="py-1 px-0.5 text-center border border-slate-800 ${wkSep} ${isToday ? 'esc-today-col' : ''}">
+        <button type="button" data-cov-daykey="${d.key}"
+          class="esc-cov-day-btn w-full h-5 rounded text-[10px] tabular-nums transition ${
+            isSel ? 'bg-rose-500 text-white font-extrabold' : `${tone} hover:bg-slate-800`
+          }"
+          title="Dia ${d.d}/${d.m}: ${sum.totalOff} de folga/ausência • Clique para ver no painel">
+          ${sum.totalOff}
+        </button>
+      </td>`;
+  }).join('');
+
+  const workRowCells = visibleDays.map((d, idx) => {
+    const sum = computeGeneralDaySummary(generalGrids, d.key, sectorFilter, offMode);
+    const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
+    const isToday = todayKeyInMonth === d.key;
+    const isSel = selectedDayKey === d.key;
+    const tone = getCoverageToneClass(sum.totalWorking, sum.totalStaff);
+    return `
+      <td class="py-1 px-0.5 text-center border border-slate-800 ${wkSep} ${isToday ? 'esc-today-col' : ''}">
+        <button type="button" data-cov-daykey="${d.key}"
+          class="esc-cov-day-btn w-full h-5 rounded text-[10px] tabular-nums font-bold transition ${
+            isSel ? 'bg-sky-600 text-white font-extrabold' : `${tone} hover:bg-slate-800`
+          }"
+          title="Dia ${d.d}/${d.m}: ${sum.totalWorking}/${sum.totalStaff} escalados">
+          ${sum.totalWorking}
+        </button>
+      </td>`;
+  }).join('');
+
+  html += `
+    <tfoot>
+      <tr class="bg-slate-950/90 border-t-2 border-slate-700">
+        <td colspan="3" class="esc-sticky-col bg-slate-950 py-1 px-2.5 text-left border-r border-slate-700 text-[10px] font-extrabold text-rose-300 uppercase">
+          Folgas / Ausências (dia)
+        </td>
+        ${offRowCells}
+      </tr>
+      <tr class="bg-slate-950/80 border-t border-slate-800">
+        <td colspan="3" class="esc-sticky-col bg-slate-950 py-1 px-2.5 text-left border-r border-slate-700 text-[10px] font-bold text-emerald-300 uppercase">
+          Escalados / dia (Geral)
+        </td>
+        ${workRowCells}
+      </tr>
+    </tfoot>
+  `;
+
+  return { tableHtml: html, mobileHtml: mobileCards.join('') };
+}
+
+/**
+ * Gera CSV consolidado de folgas (Helpdesk + Teleoperadores + Liderança) para o mês selecionado.
+ */
+export function buildGeneralOffCSV(monthCfg, generalGrids, days) {
+  const escCell = (val) => {
+    const str = String(val ?? '');
+    if (/[;,"\n\r]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+    return str;
+  };
+  const header = [
+    'Setor',
+    'Turno',
+    'Colaborador',
+    'Total Folgas/Ausências',
+    ...days.map(d => `${d.key}/${MONTH_SHORT[monthCfg.month]}`)
+  ];
+  const lines = [header.map(escCell).join(';')];
+
+  GENERAL_OFF_SECTORS.forEach(secKey => {
+    const secCfg = SECTORS[secKey];
+    const grid = generalGrids?.[secKey] || {};
+    if (!secCfg) return;
+    secCfg.staff.forEach(person => {
+      const pSched = grid[person.id] || {};
+      let offCnt = 0;
+      const dayCols = days.map(d => {
+        const c = pSched[d.key] || '';
+        if (isOffCode(c)) {
+          offCnt++;
+          return c;
+        }
+        return c || '';
+      });
+      lines.push([secCfg.label, person.turno, person.name, offCnt, ...dayCols].map(escCell).join(';'));
+    });
+  });
+
+  return '\uFEFF' + lines.join('\r\n');
+}
