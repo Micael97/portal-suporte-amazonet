@@ -2320,7 +2320,10 @@ export function initEscalaHelpdesk({
         sectorFilter: state.generalSectorFilter,
         offMode: state.generalOffMode,
         onlyWithOff: state.generalOnlyWithOff,
-        softE: state.softE
+        softE: state.softE,
+        specialDocs: state.specialDocs,
+        monthCfg,
+        isLeader
       });
       tableEl.innerHTML = tableHtml;
       mobileEl.innerHTML = mobileHtml || '<p class="text-center text-xs text-slate-500 py-6">Nenhum colaborador encontrado para este filtro.</p>';

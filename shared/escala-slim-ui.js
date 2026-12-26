@@ -455,11 +455,37 @@ export function buildGeneralOffViews({
   sectorFilter = 'all',
   offMode = 'full',
   onlyWithOff = false,
-  softE = true
+  softE = true,
+  specialDocs = null,
+  monthCfg = null,
+  isLeader = false
 }) {
   const sectorsToInclude = sectorFilter === 'all' ? GENERAL_OFF_SECTORS : [sectorFilter];
   const isCompactMonth = visibleDays.length > 15;
   const normalizedSearch = norm(search);
+
+  const specialBySector = {};
+  if (specialDocs && monthCfg) {
+    sectorsToInclude.forEach(secKey => {
+      specialBySector[secKey] = buildMonthSpecialIndex({
+        specialDocs,
+        sectorKey: secKey,
+        monthCfg,
+        isLeader,
+        staffList: SECTORS[secKey]?.staff || []
+      });
+    });
+  }
+  const anySpecialByDay = {};
+  visibleDays.forEach(d => {
+    for (const secKey of sectorsToInclude) {
+      const sp = specialBySector[secKey]?.[d.key];
+      if (sp) {
+        anySpecialByDay[d.key] = sp;
+        break;
+      }
+    }
+  });
 
   const horarioColPx = 82;
   const nomeColPx = isCompactMonth ? 148 : 176;
@@ -480,24 +506,33 @@ export function buildGeneralOffViews({
   visibleDays.forEach((d, idx) => {
     const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
     const isToday = todayKeyInMonth === d.key;
-    const bg = isToday
-      ? 'bg-sky-600 text-white font-extrabold'
-      : (d.red
-        ? 'bg-rose-900/70 text-rose-200'
-        : (d.seventh ? 'bg-amber-900/60 text-amber-200' : 'bg-slate-800 text-slate-200'));
+    const spHdr = anySpecialByDay[d.key];
+    const bg = spHdr
+      ? 'bg-amber-600/85 text-slate-950 font-extrabold'
+      : (isToday
+        ? 'bg-sky-600 text-white font-extrabold'
+        : (d.red
+          ? 'bg-rose-900/70 text-rose-200'
+          : (d.seventh ? 'bg-amber-900/60 text-amber-200' : 'bg-slate-800 text-slate-200')));
     const sel = selectedDayKey === d.key ? 'ring-1 ring-inset ring-amber-400' : '';
-    html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-1 ${wkSep} ${bg} ${sel} cursor-pointer hover:brightness-125 text-[10px] font-bold" title="Selecionar dia ${d.d}/${d.m}">${d.d}</th>`;
+    const hdrTitle = spHdr
+      ? `★ Escala Especial (${d.d}/${d.m}): ${spHdr.title}`
+      : `Selecionar dia ${d.d}/${d.m}`;
+    html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-1 ${wkSep} ${bg} ${sel} cursor-pointer hover:brightness-125 text-[10px] font-bold" title="${esc(hdrTitle)}">${spHdr ? `★${d.d}` : d.d}</th>`;
   });
   html += '</tr><tr class="bg-slate-800/80 text-slate-400">';
   visibleDays.forEach((d, idx) => {
     const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
     const isToday = todayKeyInMonth === d.key;
-    const bg = isToday
-      ? 'bg-sky-700/90 text-sky-100 font-bold'
-      : (d.red
-        ? 'bg-rose-900/50 text-rose-300'
-        : (d.seventh ? 'bg-amber-900/45 text-amber-300' : 'bg-slate-800/80 text-slate-400'));
-    html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-0.5 ${wkSep} ${bg} cursor-pointer text-[9px]">${isToday ? 'HOJ' : d.dow}</th>`;
+    const spHdr = anySpecialByDay[d.key];
+    const bg = spHdr
+      ? 'bg-amber-900/75 text-amber-200 font-bold'
+      : (isToday
+        ? 'bg-sky-700/90 text-sky-100 font-bold'
+        : (d.red
+          ? 'bg-rose-900/50 text-rose-300'
+          : (d.seventh ? 'bg-amber-900/45 text-amber-300' : 'bg-slate-800/80 text-slate-400')));
+    html += `<th data-daykey="${d.key}" class="esc-day-hdr border border-slate-700 py-0.5 ${wkSep} ${bg} cursor-pointer text-[9px]">${isToday ? 'HOJ' : (spHdr ? 'ESP' : d.dow)}</th>`;
   });
   html += '</tr></thead><tbody>';
 
@@ -577,7 +612,11 @@ export function buildGeneralOffViews({
       html += `<td class="border border-slate-800 bg-slate-900/90 text-center text-[10px] font-extrabold ${offCountPeriod > 0 ? 'text-rose-300' : 'text-slate-600'}">${offCountPeriod}</td>`;
 
       visibleDays.forEach((d, idx) => {
-        const code = pSched[d.key] || '';
+        const rawCode = pSched[d.key] || '';
+        const spDay = specialBySector[secKey]?.[d.key] || null;
+        const spRow = spDay ? (spDay.byStaffId?.[person.id] || null) : null;
+        const code = rawCode || (spRow ? 'E' : '');
+        const isSpecialGold = Boolean(spDay && (code === 'E' || code === 'HE'));
         const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
         const isToday = todayKeyInMonth === d.key;
         const isSel = selectedDayKey === d.key;
@@ -588,23 +627,40 @@ export function buildGeneralOffViews({
         let cls = 'bg-slate-950/35 text-slate-700';
         let disp = '';
         if (showThisCode) {
-          cls = getSlimCellBadgeClasses(code, softE);
+          cls = isSpecialGold
+            ? 'bg-amber-500/30 text-amber-200 font-extrabold'
+            : getSlimCellBadgeClasses(code, softE);
           disp = isCompactMonth && code === 'FER' ? 'FR' : code;
         } else if (code === 'E') {
           cls = 'bg-slate-950/25 text-slate-700/60';
           disp = '·';
         }
         const selRing = isSel ? 'ring-1 ring-inset ring-amber-400' : '';
-        const titleTxt = `${person.name} (${secMeta.label}) • ${d.d}/${d.m}: ${CODE_LABELS[code] || code || 'Vazio'}`;
-        html += `<td data-daykey="${d.key}" class="esc-gen-day-cell border border-slate-800 text-center py-1 ${wkSep} ${isToday ? 'esc-today-col' : ''} ${cls} ${selRing} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer select-none" title="${esc(titleTxt)}">${esc(disp)}</td>`;
+        const colTint = anySpecialByDay[d.key] ? 'esc-special-col' : (isToday ? 'esc-today-col' : '');
+        const titleTxt = spRow
+          ? `★ ESCALA ESPECIAL (${d.d}/${d.m}) — ${person.name} (${secMeta.label} • ${code}): Ent ${spRow.entradaFmt} • Int ${spRow.intervaloFmt} • Sai ${spRow.saidaFmt}`
+          : (isSpecialGold
+            ? `★ Dia de Escala Especial (${d.d}/${d.m}) — ${person.name} (${secMeta.label}): ${CODE_LABELS[code] || code}`
+            : `${person.name} (${secMeta.label}) • ${d.d}/${d.m}: ${CODE_LABELS[code] || code || 'Vazio'}`);
+        html += `<td data-daykey="${d.key}" class="esc-gen-day-cell border border-slate-800 text-center py-1 ${wkSep} ${colTint} ${cls} ${selRing} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer select-none" title="${esc(titleTxt)}">${esc(disp)}</td>`;
       });
       html += '</tr>';
 
       // Mobile card
-      const offDaysList = visibleDays.filter(d => {
-        const c = pSched[d.key] || '';
-        return offMode === 'full' ? isOffCode(c) : matchesGeneralOffFilter(c, offMode);
-      });
+      const mobileChips = visibleDays.reduce((acc, d) => {
+        const rawCode = pSched[d.key] || '';
+        const spDay = specialBySector[secKey]?.[d.key] || null;
+        const spRow = spDay ? (spDay.byStaffId?.[person.id] || null) : null;
+        const code = rawCode || (spRow ? 'E' : '');
+        const isSpecialGold = Boolean(spDay && (code === 'E' || code === 'HE'));
+        const isOffMatch = offMode === 'full' ? isOffCode(code) : matchesGeneralOffFilter(code, offMode);
+        if (isOffMatch) {
+          acc.push({ d, code, isSpecialGold: false, spDay });
+        } else if (offMode === 'full' && isSpecialGold) {
+          acc.push({ d, code, isSpecialGold: true, spDay });
+        }
+        return acc;
+      }, []);
 
       mobileCards.push(`
         <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-2.5 space-y-2">
@@ -620,15 +676,17 @@ export function buildGeneralOffViews({
               ${offCountPeriod} ${offCountPeriod === 1 ? 'folga' : 'folgas'}
             </span>
           </div>
-          ${offDaysList.length ? `
+          ${mobileChips.length ? `
             <div class="flex flex-wrap gap-1">
-              ${offDaysList.map(d => {
-                const c = pSched[d.key];
+              ${mobileChips.map(({ d, code, isSpecialGold, spDay }) => {
                 const isSel = selectedDayKey === d.key;
+                const chipCls = isSpecialGold
+                  ? 'border-amber-500/70 bg-amber-500/30 text-amber-200 font-extrabold'
+                  : `border-slate-800 ${getSlimCellBadgeClasses(code, false)}`;
                 return `
                   <button type="button" data-daykey="${d.key}"
-                    class="esc-gen-day-cell px-2 py-0.5 rounded-md border border-slate-800 ${getSlimCellBadgeClasses(c, false)} ${isSel ? 'ring-1 ring-amber-400' : ''} text-[10px]">
-                    ${d.d}/${d.m} (${d.dow}) • ${esc(c)}
+                    class="esc-gen-day-cell px-2 py-0.5 rounded-md border ${chipCls} ${isSel ? 'ring-1 ring-amber-400' : ''} text-[10px]">
+                    ${spDay ? '★' : ''}${d.d}/${d.m} (${d.dow}) • ${esc(code)}
                   </button>
                 `;
               }).join('')}
@@ -651,9 +709,11 @@ export function buildGeneralOffViews({
     const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
     const isToday = todayKeyInMonth === d.key;
     const isSel = selectedDayKey === d.key;
+    const spHdr = anySpecialByDay[d.key];
+    const colTint = spHdr ? 'esc-special-col' : (isToday ? 'esc-today-col' : '');
     const tone = getOffToneClass(sum.totalOff, sum.totalStaff);
     return `
-      <td class="py-1 px-0.5 text-center border border-slate-800 ${wkSep} ${isToday ? 'esc-today-col' : ''}">
+      <td class="py-1 px-0.5 text-center border border-slate-800 ${wkSep} ${colTint}">
         <button type="button" data-cov-daykey="${d.key}"
           class="esc-cov-day-btn w-full h-5 rounded text-[10px] tabular-nums transition ${
             isSel ? 'bg-rose-500 text-white font-extrabold' : `${tone} hover:bg-slate-800`
@@ -669,14 +729,16 @@ export function buildGeneralOffViews({
     const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
     const isToday = todayKeyInMonth === d.key;
     const isSel = selectedDayKey === d.key;
-    const tone = getCoverageToneClass(sum.totalWorking, sum.totalStaff);
+    const spHdr = anySpecialByDay[d.key];
+    const colTint = spHdr ? 'esc-special-col' : (isToday ? 'esc-today-col' : '');
+    const tone = spHdr ? 'text-amber-300' : getCoverageToneClass(sum.totalWorking, sum.totalStaff);
     return `
-      <td class="py-1 px-0.5 text-center border border-slate-800 ${wkSep} ${isToday ? 'esc-today-col' : ''}">
+      <td class="py-1 px-0.5 text-center border border-slate-800 ${wkSep} ${colTint}">
         <button type="button" data-cov-daykey="${d.key}"
           class="esc-cov-day-btn w-full h-5 rounded text-[10px] tabular-nums font-bold transition ${
-            isSel ? 'bg-sky-600 text-white font-extrabold' : `${tone} hover:bg-slate-800`
+            isSel ? (spHdr ? 'bg-amber-500 text-slate-950 font-extrabold' : 'bg-sky-600 text-white font-extrabold') : `${tone} hover:bg-slate-800`
           }"
-          title="Dia ${d.d}/${d.m}: ${sum.totalWorking}/${sum.totalStaff} escalados">
+          title="${spHdr ? `★ Escala Especial (${d.d}/${d.m}): ` : `Dia ${d.d}/${d.m}: `}${sum.totalWorking}/${sum.totalStaff} escalados">
           ${sum.totalWorking}
         </button>
       </td>`;
