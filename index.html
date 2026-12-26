@@ -363,7 +363,10 @@
             class="group relative w-8 h-8 rounded-full overflow-hidden bg-sky-500/20 border border-sky-400/45 hover:border-sky-300 text-sky-200 text-[11px] font-bold flex items-center justify-center shrink-0 cursor-pointer transition focus:outline-none focus:ring-2 focus:ring-sky-400/50">
             U
           </button>
-          <span id="user-name" class="text-xs font-medium text-slate-200 hidden md:inline max-w-[170px] truncate"></span>
+          <div class="hidden md:flex flex-col min-w-0 leading-tight">
+            <span id="user-name" class="text-xs font-medium text-slate-200 max-w-[175px] truncate"></span>
+            <span id="user-bday-countdown" class="hidden text-[10px] font-mono tabular-nums text-sky-300/90 max-w-[185px] truncate"></span>
+          </div>
         </div>
         <button id="logout-btn" type="button"
           class="text-xs px-2.5 py-1 rounded-md border border-slate-700/80 text-slate-300 hover:text-white hover:border-rose-500/60 hover:bg-rose-950/60 transition shrink-0">
@@ -1215,6 +1218,7 @@
       initProfileAvatar({
         db,
         avatarBtn: userAvatarEl,
+        countdownEl: document.getElementById('user-bday-countdown'),
         userUid: user.uid,
         userName: nome,
         userEmail: user.email || '',

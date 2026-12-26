@@ -103,18 +103,16 @@ export function initAtividades({
     <div id="ativ-root" class="space-y-4">
       <!-- BARRA DE FILTROS -->
       <section class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <input id="ativ-search" type="text" placeholder="Digite seu nome p/ filtrar..."
-              class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 w-full sm:w-56" />
-            <button id="ativ-clear-search" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition">Limpar</button>
+        <div class="flex flex-wrap items-end justify-between gap-2 border-b border-slate-800">
+          <div class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
+            <button data-shift="all" class="ativ-shift-btn px-3 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0">Manhã + Tarde</button>
+            <button data-shift="manha" class="ativ-shift-btn px-3 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0">Manhã</button>
+            <button data-shift="tarde" class="ativ-shift-btn px-3 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0">Tarde</button>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
-              <button data-shift="all" class="ativ-shift-btn px-2.5 py-1 rounded text-xs font-bold bg-blue-600 text-white">Manhã + Tarde</button>
-              <button data-shift="manha" class="ativ-shift-btn px-2.5 py-1 rounded text-xs font-semibold text-slate-300">Manhã</button>
-              <button data-shift="tarde" class="ativ-shift-btn px-2.5 py-1 rounded text-xs font-semibold text-slate-300">Tarde</button>
-            </div>
+          <div class="flex flex-wrap items-center gap-2 pb-2 w-full sm:w-auto">
+            <input id="ativ-search" type="text" placeholder="Digite seu nome p/ filtrar..."
+              class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 flex-1 sm:flex-none sm:w-52" />
+            <button id="ativ-clear-search" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition">Limpar</button>
             ${isLeader ? `
               <button id="ativ-toggle-panel" type="button"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
@@ -219,8 +217,8 @@ export function initAtividades({
     container.querySelectorAll('.ativ-shift-btn').forEach(btn => {
       const act = !state.query && btn.dataset.shift === state.shiftFilter;
       btn.className = act
-        ? 'ativ-shift-btn px-2.5 py-1 rounded text-xs font-bold bg-blue-600 text-white'
-        : 'ativ-shift-btn px-2.5 py-1 rounded text-xs font-semibold text-slate-300 hover:bg-slate-700';
+        ? 'ativ-shift-btn px-3 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0'
+        : 'ativ-shift-btn px-3 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0';
     });
 
     container.querySelectorAll('.ativ-role-card').forEach(c => {

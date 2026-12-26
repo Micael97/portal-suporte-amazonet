@@ -1,7 +1,8 @@
-// Gerenciamento de foto de perfil do cabeçalho:
-// - Upload com ajuste de enquadramento (zoom + arrastar/posição) e corte circular 256x256
+// Gerenciamento de foto de perfil e contagem regressiva de aniversário no cabeçalho:
+// - Upload com ajuste automático ao centro (recorte circular 256x256) e ajuste fino opcional
 // - Fallback automático para a foto da Gameficação (aba FOTOS AGENTES) ou iniciais
 // - Histórico de fotos de perfil por usuário para alternar quando quiser
+// - Tempo regressivo em tempo real para o aniversário do agente (aba Aniversários)
 
 import { doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { esc, norm, getInitials, readCache, writeCache, showPortalToast } from './utils.js';
@@ -9,6 +10,9 @@ import { SHEET_ID, SHEETS, fetchGvizTable, matchAgentName } from './sheets-api.j
 
 const PHOTOS_CACHE_KEY = 'amz_gamef_photos_v5';
 const PHOTOS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const BDAY_SHEET_URL = "https://docs.google.com/spreadsheets/d/1J6mpxn3e6SjoxKGfFOArk3uEyIp4TSLkMLRgckURQjA/gviz/tq?tqx=out:json&sheet=Anivers%C3%A1rios";
+const BDAY_CACHE_KEY = 'amz_aniv_birthdays_v1';
+const BDAY_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const LOCAL_PREFIX = 'portal_profile_avatar_';
 const MAX_HISTORY = 8;
 const MAX_UPLOAD_MB = 10;
@@ -16,6 +20,7 @@ const AVATAR_SIZE = 256;
 const CROP_VIEW_PX = 160;
 
 let memoryGamefPhotos = readCache(PHOTOS_CACHE_KEY, PHOTOS_CACHE_TTL_MS);
+let memoryBirthdays = readCache(BDAY_CACHE_KEY, BDAY_CACHE_TTL_MS);
 let activeController = null;
 
 function normalizeImageUrl(rawUrl) {
@@ -34,6 +39,25 @@ function sanitizeAvatarSrc(raw) {
   if (/^https:\/\//i.test(s)) return s;
   if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
   return '';
+}
+
+function parseBirthDayMonth(cell) {
+  if (!cell) return null;
+  const gvizMatch = String(cell.v || '').match(/Date\(\d+,(\d+),(\d+)(?:,\d+,\d+,\d+)?\)/);
+  if (gvizMatch) {
+    const month = parseInt(gvizMatch[1], 10) + 1;
+    const day = parseInt(gvizMatch[2], 10);
+    if (day >= 1 && day <= 31 && month >= 1 && month <= 12) return { day, month };
+    return null;
+  }
+  const text = String(cell.f || cell.v || '').trim();
+  const brMatch = text.match(/^(\d{1,2})\/(\d{1,2})/);
+  if (brMatch) {
+    const day = parseInt(brMatch[1], 10);
+    const month = parseInt(brMatch[2], 10);
+    if (day >= 1 && day <= 31 && month >= 1 && month <= 12) return { day, month };
+  }
+  return null;
 }
 
 async function loadGamificationPhotosMap() {
@@ -66,16 +90,47 @@ async function loadGamificationPhotosMap() {
   }
 }
 
-export async function resolveGamificationPhotoForUser(userName, userEmail = '') {
-  const photosMap = await loadGamificationPhotosMap();
-  if (!photosMap || !Object.keys(photosMap).length) return '';
+async function loadBirthdaysMap() {
+  if (memoryBirthdays && Object.keys(memoryBirthdays).length) return memoryBirthdays;
+  const cached = readCache(BDAY_CACHE_KEY, BDAY_CACHE_TTL_MS);
+  if (cached && Object.keys(cached).length) {
+    memoryBirthdays = cached;
+    return memoryBirthdays;
+  }
+  const map = {};
+  try {
+    const table = await fetchGvizTable(BDAY_SHEET_URL);
+    (table.rows || []).forEach(r => {
+      const cells = r.c || [];
+      const nome = String(cells[0]?.v || '').trim();
+      const parsed = parseBirthDayMonth(cells[4]);
+      if (!nome || !parsed) return;
+      const key = norm(nome);
+      if (key.length >= 3) map[key] = parsed;
+    });
+    memoryBirthdays = map;
+    writeCache(BDAY_CACHE_KEY, map);
+    return map;
+  } catch (err) {
+    console.warn('Não foi possível consultar aniversários para contagem regressiva:', err?.message || err);
+    return memoryBirthdays || map;
+  }
+}
 
+function buildNameCandidates(userName, userEmail = '') {
   const candidates = [];
   const rawName = String(userName || '').trim();
   if (rawName) candidates.push(rawName);
   const emailPrefix = String(userEmail || '').split('@')[0].replace(/[._-]+/g, ' ').trim();
   if (emailPrefix && norm(emailPrefix) !== norm(rawName)) candidates.push(emailPrefix);
+  return candidates;
+}
 
+export async function resolveGamificationPhotoForUser(userName, userEmail = '') {
+  const photosMap = await loadGamificationPhotosMap();
+  if (!photosMap || !Object.keys(photosMap).length) return '';
+
+  const candidates = buildNameCandidates(userName, userEmail);
   const keys = Object.keys(photosMap);
   for (const cand of candidates) {
     const key = norm(cand);
@@ -85,6 +140,75 @@ export async function resolveGamificationPhotoForUser(userName, userEmail = '') 
     if (matched) return sanitizeAvatarSrc(photosMap[matched]);
   }
   return '';
+}
+
+export async function resolveBirthdayForUser(userName, userEmail = '') {
+  const bdayMap = await loadBirthdaysMap();
+  if (!bdayMap || !Object.keys(bdayMap).length) return null;
+
+  const candidates = buildNameCandidates(userName, userEmail);
+  const keys = Object.keys(bdayMap);
+  for (const cand of candidates) {
+    const key = norm(cand);
+    if (!key) continue;
+    if (bdayMap[key]) return bdayMap[key];
+    const matched = keys.find(k => matchAgentName(k, key));
+    if (matched) return bdayMap[matched];
+  }
+  return null;
+}
+
+function isLeapYear(y) {
+  return (y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0);
+}
+
+function computeBirthdayCountdown(bday, now = new Date()) {
+  if (!bday || !bday.day || !bday.month) return null;
+  const dd = String(bday.day).padStart(2, '0');
+  const mm = String(bday.month).padStart(2, '0');
+  const dateLabel = `${dd}/${mm}`;
+
+  const curYear = now.getFullYear();
+  const isToday =
+    (now.getMonth() + 1 === bday.month && now.getDate() === bday.day)
+    || (bday.month === 2 && bday.day === 29 && !isLeapYear(curYear) && now.getMonth() + 1 === 2 && now.getDate() === 28);
+
+  if (isToday) {
+    return {
+      isToday: true,
+      shortText: '🎂 Feliz aniversário hoje!',
+      fullText: `🎂 Feliz aniversário hoje! (${dateLabel})`,
+      title: `Parabéns pelo seu aniversário (${dateLabel})!`
+    };
+  }
+
+  const makeTarget = (year) => {
+    const effDay = (bday.month === 2 && bday.day === 29 && !isLeapYear(year)) ? 28 : bday.day;
+    return new Date(year, bday.month - 1, effDay, 0, 0, 0, 0);
+  };
+
+  let target = makeTarget(curYear);
+  if (target.getTime() <= now.getTime()) {
+    target = makeTarget(curYear + 1);
+  }
+
+  const diffSec = Math.max(0, Math.floor((target.getTime() - now.getTime()) / 1000));
+  const days = Math.floor(diffSec / 86400);
+  const hours = Math.floor((diffSec % 86400) / 3600);
+  const mins = Math.floor((diffSec % 3600) / 60);
+  const secs = diffSec % 60;
+
+  const hh = String(hours).padStart(2, '0');
+  const mi = String(mins).padStart(2, '0');
+  const ss = String(secs).padStart(2, '0');
+
+  const compactTime = days > 0 ? `${days}d ${hh}h ${mi}m ${ss}s` : `${hh}h ${mi}m ${ss}s`;
+  return {
+    isToday: false,
+    shortText: `🎂 ${compactTime}`,
+    fullText: `🎂 Aniversário (${dateLabel}) em ${compactTime}`,
+    title: `Tempo regressivo para o seu aniversário (${dateLabel}): ${days} dia(s), ${hh}h ${mi}m ${ss}s`
+  };
 }
 
 function normalizeStoredProfile(raw) {
@@ -156,7 +280,7 @@ function formatShortDate(ts) {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
 
-function renderCroppedAvatarDataUrl(img, { zoom = 1, offsetX = 0, offsetY = 0 }) {
+function renderCroppedAvatarDataUrl(img, { zoom = 1, offsetX = 0, offsetY = 0 } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = AVATAR_SIZE;
   canvas.height = AVATAR_SIZE;
@@ -200,6 +324,7 @@ export function stopProfileAvatar() {
 export function initProfileAvatar({
   db,
   avatarBtn,
+  countdownEl = null,
   userUid = '',
   userName = '',
   userEmail = '',
@@ -210,6 +335,7 @@ export function initProfileAvatar({
   if (!avatarBtn) return;
 
   let disposed = false;
+  let bdayTimer = null;
   const uid = String(userUid || '').trim();
   const displayName = String(userName || userEmail || 'Usuário').trim();
   const initials = getInitials(displayName);
@@ -218,7 +344,10 @@ export function initProfileAvatar({
     profile: mergeProfiles(firestoreProfilePhoto, readLocalProfile(uid)),
     gamificationUrl: '',
     gamificationChecked: false,
+    birthday: null,
     syncMode: 'unknown', // 'cloud' | 'local' | 'unknown'
+    lastUploadedImg: null,
+    lastUploadedId: '',
     cropImg: null,
     cropZoom: 1,
     cropOffsetX: 0,
@@ -268,7 +397,6 @@ export function initProfileAvatar({
     }
     avatarBtn.appendChild(fallbackSpan);
 
-    // Overlay sutil de câmera ao passar o mouse
     const hoverOverlay = document.createElement('span');
     hoverOverlay.setAttribute('aria-hidden', 'true');
     hoverOverlay.className = 'pointer-events-none absolute inset-0 rounded-full bg-slate-950/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity';
@@ -278,6 +406,47 @@ export function initProfileAvatar({
         <circle cx="12" cy="13" r="4"></circle>
       </svg>`;
     avatarBtn.appendChild(hoverOverlay);
+  }
+
+  function renderBirthdayCountdown() {
+    if (disposed) return;
+    const modalBdayEl = modalEl?.querySelector('#amz-pp-bday');
+    const info = computeBirthdayCountdown(state.birthday);
+
+    if (!info) {
+      if (countdownEl) {
+        countdownEl.textContent = '';
+        countdownEl.classList.add('hidden');
+      }
+      if (modalBdayEl) {
+        modalBdayEl.textContent = '';
+        modalBdayEl.classList.add('hidden');
+      }
+      return;
+    }
+
+    if (countdownEl) {
+      countdownEl.textContent = info.shortText;
+      countdownEl.title = info.title;
+      countdownEl.classList.remove('hidden');
+      countdownEl.classList.toggle('text-amber-300', info.isToday);
+      countdownEl.classList.toggle('font-semibold', info.isToday);
+      countdownEl.classList.toggle('text-sky-300/90', !info.isToday);
+    }
+
+    if (modalBdayEl) {
+      modalBdayEl.textContent = info.fullText;
+      modalBdayEl.classList.remove('hidden');
+      modalBdayEl.classList.toggle('text-amber-300', info.isToday);
+      modalBdayEl.classList.toggle('text-sky-300/90', !info.isToday);
+    }
+  }
+
+  function startBirthdayTicker() {
+    if (bdayTimer) clearInterval(bdayTimer);
+    renderBirthdayCountdown();
+    if (!state.birthday) return;
+    bdayTimer = setInterval(renderBirthdayCountdown, 1000);
   }
 
   async function persistProfile() {
@@ -306,7 +475,6 @@ export function initProfileAvatar({
         renderSyncBadge();
       }
     } catch (err) {
-      // Fallback silencioso para armazenamento local se as regras do Firestore ainda restringirem escrita no próprio perfil
       if (!disposed) {
         state.syncMode = 'local';
         renderSyncBadge();
@@ -317,7 +485,6 @@ export function initProfileAvatar({
     }
   }
 
-  // Modal único no body
   let modalEl = document.getElementById('amz-profile-photo-modal');
   if (!modalEl) {
     modalEl = document.createElement('div');
@@ -334,7 +501,7 @@ export function initProfileAvatar({
       <div class="px-4 py-3 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-2">
         <div>
           <h3 class="text-sm font-bold text-white">Foto de Perfil</h3>
-          <p class="text-[11px] text-slate-400">Adicione uma foto, ajuste o enquadramento ou troque pelo histórico</p>
+          <p class="text-[11px] text-slate-400">Ao enviar uma foto, ela já se ajusta automaticamente ao centro</p>
         </div>
         <button id="amz-pp-close" type="button" title="Fechar (ESC)"
           class="w-7 h-7 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center transition font-bold">
@@ -344,29 +511,38 @@ export function initProfileAvatar({
 
       <div class="p-4 space-y-4 overflow-y-auto">
         <!-- Cabeçalho do usuário + prévia atual -->
-        <div class="flex items-center gap-3.5 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-          <div id="amz-pp-current" class="w-16 h-16 rounded-full overflow-hidden border-2 border-sky-400/50 bg-sky-500/15 flex items-center justify-center shrink-0"></div>
-          <div class="min-w-0 flex-1 space-y-1">
-            <p class="text-sm font-bold text-white truncate">${esc(displayName)}</p>
-            ${userCargo ? `<p class="text-[11px] text-slate-400 truncate">${esc(userCargo)}</p>` : ''}
-            <span id="amz-pp-source-tag" class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/15 border border-sky-400/35 text-sky-300"></span>
+        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2.5">
+          <div class="flex items-center gap-3">
+            <div id="amz-pp-current" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-sky-400/50 bg-sky-500/15 flex items-center justify-center shrink-0"></div>
+            <div class="min-w-0 flex-1 space-y-1">
+              <p class="text-sm font-bold text-white truncate">${esc(displayName)}</p>
+              ${userCargo ? `<p class="text-[11px] text-slate-400 truncate">${esc(userCargo)}</p>` : ''}
+              <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span id="amz-pp-source-tag" class="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/15 border border-sky-400/35 text-sky-300"></span>
+                <button id="amz-pp-open-adjust" type="button"
+                  class="hidden px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-slate-200 transition">
+                  Ajustar
+                </button>
+              </div>
+            </div>
+            <label for="amz-pp-file"
+              class="cursor-pointer shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span>Nova foto</span>
+            </label>
+            <input id="amz-pp-file" type="file" accept="image/*" class="hidden" />
           </div>
-          <label for="amz-pp-file"
-            class="cursor-pointer shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="3" x2="12" y2="15"></line>
-            </svg>
-            <span>Nova foto</span>
-          </label>
-          <input id="amz-pp-file" type="file" accept="image/*" class="hidden" />
+          <p id="amz-pp-bday" class="hidden pt-2 border-t border-slate-800/80 text-[11px] font-mono tabular-nums text-sky-300/90"></p>
         </div>
 
-        <!-- Editor de Ajuste/Enquadramento (aparece quando o usuário escolhe uma nova imagem) -->
+        <!-- Ajuste fino opcional (aberto somente se o usuário clicar em "Ajustar") -->
         <div id="amz-pp-crop-box" class="hidden rounded-xl border border-sky-500/40 bg-slate-950/80 p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-bold text-sky-300">Ajustar imagem no círculo</span>
+            <span class="text-xs font-bold text-sky-300">Ajuste fino de enquadramento</span>
             <button id="amz-pp-crop-reset" type="button" class="text-[11px] text-slate-400 hover:text-white transition">Centralizar</button>
           </div>
 
@@ -401,7 +577,7 @@ export function initProfileAvatar({
             </button>
             <button id="amz-pp-crop-save" type="button"
               class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
-              Salvar e usar foto
+              Aplicar ajuste
             </button>
           </div>
         </div>
@@ -434,6 +610,7 @@ export function initProfileAvatar({
 
   const currentPreviewEl = modalEl.querySelector('#amz-pp-current');
   const sourceTagEl = modalEl.querySelector('#amz-pp-source-tag');
+  const openAdjustBtn = modalEl.querySelector('#amz-pp-open-adjust');
   const fileInput = modalEl.querySelector('#amz-pp-file');
   const cropBoxEl = modalEl.querySelector('#amz-pp-crop-box');
   const cropStageEl = modalEl.querySelector('#amz-pp-crop-stage');
@@ -488,7 +665,6 @@ export function initProfileAvatar({
     state.cropZoom = 1;
     state.cropOffsetX = 0;
     state.cropOffsetY = 0;
-    if (fileInput) fileInput.value = '';
     cropBoxEl?.classList.add('hidden');
   }
 
@@ -496,7 +672,6 @@ export function initProfileAvatar({
     if (disposed || !modalEl) return;
     const info = getActivePhotoInfo();
 
-    // Prévia grande atual
     currentPreviewEl.innerHTML = '';
     const bigInitials = document.createElement('span');
     bigInitials.className = 'w-full h-full flex items-center justify-center text-lg font-extrabold text-sky-200';
@@ -517,8 +692,16 @@ export function initProfileAvatar({
     currentPreviewEl.appendChild(bigInitials);
 
     if (sourceTagEl) sourceTagEl.textContent = info.label;
+    if (openAdjustBtn) {
+      const canAdjust = Boolean(
+        state.lastUploadedImg
+        && state.profile.mode === 'custom'
+        && state.profile.activeId === state.lastUploadedId
+      );
+      openAdjustBtn.classList.toggle('hidden', !canAdjust);
+    }
+    renderBirthdayCountdown();
 
-    // Opções padrão: Gameficação + Iniciais
     const isGamefActive = info.source === 'gamification';
     const isInitActive = info.source === 'initials';
     defaultsEl.innerHTML = `
@@ -532,7 +715,7 @@ export function initProfileAvatar({
         }">
         <div class="w-10 h-10 rounded-full overflow-hidden border border-slate-700 bg-slate-800 flex items-center justify-center shrink-0">
           ${state.gamificationUrl
-            ? `<img src="${esc(state.gamificationUrl)}" alt="Foto da Gameficação" referrerpolicy="no-referrer" class="w-full h-full object-cover" />`
+            ? `<img src="${esc(state.gamificationUrl)}" alt="Foto da Gameficação" referrerpolicy="no-referrer" class="w-full h-full object-cover object-center" />`
             : `<span class="text-sm">🏆</span>`}
         </div>
         <div class="min-w-0">
@@ -561,7 +744,6 @@ export function initProfileAvatar({
       </button>
     `;
 
-    // Histórico
     const hist = state.profile.history;
     if (histCountEl) histCountEl.textContent = `${hist.length}/${MAX_HISTORY}`;
 
@@ -617,6 +799,7 @@ export function initProfileAvatar({
     if (e.key === 'Escape' && !modalEl.classList.contains('hidden')) closeModal();
   };
 
+  // Ao enviar uma foto, centraliza e aplica automaticamente sem exigir passos manuais extras
   const onFileChange = () => {
     const file = fileInput.files?.[0];
     if (!file) return;
@@ -635,17 +818,39 @@ export function initProfileAvatar({
     reader.onload = () => {
       const img = new Image();
       img.onerror = () => showPortalToast('Arquivo de imagem inválido ou corrompido.', 'error');
-      img.onload = () => {
-        state.cropImg = img;
-        state.cropZoom = 1;
-        state.cropOffsetX = 0;
-        state.cropOffsetY = 0;
-        cropBoxEl.classList.remove('hidden');
-        drawCropPreview();
+      img.onload = async () => {
+        try {
+          const dataUrl = renderCroppedAvatarDataUrl(img, { zoom: 1, offsetX: 0, offsetY: 0 });
+          const newId = `ph_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          state.lastUploadedImg = img;
+          state.lastUploadedId = newId;
+          state.profile.history = [
+            { id: newId, dataUrl, addedAt: Date.now() },
+            ...state.profile.history
+          ].slice(0, MAX_HISTORY);
+          state.profile.mode = 'custom';
+          state.profile.activeId = newId;
+          fileInput.value = '';
+          closeCropEditor();
+          await persistProfile();
+          showPortalToast('Foto ajustada automaticamente ao centro e aplicada!', 'success');
+        } catch (err) {
+          showPortalToast('Erro ao processar imagem: ' + (err?.message || err), 'error');
+        }
       };
       img.src = reader.result;
     };
     reader.readAsDataURL(file);
+  };
+
+  const onOpenAdjustClick = () => {
+    if (!state.lastUploadedImg) return;
+    state.cropImg = state.lastUploadedImg;
+    state.cropZoom = 1;
+    state.cropOffsetX = 0;
+    state.cropOffsetY = 0;
+    cropBoxEl.classList.remove('hidden');
+    drawCropPreview();
   };
 
   const onZoomInput = () => {
@@ -699,16 +904,26 @@ export function initProfileAvatar({
         offsetX: state.cropOffsetX,
         offsetY: state.cropOffsetY
       });
-      const newId = `ph_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      state.profile.history = [
-        { id: newId, dataUrl, addedAt: Date.now() },
-        ...state.profile.history
-      ].slice(0, MAX_HISTORY);
+      const existingIdx = state.profile.history.findIndex(h => h.id === state.lastUploadedId);
+      if (existingIdx !== -1) {
+        state.profile.history[existingIdx] = {
+          ...state.profile.history[existingIdx],
+          dataUrl
+        };
+        state.profile.activeId = state.lastUploadedId;
+      } else {
+        const newId = `ph_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        state.lastUploadedId = newId;
+        state.profile.history = [
+          { id: newId, dataUrl, addedAt: Date.now() },
+          ...state.profile.history
+        ].slice(0, MAX_HISTORY);
+        state.profile.activeId = newId;
+      }
       state.profile.mode = 'custom';
-      state.profile.activeId = newId;
       closeCropEditor();
       await persistProfile();
-      showPortalToast('Foto de perfil salva e adicionada ao histórico!', 'success');
+      showPortalToast('Enquadramento da foto atualizado!', 'success');
     } catch (err) {
       showPortalToast('Erro ao processar imagem: ' + (err?.message || err), 'error');
     }
@@ -746,6 +961,10 @@ export function initProfileAvatar({
     if (delBtn) {
       const id = delBtn.dataset.ppDelete;
       state.profile.history = state.profile.history.filter(h => h.id !== id);
+      if (state.lastUploadedId === id) {
+        state.lastUploadedImg = null;
+        state.lastUploadedId = '';
+      }
       if (state.profile.mode === 'custom' && state.profile.activeId === id) {
         if (state.profile.history.length) {
           state.profile.activeId = state.profile.history[0].id;
@@ -779,6 +998,7 @@ export function initProfileAvatar({
   };
 
   avatarBtn.addEventListener('click', onAvatarClick);
+  openAdjustBtn?.addEventListener('click', onOpenAdjustClick);
   closeBtn?.addEventListener('click', onCloseClick);
   doneBtn?.addEventListener('click', onCloseClick);
   modalEl.addEventListener('click', onBackdropClick);
@@ -799,7 +1019,6 @@ export function initProfileAvatar({
 
   renderHeaderAvatar();
 
-  // Busca assíncrona da foto da Gameficação (fallback automático quando não há foto personalizada)
   resolveGamificationPhotoForUser(displayName, userEmail).then((url) => {
     if (disposed) return;
     state.gamificationUrl = url || '';
@@ -808,11 +1027,26 @@ export function initProfileAvatar({
     if (!modalEl.classList.contains('hidden')) renderModalContent();
   });
 
+  resolveBirthdayForUser(displayName, userEmail).then((bday) => {
+    if (disposed) return;
+    state.birthday = bday;
+    startBirthdayTicker();
+  });
+
   activeController = {
     destroy() {
       disposed = true;
+      if (bdayTimer) {
+        clearInterval(bdayTimer);
+        bdayTimer = null;
+      }
+      if (countdownEl) {
+        countdownEl.textContent = '';
+        countdownEl.classList.add('hidden');
+      }
       closeModal();
       avatarBtn.removeEventListener('click', onAvatarClick);
+      openAdjustBtn?.removeEventListener('click', onOpenAdjustClick);
       closeBtn?.removeEventListener('click', onCloseClick);
       doneBtn?.removeEventListener('click', onCloseClick);
       modalEl.removeEventListener('click', onBackdropClick);

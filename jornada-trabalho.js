@@ -192,25 +192,27 @@ export function initJornadaTrabalho({
   container.innerHTML = `
     <div class="space-y-3 w-full max-w-full">
       <!-- Cabeçalho e Filtros -->
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-end justify-between gap-3 border-b border-slate-800">
+          <div class="pb-2">
             <h2 class="text-sm sm:text-base font-extrabold text-white">Jornada de Trabalho — Timeline Gantt de Horários e Intervalos</h2>
             <p id="jt-subtitle" class="text-[11px] text-slate-400">Integrada em tempo real às escalas de Helpdesk, Teleoperadores e Escalas Especiais</p>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <div class="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5">
-              <button type="button" data-jt-view="gantt"
-                class="jt-view-btn px-2.5 py-1 rounded-md text-[11px] font-bold transition bg-sky-600 text-white">
-                📊 Timeline Gantt
-              </button>
-              <button type="button" data-jt-view="fixed_gantt"
-                class="jt-view-btn px-2.5 py-1 rounded-md text-[11px] font-semibold transition text-slate-300 hover:text-white">
-                📌 Timeline Gantt Fixo
-              </button>
-            </div>
+          <div class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
+            <button type="button" data-jt-view="gantt"
+              class="jt-view-btn px-3 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0">
+              Timeline Gantt
+            </button>
+            <button type="button" data-jt-view="fixed_gantt"
+              class="jt-view-btn px-3 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0">
+              Timeline Gantt Fixo
+            </button>
+          </div>
+        </div>
 
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
             <!-- Seletor de Data integrado à Escala -->
             <div id="jt-date-wrap" class="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-1 py-0.5">
               <button id="jt-date-prev" type="button" class="px-1.5 py-1 rounded hover:bg-slate-800 text-slate-300 font-bold" title="Dia anterior">◀</button>
@@ -234,13 +236,13 @@ export function initJornadaTrabalho({
               <option value="todos">Todos os turnos</option>
               ${DEFAULT_TURNOS.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}
             </select>
-            ${isLeader ? `
-              <button id="jt-edit-btn" type="button"
-                class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 font-bold text-white transition">
-                Editar Jornada
-              </button>
-            ` : ''}
           </div>
+          ${isLeader ? `
+            <button id="jt-edit-btn" type="button"
+              class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 font-bold text-white transition">
+              Editar Jornada
+            </button>
+          ` : ''}
         </div>
         <div id="jt-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
@@ -350,9 +352,9 @@ export function initJornadaTrabalho({
   function syncViewButtons() {
     container.querySelectorAll('.jt-view-btn').forEach(btn => {
       const isAct = btn.dataset.jtView === state.viewMode;
-      btn.className = `jt-view-btn px-2.5 py-1 rounded-md text-[11px] transition ${
-        isAct ? 'font-bold bg-sky-600 text-white' : 'font-semibold text-slate-300 hover:text-white'
-      }`;
+      btn.className = isAct
+        ? 'jt-view-btn px-3 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0'
+        : 'jt-view-btn px-3 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0';
     });
   }
 

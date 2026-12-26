@@ -546,10 +546,10 @@ export function initGameficacao(arg) {
           <button id="gamef-refresh-champs" type="button" class="hidden mb-2 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Atualizar Histórico</button>
         </div>
 
-        <div id="gamef-months" class="flex flex-wrap items-center gap-1.5">
-          <span class="text-[10px] font-bold uppercase text-slate-400 mr-1">Meses (${defaultYear}):</span>
+        <div id="gamef-months" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar border-b border-slate-800/80">
+          <span class="text-[10px] font-bold uppercase text-slate-500 mr-1.5 shrink-0">${defaultYear}:</span>
           ${yearMonths.map(m => `
-            <button type="button" data-mkey="${m.key}" class="gamef-month-btn px-2.5 py-1 rounded-md text-[11px] transition">${esc(m.label)}</button>
+            <button type="button" data-mkey="${m.key}" class="gamef-month-btn px-2.5 py-1.5 text-[11px] transition shrink-0">${esc(m.label)}</button>
           `).join('')}
         </div>
       </div>
@@ -605,8 +605,8 @@ export function initGameficacao(arg) {
     container.querySelectorAll('.gamef-month-btn').forEach(b => {
       const act = b.dataset.mkey === state.activeMonth;
       b.className = act
-        ? 'gamef-month-btn px-2.5 py-1 rounded-md text-[11px] font-bold bg-blue-600 text-white transition'
-        : 'gamef-month-btn px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
+        ? 'gamef-month-btn px-2.5 py-1.5 text-[11px] transition border-b-2 border-sky-400 text-white font-semibold shrink-0'
+        : 'gamef-month-btn px-2.5 py-1.5 text-[11px] transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0';
     });
   }
 

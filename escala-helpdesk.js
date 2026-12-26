@@ -215,24 +215,24 @@ export function initEscalaHelpdesk({
       <div id="esc-collab-bar" class="hidden rounded-xl border px-4 py-2.5 text-xs space-y-2"></div>
       <div id="esc-rule-alert" class="hidden rounded-xl border border-rose-500/60 bg-rose-950/45 px-4 py-2.5 text-xs text-rose-100 space-y-1.5"></div>
 
-      <!-- Barra Slim Superior (Setores + Controles + Legenda/Turnos Compactos) -->
+      <!-- Barra Slim Superior (Setores Proposta 7 + Controles + Legenda/Turnos Compactos) -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-2.5 sm:p-3 space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-          <div id="esc-sector-tabs" class="flex flex-wrap items-center gap-1.5">
+        <div class="flex flex-wrap items-end justify-between gap-2 border-b border-slate-800">
+          <div id="esc-sector-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
             ${Object.entries(SECTORS).map(([key, cfg]) => `
-              <button data-sector="${key}" class="esc-sector-btn px-2.5 py-1 rounded-lg text-xs font-bold transition">
+              <button data-sector="${key}" class="esc-sector-btn px-3 py-2 text-xs transition shrink-0">
                 ${esc(cfg.label)}
               </button>
             `).join('')}
             ${isLeader ? `
-              <button data-sector="${GENERAL_OFF_SECTOR_KEY}" class="esc-sector-btn px-2.5 py-1 rounded-lg text-xs font-bold transition"
+              <button data-sector="${GENERAL_OFF_SECTOR_KEY}" class="esc-sector-btn px-3 py-2 text-xs transition shrink-0"
                 title="Visão consolidada de Helpdesk, Teleoperadores e Liderança">
-                📋 Escala Geral
+                Escala Geral
               </button>
             ` : ''}
           </div>
 
-          <div class="flex flex-wrap items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5 pb-2">
             <select id="esc-month-select" class="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-200 focus:outline-none focus:border-blue-500"></select>
 
             ${canManageMonthConfig ? `
@@ -2226,16 +2226,9 @@ export function initEscalaHelpdesk({
 
     container.querySelectorAll('.esc-sector-btn').forEach(btn => {
       const active = btn.dataset.sector === state.sector;
-      const isGenBtn = btn.dataset.sector === GENERAL_OFF_SECTOR_KEY;
-      if (active) {
-        btn.className = isGenBtn
-          ? 'esc-sector-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-600 text-white border border-rose-400/50 transition'
-          : 'esc-sector-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white transition';
-      } else {
-        btn.className = isGenBtn
-          ? 'esc-sector-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-950/40 text-rose-200 border border-rose-500/40 hover:bg-rose-900/50 transition'
-          : 'esc-sector-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
-      }
+      btn.className = active
+        ? 'esc-sector-btn px-3 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0'
+        : 'esc-sector-btn px-3 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0';
     });
 
     if (sectorFilterStripEl) {

@@ -491,22 +491,22 @@ export function initEscalasEspeciais({
   container.innerHTML = `
     <div class="space-y-4 w-full max-w-full">
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div id="esp-sector-tabs" class="flex flex-wrap items-center gap-1.5">
+        <div class="flex flex-wrap items-end justify-between gap-2 border-b border-slate-800">
+          <div id="esp-sector-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
             ${Object.entries(DOC_SECTORS).map(([key, cfg]) => `
-              <button type="button" data-sector="${key}" class="esp-sector-btn px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5">
+              <button type="button" data-sector="${key}" class="esp-sector-btn px-3 py-2 text-xs transition inline-flex items-center gap-1.5 shrink-0">
                 <span>${esc(cfg.label)}</span>
-                <span data-tab-count="${key}" class="hidden px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-slate-950/60 border border-slate-700/80"></span>
+                <span data-tab-count="${key}" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-800 text-slate-300"></span>
               </button>
             `).join('')}
-            <button type="button" data-sector="${HISTORY_TAB_KEY}" class="esp-sector-btn px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5"
+            <button type="button" data-sector="${HISTORY_TAB_KEY}" class="esp-sector-btn px-3 py-2 text-xs transition inline-flex items-center gap-1.5 shrink-0"
               title="Consultar todas as escalas especiais que já passaram">
               <span>Histórico de Escalas</span>
-              <span data-tab-count="${HISTORY_TAB_KEY}" class="hidden px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-slate-950/60 border border-slate-700/80"></span>
+              <span data-tab-count="${HISTORY_TAB_KEY}" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-800 text-slate-300"></span>
             </button>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 pb-2">
             ${isLeader ? `
               <button id="esp-toggle-vis-btn" type="button"
                 class="hidden px-3.5 py-1.5 rounded-lg text-xs font-bold text-white transition inline-flex items-center gap-1.5">
@@ -531,7 +531,7 @@ export function initEscalasEspeciais({
           </div>
         </div>
 
-        <div id="esp-schedules-bar" class="pt-2.5 border-t border-slate-800/80 w-full space-y-2"></div>
+        <div id="esp-schedules-bar" class="w-full space-y-2"></div>
         <div id="esp-meta-bar" class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400"></div>
         <div id="esp-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
@@ -1188,20 +1188,16 @@ export function initEscalasEspeciais({
     sectorTabsEl.querySelectorAll('.esp-sector-btn').forEach(btn => {
       const tabKey = btn.dataset.sector;
       const act = tabKey === state.activeTab;
-      const isHistBtn = tabKey === HISTORY_TAB_KEY;
-      if (act) {
-        btn.className = isHistBtn
-          ? 'esp-sector-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white border border-amber-400/50 transition inline-flex items-center gap-1.5'
-          : 'esp-sector-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white transition inline-flex items-center gap-1.5';
-      } else {
-        btn.className = isHistBtn
-          ? 'esp-sector-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-950/35 text-amber-200 border border-amber-500/35 hover:bg-amber-900/40 transition inline-flex items-center gap-1.5'
-          : 'esp-sector-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition inline-flex items-center gap-1.5';
-      }
+      btn.className = act
+        ? 'esp-sector-btn px-3 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold inline-flex items-center gap-1.5 shrink-0'
+        : 'esp-sector-btn px-3 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium inline-flex items-center gap-1.5 shrink-0';
       const cntEl = btn.querySelector(`[data-tab-count="${tabKey}"]`);
       if (cntEl) {
         const cnt = tabCounts[tabKey] || 0;
         cntEl.textContent = String(cnt);
+        cntEl.className = act
+          ? 'px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-sky-500/20 text-sky-300'
+          : 'px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-800 text-slate-400';
         cntEl.classList.toggle('hidden', cnt === 0);
       }
     });
