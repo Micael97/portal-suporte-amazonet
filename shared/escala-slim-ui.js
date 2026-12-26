@@ -443,7 +443,7 @@ export function renderGeneralOffInspectorHtml(generalGrids, dayObj, sectorFilter
 }
 
 /**
- * Constrói a tabela consolidada (Desktop) e os cartões (Mobile) da Escala Geral de Folgas.
+ * Constrói a tabela consolidada (Desktop) e os cartões (Mobile) da Escala Geral.
  */
 export function buildGeneralOffViews({
   generalGrids,
@@ -453,7 +453,7 @@ export function buildGeneralOffViews({
   todayKeyInMonth = null,
   search = '',
   sectorFilter = 'all',
-  offMode = 'all_off',
+  offMode = 'full',
   onlyWithOff = false,
   softE = true
 }) {
@@ -461,17 +461,15 @@ export function buildGeneralOffViews({
   const isCompactMonth = visibleDays.length > 15;
   const normalizedSearch = norm(search);
 
-  const horarioColPct = 8.5;
-  const nomeColPct = isCompactMonth ? 12.5 : 17;
-  const qtdColPct = 3.5;
-  const fixedPct = horarioColPct + nomeColPct + qtdColPct;
-  const dayPct = ((100 - fixedPct) / Math.max(visibleDays.length, 1)).toFixed(3);
+  const horarioColPx = 82;
+  const nomeColPx = isCompactMonth ? 148 : 176;
+  const qtdColPx = 38;
 
   let colgroup = '<colgroup>';
-  colgroup += `<col style="width: ${horarioColPct}%;" />`;
-  colgroup += `<col style="width: ${nomeColPct}%;" />`;
-  colgroup += `<col style="width: ${qtdColPct}%;" />`;
-  visibleDays.forEach(() => { colgroup += `<col style="width: ${dayPct}%;" />`; });
+  colgroup += `<col style="width: ${horarioColPx}px;" />`;
+  colgroup += `<col style="width: ${nomeColPx}px;" />`;
+  colgroup += `<col style="width: ${qtdColPx}px;" />`;
+  visibleDays.forEach(() => { colgroup += '<col />'; });
   colgroup += '</colgroup>';
 
   let html = colgroup + '<thead><tr class="bg-slate-800 text-slate-200 border-b border-slate-700">';

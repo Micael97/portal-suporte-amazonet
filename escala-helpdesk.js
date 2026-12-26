@@ -185,7 +185,7 @@ export function initEscalaHelpdesk({
       lideranca: { isDraft: false }
     },
     generalSectorFilter: 'all',
-    generalOffMode: 'all_off',
+    generalOffMode: 'full',
     generalOnlyWithOff: false,
     focusedCell: null,
     hoveredCell: null,
@@ -226,8 +226,8 @@ export function initEscalaHelpdesk({
             `).join('')}
             ${isLeader ? `
               <button data-sector="${GENERAL_OFF_SECTOR_KEY}" class="esc-sector-btn px-2.5 py-1 rounded-lg text-xs font-bold transition"
-                title="Visão consolidada de folgas e ausências de Helpdesk, Teleoperadores e Liderança">
-                📋 Escala Geral (Folgas)
+                title="Visão consolidada de Helpdesk, Teleoperadores e Liderança">
+                📋 Escala Geral
               </button>
             ` : ''}
           </div>
@@ -340,15 +340,15 @@ export function initEscalaHelpdesk({
           </div>
         </div>
 
-        <!-- Faixa Slim de Filtros da Escala Geral de Folgas (Exclusivo Liderança) -->
+        <!-- Faixa Slim de Filtros da Escala Geral (Exclusivo Liderança) -->
         <div id="esc-general-filter-strip" class="hidden flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80 text-[11px]">
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="text-[10px] font-bold uppercase text-slate-400">Exibir:</span>
+            <button type="button" data-gen-mode="full" class="esc-gen-mode-btn px-2 py-0.5 rounded-md border font-semibold transition">Grade Completa</button>
             <button type="button" data-gen-mode="all_off" class="esc-gen-mode-btn px-2 py-0.5 rounded-md border font-semibold transition">Todas Ausências (F/FE/FER)</button>
             <button type="button" data-gen-mode="F" class="esc-gen-mode-btn px-2 py-0.5 rounded-md border font-semibold transition">Só Folgas (F)</button>
             <button type="button" data-gen-mode="FE" class="esc-gen-mode-btn px-2 py-0.5 rounded-md border font-semibold transition">Feriado (FE)</button>
             <button type="button" data-gen-mode="FER" class="esc-gen-mode-btn px-2 py-0.5 rounded-md border font-semibold transition">Férias (FER)</button>
-            <button type="button" data-gen-mode="full" class="esc-gen-mode-btn px-2 py-0.5 rounded-md border font-semibold transition">Grade Completa</button>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="text-[10px] font-bold uppercase text-slate-400">Equipe:</span>
@@ -384,7 +384,7 @@ export function initEscalaHelpdesk({
 
           <div class="w-full min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
             <div class="hidden md:block w-full overflow-x-auto">
-              <table id="esc-table" class="w-full min-w-[920px] xl:min-w-0 table-fixed border-collapse"></table>
+              <table id="esc-table" class="w-full min-w-[1040px] xl:min-w-0 table-fixed border-collapse"></table>
             </div>
             <div id="esc-mobile-cards" class="md:hidden p-2.5 space-y-2.5"></div>
           </div>
@@ -1483,7 +1483,7 @@ export function initEscalaHelpdesk({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `escala_geral_folgas_${state.monthKey}.csv`;
+      a.download = `escala_geral_${state.monthKey}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1809,7 +1809,7 @@ export function initEscalaHelpdesk({
       });
       if (exportCsvBtn) {
         exportCsvBtn.classList.remove('hidden');
-        exportCsvBtn.textContent = 'Exportar CSV Folgas';
+        exportCsvBtn.textContent = 'Exportar CSV Geral';
       }
       collabBarEl.classList.add('hidden');
       return;
@@ -2248,11 +2248,11 @@ export function initEscalaHelpdesk({
     }
 
     // =========================================================================
-    // MODO ESCALA GERAL DE FOLGAS (EXCLUSIVO LIDERANÇA: HD + TELE + LIDERANÇA)
+    // MODO ESCALA GERAL (EXCLUSIVO LIDERANÇA: HD + TELE + LIDERANÇA)
     // =========================================================================
     if (generalMode) {
       renderRuleAlertBanner([], false);
-      headerTitleEl.textContent = 'ESCALA GERAL DE FOLGAS — LIDERANÇA';
+      headerTitleEl.textContent = 'ESCALA GERAL — LIDERANÇA';
       subtitleEl.textContent = `HELPDESK + TELEOPERADORES + LIDERANÇA — ${MONTH_FULL[monthCfg.month].toUpperCase()} DE ${monthCfg.year}`;
 
       container.querySelectorAll('.esc-gen-mode-btn').forEach(btn => {
@@ -2331,7 +2331,7 @@ export function initEscalaHelpdesk({
       const hasGenFilters = Boolean(
         state.search ||
         state.generalSectorFilter !== 'all' ||
-        state.generalOffMode !== 'all_off' ||
+        state.generalOffMode !== 'full' ||
         state.generalOnlyWithOff
       );
       container.querySelector('#esc-clear-filters').classList.toggle('hidden', !hasGenFilters);
@@ -2456,16 +2456,15 @@ export function initEscalaHelpdesk({
     const counts = { E: 0, F: 0, HE: 0, FE: 0, FER: 0 };
     const isCompactMonth = visibleDays.length > 15;
 
-    const horarioColPct = 8.5;
-    const nomeColPct = isCompactMonth ? 12.5 : (sectorCfg.hasTeam ? 17 : 18);
-    const fixedPct = (sectorCfg.hasTeam ? 4 : 0) + horarioColPct + nomeColPct;
+    const teamColPx = 44;
+    const horarioColPx = 82;
+    const nomeColPx = isCompactMonth ? 148 : 176;
 
     let colgroup = '<colgroup>';
-    if (sectorCfg.hasTeam) colgroup += '<col style="width: 4%;" />';
-    colgroup += `<col style="width: ${horarioColPct}%;" />`;
-    colgroup += `<col style="width: ${nomeColPct}%;" />`;
-    const dayPct = ((100 - fixedPct) / visibleDays.length).toFixed(3);
-    visibleDays.forEach(() => { colgroup += `<col style="width: ${dayPct}%;" />`; });
+    if (sectorCfg.hasTeam) colgroup += `<col style="width: ${teamColPx}px;" />`;
+    colgroup += `<col style="width: ${horarioColPx}px;" />`;
+    colgroup += `<col style="width: ${nomeColPx}px;" />`;
+    visibleDays.forEach(() => { colgroup += '<col />'; });
     colgroup += '</colgroup>';
 
     let html = colgroup + '<thead><tr class="bg-slate-800 text-slate-200 border-b border-slate-700">';
@@ -2718,7 +2717,7 @@ export function initEscalaHelpdesk({
     if (isGeneralOffMode()) {
       const sum = computeGeneralDaySummary(state.generalGrids, dayKey, state.generalSectorFilter, 'full');
       const secs = state.generalSectorFilter === 'all' ? GENERAL_OFF_SECTORS : [state.generalSectorFilter];
-      modalTitleEl.textContent = `Escala Geral de Folgas — ${dObj.d} de ${MONTH_FULL[monthCfg.month]} (${dObj.dow})`;
+      modalTitleEl.textContent = `Escala Geral — ${dObj.d} de ${MONTH_FULL[monthCfg.month]} (${dObj.dow})`;
       modalBodyEl.innerHTML = secs.map(secKey => {
         const secCfg = SECTORS[secKey];
         const info = sum.bySector[secKey] || { offList: [], working: 0, total: 0 };
@@ -3360,7 +3359,7 @@ export function initEscalaHelpdesk({
     state.codeFilter = null;
     state.shiftFilter = null;
     state.generalSectorFilter = 'all';
-    state.generalOffMode = 'all_off';
+    state.generalOffMode = 'full';
     state.generalOnlyWithOff = false;
     container.querySelector('#esc-search').value = '';
     render();
