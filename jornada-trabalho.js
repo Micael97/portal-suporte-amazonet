@@ -31,9 +31,9 @@ import { formatISODateBR } from "./shared/escala-slim-ui.js";
 import {
   LINKED_SCHEDULE_SECTORS,
   resolveJornadaWithSchedules,
+  buildFixedJornadaRows,
   buildJornadaTimelineItem,
   formatMinToHHMM,
-  getScheduleBadgeInfo,
   renderJornadaGanttView,
   renderJornadaDetailModalBody
 } from "./shared/jornada-gantt.js";
@@ -205,14 +205,14 @@ export function initJornadaTrabalho({
                 class="jt-view-btn px-2.5 py-1 rounded-md text-[11px] font-bold transition bg-sky-600 text-white">
                 📊 Timeline Gantt
               </button>
-              <button type="button" data-jt-view="table"
+              <button type="button" data-jt-view="fixed_gantt"
                 class="jt-view-btn px-2.5 py-1 rounded-md text-[11px] font-semibold transition text-slate-300 hover:text-white">
-                📋 Tabela
+                📌 Timeline Gantt Fixo
               </button>
             </div>
 
             <!-- Seletor de Data integrado à Escala -->
-            <div class="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-1 py-0.5">
+            <div id="jt-date-wrap" class="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-1 py-0.5">
               <button id="jt-date-prev" type="button" class="px-1.5 py-1 rounded hover:bg-slate-800 text-slate-300 font-bold" title="Dia anterior">◀</button>
               <input id="jt-date" type="date" value="${esc(state.selectedDateISO)}"
                 class="bg-transparent text-[11px] font-mono font-bold text-sky-200 focus:outline-none px-1"
@@ -248,7 +248,7 @@ export function initJornadaTrabalho({
       <!-- Editor (somente Liderança) -->
       <div id="jt-editor-box" class="hidden rounded-xl border border-amber-500/40 bg-slate-900 p-4 space-y-3"></div>
 
-      <!-- Painel Principal (Timeline Gantt ou Tabela) -->
+      <!-- Painel Principal (Timeline Gantt Integrado ou Timeline Gantt Fixo) -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
         <div class="px-4 py-2.5 bg-slate-800/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="flex flex-wrap items-center gap-2">
@@ -261,22 +261,6 @@ export function initJornadaTrabalho({
         </div>
 
         <div id="jt-gantt-wrap"></div>
-
-        <div id="jt-table-wrap" class="hidden overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="bg-slate-950/70 text-[10px] uppercase text-slate-400 border-b border-slate-800">
-                <th class="py-2.5 px-3">Colaborador</th>
-                <th class="py-2.5 px-3 text-center">Escala</th>
-                <th class="py-2.5 px-3">Turno</th>
-                <th class="py-2.5 px-3 text-center">Entrada</th>
-                <th class="py-2.5 px-3 text-center">Saída</th>
-                <th class="py-2.5 px-3">Intervalo / Pausas</th>
-              </tr>
-            </thead>
-            <tbody id="jt-tbody" class="divide-y divide-slate-800/70"></tbody>
-          </table>
-        </div>
       </div>
 
       <!-- Modal Detalhado do Turno / Intervalos -->
@@ -297,6 +281,7 @@ export function initJornadaTrabalho({
 
   const subtitleEl = container.querySelector('#jt-subtitle');
   const feedbackEl = container.querySelector('#jt-feedback');
+  const dateWrapEl = container.querySelector('#jt-date-wrap');
   const dateInputEl = container.querySelector('#jt-date');
   const datePrevBtn = container.querySelector('#jt-date-prev');
   const dateNextBtn = container.querySelector('#jt-date-next');
@@ -307,9 +292,8 @@ export function initJornadaTrabalho({
   const editBtn = container.querySelector('#jt-edit-btn');
   const editorBox = container.querySelector('#jt-editor-box');
   const countEl = container.querySelector('#jt-count');
+  const syncBadgeEl = container.querySelector('#jt-sync-badge');
   const ganttWrapEl = container.querySelector('#jt-gantt-wrap');
-  const tableWrapEl = container.querySelector('#jt-table-wrap');
-  const tbodyEl = container.querySelector('#jt-tbody');
   const detailModalEl = container.querySelector('#jt-detail-modal');
   const detailTitleEl = container.querySelector('#jt-detail-title');
   const detailBodyEl = container.querySelector('#jt-detail-body');
@@ -517,11 +501,19 @@ export function initJornadaTrabalho({
   function openDetailModal(rowId) {
     const row = state.resolvedRows.find(r => String(r.id) === String(rowId));
     if (!row) return;
+    const isFixedMode = state.viewMode === 'fixed_gantt';
     const nowMin = getNowMin();
     const item = buildJornadaTimelineItem(row, nowMin);
     const dateBR = formatISODateBR(state.selectedDateISO);
-    detailTitleEl.textContent = `${item.shortName} • ${dateBR || 'Jornada'}`;
-    detailBodyEl.innerHTML = renderJornadaDetailModalBody(item, nowMin, state.selectedDateISO, isViewingToday());
+    detailTitleEl.textContent = isFixedMode
+      ? `${item.shortName} • Base Fixa 5x2`
+      : `${item.shortName} • ${dateBR || 'Jornada'}`;
+    detailBodyEl.innerHTML = renderJornadaDetailModalBody(
+      item,
+      nowMin,
+      isFixedMode ? '' : state.selectedDateISO,
+      isFixedMode ? true : isViewingToday()
+    );
     detailModalEl.classList.remove('hidden');
   }
 
@@ -543,25 +535,46 @@ export function initJornadaTrabalho({
   }
 
   function renderMainView() {
-    const resolved = resolveJornadaWithSchedules({
-      rows: state.rows,
-      selectedDateISO: state.selectedDateISO,
-      scheduleGrids: state.scheduleGrids,
-      scheduleMeta: state.scheduleMeta,
-      specialDocs: state.specialDocs,
-      isLeader
-    });
+    const isFixedMode = state.viewMode === 'fixed_gantt';
+    const resolved = isFixedMode
+      ? { rows: buildFixedJornadaRows(state.rows), activeSpecialTitles: [] }
+      : resolveJornadaWithSchedules({
+          rows: state.rows,
+          selectedDateISO: state.selectedDateISO,
+          scheduleGrids: state.scheduleGrids,
+          scheduleMeta: state.scheduleMeta,
+          specialDocs: state.specialDocs,
+          isLeader
+        });
     state.resolvedRows = resolved.rows;
 
     syncFilterOptions(state.resolvedRows);
     syncViewButtons();
-    if (dateTodayBtn) dateTodayBtn.classList.toggle('hidden', isViewingToday());
+    if (dateWrapEl) {
+      dateWrapEl.classList.toggle('hidden', isFixedMode);
+      dateWrapEl.classList.toggle('inline-flex', !isFixedMode);
+    }
+    if (dateTodayBtn) dateTodayBtn.classList.toggle('hidden', isFixedMode || isViewingToday());
     if (editBtn) editBtn.textContent = state.editMode ? 'Fechar Editor' : 'Editar Jornada';
 
     const dateBR = formatISODateBR(state.selectedDateISO);
-    subtitleEl.textContent = state.updatedAt
-      ? `Escala de ${dateBR} integrada • Jornada atualizada por ${state.updatedBy || 'Liderança'} em ${fmtDateTimeBR(state.updatedAt)}`
-      : `Escala de ${dateBR} integrada • Timeline Gantt 24h de Helpdesk, Teleoperadores e Liderança`;
+    if (isFixedMode) {
+      subtitleEl.textContent = state.updatedAt
+        ? `Timeline Gantt Fixo (Base 5x2) • Atualizado por ${state.updatedBy || 'Liderança'} em ${fmtDateTimeBR(state.updatedAt)}`
+        : 'Timeline Gantt Fixo (Base 5x2) • Horários e intervalos padrão de toda a equipe';
+      if (syncBadgeEl) {
+        syncBadgeEl.className = 'px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-400/40 text-indigo-200 text-[10px] font-bold';
+        syncBadgeEl.textContent = '📌 Grade Fixa (Base 5x2 — Horários e Intervalos Padrão)';
+      }
+    } else {
+      subtitleEl.textContent = state.updatedAt
+        ? `Escala de ${dateBR} integrada • Jornada atualizada por ${state.updatedBy || 'Liderança'} em ${fmtDateTimeBR(state.updatedAt)}`
+        : `Escala de ${dateBR} integrada • Timeline Gantt 24h de Helpdesk, Teleoperadores e Liderança`;
+      if (syncBadgeEl) {
+        syncBadgeEl.className = 'px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-bold';
+        syncBadgeEl.textContent = '✓ Sincronizada com Escalas (Helpdesk + Teleoperadores)';
+      }
+    }
 
     const q = norm(state.search);
     const filteredRows = state.resolvedRows.filter(r => {
@@ -576,53 +589,25 @@ export function initJornadaTrabalho({
       .map(r => buildJornadaTimelineItem(r, nowMin))
       .sort((a, b) => a.sortMin - b.sortMin || a.row.name.localeCompare(b.row.name, 'pt-BR'));
 
-    const offCount = items.filter(i => i.isOffToday).length;
-    const schedCount = items.length - offCount;
-    countEl.textContent = `${items.length} colaborador(es) • ${schedCount} escalado(s) • ${offCount} folga/férias`;
-
-    const isGantt = state.viewMode === 'gantt';
-    ganttWrapEl.classList.toggle('hidden', !isGantt);
-    tableWrapEl.classList.toggle('hidden', isGantt);
-
-    if (isGantt) {
-      ganttWrapEl.innerHTML = renderJornadaGanttView({
-        items,
-        nowMin,
-        nowLabel: formatMinToHHMM(nowMin),
-        selectedDateISO: state.selectedDateISO,
-        isTodayView: isViewingToday(),
-        liveFilter: state.liveFilter,
-        hideOff: state.hideOff,
-        activeSpecialTitles: resolved.activeSpecialTitles
-      });
+    if (isFixedMode) {
+      countEl.textContent = `${items.length} colaborador(es) • Base 5x2`;
     } else {
-      const tableItems = state.hideOff ? items.filter(i => !i.isOffToday) : items;
-      tbodyEl.innerHTML = tableItems.length ? tableItems.map(item => {
-        const r = item.row;
-        const badge = getScheduleBadgeInfo(item);
-        return `
-          <tr data-jt-id="${esc(r.id)}" class="jt-row-open ${item.isOffToday ? 'bg-slate-950/45 opacity-75' : ''} hover:bg-slate-800/40 transition cursor-pointer">
-            <td class="py-2.5 px-3">
-              <div class="font-semibold ${item.isOffToday ? 'text-slate-400' : 'text-slate-100'}">${esc(r.name)}</div>
-              ${r.funcao ? `<div class="text-[10px] text-slate-400">${esc(r.funcao)}</div>` : ''}
-            </td>
-            <td class="py-2.5 px-3 text-center">
-              ${badge
-                ? `<span class="inline-block px-2 py-0.5 rounded border text-[10px] ${badge.cls}" title="${esc(badge.long)}">${esc(badge.short)}</span>`
-                : '<span class="text-slate-600">—</span>'}
-            </td>
-            <td class="py-2.5 px-3">
-              <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300">${esc(r.turno || '—')}</span>
-            </td>
-            <td class="py-2.5 px-3 text-center font-mono font-bold ${item.isOffToday ? 'text-slate-500 line-through' : (item.isSpecial ? 'text-amber-300' : 'text-emerald-300')}">${esc(r.entrada || '—')}</td>
-            <td class="py-2.5 px-3 text-center font-mono font-bold ${item.isOffToday ? 'text-slate-500 line-through' : 'text-amber-300'}">${esc(r.saida || '—')}</td>
-            <td class="py-2.5 px-3 text-slate-300">${item.isOffToday ? `<span class="text-[11px] text-slate-400 italic">${esc(badge?.long || 'Folga')}</span>` : esc(r.intervalo || '—')}</td>
-          </tr>
-        `;
-      }).join('') : `
-        <tr><td colspan="6" class="py-6 text-center text-slate-500">Nenhum colaborador encontrado para este filtro.</td></tr>
-      `;
+      const offCount = items.filter(i => i.isOffToday).length;
+      const schedCount = items.length - offCount;
+      countEl.textContent = `${items.length} colaborador(es) • ${schedCount} escalado(s) • ${offCount} folga/férias`;
     }
+
+    ganttWrapEl.innerHTML = renderJornadaGanttView({
+      items,
+      nowMin,
+      nowLabel: formatMinToHHMM(nowMin),
+      selectedDateISO: state.selectedDateISO,
+      isTodayView: isFixedMode ? true : isViewingToday(),
+      liveFilter: state.liveFilter,
+      hideOff: isFixedMode ? false : state.hideOff,
+      activeSpecialTitles: resolved.activeSpecialTitles,
+      fixedMode: isFixedMode
+    });
   }
 
   function render() {
@@ -634,6 +619,9 @@ export function initJornadaTrabalho({
     const viewBtn = e.target.closest('.jt-view-btn');
     if (viewBtn && viewBtn.dataset.jtView !== state.viewMode) {
       state.viewMode = viewBtn.dataset.jtView;
+      if (state.viewMode === 'fixed_gantt' && ['off_schedule', 'scheduled'].includes(state.liveFilter)) {
+        state.liveFilter = 'all';
+      }
       renderMainView();
       return;
     }
@@ -689,7 +677,7 @@ export function initJornadaTrabalho({
   // Atualiza a agulha de horário ao vivo a cada 60s
   if (nowMinOverride === null) {
     clockTimer = setInterval(() => {
-      if (state.viewMode === 'gantt' && isViewingToday()) renderMainView();
+      if (state.viewMode === 'fixed_gantt' || isViewingToday()) renderMainView();
     }, 60000);
   }
 

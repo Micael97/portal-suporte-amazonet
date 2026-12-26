@@ -311,6 +311,73 @@ export function resolveJornadaWithSchedules({
 }
 
 /**
+ * Monta as linhas da grade fixa (Base 5x2 padrão, sem aplicar folgas, férias
+ * ou sobrescritas de Escala Especial), incluindo automaticamente colaboradores
+ * presentes em Helpdesk e Teleoperadores que ainda não estejam na lista fixa.
+ */
+export function buildFixedJornadaRows(rows = []) {
+  const matchedStaffKeys = new Set();
+  const baseRows = rows.map(row => {
+    const preferred = inferPreferredSectors(row.funcao);
+    for (const secKey of preferred) {
+      const p = matchSpecialRowToStaff(row.name, SECTORS[secKey]?.staff || []);
+      if (p) {
+        matchedStaffKeys.add(`${secKey}:${p.id}`);
+        break;
+      }
+    }
+    return {
+      ...row,
+      scheduleMeta: {
+        linkedSector: null,
+        linkedStaffId: null,
+        scheduleCode: '',
+        scheduleBlocked: false,
+        isSpecial: false,
+        offOnSpecial: false,
+        specialTitle: '',
+        specialDescription: '',
+        specialRow: null,
+        specialIsTele: false,
+        fromScheduleOnly: false
+      }
+    };
+  });
+
+  ['helpdesk', 'teleoperadores'].forEach(secKey => {
+    const staffList = SECTORS[secKey]?.staff || [];
+    staffList.forEach(person => {
+      if (matchedStaffKeys.has(`${secKey}:${person.id}`)) return;
+      const baseShift = parseShiftStartEnd(person.turno, 15);
+      baseRows.push({
+        id: `esc_${person.id}`,
+        name: person.name,
+        funcao: secKey === 'helpdesk' ? 'Helpdesk' : 'Ligação',
+        turno: mapShiftKeyToTurnoLabel(person.turno),
+        entrada: baseShift.entrada,
+        saida: baseShift.saida,
+        intervalo: '',
+        scheduleMeta: {
+          linkedSector: secKey,
+          linkedStaffId: person.id,
+          scheduleCode: '',
+          scheduleBlocked: false,
+          isSpecial: false,
+          offOnSpecial: false,
+          specialTitle: '',
+          specialDescription: '',
+          specialRow: null,
+          specialIsTele: false,
+          fromScheduleOnly: true
+        }
+      });
+    });
+  });
+
+  return baseRows;
+}
+
+/**
  * Extrai todos os intervalos/pausas de texto livre, suportando:
  * - "Almoço: 11:00–12:00"
  * - "1º: 09:00–09:10 | 2º: 11:00–11:20 | 3º: 12:50–13:00"
@@ -676,7 +743,8 @@ export function renderJornadaGanttView({
   isTodayView = true,
   liveFilter = 'all',
   hideOff = false,
-  activeSpecialTitles = []
+  activeSpecialTitles = [],
+  fixedMode = false
 }) {
   const workingNow = items.filter(i => i.liveStatus === 'working').length;
   const breakNow = items.filter(i => i.liveStatus === 'break').length;
@@ -690,13 +758,14 @@ export function renderJornadaGanttView({
   } else if (liveFilter !== 'all') {
     visibleItems = items.filter(i => i.liveStatus === liveFilter);
   }
-  if (hideOff && liveFilter !== 'off_schedule') {
+  if (!fixedMode && hideOff && liveFilter !== 'off_schedule') {
     visibleItems = visibleItems.filter(i => !i.isOffToday);
   }
 
   const coverage = computeHourlyCoverage(visibleItems);
   const maxCov = Math.max(1, ...coverage.map(c => c.working));
-  const effectiveNowMin = isTodayView ? nowMin : null;
+  const showLiveNow = fixedMode || isTodayView;
+  const effectiveNowMin = showLiveNow ? nowMin : null;
   const nowHour = effectiveNowMin !== null ? Math.floor(effectiveNowMin / 60) : -1;
 
   // Grade de fundo vertical 24h
@@ -846,7 +915,7 @@ export function renderJornadaGanttView({
   const dateBR = formatISODateBR(selectedDateISO);
 
   return `
-    ${activeSpecialTitles.length ? `
+    ${!fixedMode && activeSpecialTitles.length ? `
       <div class="px-3.5 py-2 bg-amber-950/40 border-b border-amber-500/35 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div class="flex flex-wrap items-center gap-2">
           <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 font-extrabold text-[10px] uppercase">★ Escala Especial Aplicada</span>
@@ -858,7 +927,11 @@ export function renderJornadaGanttView({
     <!-- Faixa Ao Vivo + Escala do Dia + Legenda -->
     <div class="px-3.5 py-2.5 bg-slate-950/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-1.5">
-        ${isTodayView ? `
+        ${fixedMode ? `
+          <span class="px-2 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/50 text-indigo-200 text-[10px] font-mono font-extrabold">
+            📌 FIXO • ${esc(nowLabel)}
+          </span>
+        ` : (isTodayView ? `
           <span class="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/45 text-rose-200 text-[10px] font-mono font-extrabold">
             ● HOJE ${esc(nowLabel)}
           </span>
@@ -866,20 +939,22 @@ export function renderJornadaGanttView({
           <span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[10px] font-mono font-extrabold">
             📅 ${esc(dateBR)}
           </span>
-        `}
+        `)}
         ${filterPill('all', 'Todos', items.length, 'border-sky-500 bg-sky-600/25 text-white')}
-        ${isTodayView ? `
+        ${showLiveNow ? `
           ${filterPill('working', '🟢 Ativos', workingNow, 'border-emerald-500 bg-emerald-600/25 text-emerald-100')}
           ${filterPill('break', '☕ Intervalo', breakNow, 'border-amber-500 bg-amber-600/25 text-amber-100')}
           ${filterPill('off', '⚫ Fora turno', offShiftNow, 'border-slate-600 bg-slate-800 text-slate-100')}
         ` : `
           ${filterPill('scheduled', '🟢 Escalados', scheduledCnt, 'border-emerald-500 bg-emerald-600/25 text-emerald-100')}
         `}
-        ${filterPill('off_schedule', '🏖️ Folga/Férias', offScheduleCnt, 'border-rose-500 bg-rose-600/25 text-rose-100')}
-        <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-800 bg-slate-950/80 text-[11px] text-slate-300 cursor-pointer select-none">
-          <input id="jt-hide-off" type="checkbox" ${hideOff ? 'checked' : ''} class="accent-sky-500" />
-          <span>Ocultar folgas</span>
-        </label>
+        ${!fixedMode ? `
+          ${filterPill('off_schedule', '🏖️ Folga/Férias', offScheduleCnt, 'border-rose-500 bg-rose-600/25 text-rose-100')}
+          <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-800 bg-slate-950/80 text-[11px] text-slate-300 cursor-pointer select-none">
+            <input id="jt-hide-off" type="checkbox" ${hideOff ? 'checked' : ''} class="accent-sky-500" />
+            <span>Ocultar folgas</span>
+          </label>
+        ` : ''}
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5 text-[10px] text-slate-300">
@@ -888,7 +963,9 @@ export function renderJornadaGanttView({
         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-violet-500/80 border border-violet-300/60"></span>Liderança</span>
         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span>Almoço</span>
         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-400"></span>Pausa</span>
-        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm border border-dashed border-rose-400 bg-rose-950/60"></span>Folga/Férias</span>
+        ${fixedMode
+          ? '<span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm border border-dashed border-amber-300 bg-amber-400/30"></span>Opção</span>'
+          : '<span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm border border-dashed border-rose-400 bg-rose-950/60"></span>Folga/Férias</span>'}
       </div>
     </div>
 
@@ -898,7 +975,7 @@ export function renderJornadaGanttView({
         <!-- Cabeçalho 24h -->
         <div class="flex items-stretch bg-slate-950/90 border-b border-slate-800">
           <div class="w-60 lg:w-64 shrink-0 px-3 py-1.5 border-r border-slate-800 text-[10px] font-extrabold uppercase text-slate-400 flex items-center justify-between">
-            <span>Colaborador / Escala</span>
+            <span>${fixedMode ? 'Colaborador / Horário Fixo' : 'Colaborador / Escala'}</span>
             <span>Líq.</span>
           </div>
           <div class="relative flex-1 flex">
@@ -913,8 +990,8 @@ export function renderJornadaGanttView({
         <!-- Rodapé Cobertura por Hora -->
         <div class="flex items-stretch bg-slate-950/95 border-t-2 border-slate-700">
           <div class="w-60 lg:w-64 shrink-0 px-3 py-1.5 border-r border-slate-800 flex flex-col justify-center">
-            <span class="text-[10px] font-extrabold uppercase text-emerald-300">Cobertura / hora (Escalados)</span>
-            <span class="text-[9px] text-slate-500">Exclui folgas/férias • (- em pausa)</span>
+            <span class="text-[10px] font-extrabold uppercase ${fixedMode ? 'text-sky-300' : 'text-emerald-300'}">${fixedMode ? 'Cobertura / hora (Base Fixa)' : 'Cobertura / hora (Escalados)'}</span>
+            <span class="text-[9px] text-slate-500">${fixedMode ? 'Grade fixa 5x2 • (- em pausa)' : 'Exclui folgas/férias • (- em pausa)'}</span>
           </div>
           <div class="relative flex-1 flex">
             ${covCellsHtml}
