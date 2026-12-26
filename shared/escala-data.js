@@ -100,7 +100,8 @@ export const SECTORS = {
     staff: [
       { id: 'ld1', turno: 'M', name: 'Micael Alexander', aliases: ['Micael'], gender: 'M' },
       { id: 'ld2', turno: 'N', name: 'Leonardo Sarmento', aliases: ['Leonardo'], gender: 'M' },
-      { id: 'ld3', turno: 'Comercial', name: 'Lucas Gabriel Vieira Batista', aliases: ['Lucas Gabriel', 'Lucas Batista', 'Lucas Gabriel Vieira Batisa'], gender: 'M' }
+      { id: 'ld3', turno: 'Comercial', name: 'Lucas Gabriel Vieira Batista', aliases: ['Lucas Gabriel', 'Lucas Batista', 'Lucas Gabriel Vieira Batisa'], gender: 'M' },
+      { id: 'ld4', turno: 'Comercial', name: 'Wilkem Duarte', aliases: ['Wilkem', 'Wilken', 'Wilken Duarte', 'Will'], gender: 'M', fixedOffDays: [0, 6] }
     ]
   }
 };
@@ -347,3 +348,36 @@ export function evaluateFemaleSundayViolations(sectorCfg, monthCfg, activeGrid, 
 
   return { violations, violatedCells, violatedStaff };
 }
+
+/**
+ * Preenche automaticamente escalas de colaboradores com folga fixa semanal
+ * (ex.: fixedOffDays: [0, 6] => Sábado e Domingo = 'F', Seg–Sex = 'E')
+ * nos dias ainda não preenchidos explicitamente no Firestore.
+ * Qualquer alteração manual salva no banco (ex.: FER, FE, HE) é preservada.
+ */
+export function applyFixedStaffDefaults(grid, sectorKey, monthCfg) {
+  const sectorCfg = SECTORS[sectorKey];
+  if (!sectorCfg || !monthCfg) return grid || {};
+  const fixedStaff = (sectorCfg.staff || []).filter(p => Array.isArray(p.fixedOffDays) && p.fixedOffDays.length);
+  if (!fixedStaff.length) return grid || {};
+
+  const out = {};
+  Object.entries(grid || {}).forEach(([k, v]) => {
+    out[k] = v && typeof v === 'object' ? { ...v } : {};
+  });
+
+  const days = buildMonthDays(monthCfg);
+  fixedStaff.forEach(person => {
+    const offSet = new Set(person.fixedOffDays);
+    const existing = out[person.id] || {};
+    const merged = { ...existing };
+    days.forEach(d => {
+      if (!merged[d.key]) {
+        merged[d.key] = offSet.has(d.dowIdx) ? 'F' : 'E';
+      }
+    });
+    out[person.id] = merged;
+  });
+  return out;
+}
+

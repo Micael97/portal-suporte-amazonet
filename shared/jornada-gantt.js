@@ -78,7 +78,7 @@ function inferPreferredSectors(funcao) {
   const f = norm(funcao);
   if (f.includes('helpdesk')) return ['helpdesk'];
   if (f.includes('ligac') || f.includes('tele')) return ['teleoperadores'];
-  if (f.includes('lider')) return ['lideranca'];
+  if (f.includes('lider') || f.includes('superv')) return ['lideranca'];
   return ['helpdesk', 'teleoperadores', 'lideranca'];
 }
 

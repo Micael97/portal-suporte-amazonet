@@ -26,7 +26,7 @@ const DEFAULT_JORNADA = [
 
 import { esc, norm, fmtDateTimeBR } from "./shared/utils.js";
 import { logLeaderAction } from "./shared/audit-log.js";
-import { DEFAULT_SCHEDULES } from "./shared/escala-data.js";
+import { DEFAULT_SCHEDULES, buildMonthCfg, applyFixedStaffDefaults } from "./shared/escala-data.js";
 import { formatISODateBR } from "./shared/escala-slim-ui.js";
 import {
   LINKED_SCHEDULE_SECTORS,
@@ -142,8 +142,9 @@ export function initJornadaTrabalho({
     stopScheduleSubscriptions();
     subscribedMonthKey = monthKey;
 
+    const monthCfg = buildMonthCfg(monthKey, true);
     LINKED_SCHEDULE_SECTORS.forEach(secKey => {
-      const defGrid = DEFAULT_SCHEDULES[`${monthKey}_${secKey}`] || {};
+      const defGrid = applyFixedStaffDefaults(DEFAULT_SCHEDULES[`${monthKey}_${secKey}`] || {}, secKey, monthCfg);
       state.scheduleGrids[secKey] = JSON.parse(JSON.stringify(defGrid));
       state.scheduleMeta[secKey] = { maintenanceMode: false };
 
@@ -154,7 +155,8 @@ export function initJornadaTrabalho({
           const d = snap.data() || {};
           const official = d.grid && typeof d.grid === 'object' ? d.grid : defGrid;
           const hasDraft = Boolean(isLeader && d.hasPendingDraft && d.draftGrid && typeof d.draftGrid === 'object');
-          state.scheduleGrids[secKey] = JSON.parse(JSON.stringify(hasDraft ? d.draftGrid : official));
+          const merged = applyFixedStaffDefaults(hasDraft ? d.draftGrid : official, secKey, monthCfg);
+          state.scheduleGrids[secKey] = JSON.parse(JSON.stringify(merged));
           state.scheduleMeta[secKey] = { maintenanceMode: Boolean(d.maintenanceMode) };
         } else {
           state.scheduleGrids[secKey] = JSON.parse(JSON.stringify(defGrid));

@@ -31,7 +31,8 @@ import {
   getWeekRanges,
   gridUsesExplicitE,
   gridHasAnyData,
-  evaluateFemaleSundayViolations
+  evaluateFemaleSundayViolations,
+  applyFixedStaffDefaults
 } from './shared/escala-data.js';
 import {
   ensureXLSX,
@@ -1587,9 +1588,10 @@ export function initEscalaHelpdesk({
       state.focusedCell = null;
       state.hoveredCell = null;
 
+      const monthCfgGen = getCurrentMonthCfg();
       GENERAL_OFF_SECTORS.forEach(secKey => {
         const key = `${state.monthKey}_${secKey}`;
-        state.generalGrids[secKey] = cloneObj(DEFAULT_SCHEDULES[key] || {});
+        state.generalGrids[secKey] = applyFixedStaffDefaults(cloneObj(DEFAULT_SCHEDULES[key] || {}), secKey, monthCfgGen);
         state.generalMeta[secKey] = { isDraft: false };
       });
       render();
@@ -1599,15 +1601,17 @@ export function initEscalaHelpdesk({
         const key = `${state.monthKey}_${secKey}`;
         try {
           const unsub = onSnapshot(getDocRef(key), (snap) => {
+            const mCfg = getCurrentMonthCfg();
             if (snap.exists()) {
               const data = snap.data() || {};
               const useDraft = canManageSector(secKey) && Boolean(data.draftGrid);
-              state.generalGrids[secKey] = useDraft
+              const raw = useDraft
                 ? cloneObj(data.draftGrid)
                 : (data.grid ? cloneObj(data.grid) : cloneObj(DEFAULT_SCHEDULES[key] || {}));
+              state.generalGrids[secKey] = applyFixedStaffDefaults(raw, secKey, mCfg);
               state.generalMeta[secKey] = { isDraft: useDraft };
             } else {
-              state.generalGrids[secKey] = cloneObj(DEFAULT_SCHEDULES[key] || {});
+              state.generalGrids[secKey] = applyFixedStaffDefaults(cloneObj(DEFAULT_SCHEDULES[key] || {}), secKey, mCfg);
               state.generalMeta[secKey] = { isDraft: false };
             }
             if (isGeneralOffMode()) render();
@@ -1623,8 +1627,9 @@ export function initEscalaHelpdesk({
     }
 
     const docKey = getDocKey();
+    const curMonthCfg = getCurrentMonthCfg();
     state.docExists = false;
-    state.officialGrid = cloneObj(DEFAULT_SCHEDULES[docKey] || {});
+    state.officialGrid = applyFixedStaffDefaults(cloneObj(DEFAULT_SCHEDULES[docKey] || {}), state.sector, curMonthCfg);
     state.draftGrid = null;
     state.neighborGrids = { prev: {}, next: {} };
     state.hasPendingDraft = false;
@@ -1645,11 +1650,13 @@ export function initEscalaHelpdesk({
     if (!db) return;
     try {
       unsubSnapshot = onSnapshot(getDocRef(docKey), (snap) => {
+        const mCfg = getCurrentMonthCfg();
         if (snap.exists()) {
           const data = snap.data() || {};
           state.docExists = true;
-          state.officialGrid = data.grid ? cloneObj(data.grid) : cloneObj(DEFAULT_SCHEDULES[docKey] || {});
-          state.draftGrid = data.draftGrid ? cloneObj(data.draftGrid) : null;
+          const rawOff = data.grid ? cloneObj(data.grid) : cloneObj(DEFAULT_SCHEDULES[docKey] || {});
+          state.officialGrid = applyFixedStaffDefaults(rawOff, state.sector, mCfg);
+          state.draftGrid = data.draftGrid ? applyFixedStaffDefaults(cloneObj(data.draftGrid), state.sector, mCfg) : null;
           state.hasPendingDraft = Boolean(data.hasPendingDraft || data.draftGrid);
           state.editSession = data.editSession || null;
           state.observers = data.observers || {};
@@ -1661,7 +1668,7 @@ export function initEscalaHelpdesk({
           state.maintenanceAt = String(data.maintenanceAt || '');
         } else {
           state.docExists = false;
-          state.officialGrid = cloneObj(DEFAULT_SCHEDULES[docKey] || {});
+          state.officialGrid = applyFixedStaffDefaults(cloneObj(DEFAULT_SCHEDULES[docKey] || {}), state.sector, mCfg);
           state.draftGrid = null;
           state.hasPendingDraft = false;
           state.editSession = null;
