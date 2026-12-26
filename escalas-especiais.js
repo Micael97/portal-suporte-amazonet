@@ -1254,7 +1254,7 @@ export function initEscalasEspeciais({
               ${esc(roleLabel)}
             </span>
           </div>
-          <span class="px-2 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold">HE</span>
+          <span class="px-2 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold">Escalado</span>
         </div>
 
         <div>

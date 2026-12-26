@@ -2395,7 +2395,7 @@ export function initEscalaHelpdesk({
       if (selectedSpecial) {
         drawerToggleBtn.textContent = state.drawerOpen
           ? `▴ Ocultar Escala Especial (${lblDay})`
-          : `▾ Mostrar Escala Especial (${lblDay} • ${selectedSpecial.rows.length} HE)`;
+          : `▾ Mostrar Escala Especial (${lblDay} • ${selectedSpecial.rows.length} esc.)`;
         drawerToggleBtn.className = state.drawerOpen
           ? 'px-3 py-1 rounded-lg border border-amber-400/70 bg-amber-600/25 text-amber-100 text-xs font-bold transition inline-flex items-center gap-1.5'
           : 'px-3 py-1 rounded-lg border border-amber-500/50 bg-amber-950/40 hover:bg-amber-900/50 text-amber-200 text-xs font-bold transition inline-flex items-center gap-1.5';
@@ -2444,7 +2444,7 @@ export function initEscalaHelpdesk({
           <span class="font-extrabold text-amber-300">★ ${esc(dObj.d)}/${esc(dObj.m)} (${esc(dObj.dow)}):</span>
           <span class="text-amber-100 font-semibold">Escala Especial</span>
           <span class="text-slate-600">•</span>
-          <span class="text-slate-200">Escalados <strong class="text-amber-300">${selectedSpecial.rows.length} HE</strong></span>
+          <span class="text-slate-200">Escalados <strong class="text-amber-300">${selectedSpecial.rows.length}</strong></span>
           <span class="text-slate-600">•</span>
           <span class="text-slate-300">Ausentes: <strong class="text-rose-300">${selectedSpecialOffCnt}</strong></span>
         `;
@@ -2517,7 +2517,7 @@ export function initEscalaHelpdesk({
       if (!blockedOp) {
         visibleDays.forEach(d => {
           const spRow = (!editableNow && specialByDay[d.key]) ? specialByDay[d.key].byStaffId[person.id] : null;
-          const effCode = spRow ? 'HE' : pSched[d.key];
+          const effCode = pSched[d.key] || (spRow ? 'E' : '');
           if (counts[effCode] !== undefined) counts[effCode]++;
         });
       }
@@ -2529,7 +2529,7 @@ export function initEscalaHelpdesk({
       const matchShift = !state.shiftFilter || person.turno.includes(state.shiftFilter);
       const matchCode = blockedOp || !state.codeFilter || visibleDays.some(d => {
         const spRow = (!editableNow && specialByDay[d.key]) ? specialByDay[d.key].byStaffId[person.id] : null;
-        const effCode = spRow ? 'HE' : pSched[d.key];
+        const effCode = pSched[d.key] || (spRow ? 'E' : '');
         return effCode === state.codeFilter;
       });
       const isVisible = matchSearch && matchShift && matchCode;
@@ -2557,13 +2557,16 @@ export function initEscalaHelpdesk({
         const rawCode = blockedOp ? '' : (pSched[d.key] || '');
         const spDay = specialByDay[d.key];
         const spRow = (!blockedOp && !editableNow && spDay) ? spDay.byStaffId[person.id] : null;
-        const effectiveCode = spRow ? 'HE' : rawCode;
+        const effectiveCode = rawCode || (spRow ? 'E' : '');
+        const isSpecialGold = Boolean(!blockedOp && !editableNow && spDay && (effectiveCode === 'E' || effectiveCode === 'HE'));
         const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
         const isToday = todayKeyInMonth === d.key;
         const violationMsg = violatedCells[`${person.id}_${d.key}`];
         const cls = violationMsg
           ? 'bg-rose-600/35 text-rose-100 font-extrabold'
-          : getCellBadgeClasses(effectiveCode, state.softE && !editableNow);
+          : (isSpecialGold
+            ? 'bg-amber-500/30 text-amber-200 font-extrabold'
+            : getCellBadgeClasses(effectiveCode, state.softE && !editableNow));
         const isFocused = editableNow && state.focusedCell && state.focusedCell.staffId === person.id && state.focusedCell.dayKey === d.key;
         const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
         const sel = isFocused
@@ -2578,8 +2581,10 @@ export function initEscalaHelpdesk({
           ? '·'
           : (isCompactMonth && effectiveCode === 'FER' ? 'FR' : effectiveCode);
         const spTip = spRow
-          ? `★ ESCALA ESPECIAL (${d.d}/${d.m}) — ${person.name}: Ent ${spRow.entradaFmt} • Int ${spRow.intervaloFmt} • Sai ${spRow.saidaFmt}`
-          : '';
+          ? `★ ESCALA ESPECIAL (${d.d}/${d.m}) — ${person.name} (${effectiveCode}): Ent ${spRow.entradaFmt} • Int ${spRow.intervaloFmt} • Sai ${spRow.saidaFmt}`
+          : (isSpecialGold
+            ? `★ Dia de Escala Especial (${d.d}/${d.m}) — ${person.name}: ${CODE_LABELS[effectiveCode] || effectiveCode}`
+            : '');
         const titleTxt = blockedOp
           ? 'Em produção / manutenção'
           : (violationMsg || spTip || `${person.name} • ${d.d}/${d.m}: ${CODE_LABELS[rawCode] || rawCode || 'Vazio'}`);
@@ -2605,11 +2610,14 @@ export function initEscalaHelpdesk({
                 const rawCode = blockedOp ? '' : (pSched[d.key] || '');
                 const spDay = specialByDay[d.key];
                 const spRow = (!blockedOp && !editableNow && spDay) ? spDay.byStaffId[person.id] : null;
-                const effectiveCode = spRow ? 'HE' : rawCode;
+                const effectiveCode = rawCode || (spRow ? 'E' : '');
+                const isSpecialGold = Boolean(!blockedOp && !editableNow && spDay && (effectiveCode === 'E' || effectiveCode === 'HE'));
                 const violationMsg = violatedCells[`${person.id}_${d.key}`];
                 const cls = violationMsg
                   ? 'bg-rose-600/35 text-rose-100 font-extrabold'
-                  : (effectiveCode ? getCellBadgeClasses(effectiveCode, state.softE && !editableNow) : 'bg-slate-900 text-slate-400');
+                  : (isSpecialGold
+                    ? 'bg-amber-500/30 text-amber-200 font-extrabold'
+                    : (effectiveCode ? getCellBadgeClasses(effectiveCode, state.softE && !editableNow) : 'bg-slate-900 text-slate-400'));
                 const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
                 const sel = violationMsg
                   ? 'ring-2 ring-rose-400'
@@ -2660,7 +2668,7 @@ export function initEscalaHelpdesk({
                 ? (spDay ? 'bg-amber-500 text-slate-950' : 'bg-sky-600 text-white')
                 : `${tone} hover:bg-slate-800`
             }"
-            title="${spDay ? `★ Escala Especial (${d.d}/${d.m}): ${covCount} escalados (HE)` : `Dia ${d.d}/${d.m}: ${dStats.working}/${dStats.total} escalados (${dStats.off} ausentes)`} — Clique para atualizar o card de plantão">
+            title="${spDay ? `★ Escala Especial (${d.d}/${d.m}): ${covCount} escalados` : `Dia ${d.d}/${d.m}: ${dStats.working}/${dStats.total} escalados (${dStats.off} ausentes)`} — Clique para atualizar o card de plantão">
             ${covCount}
           </button>
         </td>`;
@@ -2697,7 +2705,7 @@ export function initEscalaHelpdesk({
     if (blockedOp) {
       container.querySelector('#esc-day-stats').textContent = 'Em Produção';
     } else if (selectedSpecial) {
-      container.querySelector('#esc-day-stats').textContent = `${selectedSpecial.rows.length} HE Especial • ${selectedSpecialOffCnt} Ausentes`;
+      container.querySelector('#esc-day-stats').textContent = `${selectedSpecial.rows.length} Especial • ${selectedSpecialOffCnt} Ausentes`;
     } else {
       container.querySelector('#esc-day-stats').textContent = selectedDayStats.empty > 0
         ? `${selectedDayStats.working} Escalados • ${selectedDayStats.off} Ausentes • ${selectedDayStats.empty} Vazios`
@@ -2756,7 +2764,7 @@ export function initEscalaHelpdesk({
       modalBodyEl.innerHTML = `
         <div class="sm:col-span-2 rounded-lg border border-amber-500/45 bg-amber-950/20 p-3 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="font-bold text-amber-300">Escalados na Escala Especial — HE (${spDay.rows.length})</p>
+            <p class="font-bold text-amber-300">Escalados na Escala Especial (${spDay.rows.length})</p>
             <button type="button" class="esc-open-special-tab-btn px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-[11px] font-bold text-white transition">
               🖨️ Abrir Escala Especial (PDF)
             </button>
@@ -2773,13 +2781,20 @@ export function initEscalaHelpdesk({
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-800/70">
-                ${spDay.rows.map(r => `
+                ${spDay.rows.map(r => {
+                  const rawCode = (r.staffId && activeGrid[r.staffId]) ? (activeGrid[r.staffId][dayKey] || '') : '';
+                  const realCode = rawCode === 'HE' ? 'HE' : 'E';
+                  return `
                   <tr>
-                    <td class="py-1 px-2 font-semibold text-slate-100">${esc(r.displayName)}</td>
+                    <td class="py-1 px-2 font-semibold text-slate-100">
+                      <span>${esc(r.displayName)}</span>
+                      <span class="ml-1.5 inline-flex items-center px-1 py-px rounded bg-amber-500/25 border border-amber-400/45 text-amber-200 text-[9px] font-extrabold align-middle">${realCode}</span>
+                    </td>
                     <td class="py-1 px-2 text-center font-mono font-bold text-emerald-300">${esc(r.entradaFmt)}</td>
                     <td class="py-1 px-2 text-center font-mono text-sky-200/90">${esc(r.intervaloFmt)}</td>
                     <td class="py-1 px-2 text-center font-mono font-bold text-amber-300">${esc(r.saidaFmt)}</td>
-                  </tr>`).join('')}
+                  </tr>`;
+                }).join('')}
               </tbody>
             </table>
           </div>
@@ -2871,13 +2886,12 @@ export function initEscalaHelpdesk({
     days.forEach(d => {
       const spDay = specialByDay[d.key];
       const spRow = spDay ? spDay.byStaffId[person.id] : null;
+      const rawCode = pSched[d.key] || '';
+      const effCode = rawCode || (spRow ? 'E' : '');
       if (spRow) {
-        staffSpecialEntries.push({ day: d, special: spDay, row: spRow });
-        byCode.HE.push(`${d.d}/${d.m}`);
-        return;
+        staffSpecialEntries.push({ day: d, special: spDay, row: spRow, dayCode: effCode });
       }
-      const c = pSched[d.key];
-      if (byCode[c]) byCode[c].push(`${d.d}/${d.m}`);
+      if (byCode[effCode]) byCode[effCode].push(`${d.d}/${d.m}`);
     });
 
     // Prioriza no topo o dia especial atualmente selecionado, se houver
@@ -2901,8 +2915,9 @@ export function initEscalaHelpdesk({
 
     const specialCardsHtml = staffSpecialEntries.length ? `
       <div class="sm:col-span-2 space-y-2">
-        ${staffSpecialEntries.map(({ day, special, row }) => {
+        ${staffSpecialEntries.map(({ day, special, row, dayCode }) => {
           const isTele = Boolean(special.isTele);
+          const badgeLbl = dayCode === 'HE' ? 'HE' : (dayCode || 'E');
           return `
             <div class="rounded-xl border border-amber-500/55 bg-slate-950/90 p-3 space-y-2.5 shadow-md" style="background-image: linear-gradient(180deg, rgba(245,158,11,0.11) 0%, rgba(15,23,42,0) 60%);">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -2912,7 +2927,7 @@ export function initEscalaHelpdesk({
                   </span>
                   <span class="text-[11px] font-bold text-white truncate">${esc(special.title)}</span>
                 </div>
-                <span class="px-2 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold shrink-0">HE</span>
+                <span class="px-2 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold shrink-0">${esc(badgeLbl)}</span>
               </div>
               <div class="grid ${isTele ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-3'} gap-2">
                 <div class="rounded-lg border border-emerald-500/30 bg-emerald-950/25 px-2.5 py-2 text-center">
@@ -3246,7 +3261,7 @@ export function initEscalaHelpdesk({
               <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 font-extrabold text-[10px] uppercase">
                 ★ Horário do Dia Especial • ${esc(dObj.d)}/${esc(dObj.m)} (${esc(dObj.dow)})
               </span>
-              <span class="px-2 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold">HE</span>
+              <span class="px-2 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold">Escalado</span>
             </div>
             <div>
               <p class="text-[11px] font-bold text-slate-400 uppercase">${esc(spDay.title)}</p>

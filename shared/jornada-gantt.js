@@ -170,10 +170,11 @@ export function resolveJornadaWithSchedules({
     if (spDay) activeSpecialTitles.add(spDay.title);
 
     if (spRow) {
+      const specialCode = rawCode === 'HE' ? 'HE' : (rawCode && !isOffCode(rawCode) ? rawCode : 'E');
       return {
         linkedSector: secKey,
         linkedStaffId: person.id,
-        scheduleCode: 'HE',
+        scheduleCode: specialCode,
         scheduleBlocked: false,
         isSpecial: true,
         offOnSpecial: false,
@@ -567,9 +568,10 @@ export function getFuncaoPalette(funcao) {
 export function getScheduleBadgeInfo(item) {
   const code = item.scheduleCode;
   if (item.isSpecial) {
+    const isRealHE = code === 'HE';
     return {
-      short: '★HE',
-      long: 'Escala Especial (HE)',
+      short: isRealHE ? '★HE' : '★E',
+      long: isRealHE ? 'Escala Especial (HE)' : 'Escala Especial (E)',
       cls: 'bg-amber-500/25 border-amber-400/60 text-amber-200 font-extrabold',
       offBarCls: ''
     };
@@ -630,9 +632,10 @@ function getStatusMeta(item, isTodayView) {
     };
   }
   if (!isTodayView) {
+    const spLbl = item.scheduleCode === 'HE' ? 'Escalado em Dia Especial (HE)' : 'Escalado em Dia Especial (E)';
     return {
       dotCls: item.isSpecial ? 'bg-amber-400' : 'bg-emerald-400',
-      label: item.isSpecial ? 'Escalado em Dia Especial (HE)' : 'Escalado neste dia',
+      label: item.isSpecial ? spLbl : 'Escalado neste dia',
       pillCls: item.isSpecial
         ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
         : 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'

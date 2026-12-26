@@ -976,9 +976,12 @@ export function renderSpecialScheduleTopCard({
 
   const rowsHtml = specialEntry.rows.map((r, rowIdx) => {
     const hasViol = r.staffId && (violatedStaff[r.staffId] || []).length > 0;
+    const rawCode = r.staffId ? String((grid?.[r.staffId] || {})[dayObj.key] || '').trim().toUpperCase() : '';
+    const effCode = rawCode === 'HE' ? 'HE' : 'E';
+    const codeBadge = `<span class="ml-1.5 px-1 py-0.2 rounded bg-amber-500/25 border border-amber-400/55 text-amber-200 text-[9px] font-extrabold align-middle">${esc(effCode)}</span>`;
     const nameEl = r.staffId
-      ? `<button type="button" data-staffid="${esc(r.staffId)}" class="esc-staff-cell text-left font-bold hover:text-sky-300 transition ${hasViol ? 'esc-name-violated' : 'text-slate-100'}" title="Clique para ver o horário do dia especial — ${esc(r.fullName)}">${esc(r.displayName)}</button>`
-      : `<button type="button" data-sp-daykey="${esc(dayObj.key)}" data-sp-idx="${rowIdx}" class="esc-special-unmatched-btn text-left font-bold text-slate-100 hover:text-amber-200 transition" title="Clique para ver o horário do dia especial — ${esc(r.fullName)}">${esc(r.displayName)}</button>`;
+      ? `<button type="button" data-staffid="${esc(r.staffId)}" class="esc-staff-cell text-left font-bold hover:text-sky-300 transition ${hasViol ? 'esc-name-violated' : 'text-slate-100'}" title="Clique para ver o horário do dia especial — ${esc(r.fullName)}">${esc(r.displayName)}</button>${codeBadge}`
+      : `<button type="button" data-sp-daykey="${esc(dayObj.key)}" data-sp-idx="${rowIdx}" class="esc-special-unmatched-btn text-left font-bold text-slate-100 hover:text-amber-200 transition" title="Clique para ver o horário do dia especial — ${esc(r.fullName)}">${esc(r.displayName)}</button>${codeBadge}`;
 
     return `
       <tr class="hover:bg-slate-800/40 transition">
@@ -1005,7 +1008,7 @@ export function renderSpecialScheduleTopCard({
           </span>
           ${hiddenTag}
           <span class="text-[11px] text-slate-300">
-            <strong class="text-amber-300">${specialEntry.rows.length}</strong> escalados (HE) •
+            <strong class="text-amber-300">${specialEntry.rows.length}</strong> escalados •
             <strong class="text-rose-300">${offPeople.length}</strong> folga/férias
           </span>
         </div>
