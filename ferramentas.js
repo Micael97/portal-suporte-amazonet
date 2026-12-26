@@ -35,10 +35,6 @@ export function initFerramentas(container) {
     <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
       <div class="flex items-center justify-between gap-2 px-3 sm:px-4 border-b border-slate-800 bg-slate-950/60">
         <div id="tools-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar min-w-0"></div>
-        <a id="tool-open-external" href="./${esc(TOOLS[0].file)}" target="_blank" rel="noopener noreferrer"
-          class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 my-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700/80 text-[11px] font-semibold text-slate-200 transition">
-          Tela Cheia ↗
-        </a>
       </div>
 
       <div class="px-4 py-1.5 bg-slate-900/90 border-b border-slate-800/80 flex items-center justify-between gap-2 text-[11px] text-slate-400">
@@ -64,7 +60,6 @@ export function initFerramentas(container) {
   const descEl = container.querySelector('#tool-desc');
   const fileTagEl = container.querySelector('#tool-file-tag');
   const iframeEl = container.querySelector('#tool-iframe');
-  const extLinkEl = container.querySelector('#tool-open-external');
 
   function selectTool(id) {
     const tool = TOOLS.find(t => t.id === id) || TOOLS[0];
@@ -86,7 +81,6 @@ export function initFerramentas(container) {
 
     if (descEl) descEl.textContent = tool.desc;
     if (fileTagEl) fileTagEl.textContent = tool.file;
-    extLinkEl.href = `./${tool.file}`;
 
     if (loadedToolId !== tool.id) {
       loadedToolId = tool.id;

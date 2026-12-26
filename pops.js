@@ -143,9 +143,9 @@ export function initPops(arg) {
           <div id="pops-areas" class="flex items-center gap-0.5 sm:border-l sm:border-slate-800 sm:pl-2 overflow-x-auto overflow-y-hidden max-w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"></div>
         </div>
 
-        <!-- Busca slim + Abrir em Tela Cheia -->
+        <!-- Busca slim -->
         <div id="pops-tools-right" class="flex items-center gap-2 w-full sm:w-auto">
-          <div class="relative flex items-center flex-1 sm:w-52">
+          <div class="relative flex items-center flex-1 sm:w-56">
             <svg class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -155,12 +155,6 @@ export function initPops(arg) {
             <button id="pops-clear-search" type="button" title="Limpar busca"
               class="hidden absolute right-2 text-slate-400 hover:text-white text-xs font-bold">✕</button>
           </div>
-
-          <a id="pop-open-external" href="./${esc(MANUALS[0].file)}" target="_blank" rel="noopener noreferrer"
-            class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition shrink-0 whitespace-nowrap"
-            title="Abrir manual em nova guia">
-            Tela Cheia ↗
-          </a>
         </div>
       </div>
 
@@ -246,7 +240,6 @@ export function initPops(arg) {
   const descEl = container.querySelector('#pop-desc');
   const searchEl = container.querySelector('#pops-search');
   const clearSearchEl = container.querySelector('#pops-clear-search');
-  const extLinkEl = container.querySelector('#pop-open-external');
   const emptyEl = container.querySelector('#pops-empty');
   const resetBtnEl = container.querySelector('#pops-reset-btn');
   const frameWrapEl = container.querySelector('#pop-frame-wrap');
@@ -303,7 +296,6 @@ export function initPops(arg) {
     if (!filtered.length) {
       tabsEl.innerHTML = '<span class="py-2.5 px-2 text-xs text-slate-500">Nenhum manual correspondente</span>';
       ctxBarEl.classList.add('hidden');
-      extLinkEl.classList.add('hidden');
       frameWrapEl.classList.add('hidden');
       emptyEl.classList.remove('hidden');
       return;
@@ -312,7 +304,6 @@ export function initPops(arg) {
     emptyEl.classList.add('hidden');
     ctxBarEl.classList.remove('hidden');
     frameWrapEl.classList.remove('hidden');
-    extLinkEl.classList.remove('hidden');
 
     const current = filtered.find(m => m.id === activeManualId) || filtered[0];
     activeManualId = current.id;
@@ -338,7 +329,6 @@ export function initPops(arg) {
     ctxAreaEl.textContent = current.areaLabel;
     descEl.textContent = current.desc;
     descEl.title = current.desc;
-    extLinkEl.href = `./${current.file}`;
 
     if (loadedFile !== current.file) {
       loadedFile = current.file;
