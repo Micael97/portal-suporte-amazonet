@@ -856,6 +856,22 @@ export function formatISODateBR(isoDate) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 
+export function getTodayLocalISO(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function isPastSpecialSchedule(sched, todayISO = getTodayLocalISO()) {
+  const iso = resolveSpecialScheduleDate(sched);
+  return Boolean(iso && iso < todayISO);
+}
+
+export function getEyeOffIconSvg(sizeClass = 'w-3.5 h-3.5') {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="inline-block ${sizeClass} align-[-2px] shrink-0" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>`;
+}
+
 function significantTokens(name) {
   return norm(name)
     .split(/[^a-z0-9]+/)
@@ -1033,7 +1049,7 @@ export function renderSpecialScheduleTopCard({
 
   const isTele = Boolean(specialEntry.isTele);
   const hiddenTag = !specialEntry.active && isLeader
-    ? '<span class="px-1.5 py-0.5 rounded bg-slate-800 border border-amber-500/40 text-amber-200 text-[10px] font-bold">🙈 Oculta p/ agentes</span>'
+    ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800 border border-amber-500/40 text-amber-200 text-[10px] font-bold">${getEyeOffIconSvg('w-3 h-3')}<span>Oculta p/ agentes</span></span>`
     : '';
 
   const rowsHtml = specialEntry.rows.map((r, rowIdx) => {
