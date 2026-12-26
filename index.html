@@ -774,7 +774,7 @@
       if (tasks.length) {
         await Promise.race([
           Promise.allSettled(tasks),
-          new Promise(resolve => setTimeout(resolve, 1500))
+          new Promise(resolve => { setTimeout(resolve, 1500); })
         ]);
       }
     }
@@ -816,12 +816,16 @@
     }
 
     async function loadModule(fileName, container, initFnName, stopFnName, params, expectedSessionId = authSessionId, loadKey = '', onRetry = null) {
+      let mod = null;
       try {
-        const mod = await import(`./${fileName}`);
+        mod = await import(`./${fileName}`);
         if (expectedSessionId !== authSessionId) return;
         if (stopFnName && typeof mod[stopFnName] === 'function') cleanups.push(mod[stopFnName]);
         mod[initFnName](params);
       } catch (err) {
+        if (stopFnName && mod && typeof mod[stopFnName] === 'function') {
+          try { mod[stopFnName](); } catch (_) {}
+        }
         if (expectedSessionId !== authSessionId) return;
         if (loadKey) loadedKeys.delete(loadKey);
         console.error(`Falha em ${fileName}:`, err);

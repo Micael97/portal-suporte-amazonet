@@ -1588,7 +1588,7 @@ export function initEscalaHelpdesk({
       state.focusedCell = null;
       state.hoveredCell = null;
 
-      const monthCfgGen = getCurrentMonthCfg();
+      const monthCfgGen = getMonthCfg();
       GENERAL_OFF_SECTORS.forEach(secKey => {
         const key = `${state.monthKey}_${secKey}`;
         state.generalGrids[secKey] = applyFixedStaffDefaults(cloneObj(DEFAULT_SCHEDULES[key] || {}), secKey, monthCfgGen);
@@ -1601,7 +1601,7 @@ export function initEscalaHelpdesk({
         const key = `${state.monthKey}_${secKey}`;
         try {
           const unsub = onSnapshot(getDocRef(key), (snap) => {
-            const mCfg = getCurrentMonthCfg();
+            const mCfg = getMonthCfg();
             if (snap.exists()) {
               const data = snap.data() || {};
               const useDraft = canManageSector(secKey) && Boolean(data.draftGrid);
@@ -1627,7 +1627,7 @@ export function initEscalaHelpdesk({
     }
 
     const docKey = getDocKey();
-    const curMonthCfg = getCurrentMonthCfg();
+    const curMonthCfg = getMonthCfg();
     state.docExists = false;
     state.officialGrid = applyFixedStaffDefaults(cloneObj(DEFAULT_SCHEDULES[docKey] || {}), state.sector, curMonthCfg);
     state.draftGrid = null;
@@ -1650,7 +1650,7 @@ export function initEscalaHelpdesk({
     if (!db) return;
     try {
       unsubSnapshot = onSnapshot(getDocRef(docKey), (snap) => {
-        const mCfg = getCurrentMonthCfg();
+        const mCfg = getMonthCfg();
         if (snap.exists()) {
           const data = snap.data() || {};
           state.docExists = true;
@@ -2207,6 +2207,7 @@ export function initEscalaHelpdesk({
   }
 
   function render() {
+    if (!container.isConnected || !tableEl?.isConnected) return;
     renderFutureMonthBar();
     renderOperatorProductionState();
     renderAgentNotice();

@@ -890,66 +890,6 @@ OLT-AMAZONET-STM(gpon-onu-mng)# exit`,
       return handleTerminalInput(cmdText, explicitCmdObj);
     }
 
-    function openProcessInNewBrowserTab(cmdObj) {
-      const fullSession =
-`login as: stt
-stt@OLT-AMAZONET's password: [senha oculta @@amz2302]
-
-Welcome to ZXAN OLT-AMAZONET-STM (Santarém/PA)
-------------------------------------------------------------
-${cmdObj.output.startsWith('OLT-AMAZONET') ? cmdObj.output : cmdObj.cmd.split('\n').map(l => 'OLT-AMAZONET-STM# ' + l).join('\n') + '\n\n' + cmdObj.output}
-------------------------------------------------------------`;
-
-      const popupHtml = `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <title>${esc(cmdObj.fullTitle)} — Passo a Passo PuTTY</title>
-  <script src="https://cdn.tailwindcss.com"><\/script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
-  <style>body { font-family: 'Inter', sans-serif; background: #02040a; color: #e2e8f0; } pre { font-family: 'JetBrains Mono', monospace; }</style>
-</head>
-<body class="p-6 max-w-4xl mx-auto space-y-4">
-  <div class="bg-[#071022] border border-sky-500/30 p-4 rounded-xl shadow">
-    <span class="text-xs uppercase bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded font-bold">${esc(cmdObj.category)}</span>
-    <h1 class="text-lg font-extrabold text-white mt-1">${esc(cmdObj.fullTitle)}</h1>
-    <p class="text-xs text-slate-400 mt-0.5">${esc(cmdObj.desc)}</p>
-  </div>
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <div class="bg-[#071022] p-4 rounded-xl border border-slate-800 space-y-2">
-      <h2 class="text-xs font-extrabold uppercase text-sky-300">1. Acesso &amp; Contexto</h2>
-      <p class="text-xs text-slate-300 leading-relaxed">${esc(cmdObj.step1)}</p>
-      <div class="bg-slate-950 text-emerald-400 p-2.5 rounded-lg text-xs font-mono border border-slate-800">login: stt | senha: @@amz2302 (oculta)</div>
-    </div>
-    <div class="bg-[#071022] p-4 rounded-xl border border-slate-800 space-y-2">
-      <h2 class="text-xs font-extrabold uppercase text-blue-300">2. Comando para o Terminal</h2>
-      <pre class="bg-slate-950 text-emerald-300 p-3 rounded-lg text-xs border border-slate-800 whitespace-pre-wrap">${esc(cmdObj.cmd)}</pre>
-    </div>
-  </div>
-  <div class="bg-[#06090f] p-4 rounded-xl border border-sky-500/30 space-y-2">
-    <div class="text-xs font-bold text-emerald-400 uppercase">3. Demonstração Completa do Processo (Modelo Print O.S.)</div>
-    <pre class="text-xs leading-relaxed whitespace-pre overflow-x-auto text-slate-200">${esc(fullSession)}</pre>
-  </div>
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <div class="bg-sky-950/35 p-4 rounded-xl border border-sky-500/35">
-      <h3 class="text-xs font-extrabold uppercase text-sky-300">Como interpretar na tela</h3>
-      <p class="text-xs text-slate-200 mt-1 leading-relaxed">${esc(cmdObj.analysis)}</p>
-    </div>
-    <div class="bg-amber-950/30 p-4 rounded-xl border border-amber-500/35">
-      <h3 class="text-xs font-extrabold uppercase text-amber-200">4. Conduta &amp; Registro O.S.</h3>
-      <p class="text-xs text-amber-100 mt-1 leading-relaxed">${esc(cmdObj.conduct)}</p>
-    </div>
-  </div>
-</body>
-</html>`;
-
-      const blob = new Blob([popupHtml], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      const win = window.open(url, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      if (!win) showToast('Popup bloqueado pelo navegador. Use a aba Passo a Passo.', true);
-    }
-
     function renderCmdList() {
       const q = norm(state.search);
       const filtered = PUTTY_COMMANDS.filter(c => {
@@ -1144,7 +1084,7 @@ ${sessionBody}`;
           try {
             const clip = await Promise.race([
               navigator.clipboard.readText(),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('clipboard timeout')), 250))
+              new Promise((_, reject) => { setTimeout(() => reject(new Error('clipboard timeout')), 250); })
             ]);
             if (clip && clip.trim()) {
               inpTerm.value = clip.trim().replace(/\s*\n\s*/g, ' ; ');
