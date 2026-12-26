@@ -22,9 +22,12 @@
     if (!el) {
       el = document.createElement('div');
       el.id = 'toast';
-      el.className = 'hidden fixed bottom-4 right-4 bg-slate-900 border px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50';
+      el.className = 'hidden fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 max-w-[calc(100vw-2rem)] bg-slate-900 border px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50';
       document.body.appendChild(el);
     }
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.classList.add('left-4', 'sm:left-auto', 'max-w-[calc(100vw-2rem)]');
     el.classList.remove('border-emerald-500/60', 'text-emerald-300', 'border-rose-500/60', 'text-rose-300');
     if (isError) {
       el.classList.add('border-rose-500/60', 'text-rose-300');
@@ -36,16 +39,27 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
       el.classList.add('hidden');
-    }, 2400);
+    }, 2600);
   }
 
   function fallbackCopy(text, onDone, onError) {
     const ta = document.createElement('textarea');
     ta.value = text;
+    ta.setAttribute('readonly', '');
     ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '0';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
+    try {
+      ta.focus({ preventScroll: true });
+    } catch (_) {
+      ta.focus();
+    }
     ta.select();
+    try {
+      ta.setSelectionRange(0, text.length);
+    } catch (_) {}
     let ok = false;
     try {
       ok = document.execCommand('copy');
@@ -65,9 +79,13 @@
   function copyText(text, onDone, onError) {
     const str = String(text ?? '');
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(str)
-        .then(function () { if (onDone) onDone(); })
-        .catch(function () { fallbackCopy(str, onDone, onError); });
+      try {
+        navigator.clipboard.writeText(str)
+          .then(function () { if (onDone) onDone(); })
+          .catch(function () { fallbackCopy(str, onDone, onError); });
+      } catch (_) {
+        fallbackCopy(str, onDone, onError);
+      }
     } else {
       fallbackCopy(str, onDone, onError);
     }
@@ -84,16 +102,35 @@
       });
     };
 
-    if (typeof IntersectionObserver !== 'undefined') {
-      const observer = new IntersectionObserver(function (entries) {
-        const visible = entries
-          .filter(function (e) { return e.isIntersecting; })
-          .sort(function (a, b) { return a.boundingClientRect.top - b.boundingClientRect.top; });
-        if (visible.length) setActive(visible[0].target.dataset.chapter);
-      }, { rootMargin: '-10% 0px -65% 0px', threshold: 0.05 });
+    let rafPending = false;
+    const updateActiveFromScroll = function () {
+      rafPending = false;
+      const docEl = document.documentElement;
+      const atBottom = (window.innerHeight + window.scrollY) >= (docEl.scrollHeight - 24);
+      if (atBottom) {
+        setActive(chapters[chapters.length - 1].dataset.chapter);
+        return;
+      }
+      const thresholdY = Math.min(180, window.innerHeight * 0.28);
+      let currentId = chapters[0].dataset.chapter;
+      for (let i = 0; i < chapters.length; i++) {
+        if (chapters[i].getBoundingClientRect().top <= thresholdY) {
+          currentId = chapters[i].dataset.chapter;
+        } else {
+          break;
+        }
+      }
+      setActive(currentId);
+    };
 
-      chapters.forEach(function (sec) { observer.observe(sec); });
-    }
+    const onScroll = function () {
+      if (rafPending) return;
+      rafPending = true;
+      window.requestAnimationFrame(updateActiveFromScroll);
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    updateActiveFromScroll();
 
     links.forEach(function (a) {
       a.addEventListener('click', function () { setActive(a.dataset.toc); });
@@ -101,7 +138,13 @@
   }
 
   function injectStandaloneBackBar() {
-    if (window.self !== window.top) return;
+    let isEmbedded = false;
+    try {
+      isEmbedded = window.self !== window.top;
+    } catch (_) {
+      isEmbedded = true;
+    }
+    if (isEmbedded) return;
     if (document.getElementById('amz-standalone-bar')) return;
 
     const bar = document.createElement('div');
@@ -120,7 +163,7 @@
       return (
         '<details ' + (idx === 0 ? 'open ' : '') + 'class="sub-box rounded-xl overflow-hidden">' +
           '<summary class="px-4 py-3 flex items-center justify-between gap-3 font-bold text-slate-100 hover:bg-slate-800/40 transition cursor-pointer">' +
-            '<span>' + item.q + '</span>' +
+            '<span>' + esc(item.q) + '</span>' +
             '<span class="chev text-sky-400 transition-transform shrink-0">▾</span>' +
           '</summary>' +
           '<div class="px-4 pb-3.5 pt-1 text-slate-300 leading-relaxed border-t border-slate-800/70">' +
@@ -141,8 +184,14 @@
     injectStandaloneBackBar: injectStandaloneBackBar
   };
 
-  document.addEventListener('DOMContentLoaded', function () {
+  function bootManualCommon() {
     injectStandaloneBackBar();
     initScrollSpy();
-  });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootManualCommon);
+  } else {
+    bootManualCommon();
+  }
 })();

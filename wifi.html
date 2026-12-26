@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'" />
-  <title>MANUAL-WIFI-04 — Redes Sem Fio (2.4, 5 e 6 GHz, Wi-Fi 1–7 e Band Steering) | Amazonet</title>
+  <title>MANUAL-WIFI-04 — Redes Sem Fio (2,4, 5 e 6 GHz, Wi-Fi 1–7 e Band Steering) | Amazonet</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,7 +29,7 @@
       </div>
 
       <nav id="toc-nav" class="flex flex-col space-y-0.5 text-xs text-slate-300">
-        <a href="#cap-1" data-toc="cap-1" class="toc-link active px-2.5 py-2 rounded-r-lg">1. Bandas: 2,4 vs 5 vs 6 GHz</a>
+        <a href="#cap-1" data-toc="cap-1" class="toc-link active px-2.5 py-2 rounded-r-lg">1. Bandas: 2,4 vs. 5 vs. 6 GHz</a>
         <a href="#cap-2" data-toc="cap-2" class="toc-link px-2.5 py-2 rounded-r-lg">2. Vídeos Explicativos (2)</a>
         <a href="#cap-3" data-toc="cap-3" class="toc-link px-2.5 py-2 rounded-r-lg">3. Evolução Wi-Fi (802.11 / 1–7)</a>
         <a href="#cap-4" data-toc="cap-4" class="toc-link px-2.5 py-2 rounded-r-lg">4. Identificar Banda &amp; Band Steering</a>
@@ -38,9 +38,9 @@
         <a href="#cap-7" data-toc="cap-7" class="toc-link px-2.5 py-2 rounded-r-lg">7. FAQ Operacional (6 Dúvidas)</a>
       </nav>
 
-      <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+      <div class="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span class="text-slate-400">Atalhos:</span>
-        <div class="flex gap-1.5">
+        <div class="flex flex-wrap gap-1.5">
           <a href="#cap-2" class="px-2 py-1 rounded bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 font-semibold transition">Vídeos</a>
           <a href="#cmd-windows" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold transition">CMD</a>
           <a href="#cap-5" class="px-2 py-1 rounded bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 font-semibold transition">Simulador</a>
@@ -70,7 +70,7 @@
       </header>
 
       <!-- =========================================================
-           CAPÍTULO 1: BANDAS 2.4 GHz vs 5 GHz vs 6 GHz
+           CAPÍTULO 1: BANDAS 2,4 GHz vs. 5 GHz vs. 6 GHz
            ========================================================= -->
       <section id="cap-1" data-chapter="cap-1" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
         <div class="border-b border-slate-800 pb-3">
@@ -88,7 +88,7 @@
               </div>
               <ul class="space-y-1.5 text-slate-300 leading-relaxed list-disc pl-4">
                 <li><strong class="text-white">Física:</strong> ondas mais longas, atravessam melhor paredes, portas e móveis.</li>
-                <li><strong class="text-white">Espectro/Canais:</strong> ~70 MHz úteis (13 canais no Brasil; apenas <strong class="text-sky-200">3 canais de 20 MHz sem sobreposição: 1, 6 e 11</strong>).</li>
+                <li><strong class="text-white">Espectro/Canais:</strong> ~83,5 MHz totais (13 canais no Brasil; na prática, apenas <strong class="text-sky-200">3 canais de 20 MHz sem sobreposição: 1, 6 e 11</strong>).</li>
                 <li><strong class="text-white">Velocidade prática:</strong> tipicamente 50 a 150 Mbps (conforme largura e rádio).</li>
                 <li><strong class="text-white">Interferência alta:</strong> compete com redes vizinhas, micro-ondas, Bluetooth, telefones sem fio e babás eletrônicas.</li>
                 <li><strong class="text-white">Uso ideal:</strong> cômodos afastados, áreas externas e dispositivos <strong class="text-white">IoT</strong> (lâmpadas, câmeras IP, tomadas e sensores).</li>
@@ -109,7 +109,7 @@
               <ul class="space-y-1.5 text-slate-300 leading-relaxed list-disc pl-4">
                 <li><strong class="text-white">Física:</strong> ondas mais curtas que transportam mais dados, porém perdem força mais rápido em paredes e lajes.</li>
                 <li><strong class="text-white">Espectro/Canais:</strong> ~500 MHz, ~23 canais de 20 MHz (até 6 canais de 80 MHz; parte sujeita a radar DFS).</li>
-                <li><strong class="text-white">Velocidade prática:</strong> 350 a 550 Mbps em Wi-Fi 5 (80 MHz) e até 800–940 Mbps em Wi-Fi 6 (160 MHz).</li>
+                <li><strong class="text-white">Velocidade prática:</strong> 350 a 550 Mbps em Wi-Fi 5 (80 MHz) e até 700–940 Mbps em Wi-Fi 6 (80/160 MHz, limitado a ~940 Mbps em portas Ethernet Gigabit 1G).</li>
                 <li><strong class="text-white">Interferência baixa:</strong> livre de micro-ondas e bem menos congestionada que 2,4 GHz.</li>
                 <li><strong class="text-white">Uso ideal:</strong> streaming 4K, jogos online, home office, videochamadas e downloads pesados próximo ao AP.</li>
               </ul>
@@ -142,7 +142,7 @@
 
         <!-- Tabela Resumo Comparativa -->
         <div class="overflow-x-auto rounded-xl border border-slate-800">
-          <table class="w-full text-left border-collapse text-xs">
+          <table class="w-full min-w-[560px] text-left border-collapse text-xs">
             <thead>
               <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
                 <th class="py-2.5 px-3 border-b border-slate-800">Característica</th>
@@ -160,7 +160,7 @@
               </tr>
               <tr class="bg-slate-900/40">
                 <td class="py-2 px-3 font-bold text-white">Largura / Canais</td>
-                <td class="py-2 px-3 text-slate-300">~70 MHz • 3 canais de 20 MHz (1, 6, 11)</td>
+                <td class="py-2 px-3 text-slate-300">~83,5 MHz totais • 3 canais sem sobreposição (1, 6, 11)</td>
                 <td class="py-2 px-3 text-slate-300">~500 MHz • canais de 40 / 80 / 160 MHz</td>
                 <td class="py-2 px-3 text-slate-300">Até 1.200 MHz • canais de 160 / 320 MHz</td>
               </tr>
@@ -191,14 +191,14 @@
         <div class="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-400">Capítulo 2 • Vídeos de Apoio</span>
-            <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Vídeos Explicativos: 2,4 vs 5 GHz e 5 vs 6 GHz</h2>
+            <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Vídeos Explicativos: 2,4 vs. 5 GHz e 5 vs. 6 GHz</h2>
           </div>
           <div class="flex flex-wrap gap-1.5">
             <button id="btn-sel-vid1" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white transition">
-              Vídeo 1: 2.4 vs 5 GHz (PT-BR)
+              Vídeo 1: 2,4 vs. 5 GHz (PT-BR)
             </button>
             <button id="btn-sel-vid2" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800 transition">
-              Vídeo 2: 5 vs 6 GHz (EN)
+              Vídeo 2: 5 vs. 6 GHz (EN)
             </button>
           </div>
         </div>
@@ -240,14 +240,14 @@
             </div>
             <ul class="space-y-1 text-slate-300 list-disc pl-4 leading-relaxed">
               <li>Diferencia GHz de onda de rádio Wi-Fi de GHz de clock de processador.</li>
-              <li>Mostra por que a onda 2,4 GHz (mais longa) vence paredes mas sofre interferência de periféricos sem fio.</li>
+              <li>Mostra por que a onda 2,4 GHz (mais longa) vence paredes, mas sofre interferência de periféricos sem fio.</li>
               <li>Explica por que a 5 GHz (curta e intensa) entrega mais velocidade perto do roteador.</li>
             </ul>
           </div>
 
           <div class="sub-box rounded-xl p-4 space-y-2">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-extrabold text-indigo-300">Vídeo 2 — NETGEAR (5m22s • Inglês c/ legenda)</span>
+              <span class="font-extrabold text-indigo-300">Vídeo 2 — NETGEAR (5m22s • Inglês com legenda)</span>
               <a href="https://www.youtube.com/watch?v=TmnuAHUkj5A&t=2s" target="_blank" rel="noopener noreferrer" class="text-[11px] text-indigo-400 hover:underline font-semibold">YouTube ↗</a>
             </div>
             <ul class="space-y-1 text-slate-300 list-disc pl-4 leading-relaxed">
@@ -269,72 +269,72 @@
         </div>
 
         <div class="overflow-x-auto rounded-xl border border-slate-800">
-          <table class="w-full text-left border-collapse text-xs">
+          <table class="w-full min-w-[680px] text-left border-collapse text-xs">
             <thead>
               <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
-                <th class="py-2.5 px-3 border-b border-slate-800">Geração</th>
-                <th class="py-2.5 px-3 border-b border-slate-800">Padrão IEEE</th>
-                <th class="py-2.5 px-3 border-b border-slate-800">Ano</th>
-                <th class="py-2.5 px-3 border-b border-slate-800">Bandas</th>
-                <th class="py-2.5 px-3 border-b border-slate-800">Taxa Teórica (PHY)</th>
+                <th class="py-2.5 px-3 border-b border-slate-800 whitespace-nowrap">Geração</th>
+                <th class="py-2.5 px-3 border-b border-slate-800 whitespace-nowrap">Padrão IEEE</th>
+                <th class="py-2.5 px-3 border-b border-slate-800 whitespace-nowrap">Ano</th>
+                <th class="py-2.5 px-3 border-b border-slate-800 whitespace-nowrap">Bandas</th>
+                <th class="py-2.5 px-3 border-b border-slate-800 whitespace-nowrap">Taxa Teórica (PHY)</th>
                 <th class="py-2.5 px-3 border-b border-slate-800">Destaque Técnico</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/80">
               <tr class="bg-slate-950/50 text-slate-400">
-                <td class="py-2 px-3 font-bold">Original*</td>
-                <td class="py-2 px-3 font-mono-code">802.11</td>
-                <td class="py-2 px-3">1997</td>
-                <td class="py-2 px-3">2,4 GHz</td>
-                <td class="py-2 px-3">1 a 2 Mbps</td>
+                <td class="py-2 px-3 font-bold whitespace-nowrap">Original*</td>
+                <td class="py-2 px-3 font-mono-code whitespace-nowrap">802.11</td>
+                <td class="py-2 px-3 whitespace-nowrap">1997</td>
+                <td class="py-2 px-3 whitespace-nowrap">2,4 GHz</td>
+                <td class="py-2 px-3 whitespace-nowrap">1 a 2 Mbps</td>
                 <td class="py-2 px-3">Padrão inicial (obsoleto).</td>
               </tr>
               <tr class="bg-slate-900/35 text-slate-400">
-                <td class="py-2 px-3 font-bold">Legado (b / a)</td>
-                <td class="py-2 px-3 font-mono-code">802.11b / 802.11a</td>
-                <td class="py-2 px-3">1999</td>
-                <td class="py-2 px-3">2,4 GHz / 5 GHz</td>
-                <td class="py-2 px-3">11 Mbps / 54 Mbps</td>
+                <td class="py-2 px-3 font-bold whitespace-nowrap">Legado (b / a)</td>
+                <td class="py-2 px-3 font-mono-code whitespace-nowrap">802.11b / 802.11a</td>
+                <td class="py-2 px-3 whitespace-nowrap">1999</td>
+                <td class="py-2 px-3 whitespace-nowrap">2,4 GHz / 5 GHz</td>
+                <td class="py-2 px-3 whitespace-nowrap">11 Mbps / 54 Mbps</td>
                 <td class="py-2 px-3">Popularizou o Wi-Fi doméstico (b) e inaugurou 5 GHz (a).</td>
               </tr>
               <tr class="bg-slate-950/50 text-slate-400">
-                <td class="py-2 px-3 font-bold">Legado (g)</td>
-                <td class="py-2 px-3 font-mono-code">802.11g</td>
-                <td class="py-2 px-3">2003</td>
-                <td class="py-2 px-3">2,4 GHz</td>
-                <td class="py-2 px-3">Até 54 Mbps</td>
+                <td class="py-2 px-3 font-bold whitespace-nowrap">Legado (g)</td>
+                <td class="py-2 px-3 font-mono-code whitespace-nowrap">802.11g</td>
+                <td class="py-2 px-3 whitespace-nowrap">2003</td>
+                <td class="py-2 px-3 whitespace-nowrap">2,4 GHz</td>
+                <td class="py-2 px-3 whitespace-nowrap">Até 54 Mbps</td>
                 <td class="py-2 px-3">Trouxe modulação OFDM para a faixa de 2,4 GHz.</td>
               </tr>
               <tr class="bg-slate-900/40">
-                <td class="py-2 px-3 font-extrabold text-sky-300">Wi-Fi 4</td>
-                <td class="py-2 px-3 font-mono-code text-slate-200">802.11n</td>
-                <td class="py-2 px-3">2009</td>
-                <td class="py-2 px-3">2,4 GHz / 5 GHz</td>
-                <td class="py-2 px-3">Até 600 Mbps</td>
-                <td class="py-2 px-3 text-slate-300">Introduziu MIMO. Existe em versão <code class="font-mono-code">bgn</code> (só 2,4G) e <code class="font-mono-code">agn</code> (dual-band).</td>
+                <td class="py-2 px-3 font-extrabold text-sky-300 whitespace-nowrap">Wi-Fi 4</td>
+                <td class="py-2 px-3 font-mono-code text-slate-200 whitespace-nowrap">802.11n</td>
+                <td class="py-2 px-3 whitespace-nowrap">2009</td>
+                <td class="py-2 px-3 whitespace-nowrap">2,4 GHz / 5 GHz</td>
+                <td class="py-2 px-3 whitespace-nowrap">Até 600 Mbps</td>
+                <td class="py-2 px-3 text-slate-300">Introduziu MIMO. Existe em versão <code class="font-mono-code">bgn</code> (só 2,4 GHz) e <code class="font-mono-code">agn</code> (dual-band).</td>
               </tr>
               <tr class="bg-slate-950/60">
-                <td class="py-2 px-3 font-extrabold text-emerald-300">Wi-Fi 5</td>
-                <td class="py-2 px-3 font-mono-code text-slate-200">802.11ac</td>
-                <td class="py-2 px-3">2013</td>
-                <td class="py-2 px-3">5 GHz (+ 2,4G legado)</td>
-                <td class="py-2 px-3">1+ Gbps</td>
+                <td class="py-2 px-3 font-extrabold text-emerald-300 whitespace-nowrap">Wi-Fi 5</td>
+                <td class="py-2 px-3 font-mono-code text-slate-200 whitespace-nowrap">802.11ac</td>
+                <td class="py-2 px-3 whitespace-nowrap">2013</td>
+                <td class="py-2 px-3 whitespace-nowrap">5 GHz (+ 2,4 GHz legado)</td>
+                <td class="py-2 px-3 whitespace-nowrap">Até 6,9 Gbps (867 Mbps em 2×2)</td>
                 <td class="py-2 px-3 text-slate-300">Canais de 80/160 MHz, 256-QAM e MU-MIMO (padrão AC1200).</td>
               </tr>
               <tr class="bg-slate-900/40">
-                <td class="py-2 px-3 font-extrabold text-sky-200">Wi-Fi 6 / 6E</td>
-                <td class="py-2 px-3 font-mono-code text-slate-200">802.11ax</td>
-                <td class="py-2 px-3">2020</td>
-                <td class="py-2 px-3">2,4 / 5 / 6 GHz (6E)</td>
-                <td class="py-2 px-3">Até 9,6 Gbps</td>
+                <td class="py-2 px-3 font-extrabold text-sky-200 whitespace-nowrap">Wi-Fi 6 / 6E</td>
+                <td class="py-2 px-3 font-mono-code text-slate-200 whitespace-nowrap">802.11ax</td>
+                <td class="py-2 px-3 whitespace-nowrap">2019 / 2020</td>
+                <td class="py-2 px-3 whitespace-nowrap">2,4 / 5 / 6 GHz (6E)</td>
+                <td class="py-2 px-3 whitespace-nowrap">Até 9,6 Gbps</td>
                 <td class="py-2 px-3 text-slate-300">OFDMA para alta densidade; somente o <strong>6E</strong> inclui a banda 6 GHz.</td>
               </tr>
               <tr class="bg-indigo-950/25">
-                <td class="py-2 px-3 font-extrabold text-indigo-300">Wi-Fi 7</td>
-                <td class="py-2 px-3 font-mono-code text-slate-200">802.11be</td>
-                <td class="py-2 px-3">2023+</td>
-                <td class="py-2 px-3">2,4 + 5 + 6 GHz</td>
-                <td class="py-2 px-3">Até 40+ Gbps</td>
+                <td class="py-2 px-3 font-extrabold text-indigo-300 whitespace-nowrap">Wi-Fi 7</td>
+                <td class="py-2 px-3 font-mono-code text-slate-200 whitespace-nowrap">802.11be</td>
+                <td class="py-2 px-3 whitespace-nowrap">2024</td>
+                <td class="py-2 px-3 whitespace-nowrap">2,4 + 5 + 6 GHz</td>
+                <td class="py-2 px-3 whitespace-nowrap">Até 46 Gbps</td>
                 <td class="py-2 px-3 text-slate-200">Canais de 320 MHz, 4K-QAM e <strong>MLO</strong> (agregação simultânea de bandas).</td>
               </tr>
             </tbody>
@@ -355,7 +355,7 @@
           <div class="rounded-xl bg-indigo-950/30 border border-indigo-500/35 p-4 space-y-1.5">
             <div class="font-extrabold text-indigo-300">O que é MLO (Multi-Link Operation) no Wi-Fi 7?</div>
             <p class="text-slate-200 leading-relaxed">
-              O recurso <strong class="text-white">MLO</strong> permite combinar múltiplas bandas (2,4 GHz, 5 GHz e 6 GHz) em uma única conexão simultânea entre roteador e dispositivo, elevando a largura de banda e reduzindo a latência sem derrubar a performance de dispositivos legados.
+              O recurso <strong class="text-white">MLO</strong> permite combinar múltiplas bandas (2,4 GHz, 5 GHz e 6 GHz) em uma única conexão simultânea entre roteador e dispositivo, elevando a largura de banda, a estabilidade e reduzindo a latência da conexão.
             </p>
           </div>
         </div>
@@ -387,7 +387,7 @@
           <div class="sub-box rounded-xl p-3.5 space-y-1">
             <div class="font-extrabold text-sky-300">3. iPhone (iOS)</div>
             <p class="text-slate-300 leading-relaxed">
-              O iOS não exibe a frequência no menu padrão de Wi-Fi. Utilize o app gratuito <strong>AirPort Utility</strong> (ativando <em>Varredura de Wi-Fi</em> nos Ajustes) ou verifique na lista de dispositivos conectados do roteador/ONU.
+              O iOS não exibe a frequência no menu padrão de Wi-Fi. Utilize o app gratuito <strong>AirPort Utility</strong> (ativando <em>Varredura de Wi-Fi</em> nos Ajustes — canais <strong>1–13 = 2,4 GHz</strong>; canais <strong>36+ = 5 GHz</strong>) ou verifique na lista de dispositivos conectados do roteador/ONU.
             </p>
           </div>
           <div class="sub-box rounded-xl p-3.5 space-y-1">
@@ -404,7 +404,7 @@
             <div>
               <div class="text-xs font-extrabold text-sky-300 uppercase">5. Computador Windows (Prompt de Comando / CMD)</div>
               <p class="text-[11px] text-slate-400">
-                Abra o menu Iniciar, digite <code class="font-mono-code text-slate-200">cmd</code> e execute o comando abaixo. Observe as linhas <strong class="text-white">Tipo de rádio (Radio type)</strong>, <strong class="text-white">Banda</strong> e <strong class="text-white">Canal</strong>:
+                Abra o menu Iniciar, digite <code class="font-mono-code text-slate-200">cmd</code> e execute o comando abaixo. Observe as linhas <strong class="text-white">Tipo de rádio (Radio type)</strong>, <strong class="text-white">Banda</strong> (no Windows 11) e <strong class="text-white">Canal</strong> (canais 1–13 = 2,4 GHz; canais 36+ = 5 GHz — útil no Windows 10):
               </p>
             </div>
             <button id="btn-copy-netsh" type="button"
@@ -435,7 +435,7 @@
             </div>
           </div>
           <div class="rounded-lg bg-rose-950/35 border border-rose-500/40 p-2.5 text-[11px] text-rose-100 leading-relaxed">
-            <strong class="text-rose-300">Atenção prática no suporte (IoT e celulares antigos):</strong> se o cliente relatar falha ao parear <strong>câmeras Wi-Fi, lâmpadas/tomadas inteligentes ou impressoras</strong>, ou notar que o celular não sobe para a 5 GHz mesmo perto do AP, <strong>desative o Band Steering</strong> e separe os SSIDs (2.4G e 5G).
+            <strong class="text-rose-300">Atenção prática no suporte (IoT e celulares antigos):</strong> se o cliente relatar falha ao parear <strong>câmeras Wi-Fi, lâmpadas/tomadas inteligentes ou impressoras</strong>, ou notar que o celular não sobe para a 5 GHz mesmo perto do AP, <strong>desative o Band Steering</strong> e separe os SSIDs (2,4 GHz e 5 GHz).
           </div>
         </div>
 
@@ -444,7 +444,7 @@
           <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">5 Boas Práticas para Orientar o Cliente</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div class="sub-box rounded-xl p-3"><strong class="text-white">1. Local central e elevado:</strong> evita concentração de sinal em uma extremidade da casa.</div>
-            <div class="sub-box rounded-xl p-3"><strong class="text-white">2. Livre de barreiras:</strong> retirar de armários, painéis fechados e detrás de TVs/espelhos.</div>
+            <div class="sub-box rounded-xl p-3"><strong class="text-white">2. Livre de barreiras:</strong> retirar de armários, painéis fechados e de trás de TVs/espelhos.</div>
             <div class="sub-box rounded-xl p-3"><strong class="text-white">3. Longe de ruído RF:</strong> manter afastado de micro-ondas, telefones sem fio e Bluetooth.</div>
             <div class="sub-box rounded-xl p-3"><strong class="text-white">4. Separar por perfil:</strong> deixar IoT na 2,4 GHz e liberar 5 GHz/6 GHz para TV, jogos e trabalho.</div>
             <div class="sub-box rounded-xl p-3 sm:col-span-2"><strong class="text-white">5. Sistema Wi-Fi Mesh / AP cabeado:</strong> em casas grandes ou sobrados, expandir cobertura por células em vez de depender de um único ponto.</div>
@@ -484,7 +484,7 @@
       </section>
 
       <!-- =========================================================
-           CAPÍTULO 6: WI-FI (GHz) vs REDE MÓVEL (5G, 6G e 7G)
+           CAPÍTULO 6: WI-FI (GHz) vs. REDE MÓVEL (5G, 6G e 7G)
            ========================================================= -->
       <section id="cap-6" data-chapter="cap-6" class="glass-box rounded-2xl p-5 sm:p-6 space-y-4">
         <div class="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
@@ -548,7 +548,7 @@
   </div>
 
   <!-- TOAST -->
-  <div id="toast" class="hidden fixed bottom-4 right-4 bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
+  <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 max-w-[calc(100vw-2rem)] bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
 
   <script src="./shared/manual-common.js"></script>
   <script>
@@ -607,7 +607,7 @@
       },
       {
         q: '3. Por que a banda 2,4 GHz sofre mais interferência?',
-        a: 'Porque dispõe de cerca de <strong>70 MHz de largura</strong> (apenas <strong>3 canais de 20 MHz sem sobreposição: 1, 6 e 11</strong>) e é compartilhada por redes vizinhas, micro-ondas, telefones sem fio, babás eletrônicas e Bluetooth.'
+        a: 'Porque dispõe de cerca de <strong>83,5 MHz totais de espectro</strong> (na prática, apenas <strong>3 canais de 20 MHz sem sobreposição: 1, 6 e 11</strong>) e é compartilhada por redes vizinhas, micro-ondas, telefones sem fio, babás eletrônicas e Bluetooth.'
       },
       {
         q: '4. O que é preciso para usar o Wi-Fi de 6 GHz?',
@@ -618,7 +618,7 @@
         a: '<strong>Sim.</strong> Roteadores Dual-Band transmitem 2,4 e 5 GHz simultaneamente; modelos Tri-Band / Quad-Band (Wi-Fi 6E e 7) operam nas três bandas. Com <strong>Band Steering</strong> (ou <strong>MLO</strong> no Wi-Fi 7), a gestão é automática — lembrando de separar os SSIDs caso aparelhos IoT não pareiem.'
       },
       {
-        q: '6. Qual a diferença entre Wi-Fi 5G/6 GHz e redes móveis 5G, 6G e 7G?',
+        q: '6. Qual a diferença entre Wi-Fi 5 GHz / 6 GHz (muitas vezes chamado de "5G") e redes móveis 5G, 6G e 7G?',
         a: 'No Wi-Fi, <strong>5 GHz e 6 GHz</strong> indicam a faixa de frequência de rádio do roteador residencial. Já <strong>5G, 6G e 7G</strong> são as gerações de redes móveis celulares de longa distância das operadoras.'
       }
     ];
@@ -659,7 +659,7 @@
     document.addEventListener('DOMContentLoaded', () => {
       renderVideoPlayer();
       renderScenarioSimulator();
-      window.AMZManual.renderFaq('faq-container', FAQ_LIST);
+      if (window.AMZManual) window.AMZManual.renderFaq('faq-container', FAQ_LIST);
 
       document.getElementById('btn-sel-vid1').addEventListener('click', () => {
         state.activeVideo = 1;
@@ -671,10 +671,14 @@
       });
       document.getElementById('btn-copy-vid-link').addEventListener('click', () => {
         const v = VIDEOS[state.activeVideo];
-        window.AMZManual.copyText(v.watchUrl, () => window.AMZManual.showToast('✓ Link do vídeo copiado!'));
+        if (window.AMZManual) {
+          window.AMZManual.copyText(v.watchUrl, () => window.AMZManual.showToast('✓ Link do vídeo copiado!'));
+        }
       });
       document.getElementById('btn-copy-netsh').addEventListener('click', () => {
-        window.AMZManual.copyText('netsh wlan show interfaces', () => window.AMZManual.showToast('✓ Comando CMD copiado!'));
+        if (window.AMZManual) {
+          window.AMZManual.copyText('netsh wlan show interfaces', () => window.AMZManual.showToast('✓ Comando CMD copiado!'));
+        }
       });
 
       document.querySelectorAll('.scen-btn').forEach(btn => {

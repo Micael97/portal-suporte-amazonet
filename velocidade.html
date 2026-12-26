@@ -104,16 +104,16 @@
         </div>
 
         <div class="rounded-xl bg-sky-950/35 border border-sky-500/35 p-3.5 text-xs text-slate-200 leading-relaxed">
-          <strong class="text-sky-300">Por que analisar os 4 indicadores juntos:</strong> um plano de 600 Mega pode bater 580 Mbps no Download e ainda travar em reuniões se o <strong class="text-white">Upload</strong> estiver saturado ou se o <strong class="text-white">Ping / Jitter</strong> estiverem instáveis.
+          <strong class="text-sky-300">Por que analisar os 4 indicadores juntos:</strong> um plano de 600 Mega pode bater 580 Mbps no Download e ainda travar em reuniões se o <strong class="text-white">Upload</strong> estiver saturado ou se o <strong class="text-white">Ping e o Jitter</strong> estiverem instáveis.
         </div>
 
         <!-- 5 Etapas Técnicas + Ferramentas -->
         <div class="sub-box rounded-xl p-4 space-y-2.5 text-xs">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-extrabold text-white uppercase text-[11px]">Ciclo técnico de um SpeedTest (30 a 60 segundos)</span>
-            <span class="text-[11px] text-slate-400">Medidores confiáveis: <strong class="text-sky-300">Speedtest (Ookla)</strong> • <strong class="text-sky-300">nPerf</strong> • <strong class="text-sky-300">SIMET (NIC.br)</strong> • <strong class="text-sky-300">Fast.com</strong></span>
+            <span class="text-[11px] text-slate-400">Medidores completos: <strong class="text-sky-300">Speedtest (Ookla)</strong> • <strong class="text-sky-300">nPerf</strong> • <strong class="text-sky-300">SIMET (NIC.br)</strong> <span class="text-slate-500">(Fast.com foca em Download / CDN Netflix)</span></span>
           </div>
-          <ol class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-[11px]">
+          <ol class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 text-[11px]">
             <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-sky-300 block">1. Servidor</strong>Seleciona servidor próximo para evitar distorção geográfica.</li>
             <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-indigo-300 block">2. Ping</strong>Cronometra o RTT de ida e volta em ms.</li>
             <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-amber-300 block">3. Jitter</strong>Calcula a oscilação entre os pacotes medidos.</li>
@@ -143,7 +143,7 @@
             <strong class="text-sky-300">3. Feche programas e abas em segundo plano:</strong> encerre streaming, torrents, sincronização de nuvem (OneDrive/Google Drive) e atualizações do sistema — mantenha aberta <strong class="text-white">apenas a aba do medidor</strong>.
           </li>
           <li class="sub-box rounded-xl p-3.5 leading-relaxed">
-            <strong class="text-sky-300">4. Valide o hardware do dispositivo de teste:</strong> placas de rede <strong class="text-rose-300">Fast Ethernet (10/100 Mbps)</strong>, cabos danificados (4 vias) ou celulares antigos travam planos acima de 100 Mega em ~94 Mbps.
+            <strong class="text-sky-300">4. Valide o hardware do dispositivo de teste:</strong> placas de rede <strong class="text-rose-300">Fast Ethernet (10/100 Mbps)</strong>, cabos de 4 vias (2 pares) ou danificados, ou celulares antigos travam planos acima de 100 Mega em ~94 Mbps.
           </li>
           <li class="sub-box rounded-xl p-3.5 leading-relaxed">
             <strong class="text-sky-300">5. Selecione servidor próximo e repita 3 vezes:</strong> escolha servidor da própria operadora/região, realize <strong class="text-white">3 medições</strong> para obter a média e compare horários diferentes (ex.: 10h fora de pico vs. 21h no pico das 19h–22h).
@@ -165,9 +165,9 @@
             </p>
           </div>
           <div class="rounded-xl bg-rose-950/25 border border-rose-500/40 p-3.5 space-y-1">
-            <div class="font-extrabold text-rose-300">Cenário C • Baixo no Cabo (Todos)</div>
+            <div class="font-extrabold text-rose-300">Cenário C • Baixo no Cabo (Todos os Aparelhos)</div>
             <p class="text-slate-300 leading-relaxed">
-              Indica falha real no link, ONU ou porta/cabo. Conferir negociação Gigabit (1000M), validar dBm óptico na OLT e abrir O.S. com prints.
+              Indica falha real no link, ONU ou porta/cabo. Conferir negociação Gigabit (1000 Mbps), validar dBm óptico na OLT e abrir O.S. com prints.
             </p>
           </div>
         </div>
@@ -186,62 +186,65 @@
         <div class="space-y-1.5">
           <div class="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">1. Referência Operacional das 4 Métricas no Cabo (Alinhada ao MANUAL-REDE-05)</div>
           <div class="overflow-x-auto rounded-xl border border-slate-800">
-            <table class="w-full text-left border-collapse text-xs">
+            <table class="w-full min-w-[540px] text-left border-collapse text-xs">
               <thead>
                 <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
-                  <th class="py-2 px-3 border-b border-slate-800">Métrica</th>
-                  <th class="py-2 px-3 border-b border-slate-800 text-emerald-300">Excelente</th>
-                  <th class="py-2 px-3 border-b border-slate-800 text-sky-300">Bom / Normal</th>
-                  <th class="py-2 px-3 border-b border-slate-800 text-amber-300">Atenção</th>
-                  <th class="py-2 px-3 border-b border-slate-800 text-rose-300">Crítico / Ruim</th>
+                  <th class="py-2 px-3 border-b border-slate-800 whitespace-nowrap">Métrica</th>
+                  <th class="py-2 px-3 border-b border-slate-800 text-emerald-300 whitespace-nowrap">Excelente</th>
+                  <th class="py-2 px-3 border-b border-slate-800 text-sky-300 whitespace-nowrap">Bom / Normal</th>
+                  <th class="py-2 px-3 border-b border-slate-800 text-amber-300 whitespace-nowrap">Atenção</th>
+                  <th class="py-2 px-3 border-b border-slate-800 text-rose-300 whitespace-nowrap">Crítico / Ruim</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-800/80 font-mono-code">
                 <tr class="bg-slate-950/60">
-                  <td class="py-2 px-3 font-sans font-bold text-white">Download (% do plano)</td>
-                  <td class="py-2 px-3 text-emerald-300 font-bold">≥ 90%</td>
-                  <td class="py-2 px-3 text-sky-300">80% a 89%</td>
-                  <td class="py-2 px-3 text-amber-300">40% a 79%</td>
-                  <td class="py-2 px-3 text-rose-300 font-bold">&lt; 40%</td>
+                  <td class="py-2 px-3 font-sans font-bold text-white whitespace-nowrap">Download (% do plano)</td>
+                  <td class="py-2 px-3 text-emerald-300 font-bold whitespace-nowrap">≥ 90%</td>
+                  <td class="py-2 px-3 text-sky-300 whitespace-nowrap">80% a 89%</td>
+                  <td class="py-2 px-3 text-amber-300 whitespace-nowrap">40% a 79%</td>
+                  <td class="py-2 px-3 text-rose-300 font-bold whitespace-nowrap">&lt; 40%</td>
                 </tr>
                 <tr class="bg-slate-900/40">
-                  <td class="py-2 px-3 font-sans font-bold text-white">Upload (% do contratado)</td>
-                  <td class="py-2 px-3 text-emerald-300 font-bold">≥ 90%</td>
-                  <td class="py-2 px-3 text-sky-300">80% a 89%</td>
-                  <td class="py-2 px-3 text-amber-300">40% a 79%</td>
-                  <td class="py-2 px-3 text-rose-300 font-bold">&lt; 40%</td>
+                  <td class="py-2 px-3 font-sans font-bold text-white whitespace-nowrap">Upload (% do contratado)*</td>
+                  <td class="py-2 px-3 text-emerald-300 font-bold whitespace-nowrap">≥ 90%</td>
+                  <td class="py-2 px-3 text-sky-300 whitespace-nowrap">80% a 89%</td>
+                  <td class="py-2 px-3 text-amber-300 whitespace-nowrap">40% a 79%</td>
+                  <td class="py-2 px-3 text-rose-300 font-bold whitespace-nowrap">&lt; 40%</td>
                 </tr>
                 <tr class="bg-slate-950/60">
-                  <td class="py-2 px-3 font-sans font-bold text-white">Ping (Servidor Local)</td>
-                  <td class="py-2 px-3 text-emerald-300 font-bold">&lt; 20 ms</td>
-                  <td class="py-2 px-3 text-sky-300">20 a 50 ms</td>
-                  <td class="py-2 px-3 text-amber-300">51 a 100 ms</td>
-                  <td class="py-2 px-3 text-rose-300 font-bold">&gt; 100 ms</td>
+                  <td class="py-2 px-3 font-sans font-bold text-white whitespace-nowrap">Ping (Servidor Local)**</td>
+                  <td class="py-2 px-3 text-emerald-300 font-bold whitespace-nowrap">&lt; 20 ms</td>
+                  <td class="py-2 px-3 text-sky-300 whitespace-nowrap">20 a 50 ms</td>
+                  <td class="py-2 px-3 text-amber-300 whitespace-nowrap">51 a 100 ms</td>
+                  <td class="py-2 px-3 text-rose-300 font-bold whitespace-nowrap">&gt; 100 ms</td>
                 </tr>
                 <tr class="bg-slate-900/40">
-                  <td class="py-2 px-3 font-sans font-bold text-white">Ping (Servidor SP / BR)</td>
-                  <td class="py-2 px-3 text-emerald-300 font-bold">35 a 55 ms</td>
-                  <td class="py-2 px-3 text-sky-300">56 a 80 ms</td>
-                  <td class="py-2 px-3 text-amber-300">81 a 120 ms</td>
-                  <td class="py-2 px-3 text-rose-300 font-bold">&gt; 120 ms</td>
+                  <td class="py-2 px-3 font-sans font-bold text-white whitespace-nowrap">Ping (Servidor SP / BR)</td>
+                  <td class="py-2 px-3 text-emerald-300 font-bold whitespace-nowrap">≤ 55 ms</td>
+                  <td class="py-2 px-3 text-sky-300 whitespace-nowrap">56 a 80 ms</td>
+                  <td class="py-2 px-3 text-amber-300 whitespace-nowrap">81 a 120 ms</td>
+                  <td class="py-2 px-3 text-rose-300 font-bold whitespace-nowrap">&gt; 120 ms</td>
                 </tr>
                 <tr class="bg-slate-950/60">
-                  <td class="py-2 px-3 font-sans font-bold text-white">Jitter (Oscilação)</td>
-                  <td class="py-2 px-3 text-emerald-300 font-bold">&lt; 5 ms</td>
-                  <td class="py-2 px-3 text-sky-300">5 a 15 ms</td>
-                  <td class="py-2 px-3 text-amber-300">16 a 30 ms</td>
-                  <td class="py-2 px-3 text-rose-300 font-bold">&gt; 30 ms</td>
+                  <td class="py-2 px-3 font-sans font-bold text-white whitespace-nowrap">Jitter (Oscilação)</td>
+                  <td class="py-2 px-3 text-emerald-300 font-bold whitespace-nowrap">&lt; 5 ms</td>
+                  <td class="py-2 px-3 text-sky-300 whitespace-nowrap">5 a 15 ms</td>
+                  <td class="py-2 px-3 text-amber-300 whitespace-nowrap">16 a 30 ms</td>
+                  <td class="py-2 px-3 text-rose-300 font-bold whitespace-nowrap">&gt; 30 ms</td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <p class="text-[11px] text-slate-400">
+            *Em planos assimétricos, o percentual de Upload refere-se sempre à taxa de <strong>Upload contratada</strong> (não ao Download). **Para servidores locais/regionais o critério de Ping é mais rigoroso (&gt; 100 ms já é crítico); para servidores no Pará→SP, o piso físico fica em ~35–40 ms (ver <em>MANUAL-REDE-05</em>).
+          </p>
         </div>
 
         <!-- Tabela 2: Consumo Técnico Real vs Plano Sugerido para Residência -->
         <div class="space-y-1.5">
           <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">2. Consumo Real por Aplicação vs. Plano Sugerido (Casa com Múltiplos Aparelhos)</div>
           <div class="overflow-x-auto rounded-xl border border-slate-800">
-            <table class="w-full text-left border-collapse text-xs">
+            <table class="w-full min-w-[480px] text-left border-collapse text-xs">
               <thead>
                 <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
                   <th class="py-2 px-3 border-b border-slate-800">Atividade</th>
@@ -252,23 +255,23 @@
               <tbody class="divide-y divide-slate-800/80">
                 <tr class="bg-slate-950/60">
                   <td class="py-2 px-3 font-semibold text-white">Navegação, redes sociais e música</td>
-                  <td class="py-2 px-3 font-mono-code text-slate-300">5 a 15 Mbps</td>
-                  <td class="py-2 px-3 font-mono-code text-sky-300 font-bold">200 a 300 Mbps</td>
+                  <td class="py-2 px-3 font-mono-code text-slate-300 whitespace-nowrap">5 a 15 Mbps</td>
+                  <td class="py-2 px-3 font-mono-code text-sky-300 font-bold whitespace-nowrap">200 a 300 Mbps</td>
                 </tr>
                 <tr class="bg-slate-900/40">
                   <td class="py-2 px-3 font-semibold text-white">Streaming HD / 4K (múltiplas TVs)</td>
-                  <td class="py-2 px-3 font-mono-code text-slate-300">5–8M (HD) / 15–25M (4K)</td>
-                  <td class="py-2 px-3 font-mono-code text-sky-300 font-bold">400 a 600 Mbps</td>
+                  <td class="py-2 px-3 font-mono-code text-slate-300">5–8 Mbps (HD) / 15–25 Mbps (4K)</td>
+                  <td class="py-2 px-3 font-mono-code text-sky-300 font-bold whitespace-nowrap">400 a 600 Mbps</td>
                 </tr>
                 <tr class="bg-slate-950/60">
                   <td class="py-2 px-3 font-semibold text-white">Jogos online + downloads de atualizações</td>
-                  <td class="py-2 px-3 font-mono-code text-slate-300">1–5M (partida) / alto (download)</td>
+                  <td class="py-2 px-3 font-mono-code text-slate-300">1–5 Mbps (partida) / alto (download)</td>
                   <td class="py-2 px-3 font-mono-code text-emerald-300 font-bold">500 a 600 Mbps + Ping estável</td>
                 </tr>
                 <tr class="bg-slate-900/40">
                   <td class="py-2 px-3 font-semibold text-white">Home office pesado, lives e backups 4K</td>
                   <td class="py-2 px-3 font-mono-code text-slate-300">5–25 Mbps Upload contínuo</td>
-                  <td class="py-2 px-3 font-mono-code text-indigo-300 font-bold">600 Mbps a 1 Gbps (c/ Wi-Fi 6)</td>
+                  <td class="py-2 px-3 font-mono-code text-indigo-300 font-bold">600 Mbps a 1 Gbps (cabo Gigabit ou Wi-Fi 6)</td>
                 </tr>
               </tbody>
             </table>
@@ -285,7 +288,7 @@
             <div class="flex flex-wrap gap-1.5">
               <button id="btn-preset-ok" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition">Padrão 600M</button>
               <button id="btn-preset-fast" type="button" class="px-2.5 py-1 rounded-lg bg-sky-950/80 hover:bg-sky-900 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition">Trava 94M (Fast)</button>
-              <button id="btn-preset-wifi" type="button" class="px-2.5 py-1 rounded-lg bg-amber-950/80 hover:bg-amber-900 border border-amber-500/40 text-amber-200 text-[11px] font-bold transition">Wi-Fi 2.4G</button>
+              <button id="btn-preset-wifi" type="button" class="px-2.5 py-1 rounded-lg bg-amber-950/80 hover:bg-amber-900 border border-amber-500/40 text-amber-200 text-[11px] font-bold transition">Wi-Fi 2,4 GHz</button>
             </div>
           </div>
 
@@ -314,17 +317,17 @@
 
           <div class="space-y-3">
             <div>
-              <div class="flex justify-between text-xs font-semibold mb-1">
-                <span class="text-slate-200">3. Download Medido no Teste</span>
-                <span id="lbl-sim-down" class="font-mono-code text-sky-300 font-bold">540 Mbps (90%)</span>
+              <div class="flex items-center justify-between gap-2 text-xs font-semibold mb-1">
+                <label for="inp-sim-down" class="text-slate-200">3. Download Medido no Teste</label>
+                <span id="lbl-sim-down" class="font-mono-code text-sky-300 font-bold shrink-0">540 Mbps (90%)</span>
               </div>
-              <input id="inp-sim-down" type="range" min="10" max="600" step="1" value="540" class="w-full cursor-pointer" />
+              <input id="inp-sim-down" type="range" min="1" max="600" step="1" value="540" class="w-full cursor-pointer" />
             </div>
 
             <div>
-              <div class="flex justify-between text-xs font-semibold mb-1">
-                <span class="text-slate-200">4. Jitter Medido (Oscilação em ms)</span>
-                <span id="lbl-sim-jitter" class="font-mono-code text-emerald-300 font-bold">4 ms (Excelente)</span>
+              <div class="flex items-center justify-between gap-2 text-xs font-semibold mb-1">
+                <label for="inp-sim-jitter" class="text-slate-200">4. Jitter Medido (Oscilação em ms)</label>
+                <span id="lbl-sim-jitter" class="font-mono-code text-emerald-300 font-bold shrink-0">4 ms (Excelente)</span>
               </div>
               <input id="inp-sim-jitter" type="range" min="1" max="50" step="1" value="4" class="w-full cursor-pointer" />
             </div>
@@ -345,7 +348,7 @@
 
         <!-- 6 Causas -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
-          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">1. Wi-Fi em vez de cabo:</strong> perdas de 40%+ por paredes, espelhos, móveis e distância.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">1. Wi-Fi em vez de cabo:</strong> perdas de 40% ou mais por paredes, espelhos, móveis e distância.</div>
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">2. Interferência RF:</strong> micro-ondas, telefones sem fio, Bluetooth e redes vizinhas.</div>
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">3. Uso simultâneo:</strong> TVs 4K, consoles, câmeras e downloads dividindo a banda.</div>
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">4. Horário de pico (19h–22h):</strong> maior concorrência nos servidores externos e rotas.</div>
@@ -356,9 +359,9 @@
         <!-- 5 Passos antes da O.S. -->
         <div class="sub-box rounded-xl p-4 space-y-2.5 text-xs">
           <div class="font-extrabold text-emerald-300 uppercase text-[11px]">5 Passos de Solução em Linha (Antes de Abrir O.S.)</div>
-          <ol class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-[11px]">
-            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-emerald-300 block">Passo 1</strong>Reiniciar ONU e roteador (desligar por 60s).</li>
-            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-sky-300 block">Passo 2</strong>Conferir cabos bem plugados, sem dobras e link 1000M.</li>
+          <ol class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 text-[11px]">
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-emerald-300 block">Passo 1</strong>Reiniciar ONU e roteador (desligar por 30 s).</li>
+            <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-sky-300 block">Passo 2</strong>Conferir cabos bem plugados, sem dobras e link Gigabit (1000 Mbps).</li>
             <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-indigo-300 block">Passo 3</strong>Validar posição central/alta do roteador (fora de armário).</li>
             <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-amber-300 block">Passo 4</strong>Ajustar canal Wi-Fi e direcionar para 5 GHz / Wi-Fi 6.</li>
             <li class="rounded-lg bg-slate-900 border border-slate-800 p-2.5"><strong class="text-rose-300 block">Passo 5</strong>Checar dBm na OLT e abrir O.S. com os prints do cabo.</li>
@@ -411,8 +414,14 @@
           <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">Banda Larga &amp; Plano</strong><em>Banda larga</em> é o acesso de alta velocidade; <em>Plano</em> define a taxa nominal de Download e Upload contratada.</div>
           <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">ONU / Modem vs. Roteador</strong><em>ONU</em> converte o sinal óptico da fibra; <em>Roteador</em> distribui o acesso via cabo e Wi-Fi (em ONTs, ambos ficam no mesmo aparelho).</div>
           <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">Rede Mesh / AP Cabeado</strong>Solução recomendada para ampliar a cobertura Wi-Fi sem o corte de velocidade típico de repetidores simples.</div>
-          <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">Mbps vs. ms</strong><em>Mbps</em> (megabits/s) mede velocidade de Download e Upload; <em>ms</em> (milissegundos) mede Ping e Jitter.</div>
+          <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">Mbps vs. ms</strong><em>Mbps</em> (megabits por segundo) mede velocidade de Download e Upload; <em>ms</em> (milissegundos) mede Ping e Jitter.</div>
           <div class="sub-box rounded-xl p-3.5"><strong class="text-sky-300 block mb-0.5">Servidor de Teste</strong>Servidor remoto com o qual o dispositivo troca blocos de dados para calcular velocidade, ping e jitter.</div>
+        </div>
+
+        <div class="rounded-xl bg-amber-950/30 border border-amber-500/35 p-3.5 text-xs text-amber-100 leading-relaxed space-y-1">
+          <div class="font-extrabold text-amber-300 uppercase text-[11px]">Dúvidas clássicas de conversão no atendimento</div>
+          <p>• <strong class="text-white">Mbps vs. MB/s (divida por 8):</strong> planos são vendidos em <em>megabits por segundo</em> (Mbps), mas navegadores e lojas como a Steam mostram <em>megabytes por segundo</em> (MB/s). Ex.: <strong class="text-white">500 Mbps ÷ 8 ≈ 62,5 MB/s</strong> reais no download.</p>
+          <p>• <strong class="text-white">Teto físico de ~940 Mbps em portas Gigabit (1G):</strong> em planos de 1 Gbps conectados por cabo RJ45 Gigabit padrão, o overhead de cabeçalhos TCP/IP/Ethernet limita a medição prática no SpeedTest a cerca de <strong class="text-white">930–945 Mbps</strong> (resultado normal e dentro do padrão).</p>
         </div>
       </section>
 
@@ -441,19 +450,19 @@
   </div>
 
   <!-- TOAST -->
-  <div id="toast" class="hidden fixed bottom-4 right-4 bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
+  <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 max-w-[calc(100vw-2rem)] bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
 
   <script src="./shared/manual-common.js"></script>
   <script>
     const SPEED_MASK = `--- REGISTRO DE TESTE DE VELOCIDADE (SPEEDTEST) ---
 PLANO CONTRATADO: 
-MEIO DO TESTE: ( ) Cabo Ethernet RJ45  ( ) Wi-Fi 5GHz  ( ) Wi-Fi 2.4GHz
+MEIO DO TESTE: ( ) Cabo Ethernet RJ45  ( ) Wi-Fi 5 GHz  ( ) Wi-Fi 2,4 GHz
 SERVIDOR / MEDIDOR USADO: 
 TESTE 1 (Data/Hora): Down: ___ Mbps | Up: ___ Mbps | Ping: ___ ms | Jitter: ___ ms
 TESTE 2 (Data/Hora): Down: ___ Mbps | Up: ___ Mbps | Ping: ___ ms | Jitter: ___ ms
 TESTE 3 (Data/Hora): Down: ___ Mbps | Up: ___ Mbps | Ping: ___ ms | Jitter: ___ ms
-ONU/ROTEADOR REINICIADO POR 60s? ( ) Sim  ( ) Não
-LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
+ONU/ROTEADOR REINICIADO POR 30 s? ( ) Sim  ( ) Não
+LINK NEGOCIADO GIGABIT (1000 Mbps)? ( ) Sim  ( ) Não (Fast 100M)  ( ) N/A (Wi-Fi)`;
 
     const FAQ_LIST = [
       {
@@ -466,7 +475,7 @@ LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
       },
       {
         q: '3. Quantas vezes e em quais horários devo realizar o SpeedTest?',
-        a: 'Nunca conclua o diagnóstico com apenas 1 teste. Realize de <strong>2 a 3 medições seguidas</strong> para obter a média e, quando houver relato de variação por horário, compare fora de pico (ex.: <strong>10h</strong>) com horário de pico (<strong>19h às 22h</strong>).'
+        a: 'Nunca conclua o diagnóstico com apenas 1 teste. Realize <strong>3 medições seguidas</strong> para obter a média e, quando houver relato de variação por horário, compare fora de pico (ex.: <strong>10h</strong>) com horário de pico (<strong>19h às 22h</strong>).'
       },
       {
         q: '4. Como isolar se o problema está na fibra do provedor ou no Wi-Fi da residência?',
@@ -503,22 +512,22 @@ LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
       const jitterLbl = document.getElementById('lbl-sim-jitter');
       if (jitter < 5) {
         jitterLbl.textContent = `${jitter} ms (Excelente)`;
-        jitterLbl.className = 'font-mono-code text-emerald-300 font-bold';
+        jitterLbl.className = 'font-mono-code text-emerald-300 font-bold shrink-0';
       } else if (jitter <= 15) {
         jitterLbl.textContent = `${jitter} ms (Bom)`;
-        jitterLbl.className = 'font-mono-code text-sky-300 font-bold';
+        jitterLbl.className = 'font-mono-code text-sky-300 font-bold shrink-0';
       } else if (jitter <= 30) {
         jitterLbl.textContent = `${jitter} ms (Atenção)`;
-        jitterLbl.className = 'font-mono-code text-amber-300 font-bold';
+        jitterLbl.className = 'font-mono-code text-amber-300 font-bold shrink-0';
       } else {
         jitterLbl.textContent = `${jitter} ms (Instável / Crítico)`;
-        jitterLbl.className = 'font-mono-code text-rose-300 font-bold';
+        jitterLbl.className = 'font-mono-code text-rose-300 font-bold shrink-0';
       }
 
       const box = document.getElementById('sim-audit-box');
       let jitterWarn = '';
       if (jitter > 30) {
-        jitterWarn = `<div class="mt-2 pt-2 border-t border-white/10 text-rose-300 font-bold">Alerta de Jitter (${jitter} ms &gt; 30 ms): causará cortes em chamadas de vídeo/VoIP e lag spikes em jogos.</div>`;
+        jitterWarn = `<div class="mt-2 pt-2 border-t border-white/10 text-rose-300 font-bold">Alerta de Jitter (${jitter} ms &gt; 30 ms): causará cortes em chamadas de vídeo/VoIP e picos de lag em jogos.</div>`;
       } else if (jitter > 15) {
         jitterWarn = `<div class="mt-2 pt-2 border-t border-white/10 text-amber-300 font-semibold">Atenção ao Jitter (${jitter} ms): oscilação perceptível em chamadas de vídeo e jogos competitivos.</div>`;
       }
@@ -529,7 +538,7 @@ LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
         box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-sky-950/35 border-sky-500/45 text-sky-100';
         box.innerHTML = `
           <div class="font-extrabold uppercase text-sky-300">Sinal clássico de gargalo Fast Ethernet (~${down} Mbps em plano de ${plan} Mega)</div>
-          <p class="mt-1">Quando um plano acima de 100 Mega trava entre <strong>85 e 98 Mbps no cabo</strong>, verifique imediatamente: (1) placa de rede do PC 10/100M, (2) cabo RJ45 danificado (negociando em 100M) ou (3) roteador do cliente com porta WAN/LAN Fast 100M (ex.: RF 301K, W5-1200F, Action RF 1200).</p>
+          <p class="mt-1">Quando um plano acima de 100 Mega trava entre <strong>85 e 98 Mbps no cabo</strong>, verifique imediatamente: (1) placa de rede do PC Fast (10/100 Mbps), (2) cabo RJ45 danificado (negociando em 100M) ou (3) roteador do cliente com porta WAN/LAN Fast 100M (ex.: RF 301K, W5-1200F, Action RF 1200).</p>
           ${jitterWarn}
         `;
       } else if (isFastCap && med === 'wifi5') {
@@ -550,8 +559,7 @@ LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
         box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-amber-950/35 border-amber-500/50 text-amber-100';
         box.innerHTML = `
           <div class="font-extrabold uppercase text-amber-300">Velocidade OK (${down} Mbps = ${pct}%), mas Jitter Crítico (${jitter} ms &gt; 30 ms)</div>
-          <p class="mt-1">A taxa de download atingiu a meta operacional (<strong>≥ ${min80} Mbps</strong>), porém a oscilação de latência está crítica. <strong>Conduta:</strong> testar via cabo Ethernet isolado, encerrar uploads em 2º plano e auditar perda de pacotes/dBm óptico na OLT.</p>
-          ${jitterWarn}
+          <p class="mt-1">A taxa de download atingiu a meta operacional (<strong>≥ ${min80} Mbps</strong>), porém a oscilação de latência está crítica e causará cortes em chamadas de vídeo/VoIP e picos de lag em jogos. <strong>Conduta:</strong> testar via cabo Ethernet isolado, encerrar uploads em 2º plano e auditar perda de pacotes/dBm óptico na OLT.</p>
         `;
       } else if (pct >= 80) {
         box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-emerald-950/30 border-emerald-500/45 text-emerald-100';
@@ -564,14 +572,14 @@ LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
         box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-amber-950/30 border-amber-500/45 text-amber-100';
         box.innerHTML = `
           <div class="font-extrabold uppercase text-amber-300">Abaixo da meta média de 80% no cabo (${down} Mbps = ${pct}% | Meta: ${min80} Mbps)</div>
-          <p class="mt-1">Acima do piso instantâneo de 40% (${min40} Mbps), mas abaixo da meta média de 80%. <strong>Conduta:</strong> (1) confirmar 1 único aparelho e 0 downloads em 2º plano, (2) repetir 3 medições em servidor regional, (3) reiniciar ONU por 60s e checar dBm óptico na OLT.</p>
+          <p class="mt-1">Acima do piso instantâneo de 40% (${min40} Mbps), mas abaixo da meta média de 80%. <strong>Conduta:</strong> (1) confirmar 1 único aparelho e 0 downloads em 2º plano, (2) repetir 3 medições em servidor regional, (3) reiniciar ONU por 30 s e checar dBm óptico na OLT.</p>
           ${jitterWarn}
         `;
       } else {
         box.className = 'rounded-xl p-3.5 border text-xs leading-relaxed bg-rose-950/35 border-rose-500/45 text-rose-100';
         box.innerHTML = `
           <div class="font-extrabold uppercase text-rose-300">Crítico — Abaixo do piso mínimo instantâneo de 40% (${down} Mbps = ${pct}% | Piso: ${min40} Mbps)</div>
-          <p class="mt-1">Mesmo no cabo Ethernet ficou abaixo do piso mínimo instantâneo de 40% (meta 80% = ${min80} Mbps). <strong>Conduta:</strong> (1) confirmar 1 único aparelho e cabo Gigabit, (2) reiniciar ONU por 60s, (3) checar dBm óptico na OLT e (4) abrir O.S. com os prints das 3 medições.</p>
+          <p class="mt-1">Mesmo no cabo Ethernet ficou abaixo do piso mínimo instantâneo de 40% (meta 80% = ${min80} Mbps). <strong>Conduta:</strong> (1) confirmar 1 único aparelho e cabo Gigabit, (2) reiniciar ONU por 30 s, (3) checar dBm óptico na OLT e (4) abrir O.S. com os prints das 3 medições.</p>
           ${jitterWarn}
         `;
       }
@@ -580,7 +588,7 @@ LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
     document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('speed-mask-box').textContent = SPEED_MASK;
       renderSpeedtestSimulator();
-      window.AMZManual.renderFaq('faq-container', FAQ_LIST);
+      if (window.AMZManual) window.AMZManual.renderFaq('faq-container', FAQ_LIST);
 
       const selPlan = document.getElementById('sel-sim-plan');
       const selMed = document.getElementById('sel-sim-medium');
@@ -625,9 +633,11 @@ LINK NEGOCIADO GIGABIT (1000M)? ( ) Sim  ( ) Não (Fast 100M)`;
       document.getElementById('btn-preset-wifi').addEventListener('click', () => syncAudit(600, 'wifi24', 75, 18));
 
       document.getElementById('btn-copy-checklist').addEventListener('click', () => {
-        window.AMZManual.copyText(SPEED_MASK, () => {
-          window.AMZManual.showToast('✓ Máscara de SpeedTest copiada para o protocolo!');
-        });
+        if (window.AMZManual) {
+          window.AMZManual.copyText(SPEED_MASK, () => {
+            window.AMZManual.showToast('✓ Máscara de SpeedTest copiada para o protocolo!');
+          });
+        }
       });
     });
   </script>

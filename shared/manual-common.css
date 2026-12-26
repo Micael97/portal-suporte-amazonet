@@ -57,11 +57,18 @@ body {
   font-weight: 700;
 }
 
+.toc-link:focus-visible,
+details summary:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
 input[type="range"] {
   accent-color: #38bdf8;
 }
 
-section[data-chapter] {
+section[data-chapter],
+[id] {
   scroll-margin-top: 20px;
 }
 
@@ -104,6 +111,16 @@ details[open] .chev {
 
 .led-blink {
   animation: pulse-fast 0.9s infinite ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .led-blink { animation: none; }
+}
+
+html {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 189, 248, 0.28) #02040a;
 }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }

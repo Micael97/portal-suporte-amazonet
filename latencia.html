@@ -102,7 +102,7 @@
           <div class="sub-box rounded-xl p-4 space-y-1.5">
             <div class="font-extrabold text-amber-300">3. PING (Diagnóstico ICMP)</div>
             <p class="text-slate-300 leading-relaxed">
-              Utilitário inspirado no pulso de sonar (popularmente associado à sigla <em>Packet Internet Groper</em>) que envia pacotes <strong class="text-white">ICMP Echo</strong> (32 bytes no Windows; 56 bytes de payload no Linux/macOS) para medir o RTT em ms e verificar perdas.
+              Utilitário inspirado no pulso de sonar (popularmente associado à sigla <em>Packet Internet Groper</em>) que envia pacotes <strong class="text-white">ICMP Echo Request/Reply</strong> (32 bytes no Windows; 56 bytes de payload no Linux/macOS) para medir o RTT em ms e verificar perdas.
             </p>
           </div>
         </div>
@@ -111,7 +111,7 @@
         <div class="sub-box rounded-xl p-4 space-y-2 text-xs">
           <div class="font-extrabold text-white uppercase text-[11px]">Outros fatores físicos de latência</div>
           <ul class="space-y-1.5 text-slate-300 list-disc pl-4 leading-relaxed">
-            <li><strong class="text-sky-300">Propagação na Fibra Óptica:</strong> no vácuo a luz percorre 1 km em <code class="font-mono-code text-white">3,33 µs</code>; no vidro da fibra óptica leva cerca de <code class="font-mono-code text-white">4,9 µs/km</code> por sentido (<code class="font-mono-code text-white">~9,8 ms</code> de RTT a cada 1.000 km de fibra).</li>
+            <li><strong class="text-sky-300">Propagação na Fibra Óptica:</strong> no vácuo, a luz percorre 1 km em <code class="font-mono-code text-white">3,33 µs</code>; no vidro da fibra óptica, leva cerca de <code class="font-mono-code text-white">4,9 µs/km</code> por sentido (<code class="font-mono-code text-white">~9,8 ms</code> de RTT a cada 1.000 km de fibra).</li>
             <li><strong class="text-slate-200">Latência de Disco e Processamento:</strong> discos mecânicos (HDD) respondem mais devagar que SSDs; em operações paralelas, a etapa mais lenta determina o tempo final.</li>
           </ul>
         </div>
@@ -154,7 +154,7 @@
           <div class="sub-box rounded-xl p-4 space-y-1">
             <div class="font-extrabold text-amber-300">3. Jitter (Variação da Latência)</div>
             <p class="text-slate-300 leading-relaxed">
-              Oscilação no tempo de chegada entre pacotes sucessivos (ex.: ping variando entre 25 ms e 180 ms). Pacotes fora de ordem causam <strong class="text-white">voz robotizada</strong> e <strong class="text-white">engasgos em jogos</strong>.
+              Variação no intervalo de chegada entre pacotes sucessivos (ex.: ping oscilando entre 25 ms e 180 ms). Essa chegada irregular estoura o <em>jitter buffer</em> de áudio/vídeo e causa <strong class="text-white">voz robotizada</strong> e <strong class="text-white">engasgos em jogos</strong>.
             </p>
           </div>
           <div class="sub-box rounded-xl p-4 space-y-1">
@@ -170,7 +170,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
             <div>
               <div class="text-xs font-extrabold text-white uppercase">Simulador Didático: Impacto de Latência e Perda no Throughput</div>
-              <div class="text-[11px] text-slate-400">Estimativa ilustrativa de fluxo TCP (nunca excede a banda contratada)</div>
+              <div class="text-[11px] text-slate-400">Estimativa ilustrativa de fluxo TCP (considera ~6% de overhead de cabeçalhos TCP/IP/Ethernet)</div>
             </div>
             <div class="flex flex-wrap gap-1.5">
               <button id="btn-tp-ideal" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition">Ideal (0% perda)</button>
@@ -181,25 +181,25 @@
 
           <div class="space-y-3">
             <div>
-              <div class="flex justify-between text-xs font-semibold mb-1">
-                <span class="text-slate-200">1. Largura de Banda Contratada</span>
-                <span id="lbl-tp-bw" class="font-mono-code text-sky-300 font-bold">500 Mbps</span>
+              <div class="flex items-center justify-between gap-2 text-xs font-semibold mb-1">
+                <label for="inp-tp-bw" class="text-slate-200">1. Largura de Banda Contratada</label>
+                <span id="lbl-tp-bw" class="font-mono-code text-sky-300 font-bold shrink-0">500 Mbps</span>
               </div>
               <input id="inp-tp-bw" type="range" min="50" max="1000" step="50" value="500" class="w-full cursor-pointer" />
             </div>
 
             <div>
-              <div class="flex justify-between text-xs font-semibold mb-1">
-                <span class="text-slate-200">2. Latência Atual da Rede (RTT)</span>
-                <span id="lbl-tp-lat" class="font-mono-code text-amber-300 font-bold">45 ms</span>
+              <div class="flex items-center justify-between gap-2 text-xs font-semibold mb-1">
+                <label for="inp-tp-lat" class="text-slate-200">2. Latência Atual da Rede (RTT)</label>
+                <span id="lbl-tp-lat" class="font-mono-code text-amber-300 font-bold shrink-0">45 ms</span>
               </div>
               <input id="inp-tp-lat" type="range" min="10" max="350" step="5" value="45" class="w-full cursor-pointer" />
             </div>
 
             <div>
-              <div class="flex justify-between text-xs font-semibold mb-1">
-                <span class="text-slate-200">3. Pacotes Entregues (de 100 enviados)</span>
-                <span id="lbl-tp-pkt" class="font-mono-code text-rose-300 font-bold">100 / 100 (0% perda)</span>
+              <div class="flex items-center justify-between gap-2 text-xs font-semibold mb-1">
+                <label for="inp-tp-pkt" class="text-slate-200">3. Pacotes Entregues (de 100 enviados)</label>
+                <span id="lbl-tp-pkt" class="font-mono-code text-rose-300 font-bold shrink-0">100 / 100 (0% perda)</span>
               </div>
               <input id="inp-tp-pkt" type="range" min="70" max="100" step="1" value="100" class="w-full cursor-pointer" />
             </div>
@@ -212,12 +212,12 @@
                 <div id="card-tp-bw" class="text-xs sm:text-sm font-extrabold text-white">500 Mbps</div>
               </div>
               <div class="rounded-lg bg-slate-900 border border-rose-500/40 p-2">
-                <div class="text-[9px] font-sans text-rose-300 uppercase">Perda Pacotes</div>
+                <div class="text-[9px] font-sans text-rose-300 uppercase">Perda de Pacotes</div>
                 <div id="card-tp-loss" class="text-xs sm:text-sm font-extrabold text-rose-300">0%</div>
               </div>
               <div id="card-tp-real-wrap" class="rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2">
                 <div class="text-[9px] font-sans text-emerald-300 uppercase font-bold">Throughput Est.</div>
-                <div id="card-tp-real" class="text-xs sm:text-sm font-extrabold text-emerald-300">~475 Mbps</div>
+                <div id="card-tp-real" class="text-xs sm:text-sm font-extrabold text-emerald-300">~447 Mbps</div>
               </div>
             </div>
             <div id="box-tp-diagnosis" class="rounded-lg bg-slate-900/90 border border-slate-800 p-3 text-xs text-slate-200 leading-relaxed"></div>
@@ -236,7 +236,7 @@
 
         <!-- Tabela Contínua Sem Sobreposição -->
         <div class="overflow-x-auto rounded-xl border border-slate-800">
-          <table class="w-full text-left border-collapse text-xs">
+          <table class="w-full min-w-[540px] text-left border-collapse text-xs">
             <thead>
               <tr class="bg-slate-900 text-slate-300 uppercase text-[10px]">
                 <th class="py-2.5 px-3 border-b border-slate-800 whitespace-nowrap">Faixa Ping / RTT</th>
@@ -290,9 +290,9 @@
           </div>
 
           <div>
-            <div class="flex items-center justify-between mb-1">
+            <div class="flex items-center justify-between gap-2 mb-1">
               <label for="rng-ping" class="text-xs font-semibold text-slate-200">Tempo de Resposta Medido (Ping / RTT)</label>
-              <span id="lbl-ping-val" class="font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-emerald-950/70 text-emerald-300 border border-emerald-500/40">45 ms</span>
+              <span id="lbl-ping-val" class="font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 shrink-0">45 ms</span>
             </div>
             <input id="rng-ping" type="range" min="5" max="400" step="5" value="45" class="w-full cursor-pointer" />
             <div class="flex justify-between text-[10px] font-mono-code text-slate-400">
@@ -327,7 +327,7 @@
 
         <!-- Bloco Compacto: Impacto em Sites e E-commerce -->
         <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 text-xs text-slate-300 leading-relaxed">
-          <strong class="text-sky-300">Referência para sites e aplicações web:</strong> tempo total de carregamento de até <strong class="text-white">1 segundo</strong> oferece experiência ideal; de <strong class="text-amber-300">1 a 3s</strong> pode reduzir conversões em até 20%; de <strong class="text-amber-300">3 a 5s</strong> eleva rejeição em ~38%; acima de <strong class="text-rose-300">5s</strong> mais de metade dos visitantes abandona a página.
+          <strong class="text-sky-300">Referência para carregamento completo de páginas web (não confundir com Ping bruto):</strong> tempo total de abertura de até <strong class="text-white">1 segundo</strong> oferece experiência ideal; de <strong class="text-amber-300">1 a 3 s</strong> pode reduzir conversões em até 20%; de <strong class="text-amber-300">3 a 5 s</strong> eleva rejeição em ~38%; acima de <strong class="text-rose-300">5 s</strong> mais de metade dos visitantes abandona a página.
         </div>
       </section>
 
@@ -345,7 +345,7 @@
           <div class="rounded-xl bg-sky-950/25 border border-sky-500/40 p-3.5 space-y-1">
             <div class="font-extrabold text-sky-300">Ponto 1 — Gateway Local (ONU/AP)</div>
             <p class="text-slate-300 leading-relaxed">
-              Ping para o IP do roteador (<code class="font-mono-code text-white">192.168.1.1</code> ou <code class="font-mono-code text-white">192.168.18.1</code>). Deve ficar em <strong class="text-emerald-300">&lt; 1–3 ms</strong> no cabo e <strong class="text-emerald-300">&lt; 5–10 ms</strong> no Wi-Fi bom. Se oscilar aqui, o defeito é <strong class="text-white">Wi-Fi/cabo interno</strong>.
+              Execute <code class="font-mono-code text-white">ipconfig</code> para confirmar o <em>Gateway Padrão</em> (ex.: <code class="font-mono-code text-white">192.168.1.1</code> ou <code class="font-mono-code text-white">192.168.18.1</code>) e faça o ping. Deve ficar em <strong class="text-emerald-300">&lt; 1–3 ms</strong> no cabo e <strong class="text-emerald-300">&lt; 5–10 ms</strong> no Wi-Fi bom. Se oscilar aqui, o defeito é <strong class="text-white">Wi-Fi/cabo interno</strong>.
             </p>
           </div>
           <div class="rounded-xl bg-emerald-950/25 border border-emerald-500/40 p-3.5 space-y-1">
@@ -367,30 +367,30 @@
           <div class="text-xs font-extrabold text-sky-300 uppercase">Comandos Prontos para Windows CMD (Clique para Copiar)</div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
             <div class="rounded-lg bg-[#040812] border border-slate-800 p-2.5 flex flex-col justify-between gap-2">
-              <div class="text-[10px] text-slate-400">1. Testar rede local (gateway)</div>
+              <div class="text-[10px] text-slate-400">1. Testar rede local (confira IP via <code class="font-mono-code text-slate-300">ipconfig</code>)</div>
               <code class="font-mono-code text-xs text-sky-300">ping 192.168.1.1 -n 10</code>
-              <button type="button" onclick="copyCmd('ping 192.168.1.1 -n 10')" class="w-full py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-100 transition">Copiar</button>
+              <button type="button" data-copy-cmd="ping 192.168.1.1 -n 10" class="w-full py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-100 transition">Copiar</button>
             </div>
             <div class="rounded-lg bg-[#040812] border border-slate-800 p-2.5 flex flex-col justify-between gap-2">
               <div class="text-[10px] text-slate-400">2. Testar saída externa (ICMP)</div>
               <code class="font-mono-code text-xs text-emerald-300">ping 8.8.8.8 -n 10</code>
-              <button type="button" onclick="copyCmd('ping 8.8.8.8 -n 10')" class="w-full py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">Copiar</button>
+              <button type="button" data-copy-cmd="ping 8.8.8.8 -n 10" class="w-full py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">Copiar</button>
             </div>
             <div class="rounded-lg bg-[#040812] border border-slate-800 p-2.5 flex flex-col justify-between gap-2">
-              <div class="text-[10px] text-slate-400">3. Rastrear saltos (hops)</div>
+              <div class="text-[10px] text-slate-400">3. Rastrear saltos (troque pelo IP/domínio reclamado)</div>
               <code class="font-mono-code text-xs text-amber-300">tracert 8.8.8.8</code>
-              <button type="button" onclick="copyCmd('tracert 8.8.8.8')" class="w-full py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white transition">Copiar</button>
+              <button type="button" data-copy-cmd="tracert 8.8.8.8" class="w-full py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-bold text-white transition">Copiar</button>
             </div>
           </div>
-          <p class="text-[11px] text-slate-400">
-            Outras ferramentas complementares: <strong class="text-slate-200">nPerf / Speedtest</strong> (ping, jitter, download e upload) e, para auditoria de sites específicos, <strong class="text-slate-200">PageSpeed Insights / WebPageTest</strong> (TTFB).
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            <strong class="text-slate-200">Leitura do <code class="font-mono-code">tracert</code>:</strong> saltos intermediários isolados exibindo <code class="font-mono-code text-amber-300">* * *</code> são normais (roteadores que bloqueiam resposta ICMP) se os saltos finais responderem normalmente. Ferramentas complementares: <strong class="text-slate-200">nPerf / Speedtest</strong> (ping, jitter, download e upload) e <strong class="text-slate-200">PageSpeed Insights / WebPageTest</strong> (TTFB de sites).
           </p>
         </div>
 
         <!-- 6 Principais Causas -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">1. Distância geográfica:</strong> servidores em outro país aumentam o percurso físico e o RTT.</div>
-          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">2. Meio de transmissão:</strong> Wi-Fi 2,4 GHz poluído, cabo danificado ou rádio têm latência maior que fibra + cabo Ethernet.</div>
+          <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">2. Meio de transmissão:</strong> Wi-Fi 2,4 GHz poluído, cabo danificado ou internet via rádio têm latência maior que fibra + cabo Ethernet.</div>
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">3. Saltos intermediários:</strong> cada roteador, switch ou firewall no caminho adiciona tempo de fila.</div>
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">4. Congestionamento local:</strong> uploads/downloads simultâneos saturam o buffer do roteador (<em>bufferbloat</em>).</div>
           <div class="sub-box rounded-xl p-3"><strong class="text-sky-300">5. Hardware / Drivers:</strong> roteador sobrecarregado, firmware antigo ou placa de rede desatualizada.</div>
@@ -438,7 +438,7 @@
               <div class="text-[11px] opacity-80 mt-0.5">Plano alto, ping &gt; 100 ms</div>
             </button>
             <button type="button" data-sym="video" class="sym-btn rounded-xl p-3 text-left border transition cursor-pointer">
-              <div class="text-xs font-extrabold">"Vídeo c/ eco e atraso"</div>
+              <div class="text-xs font-extrabold">"Vídeo com eco e atraso"</div>
               <div class="text-[11px] opacity-80 mt-0.5">Voz chega segundos depois</div>
             </button>
             <button type="button" data-sym="horario" class="sym-btn rounded-xl p-3 text-left border transition cursor-pointer">
@@ -479,7 +479,7 @@
   </div>
 
   <!-- TOAST -->
-  <div id="toast" class="hidden fixed bottom-4 right-4 bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
+  <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 max-w-[calc(100vw-2rem)] bg-slate-900 border border-emerald-500/60 text-emerald-300 px-3.5 py-2 rounded-lg shadow-xl text-xs font-bold z-50"></div>
 
   <script src="./shared/manual-common.js"></script>
   <script>
@@ -496,7 +496,7 @@
         cls: 'bg-sky-950/30 border-sky-500/45 text-sky-100',
         badgeCls: 'text-sky-300',
         title: 'Atraso, voz robotizada ou eco em chamadas de vídeo',
-        desc: 'Videoconferências dependem de baixo jitter e folga no Upload. Oscilações no Wi-Fi ou backups automáticos na nuvem fazem os pacotes chegarem fora de ordem. Conduta: migrar para cabo ou 5 GHz, pausar uploads simultâneos e testar ping contínuo para o gateway.'
+        desc: 'Videoconferências dependem de baixo jitter e folga no Upload. Oscilações no Wi-Fi ou backups automáticos na nuvem fazem os pacotes chegarem em intervalos irregulares, estourando o jitter buffer. Conduta: migrar para cabo ou 5 GHz, pausar uploads simultâneos e testar ping contínuo para o gateway.'
       },
       horario: {
         badge: 'CAUSA PROVÁVEL: CONGESTIONAMENTO LOCAL / REDE EXTERNA REDUZINDO THROUGHPUT',
@@ -525,11 +525,11 @@
       },
       {
         q: '3. Por que o cliente pode ter 500 Mega e ainda sentir lag ou lentidão?',
-        a: 'Porque largura de banda é <em>capacidade</em>, não tempo de reação. Se houver alta latência, jitter ou perda de pacotes (Wi-Fi 2,4 GHz congestionado, servidor distante ou upload saturado), os comandos atrasam mesmo sobrando megas no plano.'
+        a: 'Porque largura de banda é <em>capacidade</em>, não tempo de reação. Se houver alta latência, jitter ou perda de pacotes (Wi-Fi 2,4 GHz congestionado, servidor distante ou upload saturado), os comandos atrasam mesmo sobrando banda (Mbps) no plano.'
       },
       {
         q: '4. O que são Throughput, Jitter e Perda de Pacotes?',
-        a: '<strong>Throughput:</strong> taxa real de dados entregues por segundo após o impacto de latência e perdas. <strong>Jitter:</strong> variação da latência ao longo do tempo (pacotes fora de ordem). <strong>Perda de Pacotes:</strong> percentual de pacotes descartados no caminho (mesmo 1% a 5% derruba severamente o throughput em TCP).'
+        a: '<strong>Throughput:</strong> taxa real de dados entregues por segundo após o impacto de latência e perdas. <strong>Jitter:</strong> variação no intervalo de chegada entre pacotes sucessivos (estoura o <em>jitter buffer</em> de voz e vídeo). <strong>Perda de Pacotes:</strong> percentual de pacotes descartados no caminho (mesmo 1% a 5% derruba severamente o throughput em TCP).'
       },
       {
         q: '5. Qual é a latência física da luz na fibra óptica?',
@@ -549,11 +549,12 @@
       symptom: 'tiro'
     };
 
-    window.copyCmd = function(cmd) {
+    function copyCmd(cmd) {
+      if (!window.AMZManual) return;
       window.AMZManual.copyText(cmd, () => {
         window.AMZManual.showToast(`✓ Comando copiado: ${cmd}`);
       });
-    };
+    }
 
     function renderThroughputSimulator() {
       const bw = state.tpBw;
@@ -561,10 +562,11 @@
       const pkt = state.tpPkt;
       const lossPct = 100 - pkt;
 
-      // Modelo ilustrativo limitado a 100% da banda contratada com penalidade não-linear p/ perda TCP
-      const latFactor = Math.min(1.0, Math.max(0.35, 1.0 - Math.max(0, lat - 20) / 500));
-      const lossFactor = 1.0 / (1.0 + (lossPct * 0.25) + Math.pow(lossPct, 1.35) * 0.08);
-      const realTp = Math.max(1, Math.min(bw, Math.round(bw * latFactor * lossFactor)));
+      // Modelo ilustrativo de fluxo TCP (~94% líquido sem perdas + decaimento severo por retransmissões TCP)
+      const tcpMax = bw * 0.94;
+      const latFactor = Math.min(1.0, Math.max(0.32, 1.0 - Math.max(0, lat - 20) / 480));
+      const lossFactor = 1.0 / (1.0 + (lossPct * 0.45) + Math.pow(lossPct, 1.55) * 0.14);
+      const realTp = Math.max(1, Math.min(Math.round(tcpMax), Math.round(tcpMax * latFactor * lossFactor)));
 
       document.getElementById('lbl-tp-bw').textContent = `${bw} Mbps`;
       document.getElementById('lbl-tp-lat').textContent = `${lat} ms`;
@@ -581,15 +583,19 @@
       if (lossPct === 0 && lat <= 50) {
         realWrap.className = 'rounded-lg bg-emerald-950/70 border border-emerald-500/60 p-2';
         realEl.className = 'text-xs sm:text-sm font-extrabold text-emerald-300';
-        diag.innerHTML = `<strong class="text-emerald-300">Rendimento Máximo (~${realTp} Mbps de ${bw} Mbps):</strong> Com latência baixa (${lat} ms) e 0% de perda de pacotes, o throughput aproveita praticamente toda a capacidade contratada.`;
+        diag.innerHTML = `<strong class="text-emerald-300">Rendimento Máximo (~${realTp} Mbps de ${bw} Mbps):</strong> Com latência baixa (${lat} ms) e 0% de perda de pacotes, o throughput aproveita praticamente toda a capacidade útil descontando o overhead TCP/IP.`;
       } else if (lossPct >= 3) {
         realWrap.className = 'rounded-lg bg-rose-950/80 border border-rose-500/60 p-2';
         realEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
-        diag.innerHTML = `<strong class="text-rose-300">Degradação Severa por Perda de Pacotes (${lossPct}% perda → ~${realTp} Mbps):</strong> Em protocolos TCP, perdas acima de 2%–3% derrubam continuamente a janela de transmissão devido às retransmissões — mesmo sobrando banda contratada.`;
+        diag.innerHTML = `<strong class="text-rose-300">Degradação Severa por Perda de Pacotes (${lossPct}% perda → ~${realTp} Mbps):</strong> No protocolo TCP, perdas acima de 2%–3% derrubam continuamente a janela de transmissão devido às retransmissões — mesmo sobrando banda contratada.`;
+      } else if (lat > 200) {
+        realWrap.className = 'rounded-lg bg-rose-950/80 border border-rose-500/60 p-2';
+        realEl.className = 'text-xs sm:text-sm font-extrabold text-rose-300';
+        diag.innerHTML = `<strong class="text-rose-300">Alta Latência Crítica (${lat} ms → ~${realTp} Mbps):</strong> RTT acima de 200 ms limita drasticamente o preenchimento da janela TCP em fluxos únicos e provoca atrasos severos. Execute o isolamento em 3 pontos e cheque o dBm na OLT.`;
       } else if (lossPct > 0 || lat > 120) {
         realWrap.className = 'rounded-lg bg-amber-950/70 border border-amber-500/60 p-2';
         realEl.className = 'text-xs sm:text-sm font-extrabold text-amber-300';
-        diag.innerHTML = `<strong class="text-amber-300">Queda Perceptível de Throughput (~${realTp} Mbps de ${bw} Mbps):</strong> Latência de ${lat} ms${lossPct > 0 ? ` combinada a ${lossPct}% de perda de pacotes` : ''} reduz a eficiência do fluxo único. Isolar teste no cabo e checar sinal óptico.`;
+        diag.innerHTML = `<strong class="text-amber-300">Queda Perceptível de Throughput (~${realTp} Mbps de ${bw} Mbps):</strong> Latência de ${lat} ms${lossPct > 0 ? ` combinada a ${lossPct}% de perda de pacotes` : ''} reduz fortemente a eficiência do fluxo TCP. Isolar teste no cabo e checar sinal óptico.`;
       } else {
         realWrap.className = 'rounded-lg bg-sky-950/70 border border-sky-500/60 p-2';
         realEl.className = 'text-xs sm:text-sm font-extrabold text-sky-300';
@@ -611,7 +617,7 @@
       lbl.textContent = `${ms} ms`;
 
       if (ms <= 50) {
-        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
+        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 shrink-0';
         gStat.textContent = ms < 20 ? 'Excelente (Local)' : 'Ótimo (Padrão BR)';
         gStat.className = 'font-extrabold text-emerald-300 mt-0.5';
         gDesc.textContent = 'Resposta imediata em jogos online, FPS e estratégia sem lag perceptível.';
@@ -627,7 +633,7 @@
         box.className = 'rounded-xl p-3 border text-xs leading-relaxed bg-emerald-950/30 border-emerald-500/45 text-emerald-100';
         box.innerHTML = `<strong class="text-emerald-300">${ms < 20 ? 'EXCELENTE' : 'ÓTIMO'} (${ms} ms):</strong> Faixa saudável para jogos online, chamadas de vídeo e aplicações em tempo real.`;
       } else if (ms <= 100) {
-        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-sky-950/70 text-sky-300 border border-sky-500/40';
+        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-sky-950/70 text-sky-300 border border-sky-500/40 shrink-0';
         gStat.textContent = 'Bom / Jogável';
         gStat.className = 'font-extrabold text-sky-300 mt-0.5';
         gDesc.textContent = 'Bom para a maioria dos jogos; leve desvantagem apenas em FPS altamente competitivo.';
@@ -643,7 +649,7 @@
         box.className = 'rounded-xl p-3 border text-xs leading-relaxed bg-sky-950/30 border-sky-500/45 text-sky-100';
         box.innerHTML = `<strong class="text-sky-300">BOM / OPERACIONAL (${ms} ms):</strong> Experiência estável para trabalho remoto, vídeo e uso geral. Para servidores em São Paulo a partir do Norte, valores de 51 a 65 ms costumam ser normais.`;
       } else if (ms <= 200) {
-        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-amber-950/70 text-amber-300 border border-amber-500/40';
+        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-amber-950/70 text-amber-300 border border-amber-500/40 shrink-0';
         gStat.textContent = 'Lag Perceptível';
         gStat.className = 'font-extrabold text-amber-300 mt-0.5';
         gDesc.textContent = 'Atraso perceptível em comandos e disparos em jogos em tempo real.';
@@ -659,7 +665,7 @@
         box.className = 'rounded-xl p-3 border text-xs leading-relaxed bg-amber-950/30 border-amber-500/45 text-amber-100';
         box.innerHTML = `<strong class="text-amber-300">ELEVADO PARA JOGOS (${ms} ms):</strong> Verifique se o destino está hospedado no exterior (EUA/Europa), se o cliente está no Wi-Fi 2,4 GHz ou se há downloads ativos na rede local.`;
       } else {
-        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-rose-950/70 text-rose-300 border border-rose-500/40';
+        lbl.className = 'font-mono-code text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-rose-950/70 text-rose-300 border border-rose-500/40 shrink-0';
         gStat.textContent = 'Crítico / Inviável';
         gStat.className = 'font-extrabold text-rose-300 mt-0.5';
         gDesc.textContent = 'Travamentos severos, saltos na tela (rubberbanding) e desconexões.';
@@ -699,7 +705,11 @@
       renderThroughputSimulator();
       renderPingSimulator();
       renderSymptomSimulator();
-      window.AMZManual.renderFaq('faq-container', FAQ_LIST);
+      if (window.AMZManual) window.AMZManual.renderFaq('faq-container', FAQ_LIST);
+
+      document.querySelectorAll('[data-copy-cmd]').forEach(btn => {
+        btn.addEventListener('click', () => copyCmd(btn.dataset.copyCmd));
+      });
 
       const inpBw = document.getElementById('inp-tp-bw');
       const inpLat = document.getElementById('inp-tp-lat');
