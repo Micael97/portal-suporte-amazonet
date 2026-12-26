@@ -73,14 +73,14 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
   container.innerHTML = `
     <div class="space-y-4">
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-          <div id="ipc-panel-tabs" class="flex items-center gap-2">
-            <button type="button" data-panel="helpdesk" class="ipc-tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition">IPC Helpdesk</button>
-            <button type="button" data-panel="teleoperador" class="ipc-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition">IPC Teleoperadores</button>
+        <div class="flex flex-wrap items-end justify-between gap-2 border-b border-slate-800">
+          <div id="ipc-panel-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
+            <button type="button" data-panel="helpdesk" class="ipc-tab-btn px-3.5 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0">IPC Helpdesk</button>
+            <button type="button" data-panel="teleoperador" class="ipc-tab-btn px-3.5 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0">IPC Teleoperadores</button>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[10px] font-bold uppercase ${isLeader ? 'text-blue-300' : 'text-emerald-300'}">
+          <div class="flex flex-wrap items-center gap-2 pb-2">
+            <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[10px] font-bold uppercase ${isLeader ? 'text-sky-300' : 'text-emerald-300'}">
               ${isLeader ? 'Visão Liderança (Equipe Completa)' : `Visão Individual (${esc(userName || userEmail)})`}
             </span>
             <button id="ipc-rules-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">Regras do Cálculo</button>
@@ -415,8 +415,8 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
       container.querySelectorAll('.ipc-tab-btn').forEach(b => {
         const act = b.dataset.panel === targetPanel;
         b.className = act
-          ? 'ipc-tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
-          : 'ipc-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
+          ? 'ipc-tab-btn px-3.5 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0'
+          : 'ipc-tab-btn px-3.5 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0';
       });
 
       const sectorKey = targetPanel === 'helpdesk' ? 'helpdesk' : 'teleoperadores';

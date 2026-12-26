@@ -171,21 +171,21 @@ export function initValorEquipamentos({ container, isLeader = false }) {
     <div class="space-y-4 w-full max-w-full">
       <!-- Cabeçalho -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
+        <div class="flex flex-wrap items-end justify-between gap-3 border-b border-slate-800">
+          <div class="pb-2.5">
             <h2 class="text-base sm:text-lg font-extrabold text-white">Valor dos Equipamentos e Taxas</h2>
             <p id="ve-subtitle" class="text-[11px] text-slate-400"></p>
           </div>
-          <div id="ve-tabs" class="flex flex-wrap items-center gap-1.5">
+          <div id="ve-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
             ${Object.entries(TABLES).map(([key, cfg]) => `
-              <button type="button" data-ve-tab="${key}" class="ve-tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition">
+              <button type="button" data-ve-tab="${key}" class="ve-tab-btn px-3 py-2 text-xs transition shrink-0">
                 ${esc(cfg.label)}
               </button>
             `).join('')}
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 text-xs pt-2 border-t border-slate-800">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
           <input id="ve-search" type="text" placeholder="Buscar modelo ou equipamento..."
             class="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 placeholder-slate-500" />
           <select id="ve-cat" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
@@ -257,8 +257,8 @@ export function initValorEquipamentos({ container, isLeader = false }) {
     tabsEl.querySelectorAll('.ve-tab-btn').forEach(btn => {
       const act = btn.dataset.veTab === state.tab;
       btn.className = act
-        ? 've-tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
-        : 've-tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
+        ? 've-tab-btn px-3 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0'
+        : 've-tab-btn px-3 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0';
     });
 
     feesEl.innerHTML = cfg.fees.map(f => `

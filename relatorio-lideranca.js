@@ -341,16 +341,18 @@ export function initRelatorioLideranca(arg) {
   container.innerHTML = `
     <div class="space-y-4">
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-          <div id="lid-sector-tabs" class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-end justify-between gap-2 border-b border-slate-800">
+          <div id="lid-sector-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
             ${SECTORS.map(s => `
-              <button type="button" data-sector="${s.id}" class="lid-sec-btn px-4 py-2 rounded-lg text-xs transition">${esc(s.label)}</button>
+              <button type="button" data-sector="${s.id}" class="lid-sec-btn px-3.5 py-2 text-xs transition shrink-0">${esc(s.label)}</button>
             `).join('')}
           </div>
 
-          <button id="lid-refresh" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
-            Atualizar
-          </button>
+          <div class="pb-2">
+            <button id="lid-refresh" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+              Atualizar
+            </button>
+          </div>
         </div>
 
         <div class="flex flex-wrap items-end gap-2">
@@ -406,8 +408,8 @@ export function initRelatorioLideranca(arg) {
     container.querySelectorAll('.lid-sec-btn').forEach(b => {
       const act = b.dataset.sector === state.sector;
       b.className = act
-        ? 'lid-sec-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
-        : 'lid-sec-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
+        ? 'lid-sec-btn px-3.5 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0'
+        : 'lid-sec-btn px-3.5 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0';
     });
   }
 

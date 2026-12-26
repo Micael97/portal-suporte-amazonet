@@ -55,7 +55,7 @@ const DAYS = [
   { id: 'sab', label: 'SÁBADO' }
 ];
 
-import { esc, norm } from "./shared/utils.js";
+import { esc, norm, showPortalToast } from "./shared/utils.js";
 import { logLeaderAction } from "./shared/audit-log.js";
 
 let unsub = null;
@@ -95,23 +95,49 @@ export function initAtividades({
     shiftFilter: 'all',
     roleFilter: null,
     selectedDay: 'seg',
-    editMode: false
+    editMode: false,
+    leaderPanelOpen: false
   };
 
   container.innerHTML = `
     <div id="ativ-root" class="space-y-4">
-      <!-- PAINEL EXCLUSIVO LIDERANÇA -->
-      <section id="ativ-leader-box" class="${isLeader ? '' : 'hidden'} bg-slate-900 border border-blue-900/60 rounded-xl p-4 space-y-3">
+      <!-- BARRA DE FILTROS -->
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <input id="ativ-search" type="text" placeholder="Digite seu nome p/ filtrar..."
+              class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 w-full sm:w-56" />
+            <button id="ativ-clear-search" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition">Limpar</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+              <button data-shift="all" class="ativ-shift-btn px-2.5 py-1 rounded text-xs font-bold bg-blue-600 text-white">Manhã + Tarde</button>
+              <button data-shift="manha" class="ativ-shift-btn px-2.5 py-1 rounded text-xs font-semibold text-slate-300">Manhã</button>
+              <button data-shift="tarde" class="ativ-shift-btn px-2.5 py-1 rounded text-xs font-semibold text-slate-300">Tarde</button>
+            </div>
+            ${isLeader ? `
+              <button id="ativ-toggle-panel" type="button"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+                <span>⚙ Gerenciar Atividades</span>
+              </button>` : ''}
+          </div>
+        </div>
+
+        <div id="ativ-pills" class="flex flex-wrap items-center gap-1.5"></div>
+      </section>
+
+      <!-- PAINEL RETRÁTIL EXCLUSIVO LIDERANÇA -->
+      <section id="ativ-leader-box" class="hidden bg-slate-900 border border-sky-500/35 rounded-xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div>
-            <h3 class="text-sm font-bold text-blue-400 uppercase">Gestão de Atividades — Teleoperadores</h3>
-            <p class="text-xs text-slate-400">Ative o Modo Edição para clicar nas células e alternar a função do dia.</p>
+            <h3 class="text-xs font-bold text-sky-300 uppercase tracking-wider">Gestão de Atividades — Teleoperadores</h3>
+            <p class="text-[11px] text-slate-400">Ative o Modo Edição para clicar nas células e alternar a função do dia.</p>
           </div>
           <div class="flex items-center gap-2">
-            <button id="ativ-toggle-edit" type="button" class="px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200">
+            <button id="ativ-toggle-edit" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition">
               Modo Edição: OFF
             </button>
-            <button id="ativ-save-btn" type="button" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-bold text-white">
+            <button id="ativ-save-btn" type="button" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-bold text-white transition">
               Salvar no Banco
             </button>
           </div>
@@ -119,35 +145,17 @@ export function initAtividades({
 
         <form id="ativ-add-form" class="grid grid-cols-1 sm:grid-cols-5 gap-2">
           <input id="ativ-op-name" type="text" required placeholder="Nome do teleoperador"
-            class="sm:col-span-2 px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs" />
-          <select id="ativ-op-shift" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs">
+            class="sm:col-span-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500" />
+          <select id="ativ-op-shift" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
             <option value="manha">Turno Manhã</option>
             <option value="tarde">Turno Tarde</option>
           </select>
           <input id="ativ-op-hours" type="text" required placeholder="Ex.: 08:00 às 14:00"
-            class="px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs" />
-          <button type="submit" class="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-xs font-semibold">
+            class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500" />
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition">
             + Adicionar
           </button>
         </form>
-      </section>
-
-      <!-- BARRA DE FILTROS -->
-      <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <input id="ativ-search" type="text" placeholder="Digite seu nome p/ filtrar..."
-              class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs w-full sm:w-52" />
-            <button id="ativ-clear-search" class="hidden px-2.5 py-1.5 rounded bg-slate-700 text-xs text-slate-200">Limpar</button>
-          </div>
-          <div class="flex items-center gap-1 bg-slate-800 p-1 rounded-lg border border-slate-700">
-            <button data-shift="all" class="ativ-shift-btn px-2.5 py-1 rounded text-xs font-bold bg-blue-600 text-white">Manhã + Tarde</button>
-            <button data-shift="manha" class="ativ-shift-btn px-2.5 py-1 rounded text-xs font-semibold text-slate-300">Manhã</button>
-            <button data-shift="tarde" class="ativ-shift-btn px-2.5 py-1 rounded text-xs font-semibold text-slate-300">Tarde</button>
-          </div>
-        </div>
-
-        <div id="ativ-pills" class="flex flex-wrap items-center gap-1.5"></div>
       </section>
 
       <!-- GRADE PRINCIPAL EM LARGURA TOTAL -->
@@ -376,16 +384,37 @@ export function initAtividades({
   });
 
   if (isLeader) {
+    const leaderBox = container.querySelector('#ativ-leader-box');
+    const togglePanelBtn = container.querySelector('#ativ-toggle-panel');
     const toggleBtn = container.querySelector('#ativ-toggle-edit');
     const saveBtn = container.querySelector('#ativ-save-btn');
+
+    const syncLeaderPanelBtn = () => {
+      if (!togglePanelBtn || !leaderBox) return;
+      leaderBox.classList.toggle('hidden', !state.leaderPanelOpen);
+      const highlighted = state.leaderPanelOpen || state.editMode;
+      togglePanelBtn.className = highlighted
+        ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600/20 border border-sky-400/45 text-xs font-bold text-sky-200 transition'
+        : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition';
+      togglePanelBtn.innerHTML = state.leaderPanelOpen
+        ? '<span>✕ Fechar Gestão</span>'
+        : '<span>⚙ Gerenciar Atividades</span>';
+    };
+
+    togglePanelBtn?.addEventListener('click', () => {
+      state.leaderPanelOpen = !state.leaderPanelOpen;
+      syncLeaderPanelBtn();
+    });
 
     const setEditMode = (enabled) => {
       state.editMode = Boolean(enabled);
       state.operators = cloneOps(state.savedOperators);
+      if (state.editMode) state.leaderPanelOpen = true;
       toggleBtn.textContent = `Modo Edição: ${state.editMode ? 'ON' : 'OFF'}`;
       toggleBtn.className = state.editMode
-        ? 'px-3 py-1.5 rounded bg-amber-500 text-slate-950 text-xs font-extrabold'
-        : 'px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200';
+        ? 'px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold transition'
+        : 'px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition';
+      syncLeaderPanelBtn();
     };
 
     toggleBtn.addEventListener('click', () => {
@@ -398,7 +427,7 @@ export function initAtividades({
       const name = container.querySelector('#ativ-op-name').value.trim();
       const hours = container.querySelector('#ativ-op-hours').value.trim();
       if (!name || !hours) {
-        alert('Preencha o nome e o horário do teleoperador.');
+        showPortalToast('Preencha o nome e o horário do teleoperador.', 'error');
         return;
       }
       if (!state.editMode) setEditMode(true);
@@ -412,6 +441,7 @@ export function initAtividades({
         }
       });
       e.target.reset();
+      showPortalToast(`${name} adicionado à grade. Clique em "Salvar no Banco" para confirmar.`, 'info');
       render();
     });
 
@@ -441,9 +471,9 @@ export function initAtividades({
           details: diffParts.join(' • '),
           actor
         });
-        alert('Atividades dos teleoperadores salvas com sucesso!');
+        showPortalToast('Atividades dos teleoperadores salvas com sucesso!', 'success');
       } catch (err) {
-        alert('Erro ao salvar: ' + err.message);
+        showPortalToast('Erro ao salvar: ' + err.message, 'error');
       } finally {
         saveBtn.disabled = false;
         saveBtn.textContent = 'Salvar no Banco';

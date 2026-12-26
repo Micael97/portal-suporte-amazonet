@@ -1,9 +1,14 @@
-import { esc } from './shared/utils.js';
+import { esc, getInitials } from './shared/utils.js';
 import { fetchGvizTable } from './shared/sheets-api.js';
 
 const FULL_MONTHS = [
   'JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO',
   'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'
+];
+
+const MONTH_TITLES = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
 ];
 
 const ANIV_SHEET_URL = "https://docs.google.com/spreadsheets/d/1J6mpxn3e6SjoxKGfFOArk3uEyIp4TSLkMLRgckURQjA/gviz/tq?tqx=out:json&sheet=Anivers%C3%A1rios";
@@ -24,11 +29,7 @@ function injectAnivStyles() {
   style.textContent = `
     @keyframes anivFloat {
       0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(-5px) rotate(2deg); }
-    }
-    @keyframes anivBounce {
-      0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-6px); }
+      50% { transform: translateY(-4px) rotate(2deg); }
     }
     @keyframes anivFlicker {
       0%, 100% { transform: scale(1) rotate(-2deg); opacity: 1; }
@@ -36,20 +37,18 @@ function injectAnivStyles() {
     }
     @keyframes anivWave {
       0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-4px); }
+      50% { transform: translateY(-3px); }
     }
     .aniv-balloon-float { animation: anivFloat 3.4s ease-in-out infinite; }
-    .aniv-stick-left { animation: anivBounce 2.2s ease-in-out infinite; }
-    .aniv-stick-right { animation: anivBounce 2.2s ease-in-out 0.4s infinite; }
     .aniv-flame { transform-origin: 50px 22px; animation: anivFlicker 0.9s ease-in-out infinite; }
     .aniv-letter {
       display: inline-block;
       font-weight: 900;
-      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.55);
-      animation: anivWave 2.6s ease-in-out infinite;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+      animation: anivWave 2.8s ease-in-out infinite;
     }
     @media (prefers-reduced-motion: reduce) {
-      .aniv-balloon-float, .aniv-stick-left, .aniv-stick-right, .aniv-flame, .aniv-letter {
+      .aniv-balloon-float, .aniv-flame, .aniv-letter {
         animation: none !important;
       }
     }
@@ -74,6 +73,20 @@ function parseBirthDayMonth(cell) {
     if (day >= 1 && day <= 31 && month >= 1 && month <= 12) return { day, month };
   }
   return null;
+}
+
+function renderAnivSkeleton() {
+  return Array.from({ length: 6 }).map(() => `
+    <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 min-h-[140px] space-y-2.5 animate-pulse">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+        <div class="h-3.5 w-24 rounded bg-slate-800"></div>
+        <div class="h-3.5 w-6 rounded bg-slate-800"></div>
+      </div>
+      <div class="h-4 w-3/4 rounded bg-slate-800/80"></div>
+      <div class="h-4 w-2/3 rounded bg-slate-800/70"></div>
+      <div class="h-4 w-1/2 rounded bg-slate-800/60"></div>
+    </div>
+  `).join('');
 }
 
 export function initAniversarios(container) {
@@ -105,28 +118,11 @@ export function initAniversarios(container) {
         </button>
       </div>
 
-      <div class="rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950/40 p-4 sm:p-6 space-y-6 shadow-2xl">
-        <!-- CABEÇALHO FESTIVO ANIMADO (TEMA ESCURO) -->
-        <div class="text-center space-y-3 border-b border-slate-800/80 pb-5">
-          <h3 class="text-3xl sm:text-5xl tracking-wider select-none leading-none">
-            ${letters.map(l => `<span class="aniv-letter ${l.cls}" style="animation-delay:${l.delay}">${l.ch}</span>`).join('')}
-          </h3>
-
-          <div class="flex items-end justify-center gap-6 sm:gap-12 pt-1">
-            <!-- Stick Esquerdo -->
-            <svg viewBox="0 0 90 95" class="aniv-stick-left w-16 h-16 sm:w-20 sm:h-20" aria-hidden="true">
-              <polygon points="45,5 30,28 60,28" fill="#f472b6" stroke="#e2e8f0" stroke-width="2.2"/>
-              <circle cx="45" cy="5" r="3.5" fill="#fde047" stroke="#e2e8f0" stroke-width="1.8"/>
-              <path d="M28,90 C28,48 30,30 45,30 C60,30 62,48 62,90" fill="#1e293b" stroke="#e2e8f0" stroke-width="2.8"/>
-              <circle cx="38" cy="44" r="2.2" fill="#f8fafc"/>
-              <circle cx="52" cy="44" r="2.2" fill="#f8fafc"/>
-              <path d="M40,51 Q45,56 50,51" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
-              <path d="M30,66 L10,44" stroke="#e2e8f0" stroke-width="2.8" stroke-linecap="round"/>
-              <path d="M60,66 L80,44" stroke="#e2e8f0" stroke-width="2.8" stroke-linecap="round"/>
-            </svg>
-
-            <!-- Bolo com Vela Animada -->
-            <svg viewBox="0 0 100 95" class="w-20 h-20 sm:w-24 sm:h-24" aria-hidden="true">
+      <!-- Destaque compacto do mês atual -->
+      <div id="aniv-month-highlight" class="rounded-xl border border-sky-500/35 bg-gradient-to-br from-slate-900 via-slate-900 to-sky-950/35 p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <svg viewBox="0 0 100 95" class="w-11 h-11 shrink-0" aria-hidden="true">
               <path class="aniv-flame" d="M50,6 C56,14 56,20 50,23 C44,20 44,14 50,6 Z" fill="#fde047" stroke="#f59e0b" stroke-width="1.6"/>
               <rect x="47" y="23" width="6" height="14" rx="2" fill="#c084fc" stroke="#e2e8f0" stroke-width="1.8"/>
               <rect x="26" y="37" width="48" height="20" rx="5" fill="#fef08a" stroke="#e2e8f0" stroke-width="2.2"/>
@@ -134,23 +130,30 @@ export function initAniversarios(container) {
               <rect x="16" y="57" width="68" height="30" rx="7" fill="#38bdf8" stroke="#e2e8f0" stroke-width="2.2"/>
               <path d="M16,64 Q27,73 38,64 T60,64 T84,64 L84,57 L16,57 Z" fill="#fb7185" stroke="#e2e8f0" stroke-width="1.8"/>
             </svg>
-
-            <!-- Stick Direito -->
-            <svg viewBox="0 0 90 95" class="aniv-stick-right w-16 h-16 sm:w-20 sm:h-20" aria-hidden="true">
-              <polygon points="45,5 30,28 60,28" fill="#38bdf8" stroke="#e2e8f0" stroke-width="2.2"/>
-              <circle cx="45" cy="5" r="3.5" fill="#fde047" stroke="#e2e8f0" stroke-width="1.8"/>
-              <path d="M28,90 C28,48 30,30 45,30 C60,30 62,48 62,90" fill="#1e293b" stroke="#e2e8f0" stroke-width="2.8"/>
-              <circle cx="38" cy="44" r="2.2" fill="#f8fafc"/>
-              <circle cx="52" cy="44" r="2.2" fill="#f8fafc"/>
-              <path d="M40,51 Q45,56 50,51" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
-              <path d="M30,66 L10,44" stroke="#e2e8f0" stroke-width="2.8" stroke-linecap="round"/>
-              <path d="M60,66 L80,44" stroke="#e2e8f0" stroke-width="2.8" stroke-linecap="round"/>
-            </svg>
+            <div>
+              <h3 id="aniv-month-title" class="text-sm sm:text-base font-extrabold text-white">Aniversariantes do Mês</h3>
+              <p class="text-[11px] text-slate-400">Celebre com os colegas que fazem aniversário neste mês</p>
+            </div>
+          </div>
+          <div class="text-xl sm:text-2xl tracking-wider select-none leading-none" aria-hidden="true">
+            ${letters.map(l => `<span class="aniv-letter ${l.cls}" style="animation-delay:${l.delay}">${l.ch}</span>`).join('')}
           </div>
         </div>
+        <div id="aniv-month-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div class="h-14 rounded-lg bg-slate-800/60 animate-pulse"></div>
+          <div class="h-14 rounded-lg bg-slate-800/60 animate-pulse"></div>
+        </div>
+      </div>
 
-        <div id="aniv-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <p class="col-span-full text-center text-xs text-slate-400 py-8">Carregando aniversariantes...</p>
+      <!-- Calendário anual completo -->
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Calendário Anual</h3>
+          <span class="text-[11px] text-slate-500">Todos os 12 meses</span>
+        </div>
+
+        <div id="aniv-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          ${renderAnivSkeleton()}
         </div>
       </div>
     </div>
@@ -170,12 +173,17 @@ export function initAniversarios(container) {
     const myReq = ++requestId;
     const grid = container.querySelector('#aniv-grid');
     const status = container.querySelector('#aniv-status');
+    const monthTitleEl = container.querySelector('#aniv-month-title');
+    const monthCardsEl = container.querySelector('#aniv-month-cards');
 
     const now = new Date();
     const currentMonthIdx = now.getMonth();
     const currentDay = now.getDate();
+    const currentMonthLabel = MONTH_TITLES[currentMonthIdx] || FULL_MONTHS[currentMonthIdx];
+    const currentMonthNum = String(currentMonthIdx + 1).padStart(2, '0');
 
-    grid.innerHTML = '<p class="col-span-full text-center text-xs text-slate-400 py-8">Carregando dados do Google Sheets...</p>';
+    if (monthTitleEl) monthTitleEl.textContent = `Aniversariantes de ${currentMonthLabel}`;
+    grid.innerHTML = renderAnivSkeleton();
 
     try {
       const table = await fetchGvizTable(`${ANIV_SHEET_URL}&_=${Date.now()}`);
@@ -192,6 +200,46 @@ export function initAniversarios(container) {
         byMonth[parsed.month - 1].push({ nome, cargo, day: parsed.day });
       });
 
+      const currentMonthList = [...byMonth[currentMonthIdx]].sort((a, b) => a.day - b.day);
+      if (monthCardsEl) {
+        if (!currentMonthList.length) {
+          monthCardsEl.innerHTML = `
+            <div class="col-span-full rounded-lg border border-slate-800 bg-slate-950/50 px-4 py-3 text-xs text-slate-400">
+              Nenhum aniversariante cadastrado em ${esc(currentMonthLabel)}.
+            </div>`;
+        } else {
+          monthCardsEl.innerHTML = currentMonthList.map(p => {
+            const isToday = p.day === currentDay;
+            const cardBorder = isToday
+              ? 'border-amber-400/50 bg-amber-500/10'
+              : 'border-slate-800 bg-slate-950/65 hover:border-slate-700';
+            const avatarCls = isToday
+              ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+              : 'bg-sky-500/15 border-sky-400/35 text-sky-200';
+            return `
+              <div class="flex items-center justify-between gap-2.5 rounded-lg border ${cardBorder} px-3 py-2.5 transition">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-8 h-8 rounded-full border ${avatarCls} text-[11px] font-bold flex items-center justify-center shrink-0">
+                    ${esc(getInitials(p.nome))}
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-xs font-bold text-white truncate">${esc(p.nome)}</p>
+                    <p class="text-[10px] text-slate-400 truncate">${esc(p.cargo || 'Equipe Amazonet')}</p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${isToday ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/25 text-amber-300 border border-amber-400/40">Hoje!</span>' : ''}
+                  <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md border ${
+                    isToday
+                      ? 'bg-amber-500/20 text-amber-200 border-amber-400/40'
+                      : 'bg-slate-800 text-sky-300 border-slate-700'
+                  }">${String(p.day).padStart(2, '0')}/${currentMonthNum}</span>
+                </div>
+              </div>`;
+          }).join('');
+        }
+      }
+
       const balloonColors = [
         ['#c084fc', '#fb7185', '#38bdf8'],
         ['#4ade80', '#fb923c', '#facc15']
@@ -202,17 +250,17 @@ export function initAniversarios(container) {
         const isCurrent = idx === currentMonthIdx;
         const [c1, c2, c3] = balloonColors[idx % 2];
         const cardStyle = isCurrent
-          ? 'bg-blue-950/35 border-blue-500/70 ring-1 ring-blue-500/30 shadow-lg shadow-blue-950/30'
+          ? 'bg-sky-950/30 border-sky-500/50 ring-1 ring-sky-500/20'
           : 'bg-slate-950/65 border-slate-800 hover:border-slate-700';
 
         return `
-          <div class="relative rounded-xl border ${cardStyle} p-3.5 min-h-[155px] flex flex-col justify-between transition">
+          <div class="relative rounded-xl border ${cardStyle} p-3.5 min-h-[145px] flex flex-col justify-between transition">
             <div>
               <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2 mb-2.5">
-                <h4 class="font-extrabold text-xs tracking-wider ${isCurrent ? 'text-blue-300' : 'text-slate-200'}">${mes}</h4>
+                <h4 class="font-extrabold text-xs tracking-wider ${isCurrent ? 'text-sky-300' : 'text-slate-200'}">${mes}</h4>
                 ${isCurrent
-                  ? '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-600 text-white">Mês atual</span>'
-                  : `<span class="text-[10px] font-semibold text-slate-500">${list.length}</span>`
+                  ? '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/35">Mês atual</span>'
+                  : `<span class="text-[10px] font-mono font-semibold text-slate-500">${list.length}</span>`
                 }
               </div>
               ${list.length
@@ -221,11 +269,11 @@ export function initAniversarios(container) {
                       const isToday = isCurrent && p.day === currentDay;
                       const dayBadge = isToday
                         ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
-                        : 'bg-blue-500/15 text-blue-300 border-blue-500/30';
+                        : 'bg-sky-500/15 text-sky-300 border-sky-500/30';
                       return `
                         <li class="flex items-center justify-between gap-2 text-xs leading-snug py-0.5" title="${esc(p.cargo)}">
                           <div class="flex items-center gap-2 min-w-0">
-                            <span class="shrink-0 font-bold text-[11px] px-1.5 py-0.5 rounded border ${dayBadge}">
+                            <span class="shrink-0 font-mono font-bold text-[11px] px-1.5 py-0.5 rounded border ${dayBadge}">
                               ${String(p.day).padStart(2, '0')}
                             </span>
                             <div class="min-w-0">
@@ -233,7 +281,7 @@ export function initAniversarios(container) {
                               ${p.cargo ? `<p class="text-[10px] text-slate-400 truncate">${esc(p.cargo)}</p>` : ''}
                             </div>
                           </div>
-                          ${isToday ? '<span class="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">Hoje</span>' : ''}
+                          ${isToday ? '<span class="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">Hoje!</span>' : ''}
                         </li>`;
                     }).join('')}
                   </ul>`
@@ -241,8 +289,8 @@ export function initAniversarios(container) {
               }
             </div>
 
-            <!-- Balões Flutuantes (Contorno claro para tema escuro) -->
-            <svg viewBox="0 0 60 38" class="aniv-balloon-float w-11 h-7 self-end mt-2 opacity-90" style="animation-delay:${(idx % 4) * 0.35}s" aria-hidden="true">
+            <!-- Balões Flutuantes -->
+            <svg viewBox="0 0 60 38" class="aniv-balloon-float w-10 h-6 self-end mt-2 opacity-80" style="animation-delay:${(idx % 4) * 0.35}s" aria-hidden="true">
               <ellipse cx="16" cy="13" rx="9" ry="11" fill="${c1}" stroke="#e2e8f0" stroke-width="1.3"/>
               <ellipse cx="30" cy="11" rx="9" ry="11" fill="${c2}" stroke="#e2e8f0" stroke-width="1.3"/>
               <ellipse cx="44" cy="14" rx="9" ry="11" fill="${c3}" stroke="#e2e8f0" stroke-width="1.3"/>
@@ -257,6 +305,9 @@ export function initAniversarios(container) {
       status.textContent = `Sincronizado com Google Sheets • ${total} colaboradores carregados`;
     } catch (err) {
       if (disposed || myReq !== requestId) return;
+      if (monthCardsEl) {
+        monthCardsEl.innerHTML = `<div class="col-span-full text-xs text-rose-300">Não foi possível carregar os aniversariantes de ${esc(currentMonthLabel)}.</div>`;
+      }
       grid.innerHTML = `
         <div class="col-span-full bg-rose-950/40 border border-rose-800 text-rose-200 rounded-xl p-4 text-xs space-y-1">
           <p class="font-bold">Não foi possível ler a aba "Aniversários" do Google Sheets.</p>

@@ -190,3 +190,41 @@ export function writeCache(key, data, { prefix = '', maxEntries = 12 } = {}) {
     localStorage.setItem(key, JSON.stringify({ __ts: Date.now(), __data: data }));
   } catch {}
 }
+
+export function getInitials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+let portalToastTimer = null;
+
+export function showPortalToast(message, type = 'success', durationMs = 3200) {
+  if (typeof document === 'undefined') return;
+  let el = document.getElementById('portal-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'portal-toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+
+  const tones = {
+    success: 'bg-[#0b1220]/95 border-emerald-500/50 text-emerald-300',
+    error: 'bg-[#190b10]/95 border-rose-500/60 text-rose-200',
+    warning: 'bg-[#191408]/95 border-amber-500/55 text-amber-200',
+    info: 'bg-[#0b1220]/95 border-sky-500/50 text-sky-200'
+  };
+
+  el.className = `fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 max-w-[calc(100vw-2rem)] sm:max-w-sm z-[60] px-3.5 py-2.5 rounded-lg border shadow-2xl text-xs font-semibold backdrop-blur-md transition ${tones[type] || tones.info}`;
+  el.textContent = String(message || '');
+  el.classList.remove('hidden');
+
+  if (portalToastTimer) clearTimeout(portalToastTimer);
+  portalToastTimer = setTimeout(() => {
+    el.classList.add('hidden');
+  }, durationMs);
+}
+

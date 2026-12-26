@@ -530,20 +530,20 @@ export function initGameficacao(arg) {
   container.innerHTML = `
     <div class="space-y-4">
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-          <div id="gamef-tabs" class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-end justify-between gap-2 border-b border-slate-800">
+          <div id="gamef-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
             ${PANELS.map(p => `
-              <button type="button" data-panel="${p.id}" class="gamef-tab-btn px-4 py-2 rounded-lg text-xs transition">${esc(p.label)}</button>
+              <button type="button" data-panel="${p.id}" class="gamef-tab-btn px-3.5 py-2 text-xs transition shrink-0">${esc(p.label)}</button>
             `).join('')}
           </div>
 
-          <div id="gamef-date-controls" class="flex flex-wrap items-center gap-2">
+          <div id="gamef-date-controls" class="flex flex-wrap items-center gap-2 pb-2">
             <input id="gamef-start" type="date" value="${state.startISO}" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
             <span class="text-xs text-slate-500">até</span>
             <input id="gamef-end" type="date" value="${state.endISO}" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
             <button id="gamef-consultar" type="button" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Consultar</button>
           </div>
-          <button id="gamef-refresh-champs" type="button" class="hidden px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Atualizar Histórico</button>
+          <button id="gamef-refresh-champs" type="button" class="hidden mb-2 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Atualizar Histórico</button>
         </div>
 
         <div id="gamef-months" class="flex flex-wrap items-center gap-1.5">
@@ -599,8 +599,8 @@ export function initGameficacao(arg) {
     container.querySelectorAll('.gamef-tab-btn').forEach(b => {
       const act = b.dataset.panel === state.panel;
       b.className = act
-        ? 'gamef-tab-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition'
-        : 'gamef-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
+        ? 'gamef-tab-btn px-3.5 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0'
+        : 'gamef-tab-btn px-3.5 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0';
     });
     container.querySelectorAll('.gamef-month-btn').forEach(b => {
       const act = b.dataset.mkey === state.activeMonth;

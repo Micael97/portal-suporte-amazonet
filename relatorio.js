@@ -298,11 +298,11 @@ export function initRelatorio(container) {
   container.innerHTML = `
     <div class="space-y-4">
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
-          <div id="rel-sector-tabs" class="flex flex-wrap items-center gap-1.5">
-            ${SECTORS.map(s => `<button type="button" data-sector="${s.id}" class="rel-sec-btn px-3.5 py-2 rounded-lg text-xs font-semibold transition">${esc(s.label)}</button>`).join('')}
+        <div class="flex flex-wrap items-end justify-between gap-3 border-b border-slate-800">
+          <div id="rel-sector-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
+            ${SECTORS.map(s => `<button type="button" data-sector="${s.id}" class="rel-sec-btn px-3.5 py-2 text-xs transition shrink-0">${esc(s.label)}</button>`).join('')}
           </div>
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 pb-2">
             <div class="flex items-center gap-1.5">
               <label for="rel-leader-select" class="text-[10px] font-bold uppercase text-slate-400">Liderança:</label>
               <select id="rel-leader-select" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100">
@@ -515,7 +515,9 @@ export function initRelatorio(container) {
   function syncButtons() {
     container.querySelectorAll('.rel-sec-btn').forEach(b => {
       const act = b.dataset.sector === activeSector;
-      b.className = act ? 'rel-sec-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition' : 'rel-sec-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:bg-slate-800 transition';
+      b.className = act
+        ? 'rel-sec-btn px-3.5 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0'
+        : 'rel-sec-btn px-3.5 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0';
     });
     container.querySelectorAll('.rel-pre-btn').forEach(b => {
       const act = b.dataset.preset === activePreset;

@@ -9,13 +9,77 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-import { esc } from "./shared/utils.js";
+import { esc, showPortalToast } from "./shared/utils.js";
 import { logLeaderAction } from "./shared/audit-log.js";
 
 const MAX_INPUT_MB = 8;
 const MAX_BASE64_CHARS = 800000;
 let unsub = null;
 let keydownHandler = null;
+
+const CATEGORY_ORDER = ['todos', 'massiva', 'instabilidade', 'manutencao', 'geral'];
+
+const CATEGORY_META = {
+  massiva: {
+    label: 'Massiva',
+    borderCls: 'border-l-rose-500',
+    badgeCls: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
+    dotCls: 'bg-rose-400'
+  },
+  instabilidade: {
+    label: 'Instabilidade',
+    borderCls: 'border-l-amber-400',
+    badgeCls: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+    dotCls: 'bg-amber-400'
+  },
+  manutencao: {
+    label: 'Manutenção',
+    borderCls: 'border-l-sky-400',
+    badgeCls: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+    dotCls: 'bg-sky-400'
+  },
+  geral: {
+    label: 'Geral',
+    borderCls: 'border-l-slate-500',
+    badgeCls: 'bg-slate-700/70 text-slate-200 border-slate-600/70',
+    dotCls: 'bg-slate-400'
+  }
+};
+
+function getCategoryKey(raw) {
+  const k = String(raw || 'geral').trim().toLowerCase();
+  return CATEGORY_META[k] ? k : 'geral';
+}
+
+function formatAvisoDate(ts) {
+  if (!ts) return 'Agora';
+  let d = null;
+  if (typeof ts?.toDate === 'function') d = ts.toDate();
+  else if (typeof ts?.seconds === 'number') d = new Date(ts.seconds * 1000);
+  else if (ts instanceof Date) d = ts;
+  else if (typeof ts === 'number' || typeof ts === 'string') d = new Date(ts);
+  if (!d || Number.isNaN(d.getTime())) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} às ${hh}:${mi}`;
+}
+
+function renderAvisosSkeleton() {
+  return [1, 2, 3].map(() => `
+    <div class="rounded-xl bg-slate-900 border border-slate-800 border-l-[3px] border-l-slate-700 p-4 space-y-2.5 animate-pulse">
+      <div class="flex items-center gap-2">
+        <div class="h-4 w-20 rounded-md bg-slate-800"></div>
+        <div class="h-3 w-32 rounded bg-slate-800/80"></div>
+      </div>
+      <div class="h-4 w-2/3 rounded bg-slate-800"></div>
+      <div class="h-3 w-full rounded bg-slate-800/70"></div>
+      <div class="h-3 w-4/5 rounded bg-slate-800/70"></div>
+    </div>
+  `).join('');
+}
 
 export function stopAvisos() {
   if (unsub) {
@@ -78,31 +142,54 @@ export function initAvisos({
     role: userRole
   };
   const noticesById = new Map();
+  let allNotices = [];
+  let activeCategory = 'todos';
+  let composerOpen = false;
+  let initialLoaded = false;
 
   container.innerHTML = `
-    <div class="space-y-6">
-      <section class="${isLeader ? '' : 'hidden'} bg-slate-900 border border-slate-800 rounded-xl p-5">
-        <h2 class="text-sm font-semibold text-blue-400 uppercase mb-3">Publicar Novo Aviso (Liderança)</h2>
+    <div class="space-y-4">
+      <!-- Barra superior slim com filtros semânticos e botão retrátil da liderança -->
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-0">
+        <div id="avisos-cat-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar min-w-0"></div>
+        ${isLeader ? `
+          <div class="pb-2 shrink-0">
+            <button id="aviso-toggle-composer" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition">
+              <span>+ Novo Aviso</span>
+            </button>
+          </div>` : ''}
+      </div>
+
+      <!-- Formulário retrátil da liderança -->
+      <section id="aviso-composer" class="hidden bg-slate-900 border border-sky-500/35 rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-bold text-sky-300 uppercase tracking-wider">Publicar Novo Aviso (Liderança)</h2>
+            <p class="text-[11px] text-slate-400">O comunicado aparece imediatamente para toda a operação.</p>
+          </div>
+          <button id="aviso-close-composer" type="button" class="text-xs text-slate-400 hover:text-white px-2 py-1 rounded hover:bg-slate-800 transition">Fechar</button>
+        </div>
         <form id="aviso-form" class="grid grid-cols-1 md:grid-cols-4 gap-3">
           <input id="aviso-titulo" type="text" required placeholder="Título do aviso"
-            class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" />
-          <select id="aviso-categoria" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white">
+            class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500" />
+          <select id="aviso-categoria" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white">
             <option value="geral">Geral</option>
             <option value="instabilidade">Instabilidade</option>
             <option value="massiva">Massiva</option>
             <option value="manutencao">Manutenção</option>
           </select>
           <button id="aviso-submit-btn" type="submit"
-            class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 rounded-lg text-sm font-semibold py-2 text-white transition">
-            Publicar
+            class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 rounded-lg text-xs font-bold py-2 text-white transition">
+            Publicar Aviso
           </button>
 
-          <textarea id="aviso-msg" required rows="2" placeholder="Descrição operacional..."
-            class="md:col-span-4 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white"></textarea>
+          <textarea id="aviso-msg" required rows="3" placeholder="Descrição operacional detalhada..."
+            class="md:col-span-4 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500"></textarea>
 
           <div class="md:col-span-4 flex flex-wrap items-center gap-3">
             <label for="aviso-img"
-              class="cursor-pointer inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+              class="cursor-pointer inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
               <svg class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="3" width="18" height="18" rx="2"></rect>
                 <circle cx="8.5" cy="8.5" r="1.5"></circle>
@@ -117,10 +204,8 @@ export function initAvisos({
         </form>
       </section>
 
-      <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-        <h2 class="text-sm font-semibold text-slate-300 uppercase mb-4">Avisos Operacionais</h2>
-        <div id="avisos-list" class="space-y-3 text-sm text-slate-400">Carregando...</div>
-      </section>
+      <!-- Lista de avisos -->
+      <div id="avisos-list" class="space-y-3 text-sm text-slate-400">${renderAvisosSkeleton()}</div>
     </div>
 
     <!-- Modal de Expansão de Imagem (Lightbox) -->
@@ -134,7 +219,11 @@ export function initAvisos({
     </div>
   `;
 
+  const catTabsEl = container.querySelector('#avisos-cat-tabs');
   const listEl = container.querySelector('#avisos-list');
+  const composerEl = container.querySelector('#aviso-composer');
+  const toggleComposerBtn = container.querySelector('#aviso-toggle-composer');
+  const closeComposerBtn = container.querySelector('#aviso-close-composer');
   const formEl = container.querySelector('#aviso-form');
   const submitBtn = container.querySelector('#aviso-submit-btn');
   const imgInput = container.querySelector('#aviso-img');
@@ -144,6 +233,24 @@ export function initAvisos({
   const modalEl = container.querySelector('#aviso-img-modal');
   const modalImgEl = container.querySelector('#aviso-img-modal-src');
   const modalCloseBtn = container.querySelector('#aviso-img-modal-close');
+
+  const setComposerOpen = (open) => {
+    if (!isLeader || !composerEl) return;
+    composerOpen = Boolean(open);
+    composerEl.classList.toggle('hidden', !composerOpen);
+    if (toggleComposerBtn) {
+      toggleComposerBtn.innerHTML = composerOpen ? '<span>✕ Fechar</span>' : '<span>+ Novo Aviso</span>';
+      toggleComposerBtn.className = composerOpen
+        ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition'
+        : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition';
+    }
+    if (composerOpen) {
+      container.querySelector('#aviso-titulo')?.focus();
+    }
+  };
+
+  toggleComposerBtn?.addEventListener('click', () => setComposerOpen(!composerOpen));
+  closeComposerBtn?.addEventListener('click', () => setComposerOpen(false));
 
   const closeModal = () => {
     modalEl.classList.add('hidden');
@@ -172,6 +279,106 @@ export function initAvisos({
     if (imgClearBtn) imgClearBtn.classList.add('hidden');
   };
 
+  const sanitizeAvisoImageSrc = (raw) => {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/^https:\/\//i.test(s)) return s;
+    if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+    return '';
+  };
+
+  function renderCategoryTabs() {
+    const counts = { todos: allNotices.length, massiva: 0, instabilidade: 0, manutencao: 0, geral: 0 };
+    allNotices.forEach(n => {
+      const k = getCategoryKey(n.data?.categoria);
+      counts[k] = (counts[k] || 0) + 1;
+    });
+
+    catTabsEl.innerHTML = CATEGORY_ORDER.map(key => {
+      const active = activeCategory === key;
+      const meta = CATEGORY_META[key];
+      const label = key === 'todos' ? 'Todos' : meta.label;
+      const dot = key !== 'todos'
+        ? `<span class="w-1.5 h-1.5 rounded-full ${meta.dotCls} shrink-0"></span>`
+        : '';
+      return `
+        <button type="button" data-cat="${key}"
+          class="aviso-cat-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs transition shrink-0 ${
+            active
+              ? 'border-b-2 border-sky-400 text-white font-semibold'
+              : 'border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium'
+          }">
+          ${dot}
+          <span>${esc(label)}</span>
+          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded-full ${active ? 'bg-sky-500/20 text-sky-300' : 'bg-slate-800 text-slate-400'}">${counts[key] || 0}</span>
+        </button>`;
+    }).join('');
+  }
+
+  function renderNoticesList() {
+    renderCategoryTabs();
+    if (!initialLoaded) return;
+
+    const filtered = activeCategory === 'todos'
+      ? allNotices
+      : allNotices.filter(n => getCategoryKey(n.data?.categoria) === activeCategory);
+
+    if (!filtered.length) {
+      const emptyLabel = activeCategory === 'todos'
+        ? 'Nenhum aviso operacional publicado no momento.'
+        : `Nenhum aviso encontrado na categoria "${CATEGORY_META[activeCategory]?.label || activeCategory}".`;
+      listEl.innerHTML = `
+        <div class="rounded-xl bg-slate-900 border border-slate-800 p-8 text-center space-y-1.5">
+          <p class="text-xs font-semibold text-slate-300">${esc(emptyLabel)}</p>
+          ${activeCategory !== 'todos'
+            ? '<button type="button" class="aviso-reset-filter mt-1 text-xs text-sky-400 hover:text-sky-300 font-semibold">Mostrar todos os avisos</button>'
+            : ''}
+        </div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(({ id, data: item }) => {
+      const catKey = getCategoryKey(item.categoria);
+      const meta = CATEGORY_META[catKey];
+      const imgSrc = sanitizeAvisoImageSrc(item.imagemBase64 || item.imagemUrl || '');
+      const dateStr = formatAvisoDate(item.createdAt);
+      const authorStr = String(item.authorName || '').trim();
+      const metaLine = [dateStr, authorStr ? `Por ${authorStr}` : ''].filter(Boolean).join(' • ');
+
+      return `
+        <article class="rounded-xl bg-slate-900 border border-slate-800 border-l-[3px] ${meta.borderCls} p-4 space-y-2.5 transition hover:border-slate-700">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${meta.badgeCls}">
+                <span class="w-1.5 h-1.5 rounded-full ${meta.dotCls}"></span>
+                ${esc(meta.label)}
+              </span>
+              ${metaLine ? `<span class="text-[11px] text-slate-400">${esc(metaLine)}</span>` : ''}
+            </div>
+            ${isLeader ? `
+              <button type="button" data-id="${esc(id)}"
+                class="btn-del-aviso text-[11px] px-2.5 py-1 rounded-md bg-rose-950/60 hover:bg-rose-700 border border-rose-800/80 text-rose-200 font-semibold transition shrink-0">
+                Excluir
+              </button>` : ''}
+          </div>
+          <h3 class="text-sm sm:text-[15px] font-bold text-white leading-snug">${esc(item.titulo)}</h3>
+          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">${esc(item.mensagem)}</p>
+          ${imgSrc ? `
+            <div class="pt-1">
+              <img src="${esc(imgSrc)}" alt="Imagem do comunicado" title="Clique para ampliar" referrerpolicy="no-referrer"
+                class="aviso-img-expand cursor-zoom-in max-h-80 rounded-lg border border-slate-700 object-contain bg-slate-950/60 hover:opacity-90 transition" />
+            </div>` : ''}
+        </article>`;
+    }).join('');
+  }
+
+  catTabsEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.aviso-cat-btn');
+    if (!btn) return;
+    activeCategory = btn.dataset.cat || 'todos';
+    renderNoticesList();
+  });
+
   if (isLeader && imgInput) {
     imgInput.addEventListener('change', () => {
       const file = imgInput.files?.[0];
@@ -180,7 +387,7 @@ export function initAvisos({
         return;
       }
       if (file.size > MAX_INPUT_MB * 1024 * 1024) {
-        alert(`A imagem excede o limite de ${MAX_INPUT_MB} MB.`);
+        showPortalToast(`A imagem excede o limite de ${MAX_INPUT_MB} MB.`, 'error');
         resetImageSelection();
         return;
       }
@@ -198,7 +405,7 @@ export function initAvisos({
       const mensagem = container.querySelector('#aviso-msg').value.trim();
       const categoria = container.querySelector('#aviso-categoria').value;
       if (!titulo || !mensagem) {
-        alert('Preencha o título e a mensagem do aviso.');
+        showPortalToast('Preencha o título e a mensagem do aviso.', 'error');
         return;
       }
 
@@ -218,6 +425,7 @@ export function initAvisos({
           categoria,
           mensagem,
           imagemBase64,
+          authorName: actor.name,
           ativo: true,
           createdAt: serverTimestamp()
         });
@@ -234,16 +442,25 @@ export function initAvisos({
 
         e.target.reset();
         resetImageSelection();
+        setComposerOpen(false);
+        showPortalToast('Aviso publicado com sucesso!', 'success');
       } catch (err) {
-        alert('Erro ao publicar aviso: ' + err.message);
+        showPortalToast('Erro ao publicar aviso: ' + err.message, 'error');
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Publicar';
+        submitBtn.textContent = 'Publicar Aviso';
       }
     });
   }
 
   listEl.addEventListener('click', async (e) => {
+    const resetBtn = e.target.closest('.aviso-reset-filter');
+    if (resetBtn) {
+      activeCategory = 'todos';
+      renderNoticesList();
+      return;
+    }
+
     const imgEl = e.target.closest('.aviso-img-expand');
     if (imgEl) {
       openModal(imgEl.src);
@@ -271,56 +488,27 @@ export function initAvisos({
         details: prevNotice?.mensagem || '',
         actor
       });
+      showPortalToast('Aviso excluído.', 'info');
     } catch (err) {
-      alert('Erro ao excluir aviso: ' + err.message);
+      showPortalToast('Erro ao excluir aviso: ' + err.message, 'error');
       btn.disabled = false;
       btn.textContent = 'Excluir';
     }
   });
 
+  renderCategoryTabs();
+
   const q = query(collection(db, 'avisos'), orderBy('createdAt', 'desc'));
   unsub = onSnapshot(q, (snapshot) => {
+    initialLoaded = true;
     noticesById.clear();
-    snapshot.docs.forEach(d => noticesById.set(d.id, d.data() || {}));
-
-    if (snapshot.empty) {
-      listEl.innerHTML = '<p class="text-slate-500">Nenhum aviso publicado.</p>';
-      return;
-    }
-
-    const sanitizeAvisoImageSrc = (raw) => {
-      const s = String(raw || '').trim();
-      if (!s) return '';
-      if (/^https:\/\//i.test(s)) return s;
-      if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
-      return '';
-    };
-
-    listEl.innerHTML = snapshot.docs.map(d => {
-      const item = d.data();
-      const imgSrc = sanitizeAvisoImageSrc(item.imagemBase64 || item.imagemUrl || '');
-      return `
-        <div class="p-4 rounded-lg bg-slate-800/70 border border-slate-700 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <strong class="text-white">${esc(item.titulo)}</strong>
-            <div class="flex items-center gap-2 shrink-0">
-              <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-200 uppercase">${esc(item.categoria)}</span>
-              ${isLeader ? `
-                <button type="button" data-id="${esc(d.id)}"
-                  class="btn-del-aviso text-xs px-2.5 py-0.5 rounded bg-rose-950/70 hover:bg-rose-700 border border-rose-800 text-rose-200 font-semibold transition">
-                  Excluir
-                </button>` : ''}
-            </div>
-          </div>
-          <p class="text-slate-300 whitespace-pre-line">${esc(item.mensagem)}</p>
-          ${imgSrc ? `
-            <div class="pt-1">
-              <img src="${esc(imgSrc)}" alt="Imagem do comunicado" title="Clique para ampliar" referrerpolicy="no-referrer"
-                class="aviso-img-expand cursor-zoom-in max-h-80 rounded-lg border border-slate-700 object-contain bg-slate-950/60 hover:opacity-90 transition" />
-            </div>` : ''}
-        </div>`;
-    }).join('');
+    allNotices = snapshot.docs.map(d => {
+      const data = d.data() || {};
+      noticesById.set(d.id, data);
+      return { id: d.id, data };
+    });
+    renderNoticesList();
   }, (err) => {
-    listEl.innerHTML = `<p class="text-red-400">Erro ao carregar avisos: ${esc(err.message)}</p>`;
+    listEl.innerHTML = `<div class="rounded-xl bg-rose-950/40 border border-rose-800 p-4 text-xs text-rose-300">Erro ao carregar avisos: ${esc(err.message)}</div>`;
   });
 }
