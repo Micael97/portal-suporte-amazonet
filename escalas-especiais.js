@@ -465,7 +465,13 @@ export function initEscalasEspeciais({
           });
         });
     });
-    return out.sort((a, b) => b.dateISO.localeCompare(a.dateISO));
+    return out.sort((a, b) => {
+      const byDate = b.dateISO.localeCompare(a.dateISO);
+      if (byDate !== 0) return byDate;
+      const byUpd = String(b.schedule.updatedAt || '').localeCompare(String(a.schedule.updatedAt || ''));
+      if (byUpd !== 0) return byUpd;
+      return String(a.schedule.title || '').localeCompare(String(b.schedule.title || ''));
+    });
   }
 
   function getVisibleEntries(todayISO = getTodayLocalISO()) {
@@ -525,7 +531,7 @@ export function initEscalasEspeciais({
           </div>
         </div>
 
-        <div id="esp-schedules-bar" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-slate-800/80 w-full"></div>
+        <div id="esp-schedules-bar" class="pt-2.5 border-t border-slate-800/80 w-full space-y-2"></div>
         <div id="esp-meta-bar" class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400"></div>
         <div id="esp-feedback" class="hidden rounded-lg px-3 py-2 text-xs border"></div>
       </div>
@@ -900,40 +906,99 @@ export function initEscalasEspeciais({
       return;
     }
 
-    const histFilterHtml = historyMode ? `
-      <div class="inline-flex flex-wrap items-center gap-1 sm:pr-2 sm:mr-1 sm:border-r sm:border-slate-800 max-w-full">
-        ${[
-          { key: 'all', label: 'Todos' },
-          { key: 'relacionamento', label: 'Relacionamento' },
-          { key: 'sucesso_cliente', label: 'Sucesso do Cliente' }
-        ].map(opt => {
-          const act = state.historySectorFilter === opt.key;
-          return `
-            <button type="button" data-hist-sec="${opt.key}"
-              class="esp-hist-sec-btn whitespace-nowrap px-2 py-1 rounded-md text-[10px] font-bold border transition ${
-                act
-                  ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
-                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+    const createBtnHtml = canShowCreateBtn ? `
+      <button id="esp-new-sched-btn" type="button" ${state.saving ? 'disabled' : ''}
+        class="shrink-0 self-start sm:self-center px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition whitespace-nowrap disabled:opacity-50"
+        title="Criar uma nova Escala Especial">
+        + Nova Escala Especial
+      </button>` : '';
+
+    schedulesBarEl.classList.remove('hidden');
+
+    if (historyMode) {
+      const histFilterHtml = `
+        <div class="inline-flex flex-wrap items-center gap-1 max-w-full">
+          ${[
+            { key: 'all', label: 'Todos' },
+            { key: 'relacionamento', label: 'Relacionamento' },
+            { key: 'sucesso_cliente', label: 'Sucesso do Cliente' }
+          ].map(opt => {
+            const act = state.historySectorFilter === opt.key;
+            return `
+              <button type="button" data-hist-sec="${opt.key}"
+                class="esp-hist-sec-btn whitespace-nowrap px-2 py-1 rounded-md text-[10px] font-bold border transition ${
+                  act
+                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                }">
+                ${esc(opt.label)}
+              </button>`;
+          }).join('')}
+        </div>
+      `;
+
+      const listBodyHtml = visibleEntries.length
+        ? visibleEntries.map(entry => {
+            const s = entry.schedule;
+            const act = selectedEntry && entry.key === selectedEntry.key;
+            const dateBR = entry.dateISO ? formatISODateBR(entry.dateISO) : '—';
+            const isCS = entry.sectorKey === 'sucesso_cliente';
+            const sectorBadge = `
+              <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase ${
+                isCS
+                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+                  : 'bg-sky-500/15 border border-sky-500/40 text-sky-300'
               }">
-              ${esc(opt.label)}
-            </button>`;
-        }).join('')}
-      </div>
-    ` : '';
+                <span class="hidden sm:inline">${isCS ? 'Sucesso do Cliente' : 'Relacionamento'}</span>
+                <span class="sm:hidden">${isCS ? 'CS' : 'REL'}</span>
+              </span>`;
+            const visIcon = isLeader
+              ? (s.active
+                ? '<span class="shrink-0 text-[11px] text-emerald-300" title="Visível para agentes">👁️</span>'
+                : `<span class="shrink-0 inline-flex items-center text-amber-300" title="Oculta para agentes">${getEyeOffIconSvg('w-3.5 h-3.5')}</span>`)
+              : '';
+            return `
+              <button type="button" data-sched-key="${esc(entry.key)}"
+                class="esp-sched-pill w-full text-left px-3 py-2 flex items-center gap-2.5 sm:gap-3 transition border-l-2 ${
+                  act
+                    ? 'bg-amber-500/15 border-amber-400 text-white'
+                    : 'bg-transparent border-transparent text-slate-300 hover:bg-slate-900/90 hover:text-white'
+                }">
+                <span class="shrink-0 w-[86px] sm:w-[96px] font-mono text-[11px] font-extrabold tabular-nums ${act ? 'text-amber-300' : 'text-amber-400/90'}">${esc(dateBR)}</span>
+                <span class="min-w-0 flex-1 truncate text-xs font-bold">${esc(s.title)}</span>
+                <span class="shrink-0 inline-flex items-center gap-1.5">${sectorBadge}${visIcon}</span>
+              </button>`;
+          }).join('')
+        : '<p class="px-3 py-4 text-xs text-slate-500 italic text-center">Nenhuma escala anterior registrada no histórico.</p>';
+
+      schedulesBarEl.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 w-full">
+          <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300/90 shrink-0">Escalas (Histórico):</span>
+            ${histFilterHtml}
+          </div>
+          ${createBtnHtml}
+        </div>
+        <div id="esp-history-list" class="rounded-lg border border-slate-800 bg-slate-950/75 overflow-hidden">
+          <div class="flex items-center gap-2.5 sm:gap-3 px-3 py-1.5 bg-slate-900/95 border-b border-slate-800 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+            <span class="shrink-0 w-[86px] sm:w-[96px] text-amber-300">Data ↓</span>
+            <span class="min-w-0 flex-1">Título</span>
+            <span class="shrink-0 text-right">Setor</span>
+          </div>
+          <div class="max-h-56 overflow-y-auto divide-y divide-slate-800/80">
+            ${listBodyHtml}
+          </div>
+        </div>
+      `;
+      return;
+    }
 
     const pillsHtml = visibleEntries.length
       ? visibleEntries.map(entry => {
           const s = entry.schedule;
           const act = selectedEntry && entry.key === selectedEntry.key;
           const dateTag = entry.dateISO
-            ? `<span class="mr-1.5 shrink-0 px-1.5 py-0.2 rounded bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono ${historyMode ? 'text-amber-300' : 'text-sky-300'}">${esc(formatISODateBR(entry.dateISO))}</span>`
-            : '';
-          const sectorTag = historyMode
-            ? `<span class="mr-1.5 shrink-0 px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase ${
-                entry.sectorKey === 'sucesso_cliente'
-                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
-                  : 'bg-sky-500/15 border border-sky-500/40 text-sky-300'
-              }">${entry.sectorKey === 'sucesso_cliente' ? 'CS' : 'REL'}</span>`
+            ? `<span class="mr-1.5 shrink-0 px-1.5 py-0.2 rounded bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono text-sky-300">${esc(formatISODateBR(entry.dateISO))}</span>`
             : '';
           const badge = isLeader
             ? (s.active
@@ -944,33 +1009,22 @@ export function initEscalasEspeciais({
             <button type="button" data-sched-key="${esc(entry.key)}"
               class="esp-sched-pill max-w-full min-w-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center ${
                 act
-                  ? (historyMode
-                    ? 'bg-amber-500/20 border-amber-400/70 text-white'
-                    : 'bg-sky-600/25 border-sky-400/70 text-white')
+                  ? 'bg-sky-600/25 border-sky-400/70 text-white'
                   : 'bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800'
               }">
-              ${sectorTag}${dateTag}<span class="min-w-0 flex-1 truncate sm:max-w-[230px]">${esc(s.title)}</span>${badge}
+              ${dateTag}<span class="min-w-0 flex-1 truncate sm:max-w-[230px]">${esc(s.title)}</span>${badge}
             </button>`;
         }).join('')
-      : `<span class="text-xs text-slate-500 italic">${
-          historyMode
-            ? 'Nenhuma escala anterior registrada no histórico.'
-            : 'Nenhuma escala a cumprir neste setor.'
-        }</span>`;
+      : '<span class="text-xs text-slate-500 italic">Nenhuma escala a cumprir neste setor.</span>';
 
-    schedulesBarEl.classList.remove('hidden');
     schedulesBarEl.innerHTML = `
-      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 flex-1 w-full">
-        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1 shrink-0">Escalas:</span>
-        ${histFilterHtml}
-        ${pillsHtml}
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 w-full">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 flex-1 w-full">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1 shrink-0">Escalas:</span>
+          ${pillsHtml}
+        </div>
+        ${createBtnHtml}
       </div>
-      ${canShowCreateBtn ? `
-        <button id="esp-new-sched-btn" type="button" ${state.saving ? 'disabled' : ''}
-          class="shrink-0 self-start sm:self-center px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition whitespace-nowrap disabled:opacity-50"
-          title="Criar uma nova Escala Especial">
-          + Nova Escala Especial
-        </button>` : ''}
     `;
   }
 
