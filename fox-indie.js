@@ -1,17 +1,20 @@
-// FOX INDIE — Assistente Interno Humanizado (100% local, R$ 0, sem API paga)
+// FOX INDIE — Assistente Interno Humanizado (100% gratuito, R$ 0, sem API paga)
 // - Botão flutuante em todas as abas do portal
-// - Conectado em tempo real aos POPs/Manuais, NATIVE (135 ramais + filas), Valor Equipamentos/Taxas,
-//   Jornada de Trabalho (intervalos), Escalas do dia e Avisos/Massivas
-// - Painel de Personalização exclusivo da Liderança salvo no Firestore (pops/_fox_indie_config)
+// - Camada 1: Base personalizada da Liderança (Firestore pops/_fox_indie_config + importador .txt/.md/.csv)
+// - Camada 2: Dados reais do portal (NATIVE, Valores, Avisos, Escalas, Jornada) + Glossário ISP + Indexador dos 7 Manuais HTML
+// - Camada 3: Consulta automática gratuita na Wikipédia PT-BR + envio de dúvidas sem resposta para a Liderança (fox_indie_duvidas)
 
 import {
+  addDoc,
   collection,
+  deleteDoc,
   doc,
   limit,
   onSnapshot,
   orderBy,
   query,
-  setDoc
+  setDoc,
+  updateDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 import { esc, norm, copyText, showPortalToast } from './shared/utils.js';
@@ -32,13 +35,22 @@ import {
   formatCompactHours,
   matchSpecialRowToStaff
 } from './shared/escala-slim-ui.js';
+import {
+  ISP_GLOSSARY,
+  extractQueryTokens,
+  matchIspGlossary,
+  searchManualsContent,
+  searchWikipediaPt,
+  buildGoogleSearchUrl,
+  parseKnowledgeImportText
+} from './shared/fox-knowledge.js';
 import { DEFAULT_JORNADA } from './jornada-trabalho.js';
 import { SECTOR_QUEUES, NATIVE_CONTACTS } from './native.js';
-import { MANUALS } from './pops.js';
 import { TABLES as EQUIP_TABLES } from './valor-equipamentos.js';
 
 const FOX_CONFIG_COLLECTION = 'pops';
 const FOX_CONFIG_DOC_ID = '_fox_indie_config';
+const FOX_QUESTIONS_COLLECTION = 'fox_indie_duvidas';
 
 const DEFAULT_CUSTOM_KB = [
   {
@@ -52,6 +64,7 @@ const DEFAULT_CUSTOM_KB = [
 ];
 
 const QUICK_QUESTIONS = [
+  'O que é CGNAT?',
   'Qual diferença entre LED LOS e potência alta?',
   'Qual diferença entre 2.5g e 5G?',
   'Cliente com LED LOS vermelho',
@@ -340,9 +353,18 @@ export function initFoxIndie({
   const state = {
     open: false,
     configOpen: false,
+    configSubtab: 'base', // 'base' | 'importar' | 'duvidas'
     savingConfig: false,
     typing: false,
+    typingLabel: '',
     lastTopic: null,
+    prefillKb: null, // { title, keywords, suggestionId }
+    importPreview: [],
+    importFilename: '',
+    agentQuestions: [],
+    agentQuestionsPermError: false,
+    sentQuestions: new Set(),
+    sendingQuestionKey: '',
     config: {
       botName: 'FOX INDIE',
       tone: 'amigavel',
@@ -356,10 +378,29 @@ export function initFoxIndie({
     messages: []
   };
 
+  let questionsListenerStarted = false;
   const techKnowledge = buildTechnicalKnowledge(firstName);
 
   function getActiveTone() {
     return TONES[state.config.tone] || TONES.amigavel;
+  }
+
+  function getPendingQuestionsCount() {
+    return state.agentQuestions.filter(q => (q.status || 'pendente') === 'pendente').length;
+  }
+
+  function formatShortDateTime(ms) {
+    if (!ms) return '';
+    try {
+      const dt = new Date(ms);
+      const dd = String(dt.getDate()).padStart(2, '0');
+      const mm = String(dt.getMonth() + 1).padStart(2, '0');
+      const hh = String(dt.getHours()).padStart(2, '0');
+      const mi = String(dt.getMinutes()).padStart(2, '0');
+      return `${dd}/${mm} ${hh}:${mi}`;
+    } catch {
+      return '';
+    }
   }
 
   function buildWelcomeMessage() {
@@ -374,10 +415,10 @@ export function initFoxIndie({
       };
     }
     const body = state.config.tone === 'profissional'
-      ? `${saud}, ${esc(firstName)}. Sou a <strong>${bot}</strong>. Posso auxiliar em dúvidas dos ${MANUALS.length} POPs/Manuais, diagnóstico de dBm, ramais NATIVE, preços/taxas, escalas, intervalos e avisos.`
+      ? `${saud}, ${esc(firstName)}. Sou a <strong>${bot}</strong>. Consulto POPs/Manuais, glossário Telecom/ISP (CGNAT, IPv6, PPPoE, DNS), sinal dBm, ramais NATIVE, valores/taxas, escalas, avisos e Wikipédia PT-BR.`
       : (state.config.tone === 'energetico'
-        ? `${saud}, ${esc(firstName)}! ⚡ Sou a <strong>${bot}</strong>, sua parceira de plantão! Manda aí qualquer dúvida (LOS, sinal dBm, 2.4 vs 5 GHz, ramal, equipamento, folga ou máscara) que a gente resolve voando!`
-        : `${saud}, ${esc(firstName)}! Tudo certo no plantão? 😊 Sou a <strong>${bot}</strong>. Pode perguntar do seu jeito sobre POPs, comparações (tipo <em>LED LOS vs potência alta</em> ou <em>2.5g e 5G</em>), sinal dBm, ramais NATIVE, equipamentos, intervalos, folgas e massivas!`);
+        ? `${saud}, ${esc(firstName)}! ⚡ Sou a <strong>${bot}</strong>, sua parceira de plantão! Pergunta sobre CGNAT, LOS, dBm, 2.4 vs 5 GHz, ramais, valores, folgas ou qualquer termo técnico — se eu não tiver na base, busco na hora ou envio pra Liderança!`
+        : `${saud}, ${esc(firstName)}! Tudo certo no plantão? 😊 Sou a <strong>${bot}</strong>. Pode perguntar sobre POPs, CGNAT, PPPoE, DNS, comparações (tipo <em>LOS vs potência alta</em> ou <em>2.5g e 5G</em>), dBm, ramais, equipamentos, intervalos, folgas e massivas!`);
     return { from: 'bot', bodyHtml: body, detailBullets: [], actions: [] };
   }
 
@@ -387,6 +428,29 @@ export function initFoxIndie({
   const root = document.createElement('div');
   root.id = 'fox-indie-root';
   document.body.appendChild(root);
+
+  function startLeaderQuestionsListener() {
+    if (questionsListenerStarted || !isLeader || !db || disposed) return;
+    questionsListenerStarted = true;
+    try {
+      const qRef = query(collection(db, FOX_QUESTIONS_COLLECTION), orderBy('createdAtMs', 'desc'), limit(40));
+      const unsubQ = onSnapshot(qRef, (snap) => {
+        if (disposed) return;
+        state.agentQuestionsPermError = false;
+        state.agentQuestions = snap.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
+        render();
+      }, (err) => {
+        if (disposed) return;
+        if (err && String(err.code || '').includes('permission')) {
+          state.agentQuestionsPermError = true;
+          render();
+        }
+      });
+      unsubs.push(unsubQ);
+    } catch (err) {
+      console.warn('FOX INDIE: erro ao ouvir dúvidas dos agentes:', err?.message || err);
+    }
+  }
 
   function startLiveListeners() {
     if (listenersStarted || !db || disposed) return;
@@ -459,10 +523,13 @@ export function initFoxIndie({
         console.warn(`FOX INDIE: erro ao ouvir escala ${secKey}:`, err?.message || err);
       }
     });
+
+    // 5. Fila de dúvidas enviadas pelos agentes (Liderança)
+    startLeaderQuestionsListener();
   }
 
   async function saveConfigToFirestore(summaryText) {
-    if (!db || !isLeader) return;
+    if (!db || !isLeader) return false;
     state.savingConfig = true;
     render();
     try {
@@ -482,15 +549,100 @@ export function initFoxIndie({
         actor
       });
       showPortalToast(`Configuração da ${state.config.botName} salva para toda a equipe!`, 'success', 2600);
+      return true;
     } catch (err) {
       console.error('Erro ao salvar config FOX INDIE:', err);
       showPortalToast('Não foi possível salvar no Firestore. Verifique sua conexão.', 'error', 3000);
+      return false;
     } finally {
       if (!disposed) {
         state.savingConfig = false;
         render();
       }
     }
+  }
+
+  async function sendQuestionToLeadership(rawQuestion, source = 'not_found') {
+    const cleanQ = String(rawQuestion || '').trim().slice(0, 300);
+    const key = norm(cleanQ);
+    if (!cleanQ || !db || state.sentQuestions.has(key) || state.sendingQuestionKey === key) return;
+
+    state.sendingQuestionKey = key;
+    render();
+    try {
+      await addDoc(collection(db, FOX_QUESTIONS_COLLECTION), {
+        question: cleanQ,
+        source: source === 'wikipedia' ? 'wikipedia' : 'not_found',
+        agentUid: userUid || '',
+        agentName: displayName.slice(0, 120),
+        agentEmail: (userEmail || '').slice(0, 140),
+        status: 'pendente',
+        createdAt: new Date().toISOString(),
+        createdAtMs: Date.now()
+      });
+      state.sentQuestions.add(key);
+      showPortalToast('Dúvida enviada para a Liderança! Assim que atualizarem, a FOX INDIE já responde.', 'success', 3400);
+    } catch (err) {
+      console.error('Erro ao enviar dúvida para liderança:', err);
+      const isPerm = String(err?.code || '').includes('permission');
+      showPortalToast(
+        isPerm
+          ? 'Permissão pendente no Firestore: peça ao Admin para publicar a regra da coleção fox_indie_duvidas.'
+          : 'Não foi possível enviar agora. Tente novamente em instantes.',
+        'error',
+        4200
+      );
+    } finally {
+      if (!disposed) {
+        state.sendingQuestionKey = '';
+        render();
+      }
+    }
+  }
+
+  async function markAgentQuestionResolved(docId, silent = false) {
+    if (!db || !isLeader || !docId) return;
+    try {
+      await updateDoc(doc(db, FOX_QUESTIONS_COLLECTION, docId), {
+        status: 'atendida',
+        resolvedBy: displayName,
+        resolvedAt: new Date().toISOString()
+      });
+      if (!silent) showPortalToast('Dúvida marcada como atendida!', 'success', 2000);
+    } catch (err) {
+      console.error('Erro ao atualizar dúvida:', err);
+      if (!silent) showPortalToast('Não foi possível atualizar o status da dúvida.', 'error', 2600);
+    }
+  }
+
+  async function removeAgentQuestion(docId) {
+    if (!db || !isLeader || !docId) return;
+    try {
+      await deleteDoc(doc(db, FOX_QUESTIONS_COLLECTION, docId));
+      showPortalToast('Dúvida removida da fila.', 'success', 2000);
+    } catch (err) {
+      console.error('Erro ao excluir dúvida:', err);
+      showPortalToast('Não foi possível excluir a dúvida.', 'error', 2600);
+    }
+  }
+
+  function openTeachFormForQuestion(questionText, suggestionId = '') {
+    if (!isLeader) return;
+    const clean = String(questionText || '').trim();
+    const tokens = extractQueryTokens(clean);
+    const titleGuess = clean
+      .replace(/^(o\s+que\s+(?:e|é|sao|são|significa)|como\s+funciona|qual\s+(?:e|é)\s+a?\s*)/i, '')
+      .replace(/[?!.]+$/, '')
+      .trim();
+    state.prefillKb = {
+      title: (titleGuess || clean).slice(0, 100),
+      keywords: (tokens.length ? tokens.join(', ') : clean).slice(0, 200),
+      suggestionId: suggestionId || ''
+    };
+    state.configOpen = true;
+    state.configSubtab = 'base';
+    render();
+    setTimeout(() => root.querySelector('#fox-kb-reply')?.focus(), 60);
   }
 
   function computeTodayScheduleSnapshot() {
@@ -551,6 +703,16 @@ export function initFoxIndie({
         if (item && item.mask) {
           return {
             bodyHtml: `Tá na mão! Peguei a máscara de <strong>${esc(item.title)}</strong> cadastrada pela liderança:`,
+            detailBullets: [`<span class="font-mono text-[11px] text-sky-200">"${esc(item.mask)}"</span>`],
+            actions: [{ label: '📋 Copiar máscara', copy: item.mask, toast: 'Máscara copiada!' }]
+          };
+        }
+      }
+      if (state.lastTopic.startsWith('isp:')) {
+        const item = ISP_GLOSSARY.find(g => g.id === state.lastTopic.slice(4));
+        if (item && item.mask) {
+          return {
+            bodyHtml: `Na mão, ${esc(firstName)}! Segue a máscara pronta sobre <strong>${esc(item.title)}</strong> pro Hubsoft:`,
             detailBullets: [`<span class="font-mono text-[11px] text-sky-200">"${esc(item.mask)}"</span>`],
             actions: [{ label: '📋 Copiar máscara', copy: item.mask, toast: 'Máscara copiada!' }]
           };
@@ -649,6 +811,26 @@ export function initFoxIndie({
         ],
         actions: [{ label: '📘 Abrir MANUAL-SAC-02 (POPs)', openTab: 'pops' }]
       };
+    }
+
+    // 5.5 Camada 2A — Glossário Técnico Telecom / Provedor (ISP: CGNAT, IPv6, PPPoE, DNS, DHCP, Bridge, NAT, GPON, Mesh, VLAN, TR-069...)
+    if (!/\b(valor|preco|custa|quanto|taxa)\b/.test(q)) {
+      const ispHit = matchIspGlossary(rawText);
+      if (ispHit) {
+        state.lastTopic = `isp:${ispHit.id}`;
+        const actions = [];
+        if (ispHit.mask) {
+          actions.push({ label: '📋 Copiar máscara pronta', copy: ispHit.mask, toast: 'Máscara copiada!' });
+        }
+        if (ispHit.tab && TAB_LABELS[ispHit.tab]) {
+          actions.push({ label: `📘 Abrir ${TAB_LABELS[ispHit.tab]}`, openTab: ispHit.tab });
+        }
+        return {
+          bodyHtml: `${pick(tone.openings(firstName))}<br><br>${ispHit.summary}`,
+          detailBullets: ispHit.bullets,
+          actions
+        };
+      }
     }
 
     // 6. Taxas reais (valor-equipamentos.js)
@@ -800,33 +982,264 @@ export function initFoxIndie({
       };
     }
 
-    // Fallback acolhedor
+    // Sem correspondência síncrona -> segue para Camada 2B (Manuais HTML) e Camada 3 (Wikipédia PT-BR)
+    return null;
+  }
+
+  async function resolveQuestionAsync(rawText) {
+    const syncReply = answerQuestion(rawText);
+    if (syncReply) return syncReply;
+
+    const tone = getActiveTone();
+
+    // Camada 2B: busca automática dentro do texto real dos 7 Manuais HTML do portal
+    if (!disposed) {
+      state.typingLabel = `Consultando os 7 manuais oficiais...`;
+      render();
+    }
+    const manualHit = await searchManualsContent(rawText);
+    if (manualHit) {
+      state.lastTopic = `manual:${manualHit.manualId}`;
+      const actions = [
+        { label: `📘 Abrir ${manualHit.manualCode}`, openTab: 'pops' }
+      ];
+      if (isLeader) {
+        actions.push({ label: '⚙ Personalizar resposta', openConfig: true, prefillQuestion: rawText });
+      }
+      return {
+        bodyHtml: `${pick(tone.openings(firstName))} Encontrei isso direto no manual oficial <strong>${esc(manualHit.manualLabel)}</strong>:`,
+        detailBullets: [
+          `<span class="inline-block px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-[10px] font-bold text-sky-300 mb-1">📘 ${esc(manualHit.manualCode)}</span><br><strong>${esc(manualHit.heading)}</strong>`,
+          `<span class="text-slate-300">${esc(manualHit.snippet)}</span>`
+        ],
+        actions
+      };
+    }
+
+    // Camada 3: consulta automática gratuita na Wikipédia PT-BR (R$ 0, sem API key)
+    if (!disposed) {
+      state.typingLabel = `Pesquisando na Wikipédia PT-BR...`;
+      render();
+    }
+    const wikiHit = await searchWikipediaPt(rawText);
+    const googleUrl = buildGoogleSearchUrl(rawText);
+
+    if (wikiHit) {
+      state.lastTopic = 'wiki';
+      const actions = [
+        { label: '📖 Ler na Wikipédia ↗', externalUrl: wikiHit.url },
+        { label: '🔍 Pesquisar no Google ↗', externalUrl: googleUrl }
+      ];
+      if (isLeader) {
+        actions.push({ label: '⚙ Cadastrar padrão Amazonet', openConfig: true, prefillQuestion: rawText });
+      } else {
+        actions.push({ label: '📩 Enviar p/ Liderança atualizar', sendToLeader: { question: rawText, source: 'wikipedia' } });
+      }
+      return {
+        bodyHtml: `Não encontrei regra específica nos POPs internos, então busquei uma referência rápida pra você:<br><span class="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-[10px] font-bold text-indigo-200">🌐 Fonte externa • Wikipédia PT-BR</span>`,
+        detailBullets: [
+          `<strong>${esc(wikiHit.title)}</strong>${wikiHit.description ? ` <span class="text-slate-400">(${esc(wikiHit.description)})</span>` : ''}<br>${esc(wikiHit.extract)}`,
+          '<span class="text-slate-400 text-[11px]">Dica: como veio de fonte externa, confirme se há orientação específica da Amazonet ou envie para a Liderança cadastrar o padrão oficial.</span>'
+        ],
+        actions
+      };
+    }
+
+    // Fallback final: oferece envio direto para a Liderança + Google Search
+    const fallbackActions = [];
+    if (isLeader) {
+      fallbackActions.push({ label: '⚙ Ensinar essa resposta agora', openConfig: true, prefillQuestion: rawText });
+    } else {
+      fallbackActions.push({ label: '📩 Enviar dúvida para a Liderança', sendToLeader: { question: rawText, source: 'not_found' } });
+    }
+    fallbackActions.push({ label: '🔍 Pesquisar no Google ↗', externalUrl: googleUrl });
+    fallbackActions.push({ label: '📘 Consultar POPs / Manuais', openTab: 'pops' });
+
     return {
-      bodyHtml: `Hmm, ainda não tenho uma resposta certinha para <em>"${esc(rawText)}"</em> 😅${isLeader ? ' — mas como liderança você pode me ensinar essa dúvida agora clicando em <strong>⚙</strong> aqui em cima!' : ''}`,
+      bodyHtml: `Hmm, ainda não encontrei uma resposta certinha para <em>"${esc(rawText)}"</em> 😅${isLeader ? ' — mas como liderança você já pode cadastrar agora clicando abaixo!' : ' — você pode <strong>enviar essa dúvida pra Liderança</strong> em 1 clique para atualizarmos a base!'}`,
       detailBullets: [
-        'Já consigo te ajudar na hora com: <strong>LOS vs Potência alta</strong>, <strong>2.4 GHz vs 5 GHz</strong>, <strong>sinal dBm</strong>, <strong>ONU vs Roteador</strong>, <strong>RSSI/SNR</strong>, <strong>Ping/Velocidade</strong>, <strong>Titularidade</strong>, <strong>ramais NATIVE</strong>, <strong>valores/taxas</strong>, <strong>massivas</strong> e <strong>intervalos/folgas</strong>.'
+        'Já domino na hora: <strong>CGNAT, IPv6, PPPoE, DNS, DHCP, Bridge, NAT/Portas, GPON/OLT/CTO, Mesh/Cabo</strong>, <strong>LOS vs Potência alta</strong>, <strong>2.4 vs 5 GHz</strong>, <strong>sinal dBm</strong>, <strong>RSSI/SNR</strong>, <strong>Titularidade</strong>, <strong>7 Manuais</strong>, <strong>ramais NATIVE</strong>, <strong>valores/taxas</strong>, <strong>massivas</strong> e <strong>escalas/intervalos</strong>.'
       ],
-      actions: isLeader
-        ? [{ label: '⚙ Ensinar essa resposta agora', openConfig: true }]
-        : [{ label: '📘 Consultar POPs / Manuais', openTab: 'pops' }]
+      actions: fallbackActions
     };
   }
 
   function renderConfigBodyHtml() {
     const cfg = state.config;
-    return `
-      <div class="flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs">
-        <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-          <div>
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Personalização (Liderança)</span>
-            <p class="text-[11px] text-slate-400">Alterações sincronizam em tempo real para toda a equipe</p>
+    const pendingCount = getPendingQuestionsCount();
+    const subtab = state.configSubtab || 'base';
+    const prefill = state.prefillKb;
+
+    const tabBtn = (id, label, badge = 0) => {
+      const active = subtab === id;
+      return `
+        <button type="button" data-fox-cfg-tab="${id}"
+          class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 ${active ? 'bg-sky-600 text-white shadow' : 'bg-slate-900/90 text-slate-400 hover:text-slate-200 border border-slate-800'}">
+          <span>${esc(label)}</span>
+          ${badge > 0 ? `<span class="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-tight">${badge}</span>` : ''}
+        </button>
+      `;
+    };
+
+    let bodySection = '';
+
+    if (subtab === 'duvidas') {
+      const pending = state.agentQuestions.filter(q => (q.status || 'pendente') === 'pendente');
+      const resolved = state.agentQuestions.filter(q => q.status === 'atendida');
+      bodySection = `
+        <div class="space-y-2.5">
+          ${state.agentQuestionsPermError ? `
+            <div class="rounded-xl bg-amber-500/10 border border-amber-400/35 p-2.5 text-[11px] text-amber-200">
+              <strong>⚠️ Regra pendente no Firestore:</strong> adicione a coleção <code>fox_indie_duvidas</code> nas Regras do Firebase Console para ler e receber dúvidas enviadas pelos agentes.
+            </div>
+          ` : ''}
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Pendentes dos Agentes (${pending.length})</span>
+            <span class="text-[10px] text-slate-400">Clique em Ensinar para atualizar a base</span>
           </div>
-          <button type="button" id="fox-cfg-back" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 transition">← Voltar ao chat</button>
+          ${pending.length ? pending.map(item => `
+            <div class="rounded-xl bg-slate-950/85 border border-amber-400/30 p-2.5 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="text-xs font-bold text-white leading-snug">"${esc(item.question)}"</div>
+                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300 shrink-0">${esc(formatShortDateTime(item.createdAtMs))}</span>
+              </div>
+              <div class="flex items-center justify-between gap-2 text-[10.5px] text-slate-400">
+                <span>👤 ${esc(item.agentName || 'Colaborador')}</span>
+                <span class="px-1.5 py-0.5 rounded ${item.source === 'wikipedia' ? 'bg-indigo-500/15 text-indigo-300' : 'bg-rose-500/15 text-rose-300'} font-semibold">
+                  ${item.source === 'wikipedia' ? 'Veio da Wikipédia' : 'Sem resposta'}
+                </span>
+              </div>
+              <div class="flex flex-wrap gap-1.5 pt-0.5">
+                <button type="button" data-fox-teach-q="${esc(item.question)}" data-fox-teach-id="${esc(item.id)}"
+                  class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">⚡ Ensinar agora</button>
+                <button type="button" data-fox-resolve-q="${esc(item.id)}"
+                  class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 transition">✓ Marcar vista</button>
+                <button type="button" data-fox-del-q="${esc(item.id)}"
+                  class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-[11px] font-bold text-rose-300 transition" title="Excluir">✕</button>
+              </div>
+            </div>
+          `).join('') : `
+            <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-4 text-center text-[11.5px] text-slate-400">
+              Nenhuma dúvida pendente dos agentes no momento ✅<br>
+              <span class="text-[10.5px] text-slate-500">Quando um agente clicar em "Enviar dúvida para a Liderança", ela aparece aqui em tempo real.</span>
+            </div>
+          `}
+
+          ${resolved.length ? `
+            <div class="pt-2 border-t border-slate-800 space-y-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Atendidas recentemente (${resolved.length})</span>
+              ${resolved.slice(0, 8).map(item => `
+                <div class="rounded-lg bg-slate-950/50 border border-slate-800/80 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                  <div class="min-w-0">
+                    <div class="text-slate-300 truncate">${esc(item.question)}</div>
+                    <div class="text-[10px] text-emerald-400/90 truncate">✓ ${esc(item.agentName || 'Agente')} • atualizada por ${esc(item.resolvedBy || 'Liderança')}</div>
+                  </div>
+                  <button type="button" data-fox-del-q="${esc(item.id)}"
+                    class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-[10px] shrink-0" title="Remover">✕</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    } else if (subtab === 'importar') {
+      bodySection = `
+        <div class="space-y-3">
+          <div class="rounded-xl bg-slate-950/85 border border-slate-800 p-3 space-y-2.5">
+            <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Importar Arquivo de Conhecimento</h4>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Suba um arquivo <strong>.txt</strong>, <strong>.md</strong> ou <strong>.csv</strong> (ou cole o texto abaixo) para adicionar vários procedimentos de uma vez na base da <strong>${esc(cfg.botName)}</strong>.
+            </p>
+            <label class="block w-full cursor-pointer rounded-xl border border-dashed border-sky-400/45 bg-sky-500/5 hover:bg-sky-500/10 p-3 text-center transition">
+              <input id="fox-import-file" type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" class="hidden" />
+              <div class="text-xs font-bold text-sky-300">📂 Selecionar arquivo (.txt, .md ou .csv)</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${state.importFilename ? `Arquivo carregado: ${esc(state.importFilename)}` : 'Clique para escolher do computador ou celular'}</div>
+            </label>
+            <div class="space-y-1">
+              <label class="text-[10.5px] font-semibold text-slate-300" for="fox-import-paste">Ou cole o texto / CSV direto aqui:</label>
+              <textarea id="fox-import-paste" rows="4" placeholder="Exemplo .md/.txt:&#10;## CGNAT Amazonet&#10;Palavras-chave: cgnat, ip publico, camera&#10;Resposta: Oriente o cliente a usar nuvem P2P ou contratar IP Fixo.&#10;Máscara: Orientado sobre CGNAT e alternativas de acesso."
+                class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"></textarea>
+              <button type="button" id="fox-parse-paste-btn"
+                class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-sky-200 transition">
+                🔍 Ler texto colado
+              </button>
+            </div>
+            <div class="rounded-lg bg-slate-900/90 border border-slate-800 p-2 text-[10px] text-slate-400 space-y-0.5">
+              <div><strong class="text-slate-300">Formato CSV:</strong> <code>Tema;Palavras-chave;Resposta;Máscara</code></div>
+              <div><strong class="text-slate-300">Formato TXT/MD:</strong> separe tópicos com <code>## Título</code> ou <code>---</code></div>
+            </div>
+          </div>
+
+          ${state.importPreview.length ? `
+            <div class="rounded-xl bg-emerald-500/10 border border-emerald-400/35 p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-extrabold text-emerald-300">✓ ${state.importPreview.length} tópico(s) prontos para importar</span>
+                <button type="button" id="fox-import-clear" class="text-[10px] text-slate-400 hover:text-white">Limpar</button>
+              </div>
+              <div class="space-y-1 max-h-36 overflow-y-auto">
+                ${state.importPreview.map(it => `
+                  <div class="rounded bg-slate-950/80 border border-slate-800 px-2 py-1 text-[10.5px]">
+                    <div class="font-bold text-white truncate">${esc(it.title)}</div>
+                    <div class="text-sky-300/80 truncate">Gatilhos: ${esc(it.keywords)}</div>
+                  </div>
+                `).join('')}
+              </div>
+              <button type="button" id="fox-import-commit" ${state.savingConfig ? 'disabled' : ''}
+                class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-bold text-white transition">
+                ${state.savingConfig ? 'Importando...' : `💾 Salvar ${state.importPreview.length} tópico(s) na ${esc(cfg.botName)}`}
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    } else {
+      bodySection = `
+        <!-- 1. Ensinar Nova Dúvida / Máscara -->
+        <form id="fox-kb-form" class="rounded-xl bg-slate-950/80 border ${prefill ? 'border-emerald-400/55' : 'border-slate-800'} p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Ensinar Nova Dúvida / Máscara</h4>
+            ${prefill ? '<button type="button" id="fox-clear-prefill" class="text-[10px] text-slate-400 hover:text-white">Limpar pré-preenchimento</button>' : ''}
+          </div>
+          ${prefill ? `
+            <div class="rounded-lg bg-emerald-500/10 border border-emerald-400/30 px-2 py-1 text-[10.5px] text-emerald-200">
+              ⚡ Respondendo dúvida enviada — ao salvar, ela já entra na base para todos os agentes!
+            </div>
+          ` : ''}
+          <input id="fox-kb-title" type="text" required maxlength="100" value="${esc(prefill?.title || '')}" placeholder="Título (ex.: Troca de Senha Wi-Fi)"
+            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
+          <input id="fox-kb-kws" type="text" required maxlength="200" value="${esc(prefill?.keywords || '')}" placeholder="Palavras-chave separadas por vírgula (ex.: senha, trocar senha, wifi)"
+            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
+          <textarea id="fox-kb-reply" rows="3" required maxlength="1200" placeholder="Resposta que a FOX INDIE vai enviar ao colaborador..."
+            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"></textarea>
+          <input id="fox-kb-mask" type="text" maxlength="600" placeholder="Máscara Hubsoft opcional (cria botão Copiar automático)"
+            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
+          <select id="fox-kb-tab" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:border-emerald-400 focus:outline-none">
+            ${TAB_OPTIONS.map(([val, lbl]) => `<option value="${esc(val)}">Atalho: ${esc(lbl)}</option>`).join('')}
+          </select>
+          <button type="submit" ${state.savingConfig ? 'disabled' : ''}
+            class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-bold text-white transition">
+            + Adicionar à Base da ${esc(cfg.botName)}
+          </button>
+        </form>
+
+        <!-- 2. Lista de Respostas Personalizadas -->
+        <div class="space-y-1.5">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Respostas Cadastradas (${cfg.customKb.length})</span>
+          ${cfg.customKb.length ? cfg.customKb.map(k => `
+            <div class="rounded-lg bg-slate-950/75 border border-slate-800 px-2.5 py-2 flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-white truncate">${esc(k.title)}</div>
+                <div class="text-[10px] text-sky-300/90 truncate">Gatilhos: ${esc(k.keywords)}</div>
+              </div>
+              <button type="button" data-fox-del-kb="${esc(k.id)}"
+                class="px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-bold text-[11px] shrink-0" title="Remover">✕</button>
+            </div>
+          `).join('') : '<p class="text-[11px] text-slate-500">Nenhuma resposta extra cadastrada ainda.</p>'}
         </div>
 
-        <!-- 1. Identidade & Tom -->
+        <!-- 3. Identidade & Tom -->
         <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 space-y-2.5">
-          <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">1. Nome, Tom e Saudação</h4>
+          <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">Nome, Tom e Saudação</h4>
           <div class="space-y-1">
             <label class="text-[11px] text-slate-300 font-semibold" for="fox-cfg-name">Nome da assistente</label>
             <input id="fox-cfg-name" type="text" maxlength="40" value="${esc(cfg.botName)}"
@@ -849,41 +1262,26 @@ export function initFoxIndie({
             ${state.savingConfig ? 'Salvando...' : 'Salvar Identidade'}
           </button>
         </div>
+      `;
+    }
 
-        <!-- 2. Ensinar Nova Dúvida / Máscara -->
-        <form id="fox-kb-form" class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 space-y-2">
-          <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">2. Ensinar Nova Dúvida / Máscara</h4>
-          <input id="fox-kb-title" type="text" required maxlength="100" placeholder="Título (ex.: Troca de Senha Wi-Fi)"
-            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
-          <input id="fox-kb-kws" type="text" required maxlength="200" placeholder="Palavras-chave separadas por vírgula (ex.: senha, trocar senha, wifi)"
-            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
-          <textarea id="fox-kb-reply" rows="2" required maxlength="900" placeholder="Resposta que a FOX INDIE vai enviar ao colaborador..."
-            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"></textarea>
-          <input id="fox-kb-mask" type="text" maxlength="600" placeholder="Máscara Hubsoft opcional (cria botão Copiar automático)"
-            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
-          <select id="fox-kb-tab" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:border-emerald-400 focus:outline-none">
-            ${TAB_OPTIONS.map(([val, lbl]) => `<option value="${esc(val)}">Atalho: ${esc(lbl)}</option>`).join('')}
-          </select>
-          <button type="submit" ${state.savingConfig ? 'disabled' : ''}
-            class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-bold text-white transition">
-            + Adicionar à Base da ${esc(cfg.botName)}
-          </button>
-        </form>
-
-        <!-- 3. Lista de Respostas Personalizadas -->
-        <div class="space-y-1.5">
-          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Respostas Cadastradas (${cfg.customKb.length})</span>
-          ${cfg.customKb.length ? cfg.customKb.map(k => `
-            <div class="rounded-lg bg-slate-950/75 border border-slate-800 px-2.5 py-2 flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <div class="font-bold text-white truncate">${esc(k.title)}</div>
-                <div class="text-[10px] text-sky-300/90 truncate">Gatilhos: ${esc(k.keywords)}</div>
-              </div>
-              <button type="button" data-fox-del-kb="${esc(k.id)}"
-                class="px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-bold text-[11px] shrink-0" title="Remover">✕</button>
-            </div>
-          `).join('') : '<p class="text-[11px] text-slate-500">Nenhuma resposta extra cadastrada ainda.</p>'}
+    return `
+      <div class="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Painel da Liderança</span>
+            <p class="text-[11px] text-slate-400">Sincroniza em tempo real para toda a equipe</p>
+          </div>
+          <button type="button" id="fox-cfg-back" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 transition">← Chat</button>
         </div>
+
+        <div class="flex items-center gap-1.5">
+          ${tabBtn('base', 'Base & Tom')}
+          ${tabBtn('importar', 'Importar')}
+          ${tabBtn('duvidas', 'Dúvidas', pendingCount)}
+        </div>
+
+        ${bodySection}
       </div>
     `;
   }
@@ -913,8 +1311,21 @@ export function initFoxIndie({
             ${(m.actions && m.actions.length) ? `
               <div class="flex flex-wrap gap-1.5 pt-1">
                 ${m.actions.map(a => {
+                  if (a.sendToLeader) {
+                    const qText = a.sendToLeader.question || '';
+                    const qKey = norm(qText);
+                    const alreadySent = state.sentQuestions.has(qKey);
+                    const isSending = state.sendingQuestionKey === qKey;
+                    if (alreadySent) {
+                      return `<span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[11px] font-bold text-emerald-300">✅ Enviada para a Liderança</span>`;
+                    }
+                    return `<button type="button" data-fox-send-leader="${esc(qText)}" data-fox-send-source="${esc(a.sendToLeader.source || 'not_found')}" ${isSending ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-60 border border-amber-400/45 text-[11px] font-bold text-amber-200 transition">${isSending ? 'Enviando...' : esc(a.label)}</button>`;
+                  }
                   if (a.openConfig) {
-                    return `<button type="button" data-fox-open-cfg="1" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-[11px] font-bold text-amber-200 transition">${esc(a.label)}</button>`;
+                    return `<button type="button" data-fox-open-cfg="1" data-fox-prefill-q="${esc(a.prefillQuestion || '')}" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-[11px] font-bold text-amber-200 transition">${esc(a.label)}</button>`;
+                  }
+                  if (a.externalUrl) {
+                    return `<a href="${esc(a.externalUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-[11px] font-bold text-indigo-200 transition">${esc(a.label)}</a>`;
                   }
                   if (a.openTab) {
                     return `<button type="button" data-fox-nav="${esc(a.openTab)}" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-[11px] font-bold text-sky-200 transition">${esc(a.label)}</button>`;
@@ -932,7 +1343,7 @@ export function initFoxIndie({
       <div class="flex items-center gap-2">
         <div class="w-7 h-7 rounded-full bg-amber-500/20 border border-amber-400/45 flex items-center justify-center text-sm shrink-0">${tone.emoji}</div>
         <div class="rounded-2xl bg-slate-900 border border-slate-800 px-3 py-2 text-[11px] text-slate-400">
-          ${esc(state.config.botName)} digitando...
+          ${esc(state.typingLabel || `${state.config.botName} digitando...`)}
         </div>
       </div>
     ` : '';
@@ -944,10 +1355,11 @@ export function initFoxIndie({
     if (disposed || !root) return;
     const tone = getActiveTone();
     const botName = state.config.botName || 'FOX INDIE';
+    const pendingCount = isLeader ? getPendingQuestionsCount() : 0;
 
     const panelHtml = state.open ? `
       <div id="fox-indie-panel" role="dialog" aria-label="${esc(botName)}"
-        class="fixed bottom-16 right-3 sm:right-5 z-40 w-[calc(100vw-24px)] max-w-[405px] h-[540px] max-h-[78vh] rounded-2xl border border-sky-400/30 bg-[#0b1220] shadow-2xl flex flex-col overflow-hidden">
+        class="fixed bottom-16 right-3 sm:right-5 z-40 w-[calc(100vw-24px)] max-w-[405px] h-[545px] max-h-[78vh] rounded-2xl border border-sky-400/30 bg-[#0b1220] shadow-2xl flex flex-col overflow-hidden">
         <!-- Cabeçalho -->
         <div class="px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/85 flex items-center justify-between gap-2 shrink-0">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -957,11 +1369,11 @@ export function initFoxIndie({
                 <span class="text-xs sm:text-sm font-extrabold text-white truncate">${esc(botName)}</span>
                 <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="Online"></span>
               </div>
-              <p class="text-[10px] text-slate-400 truncate">Assistente de Suporte • POPs, Ramais, dBm e Escalas</p>
+              <p class="text-[10px] text-slate-400 truncate">POPs, Telecom/ISP, Ramais, Escalas &amp; Wikipédia</p>
             </div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
-            ${isLeader ? `<button type="button" id="fox-toggle-cfg" class="px-2 py-1 rounded-lg ${state.configOpen ? 'bg-amber-500/30 text-white' : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-200'} border border-amber-400/40 text-[11px] font-bold transition" title="Personalizar ${esc(botName)} (Liderança)">⚙</button>` : ''}
+            ${isLeader ? `<button type="button" id="fox-toggle-cfg" class="relative px-2 py-1 rounded-lg ${state.configOpen ? 'bg-amber-500/30 text-white' : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-200'} border border-amber-400/40 text-[11px] font-bold transition" title="Personalizar ${esc(botName)} e ver dúvidas (Liderança)">⚙${pendingCount > 0 ? `<span class="ml-1 px-1 py-0.2 rounded-full bg-rose-500 text-white text-[9.5px] font-extrabold">${pendingCount}</span>` : ''}</button>` : ''}
             <button type="button" id="fox-clear-btn" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">Limpar</button>
             <button type="button" id="fox-close-btn" aria-label="Fechar ${esc(botName)}" class="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white font-bold text-xs transition">✕</button>
           </div>
@@ -1001,6 +1413,7 @@ export function initFoxIndie({
         title="Abrir assistente ${esc(botName)}">
         <span class="text-sm leading-none">${tone.emoji}</span>
         <span>${state.open ? `Minimizar ${esc(botName)}` : esc(botName)}</span>
+        ${pendingCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none shadow" title="${pendingCount} dúvida(s) enviada(s) pelos agentes">${pendingCount}</span>` : ''}
       </button>
     `;
 
@@ -1008,21 +1421,38 @@ export function initFoxIndie({
     if (box) box.scrollTop = box.scrollHeight;
   }
 
-  function sendUserMessage(text) {
+  async function sendUserMessage(text) {
     const clean = String(text || '').trim();
     if (!clean || state.typing) return;
     state.messages.push({ from: 'user', text: clean });
     state.typing = true;
+    state.typingLabel = `${state.config.botName} digitando...`;
     render();
 
-    setTimeout(() => {
+    await new Promise(resolve => setTimeout(resolve, 200));
+    if (disposed) return;
+
+    try {
+      const reply = await resolveQuestionAsync(clean);
       if (disposed) return;
-      const reply = answerQuestion(clean);
       state.typing = false;
+      state.typingLabel = '';
       state.messages.push({ from: 'bot', ...reply });
       render();
       root.querySelector('#fox-chat-input')?.focus();
-    }, 260);
+    } catch (err) {
+      console.error('FOX INDIE erro ao responder:', err);
+      if (disposed) return;
+      state.typing = false;
+      state.typingLabel = '';
+      state.messages.push({
+        from: 'bot',
+        bodyHtml: 'Ops, tive uma instabilidade rápida ao consultar agora 😅 Pode tentar perguntar de novo?',
+        detailBullets: [],
+        actions: []
+      });
+      render();
+    }
   }
 
   function onClick(e) {
@@ -1040,12 +1470,38 @@ export function initFoxIndie({
     }
     if (e.target.closest('#fox-toggle-cfg') && isLeader) {
       state.configOpen = !state.configOpen;
+      if (state.configOpen && getPendingQuestionsCount() > 0 && !state.prefillKb) {
+        state.configSubtab = 'duvidas';
+      }
       render();
       return;
     }
-    if (e.target.closest('#fox-cfg-back') || e.target.closest('[data-fox-open-cfg]')) {
+    if (e.target.closest('#fox-cfg-back')) {
       if (!isLeader) return;
-      state.configOpen = Boolean(e.target.closest('[data-fox-open-cfg]'));
+      state.configOpen = false;
+      state.prefillKb = null;
+      render();
+      return;
+    }
+    const openCfgBtn = e.target.closest('[data-fox-open-cfg]');
+    if (openCfgBtn && isLeader) {
+      const preQ = openCfgBtn.dataset.foxPrefillQ || '';
+      if (preQ) openTeachFormForQuestion(preQ, '');
+      else {
+        state.configOpen = true;
+        state.configSubtab = 'base';
+        render();
+      }
+      return;
+    }
+    const cfgTabBtn = e.target.closest('[data-fox-cfg-tab]');
+    if (cfgTabBtn && isLeader) {
+      state.configSubtab = cfgTabBtn.dataset.foxCfgTab || 'base';
+      render();
+      return;
+    }
+    if (e.target.closest('#fox-clear-prefill') && isLeader) {
+      state.prefillKb = null;
       render();
       return;
     }
@@ -1053,6 +1509,54 @@ export function initFoxIndie({
       state.lastTopic = null;
       state.messages = [buildWelcomeMessage()];
       render();
+      return;
+    }
+    const sendLeaderBtn = e.target.closest('[data-fox-send-leader]');
+    if (sendLeaderBtn) {
+      sendQuestionToLeadership(sendLeaderBtn.dataset.foxSendLeader, sendLeaderBtn.dataset.foxSendSource);
+      return;
+    }
+    const teachBtn = e.target.closest('[data-fox-teach-q]');
+    if (teachBtn && isLeader) {
+      openTeachFormForQuestion(teachBtn.dataset.foxTeachQ, teachBtn.dataset.foxTeachId);
+      return;
+    }
+    const resolveBtn = e.target.closest('[data-fox-resolve-q]');
+    if (resolveBtn && isLeader) {
+      markAgentQuestionResolved(resolveBtn.dataset.foxResolveQ, false);
+      return;
+    }
+    const delQBtn = e.target.closest('[data-fox-del-q]');
+    if (delQBtn && isLeader) {
+      removeAgentQuestion(delQBtn.dataset.foxDelQ);
+      return;
+    }
+    if (e.target.closest('#fox-parse-paste-btn') && isLeader) {
+      const pasteText = root.querySelector('#fox-import-paste')?.value || '';
+      const parsed = parseKnowledgeImportText(pasteText, 'texto-colado.txt');
+      if (!parsed.length) {
+        showPortalToast('Não encontrei tópicos válidos. Use ## Título + resposta ou CSV com ponto-e-vírgula.', 'error', 3400);
+        return;
+      }
+      state.importPreview = parsed;
+      state.importFilename = 'Texto colado';
+      render();
+      return;
+    }
+    if (e.target.closest('#fox-import-clear') && isLeader) {
+      state.importPreview = [];
+      state.importFilename = '';
+      render();
+      return;
+    }
+    if (e.target.closest('#fox-import-commit') && isLeader) {
+      if (!state.importPreview.length) return;
+      const count = state.importPreview.length;
+      state.config.customKb = [...state.importPreview, ...state.config.customKb];
+      state.importPreview = [];
+      state.importFilename = '';
+      state.configSubtab = 'base';
+      saveConfigToFirestore(`Importou ${count} tópico(s) para a base da ${state.config.botName}`);
       return;
     }
     if (e.target.closest('#fox-save-identity') && isLeader) {
@@ -1101,7 +1605,33 @@ export function initFoxIndie({
     }
   }
 
-  function onSubmit(e) {
+  function onChange(e) {
+    if (e.target && e.target.id === 'fox-import-file' && isLeader) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (file.size > 300 * 1024) {
+        showPortalToast('Arquivo muito grande (máx. 300 KB). Divida em arquivos menores.', 'error', 3400);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (disposed) return;
+        const content = String(reader.result || '');
+        const parsed = parseKnowledgeImportText(content, file.name);
+        if (!parsed.length) {
+          showPortalToast('Não consegui extrair tópicos desse arquivo. Use .txt, .md ou .csv.', 'error', 3400);
+          return;
+        }
+        state.importPreview = parsed;
+        state.importFilename = file.name;
+        render();
+      };
+      reader.onerror = () => showPortalToast('Erro ao ler o arquivo selecionado.', 'error', 2800);
+      reader.readAsText(file, 'utf-8');
+    }
+  }
+
+  async function onSubmit(e) {
     if (e.target && e.target.id === 'fox-chat-form') {
       e.preventDefault();
       const inp = root.querySelector('#fox-chat-input');
@@ -1119,11 +1649,16 @@ export function initFoxIndie({
       const mask = root.querySelector('#fox-kb-mask')?.value.trim() || '';
       const tab = root.querySelector('#fox-kb-tab')?.value || '';
       if (!title || !keywords || !reply) return;
+      const resolvingId = state.prefillKb?.suggestionId || '';
       state.config.customKb = [
         { id: `kb_${Date.now()}`, title, keywords, reply, mask, tab },
         ...state.config.customKb
       ];
-      saveConfigToFirestore(`Adicionou resposta "${title}" na ${state.config.botName}`);
+      state.prefillKb = null;
+      const ok = await saveConfigToFirestore(`Adicionou resposta "${title}" na ${state.config.botName}`);
+      if (ok && resolvingId) {
+        await markAgentQuestionResolved(resolvingId, true);
+      }
     }
   }
 
@@ -1135,9 +1670,12 @@ export function initFoxIndie({
   }
 
   root.addEventListener('click', onClick);
+  root.addEventListener('change', onChange);
   root.addEventListener('submit', onSubmit);
   document.addEventListener('keydown', onKeyDown);
 
+  // Para Liderança, monitora em segundo plano dúvidas enviadas pelos agentes (badge ao vivo)
+  if (isLeader) startLeaderQuestionsListener();
   render();
 
   activeStopper = () => {
@@ -1147,6 +1685,7 @@ export function initFoxIndie({
       try { if (typeof fn === 'function') fn(); } catch (_) { /* noop */ }
     }
     root.removeEventListener('click', onClick);
+    root.removeEventListener('change', onChange);
     root.removeEventListener('submit', onSubmit);
     document.removeEventListener('keydown', onKeyDown);
     root.remove();
