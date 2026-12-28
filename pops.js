@@ -8,7 +8,7 @@ const AREAS = [
 ];
 
 // Manuais técnicos exibidos na sub-aba "Manuais" (em ordem numérica 01 a 07)
-const MANUALS = [
+export const MANUALS = [
   {
     order: 1,
     num: '01',

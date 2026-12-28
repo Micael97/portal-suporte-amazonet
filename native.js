@@ -1,4 +1,4 @@
-const SECTOR_QUEUES = [
+export const SECTOR_QUEUES = [
   { ramal: '300', sector: 'Comercial AM', region: 'AM' },
   { ramal: '301', sector: 'Relacionamento PA', region: 'PA' },
   { ramal: '302', sector: 'Sucesso do Cliente', region: 'PA' },
@@ -10,7 +10,7 @@ const SECTOR_QUEUES = [
   { ramal: '309', sector: 'Qualidade AM', region: 'AM' }
 ];
 
-const NATIVE_CONTACTS = [
+export const NATIVE_CONTACTS = [
   // ================= RELACIONAMENTO PA (301) =================
   { sector: 'Relacionamento PA', sub: '', queue: '301', name: 'Micael Alexander Brito Sousa', user: 'micael.sousa', ramal: '1021', role: 'Supervisão' },
   { sector: 'Relacionamento PA', sub: '', queue: '301', name: 'Leonardo Sarmento', user: 'leonardo.sarmento', ramal: '1014', role: 'Supervisão' },

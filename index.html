@@ -467,7 +467,7 @@
           <span class="font-bold text-white text-sm tracking-tight">Suporte</span>
         </div>
         <span class="text-slate-600 text-sm shrink-0 hidden xs:inline">/</span>
-        <span id="header-breadcrumb" class="text-xs sm:text-sm font-medium text-slate-300 truncate">Avisos Operacionais</span>
+        <span id="header-breadcrumb" class="text-xs sm:text-sm font-medium text-slate-300 truncate">Início</span>
       </div>
 
       <div class="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -511,8 +511,17 @@
         <div class="space-y-0.5">
           <p class="nav-group-title px-2.5 pb-1 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Operação</p>
 
-          <button data-tab="avisos" title="Avisos"
+          <button data-tab="inicio" title="Início"
             class="nav-btn nav-btn-active w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-transparent text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 10.5 12 3l9 7.5"></path>
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"></path>
+            </svg>
+            <span class="nav-label truncate">Início</span>
+          </button>
+
+          <button data-tab="avisos" title="Avisos"
+            class="nav-btn w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-transparent text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
               <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
@@ -673,7 +682,8 @@
       </aside>
 
       <main class="flex-1 p-3.5 sm:p-5 max-w-full w-full mx-auto space-y-5 overflow-x-hidden">
-        <div id="tab-avisos" class="tab-content"></div>
+        <div id="tab-inicio" class="tab-content"></div>
+        <div id="tab-avisos" class="tab-content hidden"></div>
 
         <div id="tab-escalas" class="tab-content hidden space-y-4">
           <div class="border-b border-slate-800 flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar">
@@ -769,6 +779,7 @@
     };
 
     const TAB_BREADCRUMBS = {
+      inicio: 'Início',
       avisos: 'Avisos Operacionais',
       escalas: 'Escalas',
       pops: 'POPs / Manuais',
@@ -795,7 +806,7 @@
     const LEADER_ONLY_TABS = new Set(['relatorio-lideranca', 'tickets-avaliados', 'reuniao-semanal', 'logs-lideranca']);
     const ESCALA_SUBTABS = ['helpdesk', 'atividades', 'especiais', 'jornada'];
     const ALL_CONTAINERS = [
-      'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'subtab-especiais', 'subtab-jornada',
+      'tab-inicio', 'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'subtab-especiais', 'subtab-jornada',
       'tab-pops', 'tab-ferramentas', 'tab-native', 'tab-valor-equipamentos', 'tab-gameficacao', 'tab-ipc',
       'tab-relatorio', 'tab-relatorio-lideranca', 'tab-tickets-avaliados', 'tab-reuniao-semanal', 'tab-logs-lideranca', 'tab-aniversario'
     ];
@@ -822,7 +833,7 @@
     const cleanups = [];
     const loadedKeys = new Set();
     let authSessionId = 0;
-    let activeTabName = 'avisos';
+    let activeTabName = 'inicio';
     let activeEscalaSubtab = 'helpdesk';
 
     function updateBreadcrumb(tabName = activeTabName) {
@@ -1024,6 +1035,20 @@
     function getTabSpec(tabName) {
       const container = document.getElementById(`tab-${tabName}`);
       switch (tabName) {
+        case 'inicio':
+          return ['inicio.js', container, 'initInicio', 'stopInicio', {
+            db,
+            container,
+            isLeader: session.isLeader,
+            isCreator: session.isCreator,
+            userRole: session.role,
+            userSector: session.sector,
+            userUid: session.uid,
+            userName: session.name,
+            userEmail: session.email,
+            userCargo: session.cargo,
+            onNavigate: (targetTab) => switchTab(targetTab)
+          }];
         case 'avisos':
           return ['avisos.js', container, 'initAvisos', 'stopAvisos', {
             db,
@@ -1264,7 +1289,7 @@
         document.getElementById('login-form')?.reset();
         resetPasswordVisibility();
         setEscalaSubtab('helpdesk', false);
-        switchTab('avisos');
+        switchTab('inicio');
         loginView.classList.remove('hidden');
         appView.classList.add('hidden');
         return;
@@ -1352,7 +1377,7 @@
 
       startIdleMonitor();
       setEscalaSubtab('helpdesk', false);
-      switchTab('avisos');
+      switchTab('inicio');
     });
 
     document.getElementById('login-form').addEventListener('submit', async (e) => {

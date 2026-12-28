@@ -1,4 +1,4 @@
-const TABLES = {
+export const TABLES = {
   santarem: {
     label: 'Santarém',
     updatedAt: '27/10/2022',
