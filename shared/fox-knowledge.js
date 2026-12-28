@@ -228,6 +228,309 @@ export function matchIspGlossary(raw) {
 }
 
 // ============================================================================
+// CAMADA 2A-2 — ROTEIROS REAIS DE ATENDIMENTO (SUPORTE, HELPDESK, SAC & CS)
+// ============================================================================
+function ptStem(tok) {
+  const s = String(tok || '');
+  if (s.length <= 4) return s;
+  return s.replace(/(?:coes|cao|mento|ando|endo|indo|ar|er|ir|es|s)$/, '') || s.slice(0, 4);
+}
+
+export function matchCustomKbSmart(raw, customKb = []) {
+  const q = norm(raw || '');
+  if (!q || !Array.isArray(customKb) || !customKb.length) return null;
+  const qTokens = extractQueryTokens(raw);
+  const qStems = qTokens.map(ptStem);
+
+  let best = null;
+  let bestScore = 0;
+
+  for (const item of customKb) {
+    const kws = String(item.keywords || '').split(/[,;]+/).map(s => norm(s)).filter(Boolean);
+    let score = 0;
+
+    for (const kw of kws) {
+      if (kw.length < 2) continue;
+      if (q === kw) {
+        score += 14;
+      } else if (q.includes(kw)) {
+        score += kw.includes(' ') ? 10 : 6;
+      } else {
+        const kwTokens = extractQueryTokens(kw);
+        if (kwTokens.length) {
+          const matched = kwTokens.filter(kt => {
+            const ks = ptStem(kt);
+            return qTokens.includes(kt) || (ks.length >= 4 && qStems.some(qs => qs.startsWith(ks) || ks.startsWith(qs)));
+          }).length;
+          if (matched === kwTokens.length) {
+            score += kwTokens.length >= 2 ? 8 : 5;
+          } else if (kwTokens.length >= 2 && matched / kwTokens.length >= 0.65) {
+            score += 4;
+          }
+        }
+      }
+    }
+
+    if (score === 0 && qTokens.length >= 2) {
+      const titleTokens = extractQueryTokens(item.title || '');
+      const titleStems = titleTokens.map(ptStem);
+      const overlap = qStems.filter(qs => qs.length >= 4 && titleStems.some(ts => ts.startsWith(qs) || qs.startsWith(ts))).length;
+      if (overlap >= 2) score += overlap * 3;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = item;
+    }
+  }
+
+  return bestScore >= 5 ? best : null;
+}
+
+export const SUPPORT_PLAYBOOKS = [
+  {
+    id: 'pb_migracao_plano',
+    topic: 'migracao_plano',
+    title: 'Como Oferecer Migração / Upgrade de Plano',
+    phrases: ['migracao de plano', 'migrar de plano', 'migrar plano', 'oferecer migracao', 'oferecer upgrade', 'trocar de plano', 'mudar de plano', 'subir plano', 'aumentar velocidade', 'aumentar plano', 'upgrade de plano', 'downgrade'],
+    keywords: ['migracao', 'migrar', 'upgrade', 'downgrade', 'oferecer', 'plano', 'planos', 'mega'],
+    minScore: 6,
+    summary: 'Para <strong>oferecer uma migração (upgrade) de plano</strong> de forma natural e consultiva no atendimento, siga este roteiro:',
+    bullets: [
+      '🎯 <strong>1. Sondagem rápida (identifique a dor):</strong> pergunte quantos aparelhos usam a rede ao mesmo tempo (TVs 4K, celulares, câmeras, jogos, home office). Se o cliente reclama de lentidão com plano de entrada (ex.: 100M) e muitos dispositivos, o upgrade resolve na raiz!',
+      '🔌 <strong>2. Confira compatibilidade do equipamento antes de ofertar:</strong> consulte <strong>Ferramentas → Compatibilidade de Planos</strong>! Planos acima de 100 Mega exigem equipamento <strong>Gigabit (1000M) + Wi-Fi 5 GHz / Wi-Fi 6</strong> (se o equipamento for Fast 100M, será necessário troca/adequação).',
+      '💬 <strong>3. Abordagem consultiva (exemplo):</strong> <em>"Pelo perfil de uso da sua casa com vários aparelhos simultâneos, um plano acima entrega muito mais folga e estabilidade no Wi-Fi 5 GHz. Quer que eu verifique as condições de migração disponíveis pro seu contrato?"</em>',
+      '📋 <strong>4. Regras de fechamento:</strong> confirme se está falando com o <strong>titular</strong>, valide financeiro em dia no Hubsoft, informe fidelidade/valores oficiais vigentes e encaminhe ou finalize junto ao <strong>Comercial / Retenção</strong> conforme a fila NATIVE.'
+    ],
+    mask: 'Cliente demonstrou interesse / perfil para migração de plano (upgrade). Realizada sondagem de uso simultâneo, verificada compatibilidade do equipamento em Ferramentas e encaminhado/orientado sobre condições comerciais vigentes.',
+    tab: 'ferramentas'
+  },
+  {
+    id: 'pb_dyinggasp_terminal',
+    topic: 'dyinggasp',
+    title: 'DyingGasp e Status no Terminal / OLT',
+    phrases: ['dyinggasp', 'dying gasp', 'ultimo suspiro', 'phase state', 'terminal olt', 'quando usar o terminal', 'dyinggasp com los'],
+    keywords: ['dyinggasp', 'terminal', 'olt', 'working', 'offline', 'energia', 'tomada'],
+    minScore: 6,
+    summary: 'Na consulta de diagnóstico no <strong>Terminal / OLT</strong>, o campo <code>Phase State</code> mostra exatamente por que a ONU caiu:',
+    bullets: [
+      '✅ <strong>working:</strong> ONU online e comunicando normalmente com a OLT.',
+      '⚡ <strong>DyingGasp:</strong> a ONU enviou o "último suspiro" antes de apagar — indica <strong>falta de energia elétrica, fonte desligada ou tomada solta</strong> na residência.',
+      '🔴 <strong>LOS / OffLine:</strong> perda de sinal óptico (fibra rompida, dobrada ou conector solto) ou perda de comunicação sem aviso elétrico.',
+      '⚠️ <strong>Atenção (DyingGasp + LED LOS aceso na casa):</strong> acontece quando falta energia e a fibra também está sem sinal, ou a fonte está oscilando/danificada. Peça ao cliente para testar outra tomada e confira o histórico de desconexões no <strong>Terminal</strong>.'
+    ],
+    mask: 'Verificado status da ONU via Terminal/OLT (Phase State: DyingGasp / OffLine). Orientado cliente sobre conferência de energia elétrica, fonte e tomada antes de abertura de O.S.',
+    tab: 'ferramentas'
+  },
+  {
+    id: 'pb_sem_internet_geral',
+    topic: 'sem_internet',
+    title: 'Roteiro: Cliente Sem Internet (PON Verde / Sem Navegar)',
+    phrases: ['sem internet', 'sem acesso', 'sem conexao', 'nao navega', 'parou de funcionar', 'caiu a internet', 'pon verde sem internet', 'wan apagado', 'wan vermelho'],
+    keywords: ['sem', 'internet', 'conexao', 'navega', 'parou', 'pon', 'wan'],
+    minScore: 6,
+    summary: 'Quando o cliente está <strong>sem internet</strong> (e <em>não</em> está com LED LOS vermelho na ONU), siga esta ordem para resolver rápido:',
+    bullets: [
+      '1️⃣ <strong>Massivas e Financeiro:</strong> cheque primeiro os <strong>Avisos Operacionais</strong> (massiva na região/CTO) e o status no <strong>Hubsoft</strong> (suspensão/bloqueio financeiro).',
+      '2️⃣ <strong>Autenticação PPPoE / OLT:</strong> valide se a ONU está <code>working</code> com sinal dBm normal (-14 a -25 dBm) e se a sessão PPPoE subiu (sem MAC travado).',
+      '3️⃣ <strong>Cabo WAN e Reinício:</strong> se houver roteador separado, confirme o cabo vindo da ONU na porta <strong>WAN</strong> (não LAN) e faça reinício elétrico de 30 segundos (desligue ONU e roteador, ligue primeiro a ONU e depois o roteador).',
+      '4️⃣ <strong>Teste cruzado:</strong> confirme se o problema ocorre em <em>todos</em> os aparelhos ou apenas em um dispositivo específico (se for só um, foque em Wi-Fi/DNS daquele aparelho).'
+    ],
+    mask: 'Cliente relatou ausência de conexão. Validada inexistência de massiva e bloqueio financeiro; conferidos status na OLT, sessão PPPoE, porta WAN e realizado reinício elétrico dos equipamentos.',
+    tab: 'avisos'
+  },
+  {
+    id: 'pb_lentidao_oscilacao',
+    topic: 'lentidao',
+    title: 'Roteiro: Internet Lenta, Oscilando ou Travando',
+    phrases: ['internet lenta', 'esta lenta', 'ta lenta', 'muito lenta', 'oscilando', 'caindo toda hora', 'travando muito', 'lentidao no wifi', 'nao chega velocidade', 'nao bate velocidade'],
+    keywords: ['lenta', 'lentidao', 'oscilando', 'oscilacao', 'travando', 'caindo', 'quedas', 'buffer'],
+    minScore: 6,
+    summary: 'Roteiro estruturado para resolver <strong>lentidão, oscilação ou travamentos</strong> sem pular etapas:',
+    bullets: [
+      '1️⃣ <strong>Sinal Óptico (dBm):</strong> confira na OLT se o sinal está entre <strong>-14 e -25 dBm</strong>. Abaixo de -27 dBm gera quedas e lentidão mesmo online!',
+      '2️⃣ <strong>Banda Wi-Fi e Distância:</strong> confirme se o cliente está no <strong>Wi-Fi 5 GHz</strong> próximo ao roteador (no 2.4 GHz raramente passa de 50–80 Mega e sofre interferência de vizinhos).',
+      '3️⃣ <strong>Teste Cabeado (Gigabit vs Fast):</strong> no cabo, se travar em ~94 Mega em plano acima de 100M, a placa de rede, porta LAN ou cabo (4 vias) negociou em <strong>Fast 100 Mbps</strong> em vez de Gigabit.',
+      '4️⃣ <strong>Ajustes remotos (ACS / Roteador):</strong> verifique dispositivos consumindo banda, troque para canal Wi-Fi menos congestionado, valide DNS (<code>1.1.1.1</code> / <code>8.8.8.8</code>) e faça reinício elétrico.'
+    ],
+    mask: 'Cliente relatou lentidão/oscilação. Verificado sinal óptico dentro do padrão, conferida banda Wi-Fi (2.4 vs 5 GHz), analisados canais/dispositivos conectados e realizados testes de velocidade com o cliente.',
+    tab: 'pops'
+  },
+  {
+    id: 'pb_troca_senha_wifi',
+    topic: 'senha_wifi',
+    title: 'Troca de Senha ou Nome do Wi-Fi (SSID)',
+    phrases: ['trocar senha', 'mudar senha', 'alterar senha', 'senha do wifi', 'senha do wi-fi', 'nome do wifi', 'mudar nome da rede', 'alterar ssid', 'esqueci a senha do wifi'],
+    keywords: ['senha', 'ssid', 'trocar', 'alterar', 'mudar', 'wifi', 'wi-fi'],
+    minScore: 6,
+    summary: 'Checklist seguro para <strong>troca de senha ou nome (SSID) do Wi-Fi</strong>:',
+    bullets: [
+      '🔐 <strong>1. Confirmação de segurança:</strong> valide os dados do <strong>titular</strong> (CPF / nome completo / endereço) antes de qualquer alteração na rede.',
+      '🛠️ <strong>2. Alteração:</strong> faça via <strong>ACS / TR-069</strong> (ou acesso remoto autorizado). Oriente uma senha de no mínimo <strong>8 caracteres</strong> (sem acentos nem espaços para evitar erro em Smart TVs e câmeras).',
+      '📱 <strong>3. Reconexão:</strong> avise o cliente que todos os aparelhos (celulares, TVs, câmeras Wi-Fi) vão desconectar na hora e precisarão selecionar a rede novamente (ou clicar em <em>"Esquecer rede"</em>) e digitar a nova senha.'
+    ],
+    mask: 'Confirmados dados de segurança do titular e realizada alteração de nome/senha da rede Wi-Fi conforme solicitado. Cliente orientado a reconectar os dispositivos na rede atualizada.',
+    tab: 'ferramentas'
+  },
+  {
+    id: 'pb_smart_tv_nao_conecta',
+    topic: 'smart_tv',
+    title: 'Smart TV ou Celular não Encontra / não Conecta no Wi-Fi',
+    phrases: ['tv nao conecta', 'smart tv', 'tv nao acha wifi', 'celular nao conecta', 'nao aparece a rede 5g', 'nao encontra o wifi', 'aparelho nao conecta'],
+    keywords: ['tv', 'smart', 'televisao', 'celular', 'notebook', 'encontra', 'conecta', 'aparece'],
+    minScore: 6,
+    summary: 'Quando <strong>apenas a Smart TV ou um aparelho específico</strong> não conecta ou não enxerga o Wi-Fi:',
+    bullets: [
+      '📺 <strong>Rede 5 GHz invisível:</strong> muitas Smart TVs e celulares mais antigos só enxergam <strong>2.4 GHz</strong> (ou não enxergam canais altos 5 GHz como 149+ / DFS). Oriente conectar na rede <strong>2.4 GHz</strong> ou fixe o canal 5 GHz entre <strong>36 e 48</strong>.',
+      '🔑 <strong>Criptografia e caracteres:</strong> se o roteador estiver só em <strong>WPA3</strong>, TVs antigas falham — ajuste para <strong>WPA2/WPA3 misto</strong> ou <strong>WPA2-PSK (AES)</strong> e evite acentos/emojis no nome ou senha do Wi-Fi.',
+      '⚡ <strong>Reinício elétrico real da TV:</strong> desligar no controle deixa a TV em standby. Peça para tirar a TV <strong>da tomada por 30 segundos</strong>, esquecer a rede Wi-Fi e conectar novamente (também conferir data/hora da TV).'
+    ],
+    mask: 'Cliente relatou falha de conexão em dispositivo específico (Smart TV/celular). Validada compatibilidade de banda 2.4/5 GHz, criptografia WPA2 e orientado reinício elétrico do aparelho com reconexão à rede.',
+    tab: 'pops'
+  },
+  {
+    id: 'pb_site_app_especifico',
+    topic: 'site_app',
+    title: 'Site ou App Específico não Abre (Banco, WhatsApp, Globoplay, Jogo)',
+    phrases: ['site nao abre', 'app nao abre', 'aplicativo nao abre', 'nao carrega', 'banco nao abre', 'whatsapp nao funciona', 'globoplay', 'netflix nao abre', 'jogo nao conecta'],
+    keywords: ['site', 'app', 'aplicativo', 'banco', 'whatsapp', 'netflix', 'globoplay', 'abre', 'carrega'],
+    minScore: 6,
+    summary: 'Quando a internet funciona no geral, mas <strong>um site ou aplicativo específico não abre</strong>:',
+    bullets: [
+      '📲 <strong>1. Teste em dados móveis (4G/5G):</strong> se também falhar no 4G, o serviço/app está com instabilidade própria (não é a fibra).',
+      '🧭 <strong>2. Teste de DNS e IPv6:</strong> se abrir no 4G e falhar no Wi-Fi, teste trocar o DNS para <code>1.1.1.1</code> ou <code>8.8.8.8</code> e verifique se a pilha <strong>IPv4 + IPv6</strong> está ativa na sessão PPPoE.',
+      '🎮 <strong>3. Jogos / Apps sensíveis a CGNAT:</strong> verifique se há erro de NAT/porta ou bloqueio de IP temporário no serviço.',
+      '📞 <strong>4. Escalonamento ao NOC:</strong> se afetar vários sites ou persistir após teste de DNS, colete o <strong>domínio/IP, print do erro e resultado de ping/traceroute</strong> e acione o <strong>NOC</strong>.'
+    ],
+    mask: 'Cliente relatou falha de acesso em site/aplicativo específico com demais serviços normais. Realizados testes de comparação em 4G, validação de DNS e pilha IPv4/IPv6.',
+    tab: 'native'
+  },
+  {
+    id: 'pb_cancelamento_retencao',
+    topic: 'cancelamento',
+    title: 'Cancelamento e Fluxo de Retenção',
+    phrases: ['quer cancelar', 'cancelar contrato', 'cancelamento', 'pediu cancelamento', 'como reter', 'retencao', 'fidelidade', 'multa contratual'],
+    keywords: ['cancelamento', 'cancelar', 'retencao', 'reter', 'fidelidade', 'multa', 'desistir'],
+    minScore: 6,
+    summary: 'Quando o cliente solicita <strong>cancelamento</strong>, o objetivo é acolher, entender a causa real e encaminhar corretamente:',
+    bullets: [
+      '🤝 <strong>1. Escuta ativa e empatia:</strong> não debata nem pressione — pergunte com calma o motivo principal (<em>instabilidade técnica, valor/financeiro ou mudança de endereço</em>).',
+      '🔧 <strong>2. Motivo técnico:</strong> se for por quedas/lentidão, verifique o histórico e ofereça solução imediata (ajuste remoto ou prioridade de reparo) antes de encerrar o contrato.',
+      '🏠 <strong>3. Mudança de endereço:</strong> ofereça transferir a instalação para o novo endereço (verificando viabilidade de cobertura).',
+      '📞 <strong>4. Encaminhamento oficial:</strong> confirme titularidade, registre todo o contexto no Hubsoft e transfira para a fila de <strong>Retenção / Sucesso do Cliente</strong> na NATIVE (nunca prometa isenção de multa sem validação da Retenção).'
+    ],
+    mask: 'Cliente manifestou intenção de cancelamento. Realizada escuta ativa para levantamento do motivo e encaminhado atendimento à equipe de Retenção/CS com histórico completo no Hubsoft.',
+    tab: 'native'
+  },
+  {
+    id: 'pb_visita_tecnica_os',
+    topic: 'visita_tecnica',
+    title: 'Abertura de O.S., Visita Técnica e Agendamento',
+    phrases: ['visita tecnica', 'abrir os', 'abrir o.s', 'ordem de servico', 'agendar visita', 'reagendar visita', 'prazo de visita', 'tecnico ir'],
+    keywords: ['visita', 'tecnica', 'agendamento', 'reagendamento', 'reagendar', 'agendar', 'tecnico', 'prazo'],
+    minScore: 6,
+    summary: 'Checklist antes de abrir <strong>Ordem de Serviço (O.S.) / Visita Técnica</strong> para evitar retorno indevido:',
+    bullets: [
+      '✅ <strong>1. Triagem obrigatória feita:</strong> confirme sinal óptico na OLT, cor/estado dos LEDs (PON/LOS/WAN), energia elétrica (não ser DyingGasp) e reinício de 30s.',
+      '📍 <strong>2. Dados completos no Hubsoft:</strong> valide <strong>endereço completo, ponto de referência, 2 telefones de contato atualizados</strong> e quem estará no local para receber o técnico.',
+      '🕒 <strong>3. Período e alinhamento:</strong> informe a janela de atendimento conforme o setor de <strong>Agendamento (PA / AM)</strong> na NATIVE e oriente que haja um responsável maior de idade no local.',
+      '⚠️ <strong>4. Visita improdutiva / taxa:</strong> quando a causa for interna/mudança de cômodo ou mau uso, alinhe previamente os valores oficiais em <strong>Valor Equipamentos</strong>.'
+    ],
+    mask: 'Realizados testes remotos sem normalização. Confirmados endereço, ponto de referência, telefones de contato e disponibilidade do responsável no local para abertura/agendamento de O.S. técnica.',
+    tab: 'native'
+  },
+  {
+    id: 'pb_equipamento_queimado',
+    topic: 'equipamento_queimado',
+    title: 'Equipamento Queimado, Fonte com Defeito ou Troca',
+    phrases: ['equipamento queimado', 'roteador queimou', 'onu queimou', 'nao liga', 'luz apagada', 'fonte queimada', 'troca de equipamento', 'comodato', 'equipamento danificado'],
+    keywords: ['queimado', 'queimou', 'fonte', 'nao liga', 'apagada', 'danificado', 'comodato', 'quebrou'],
+    minScore: 6,
+    summary: 'Quando o equipamento do cliente <strong>não liga ou sofreu dano elétrico/físico</strong>:',
+    bullets: [
+      '🔌 <strong>1. Teste básico de energia:</strong> peça para testar a fonte em <strong>outra tomada diretamente na parede</strong> (sem benjamim/filtro de linha) e verificar se o LED <code>Power</code> acende.',
+      '⚡ <strong>2. Conferir DyingGasp:</strong> no Terminal/OLT, se constar <code>DyingGasp</code> e não ligar em outra tomada, há forte indício de fonte ou ONU queimada.',
+      '💰 <strong>3. Comodato vs Mau Uso:</strong> defeito natural de equipamento em comodato segue troca técnica; em casos de dano físico, perda ou não devolução, consulte os valores oficiais em <strong>Valor Equipamentos</strong> (Santarém, Manaus ou PJ).'
+    ],
+    mask: 'Cliente relata equipamento sem ligar / suspeita de fonte ou ONU danificada. Testado em tomada alternativa sem resposta do LED Power; aberto procedimento para troca técnica e alinhadas normas de comodato.',
+    tab: 'valor-equipamentos'
+  },
+  {
+    id: 'pb_compatibilidade_planos',
+    topic: 'compatibilidade',
+    title: 'Compatibilidade de Equipamentos com Planos (Fast vs Gigabit)',
+    phrases: ['compatibilidade de plano', 'qual roteador suporta', 'qual onu suporta', 'equipamento suporta', 'suporta 500 mega', 'suporta 300 mega', 'suporta 600 mega', 'suporta 1 giga', 'fast ou gigabit'],
+    keywords: ['compatibilidade', 'compativel', 'suporta', 'gigabit', 'fast', '100m', '300m', '500m', '1000m'],
+    minScore: 6,
+    summary: 'Para saber se o roteador ou ONU do cliente entrega o plano contratado:',
+    bullets: [
+      '🟠 <strong>Equipamentos Fast (10/100 Mbps):</strong> limitados fisicamente a <strong>até 100 Mega</strong> (~94 Mbps reais no cabo). Não devem ser usados em planos de 200 Mega ou superiores.',
+      '🔵 <strong>Gigabit AC1200 (Wi-Fi 5 Dual Band):</strong> portas 1000 Mbps no cabo; recomendado para planos de <strong>200 a 500 Mega</strong> (no Wi-Fi 5 GHz entrega ~250–450 Mega perto do roteador).',
+      '🟣 <strong>Gigabit AX / Wi-Fi 6 (AX1800 / AX3000):</strong> ideal para planos de <strong>600 Mega a 1 Gbps</strong> e casas com muitos dispositivos simultâneos.',
+      '🛠️ <strong>Consulta exata dos 23 modelos da Amazonet:</strong> clique abaixo em <strong>Ferramentas → Compatibilidade de Planos</strong> para filtrar por plano e ver foto e limite real de cada equipamento!'
+    ],
+    tab: 'ferramentas'
+  },
+  {
+    id: 'pb_boas_praticas_atendimento',
+    topic: 'boas_praticas',
+    title: 'Boas Práticas de Atendimento & Nota 5 no Hubsoft',
+    phrases: ['boas praticas', 'como atender bem', 'nota 5', 'pesquisa de satisfacao', 'script de atendimento', 'como abordar cliente', 'cliente irritado', 'cliente nervoso'],
+    keywords: ['atender', 'abordagem', 'empatia', 'irritado', 'nervoso', 'satisfacao', 'nota', 'script'],
+    minScore: 6,
+    summary: 'Dicas rápidas para manter o atendimento acolhedor, objetivo e buscar <strong>Nota 5 na avaliação</strong>:',
+    bullets: [
+      '👋 <strong>Abertura clara:</strong> cumprimente pelo nome, mostre disposição imediata e confirme o motivo do contato em 1 frase.',
+      '🗣️ <strong>Traduza termos técnicos:</strong> em vez de falar só <em>"atenuação óptica de -29 dBm"</em>, explique: <em>"Identifiquei que o sinal da fibra está chegando fraco no aparelho, por isso está oscilando"</em>.',
+      '🧘 <strong>Cliente irritado:</strong> valide o sentimento primeiro (<em>"Entendo sua frustração, vamos priorizar a solução agora"</em>) e evite respostas robóticas ou defensivas.',
+      '✅ <strong>Encerramento padrão:</strong> recapitule o que foi resolvido, pergunte se há mais alguma dúvida e convide com cordialidade para responder à pesquisa de satisfação.'
+    ],
+    tab: ''
+  }
+];
+
+export function matchSupportPlaybooks(raw) {
+  const q = norm(raw || '');
+  if (!q) return null;
+  const qTokens = extractQueryTokens(raw);
+  const qStems = qTokens.map(ptStem);
+
+  let best = null;
+  let bestScore = 0;
+
+  for (const pb of SUPPORT_PLAYBOOKS) {
+    let score = 0;
+
+    for (const ph of pb.phrases || []) {
+      const nph = norm(ph);
+      if (nph && q.includes(nph)) {
+        score += 10;
+      }
+    }
+
+    let kwHits = 0;
+    for (const kw of pb.keywords || []) {
+      const nkw = norm(kw);
+      const ks = ptStem(nkw);
+      if (q.includes(nkw)) {
+        score += 3;
+        kwHits += 1;
+      } else if (ks.length >= 4 && qStems.some(qs => qs.startsWith(ks) || ks.startsWith(qs))) {
+        score += 2.5;
+        kwHits += 1;
+      }
+    }
+    if (kwHits >= 2) score += 2;
+
+    if (score >= (pb.minScore || 6) && score > bestScore) {
+      bestScore = score;
+      best = pb;
+    }
+  }
+  return best;
+}
+
+// ============================================================================
 // CAMADA 2B — INDEXADOR AUTOMÁTICO DOS 7 MANUAIS HTML DE POPS (CACHE EM MEMÓRIA)
 // ============================================================================
 let manualChunksPromise = null;

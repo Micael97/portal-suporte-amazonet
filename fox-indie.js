@@ -37,8 +37,11 @@ import {
 } from './shared/escala-slim-ui.js';
 import {
   ISP_GLOSSARY,
+  SUPPORT_PLAYBOOKS,
   extractQueryTokens,
+  matchCustomKbSmart,
   matchIspGlossary,
+  matchSupportPlaybooks,
   searchManualsContent,
   isEligibleForWikipedia,
   searchWikipediaPt,
@@ -65,10 +68,12 @@ const DEFAULT_CUSTOM_KB = [
 ];
 
 const QUICK_QUESTIONS = [
+  'Como oferecer migração de plano?',
   'O que é CGNAT?',
+  'O que é DyingGasp?',
+  'Cliente sem internet (PON verde)',
   'Qual diferença entre LED LOS e potência alta?',
   'Qual diferença entre 2.5g e 5G?',
-  'Cliente com LED LOS vermelho',
   'Me passa a máscara!',
   'Sinal -29 dBm é bom?',
   'Qual o ramal do NOC?',
@@ -211,9 +216,11 @@ function buildTechnicalKnowledge(firstName) {
       id: 'cmp_wifi_bands',
       topic: 'wifi',
       match: (q) =>
-        (/\b(2[.,]?[45]\s*g(?:hz)?|24\s*ghz)\b/.test(q) && /\b(5\s*g(?:hz)?|5[.,]0\s*g(?:hz)?|6\s*g(?:hz)?)\b/.test(q)) ||
-        ((q.includes('wifi') || q.includes('wi-fi') || q.includes('frequencia') || q.includes('banda') || q.includes('band steering')) &&
-         (q.includes('diferenca') || q.includes('2.4') || q.includes('2,4') || q.includes('2.5') || q.includes('5g') || q.includes('6g'))),
+        !q.includes('smart tv') && !q.includes('televisao') && !/\btv\b/.test(q) && !q.includes('senha') && (
+          (/\b(2[.,]?[45]\s*g(?:hz)?|24\s*ghz)\b/.test(q) && /\b(5\s*g(?:hz)?|5[.,]0\s*g(?:hz)?|6\s*g(?:hz)?)\b/.test(q)) ||
+          ((q.includes('wifi') || q.includes('wi-fi') || q.includes('frequencia') || q.includes('banda') || q.includes('band steering')) &&
+           (q.includes('diferenca') || q.includes('2.4') || q.includes('2,4') || q.includes('2.5') || q.includes('5g') || q.includes('6g')))
+        ),
       build: (tone, raw) => {
         const typoHint = /2[.,]?5\s*g/i.test(raw)
           ? ' <em>(só um toque rápido: a frequência oficial do Wi-Fi é <strong>2.4 GHz</strong>, muita gente fala 2.5G no dia a dia 😉)</em>'
@@ -405,7 +412,6 @@ export function initFoxIndie({
   }
 
   function buildWelcomeMessage() {
-    const saud = getTimeGreeting();
     const bot = esc(state.config.botName || 'Luna');
     if (state.config.welcomeOverride && state.config.welcomeOverride.trim()) {
       return {
@@ -416,10 +422,10 @@ export function initFoxIndie({
       };
     }
     const body = state.config.tone === 'profissional'
-      ? `${saud}, ${esc(firstName)}. Sou a <strong>${bot}</strong>. Consulto POPs/Manuais, glossário Telecom/ISP (CGNAT, IPv6, PPPoE, DNS), sinal dBm, ramais NATIVE, valores/taxas, escalas, avisos e Wikipédia PT-BR.`
+      ? `Olá, ${esc(firstName)}, tudo bem? Sou a <strong>${bot}</strong>, sua assistente. Irei tirar as suas dúvidas sobre POPs, procedimentos de suporte, diagnósticos de fibra/Wi-Fi, ramais NATIVE, valores e escalas.`
       : (state.config.tone === 'energetico'
-        ? `${saud}, ${esc(firstName)}! ⚡ Sou a <strong>${bot}</strong>, sua parceira de plantão! Pergunta sobre CGNAT, LOS, dBm, 2.4 vs 5 GHz, ramais, valores, folgas ou qualquer termo técnico — se eu não tiver na base, busco na hora ou envio pra Liderança!`
-        : `${saud}, ${esc(firstName)}! Tudo certo no plantão? 😊 Sou a <strong>${bot}</strong>. Pode perguntar sobre POPs, CGNAT, PPPoE, DNS, comparações (tipo <em>LOS vs potência alta</em> ou <em>2.5g e 5G</em>), dBm, ramais, equipamentos, intervalos, folgas e massivas!`);
+        ? `Olá, tudo bem? ✨ Sou a <strong>${bot}</strong>, sua assistente! Irei tirar as suas dúvidas rapidinho no atendimento — pode mandar qualquer pergunta de suporte, fibra, migração, ramais, valores ou escalas!`
+        : `Olá, tudo bem? 😊 Sou a <strong>${bot}</strong>, sua assistente! Irei tirar as suas dúvidas sobre atendimento, migração de plano, CGNAT, LED LOS, sinal dBm, ramais NATIVE, equipamentos, massivas e escalas.`);
     return { from: 'bot', bodyHtml: body, detailBullets: [], actions: [] };
   }
 
@@ -684,9 +690,25 @@ export function initFoxIndie({
     if (/^(oi|ola|opa|fala|eai|e ai|bom dia|boa tarde|boa noite|tudo bem|td bem)\b/.test(q) && q.length < 38) {
       const saud = getTimeGreeting();
       const msg = state.config.tone === 'profissional'
-        ? `${saud}, ${esc(firstName)}. Como posso ajudar no seu atendimento agora?`
-        : `${saud}, ${esc(firstName)}! Tudo ótimo por aqui 😊 Me conta o que você precisa consultar agora (LOS, sinal dBm, 2.4 vs 5 GHz, ramal, equipamento, titularidade, intervalo ou escala)!`;
+        ? `${saud}, ${esc(firstName)}. Sou a ${esc(state.config.botName || 'Luna')}. Como posso ajudar no seu atendimento agora?`
+        : `${saud}, ${esc(firstName)}! Tudo ótimo por aqui 😊 Pode mandar sua dúvida (migração de plano, CGNAT, DyingGasp, LOS, sinal dBm, Wi-Fi, ramais, equipamentos, titularidade ou escalas)!`;
       return { bodyHtml: msg, detailBullets: [], actions: [] };
+    }
+
+    // 0.6 Pedido de ajuda / o que a Luna sabe responder
+    if (/^(ajuda|me ajuda|help|menu)\b/.test(q) || /\b(o que voce sabe|o que vc sabe|quais duvidas|o que voce responde|como voce ajuda|quais temas)\b/.test(q)) {
+      return {
+        bodyHtml: `Olá, tudo bem? 😊 Sou a <strong>${esc(state.config.botName || 'Luna')}</strong>! Olha tudo que já consigo responder na hora pra você:`,
+        detailBullets: [
+          '📋 <strong>Atendimento & SAC:</strong> migração/upgrade de plano, troca de titularidade, cancelamento/retenção, segunda via/PIX, troca de senha Wi-Fi, abertura de O.S./visita técnica e boas práticas.',
+          '📡 <strong>Diagnóstico Técnico & Telecom:</strong> CGNAT, IPv6, PPPoE, DNS, DHCP, Bridge/Duplo NAT, GPON/OLT/CTO, DyingGasp, LED LOS vs potência alta, dBm/RSSI, 2.4 vs 5 GHz, Smart TV, lentidão e compatibilidade de planos.',
+          '📞 <strong>Dados ao vivo do Portal:</strong> ramais NATIVE (cópia em 1 clique), valores de equipamentos/taxas (Santarém/Manaus/PJ), massivas ativas, escalas de folga e intervalos.'
+        ],
+        actions: [
+          { label: '📘 Abrir POPs / Manuais', openTab: 'pops' },
+          { label: '🛠️ Abrir Ferramentas', openTab: 'ferramentas' }
+        ]
+      };
     }
 
     // 0.7 Memória curta de contexto (pedir máscara logo após um tópico)
@@ -719,28 +741,36 @@ export function initFoxIndie({
           };
         }
       }
+      if (state.lastTopic.startsWith('pb:')) {
+        const item = SUPPORT_PLAYBOOKS.find(p => p.id === state.lastTopic.slice(3));
+        if (item && item.mask) {
+          return {
+            bodyHtml: `Na mão, ${esc(firstName)}! Segue a máscara pronta de <strong>${esc(item.title)}</strong> pro Hubsoft:`,
+            detailBullets: [`<span class="font-mono text-[11px] text-sky-200">"${esc(item.mask)}"</span>`],
+            actions: [{ label: '📋 Copiar máscara', copy: item.mask, toast: 'Máscara copiada!' }]
+          };
+        }
+      }
     }
 
-    // 1. Base Personalizada da Liderança (prioridade máxima!)
-    for (const item of state.config.customKb) {
-      const kws = String(item.keywords || '').split(/[,;]+/).map(s => norm(s)).filter(Boolean);
-      if (kws.some(kw => kw.length >= 2 && q.includes(kw))) {
-        state.lastTopic = `kb:${item.id}`;
-        const actions = [];
-        if (item.mask) {
-          actions.push({ label: '📋 Copiar máscara pronta', copy: item.mask, toast: 'Máscara copiada!' });
-        }
-        if (item.tab && TAB_LABELS[item.tab]) {
-          actions.push({ label: `Abrir ${TAB_LABELS[item.tab]}`, openTab: item.tab });
-        }
-        return {
-          bodyHtml: `${pick(tone.openings(firstName))} sobre <strong>${esc(item.title)}</strong>:<br><br>${esc(item.reply).replace(/\n/g, '<br>')}`,
-          detailBullets: item.mask
-            ? ['<span class="text-slate-400 text-[11px]">Máscara pronta cadastrada pela liderança disponível abaixo 👇</span>']
-            : [],
-          actions
-        };
+    // 1. Base Personalizada da Liderança (prioridade máxima, com busca inteligente por sinônimos e radicais!)
+    const customHit = matchCustomKbSmart(rawText, state.config.customKb);
+    if (customHit) {
+      state.lastTopic = `kb:${customHit.id}`;
+      const actions = [];
+      if (customHit.mask) {
+        actions.push({ label: '📋 Copiar máscara pronta', copy: customHit.mask, toast: 'Máscara copiada!' });
       }
+      if (customHit.tab && TAB_LABELS[customHit.tab]) {
+        actions.push({ label: `Abrir ${TAB_LABELS[customHit.tab]}`, openTab: customHit.tab });
+      }
+      return {
+        bodyHtml: `${pick(tone.openings(firstName))} sobre <strong>${esc(customHit.title)}</strong>:<br><br>${esc(customHit.reply).replace(/\n/g, '<br>')}`,
+        detailBullets: customHit.mask
+          ? ['<span class="text-slate-400 text-[11px]">Máscara pronta cadastrada pela liderança disponível abaixo 👇</span>']
+          : [],
+        actions
+      };
     }
 
     // 2. Diagnóstico numérico de sinal dBm / RSSI
@@ -780,8 +810,8 @@ export function initFoxIndie({
       }
     }
 
-    // 4. LED LOS Vermelho (tratativa direta)
-    if (q.includes('los') || q.includes('luz vermelha') || q.includes('led vermelho') || q.includes('fibra rompida')) {
+    // 4. LED LOS Vermelho (tratativa direta — exceto quando pergunta especificamente sobre DyingGasp)
+    if (!q.includes('dyinggasp') && !q.includes('dying gasp') && (q.includes('los') || q.includes('luz vermelha') || q.includes('led vermelho') || q.includes('fibra rompida'))) {
       state.lastTopic = 'los';
       const maskLos = 'Cliente relata LED LOS vermelho na ONU. Confirmado que os cabos internos estão conectados e sem dobras aparentes; verificado na OLT sem sinal óptico (LOS). Encaminhado para verificação física/reparo na fibra.';
       return {
@@ -814,7 +844,27 @@ export function initFoxIndie({
       };
     }
 
-    // 5.5 Camada 2A — Glossário Técnico Telecom / Provedor (ISP: CGNAT, IPv6, PPPoE, DNS, DHCP, Bridge, NAT, GPON, Mesh, VLAN, TR-069...)
+    // 5.5 Camada 2A-1 — Roteiros Práticos de Atendimento (Migração de Plano, DyingGasp/Terminal, Sem Internet, Lentidão, Senha Wi-Fi, Smart TV, Cancelamento, O.S./Visita, Equipamento Queimado...)
+    if (!/\b(valor|preco|custa|quanto|taxa|ramal|ramais|folga|escala|intervalo|massiva)\b/.test(q)) {
+      const pbHit = matchSupportPlaybooks(rawText);
+      if (pbHit) {
+        state.lastTopic = `pb:${pbHit.id}`;
+        const actions = [];
+        if (pbHit.mask) {
+          actions.push({ label: '📋 Copiar máscara pronta', copy: pbHit.mask, toast: 'Máscara copiada!' });
+        }
+        if (pbHit.tab && TAB_LABELS[pbHit.tab]) {
+          actions.push({ label: `🛠️ Abrir ${TAB_LABELS[pbHit.tab]}`, openTab: pbHit.tab });
+        }
+        return {
+          bodyHtml: `${pick(tone.openings(firstName))}<br><br>${pbHit.summary}`,
+          detailBullets: pbHit.bullets,
+          actions
+        };
+      }
+    }
+
+    // 5.6 Camada 2A-2 — Glossário Técnico Telecom / Provedor (ISP: CGNAT, IPv6, PPPoE, DNS, DHCP, Bridge, NAT, GPON, Mesh, VLAN, TR-069...)
     if (!/\b(valor|preco|custa|quanto|taxa)\b/.test(q)) {
       const ispHit = matchIspGlossary(rawText);
       if (ispHit) {
