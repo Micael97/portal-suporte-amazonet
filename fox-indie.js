@@ -67,22 +67,6 @@ const DEFAULT_CUSTOM_KB = [
   }
 ];
 
-const QUICK_QUESTIONS = [
-  'Como oferecer migração de plano?',
-  'O que é CGNAT?',
-  'O que é DyingGasp?',
-  'Cliente sem internet (PON verde)',
-  'Qual diferença entre LED LOS e potência alta?',
-  'Qual diferença entre 2.5g e 5G?',
-  'Me passa a máscara!',
-  'Sinal -29 dBm é bom?',
-  'Qual o ramal do NOC?',
-  'Quanto custa a ZTE F670L?',
-  'Regras de troca de titularidade',
-  'Quem está de folga hoje?',
-  'Tem alguma massiva ativa?'
-];
-
 const TAB_OPTIONS = [
   ['', 'Nenhum atalho'],
   ['pops', 'POPs / Manuais'],
@@ -421,12 +405,12 @@ export function initFoxIndie({
         actions: []
       };
     }
-    const body = state.config.tone === 'profissional'
-      ? `Olá, ${esc(firstName)}, tudo bem? Sou a <strong>${bot}</strong>, sua assistente. Irei tirar as suas dúvidas sobre POPs, procedimentos de suporte, diagnósticos de fibra/Wi-Fi, ramais NATIVE, valores e escalas.`
-      : (state.config.tone === 'energetico'
-        ? `Olá, tudo bem? ✨ Sou a <strong>${bot}</strong>, sua assistente! Irei tirar as suas dúvidas rapidinho no atendimento — pode mandar qualquer pergunta de suporte, fibra, migração, ramais, valores ou escalas!`
-        : `Olá, tudo bem? 😊 Sou a <strong>${bot}</strong>, sua assistente! Irei tirar as suas dúvidas sobre atendimento, migração de plano, CGNAT, LED LOS, sinal dBm, ramais NATIVE, equipamentos, massivas e escalas.`);
-    return { from: 'bot', bodyHtml: body, detailBullets: [], actions: [] };
+    return {
+      from: 'bot',
+      bodyHtml: `Olá, tudo bem? 😊 Sou a <strong>${bot}</strong>, sua assistente! Irei tirar as suas dúvidas sobre atendimento.`,
+      detailBullets: [],
+      actions: []
+    };
   }
 
   state.messages = [buildWelcomeMessage()];
@@ -1423,7 +1407,6 @@ export function initFoxIndie({
                 <span class="text-xs sm:text-sm font-extrabold text-white truncate">${esc(botName)}</span>
                 <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="Online"></span>
               </div>
-              <p class="text-[10px] text-slate-400 truncate">POPs, Telecom/ISP, Ramais, Escalas &amp; Wikipédia</p>
             </div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
@@ -1437,16 +1420,6 @@ export function initFoxIndie({
           <!-- Mensagens -->
           <div id="fox-messages" class="flex-1 overflow-y-auto p-3 space-y-3">
             ${renderMessagesHtml()}
-          </div>
-
-          <!-- Sugestões rápidas -->
-          <div class="px-3 py-2 border-t border-slate-800/80 bg-slate-950/60 flex items-center gap-1.5 overflow-x-auto amz-no-scrollbar shrink-0">
-            ${QUICK_QUESTIONS.map(q => `
-              <button type="button" data-fox-ask="${esc(q)}"
-                class="whitespace-nowrap px-2.5 py-1 rounded-full bg-slate-900 hover:bg-sky-500/20 border border-slate-700/90 hover:border-sky-400/50 text-[11px] font-medium text-slate-200 hover:text-sky-200 transition shrink-0">
-                ${esc(q)}
-              </button>
-            `).join('')}
           </div>
 
           <!-- Input -->

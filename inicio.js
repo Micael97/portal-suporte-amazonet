@@ -69,9 +69,10 @@ const RANK_CACHE_TTL_MS = 10 * 60 * 1000;
 const ANIV_SHEET_URL = "https://docs.google.com/spreadsheets/d/1J6mpxn3e6SjoxKGfFOArk3uEyIp4TSLkMLRgckURQjA/gviz/tq?tqx=out:json&sheet=Anivers%C3%A1rios";
 const ANIV_MONTH_CACHE_KEY = 'amz_aniv_all_list_v1';
 const ANIV_MONTH_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
-const WEATHER_STM_URL = "https://api.open-meteo.com/v1/forecast?latitude=-2.4431&longitude=-54.7083&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSantarem&forecast_days=5";
-const WEATHER_CACHE_KEY = 'amz_weather_stm_v1';
-const WEATHER_CACHE_TTL_MS = 20 * 60 * 1000;
+const WEATHER_STM_URL = "https://api.open-meteo.com/v1/forecast?latitude=-2.4431&longitude=-54.7083&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&models=ecmwf_ifs025&timezone=America%2FSantarem&forecast_days=5";
+const WEATHER_AQ_STM_URL = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=-2.4431&longitude=-54.7083&current=us_aqi,pm2_5,pm10&timezone=America%2FSantarem";
+const WEATHER_CACHE_KEY = 'amz_weather_stm_v2';
+const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000;
 const QUICK_SUGGESTIONS = ['ramal', 'LOS', 'roteador', 'escala', 'ZTE', '307'];
 const DOW_LONG_BR = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const DOW_SHORT_BR = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -715,18 +716,59 @@ function mapWmoWeather(code, isDay = 1) {
   return { icon: day ? '⛅' : '☁️', label: 'Tempo instável', isStorm: false };
 }
 
+function mapAirQualitySmoke(usAqi, pm25) {
+  const aqi = Number.isFinite(usAqi) ? Math.round(usAqi) : null;
+  const pm = Number.isFinite(pm25) ? Math.round(pm25) : null;
+  if (aqi === null && pm === null) return null;
+  if ((aqi !== null && aqi >= 201) || (pm !== null && pm >= 150)) {
+    return { level: 4, label: 'Fumaça crítica', badge: '🌫️ Fumaça crítica', tone: 'rose', aqi, pm25: pm };
+  }
+  if ((aqi !== null && aqi >= 151) || (pm !== null && pm >= 55)) {
+    return { level: 3, label: 'Fumaça densa', badge: '🌫️ Fumaça densa', tone: 'rose', aqi, pm25: pm };
+  }
+  if ((aqi !== null && aqi >= 101) || (pm !== null && pm >= 35)) {
+    return { level: 2, label: 'Fumaça / Ar ruim', badge: '🌫️ Fumaça', tone: 'amber', aqi, pm25: pm };
+  }
+  if ((aqi !== null && aqi >= 51) || (pm !== null && pm >= 15)) {
+    return { level: 1, label: 'Ar moderado', badge: 'Ar moderado', tone: 'slate', aqi, pm25: pm };
+  }
+  return { level: 0, label: 'Ar bom', badge: 'Ar bom', tone: 'emerald', aqi, pm25: pm };
+}
+
 async function loadSantaremWeather() {
   const cached = readCache(WEATHER_CACHE_KEY, WEATHER_CACHE_TTL_MS);
   if (cached && typeof cached.temp === 'number') return cached;
 
   try {
-    const res = await fetch(WEATHER_STM_URL, { method: 'GET' });
+    const [res, aqRes] = await Promise.all([
+      fetch(WEATHER_STM_URL, { method: 'GET' }),
+      fetch(WEATHER_AQ_STM_URL, { method: 'GET' }).catch(() => null)
+    ]);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
     const cur = json?.current;
     if (!cur || typeof cur.temperature_2m !== 'number') return null;
 
+    let airQuality = null;
+    if (aqRes && aqRes.ok) {
+      try {
+        const aqJson = await aqRes.json();
+        const aqCur = aqJson?.current || {};
+        airQuality = mapAirQualitySmoke(
+          typeof aqCur.us_aqi === 'number' ? aqCur.us_aqi : NaN,
+          typeof aqCur.pm2_5 === 'number' ? aqCur.pm2_5 : NaN
+        );
+      } catch {
+        airQuality = null;
+      }
+    }
+
     const wmo = mapWmoWeather(cur.weather_code, cur.is_day);
+    const hasHeavySmoke = Boolean(airQuality && airQuality.level >= 2);
+    const isRainOrStorm = wmo.isStorm || (Number(cur.weather_code) >= 51 && Number(cur.weather_code) <= 82);
+    const effectiveIcon = (hasHeavySmoke && !isRainOrStorm) ? '🌫️' : wmo.icon;
+    const effectiveLabel = (hasHeavySmoke && !isRainOrStorm) ? airQuality.label : wmo.label;
+
     const curTimeStr = String(cur.time || '');
     const updatedHHMM = curTimeStr.length >= 16 ? curTimeStr.slice(11, 16) : '';
 
@@ -789,9 +831,10 @@ async function loadSantaremWeather() {
       humidity: Math.round(Number(cur.relative_humidity_2m ?? 0)),
       wind: Math.round(Number(cur.wind_speed_10m ?? 0)),
       rainChance: currentRainChance,
-      icon: wmo.icon,
-      label: wmo.label,
+      icon: effectiveIcon,
+      label: effectiveLabel,
       isStorm: wmo.isStorm,
+      airQuality,
       updatedHHMM,
       hourly,
       daily
@@ -1238,22 +1281,42 @@ export function initInicio({
     const w = state.weather;
     if (!w) return '';
 
-    const pillCls = w.isStorm
+    const aq = w.airQuality || null;
+    const hasSmokeAlert = Boolean(aq && aq.level >= 2);
+    const isCriticalSmoke = Boolean(aq && aq.level >= 3);
+
+    const pillCls = (w.isStorm || isCriticalSmoke)
       ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-400/45 text-rose-200'
-      : 'bg-slate-950/55 hover:bg-slate-900/80 border-slate-700/80 text-slate-200';
+      : (hasSmokeAlert
+        ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/45 text-amber-100'
+        : 'bg-slate-950/55 hover:bg-slate-900/80 border-slate-700/80 text-slate-200');
+
+    const aqTextCls = aq
+      ? (aq.tone === 'rose' ? 'text-rose-300' : (aq.tone === 'amber' ? 'text-amber-300' : (aq.tone === 'emerald' ? 'text-emerald-300' : 'text-slate-300')))
+      : 'text-slate-300';
 
     const forecastPanel = state.weatherExpanded ? `
-      <div id="inicio-weather-panel" class="mt-2.5 mx-auto max-w-2xl rounded-xl bg-slate-950/75 border ${w.isStorm ? 'border-rose-400/40' : 'border-slate-800'} p-3 sm:p-3.5 space-y-2.5 text-xs">
+      <div id="inicio-weather-panel" class="mt-2.5 mx-auto max-w-2xl rounded-xl bg-slate-950/75 border ${w.isStorm || isCriticalSmoke ? 'border-rose-400/40' : (hasSmokeAlert ? 'border-amber-400/35' : 'border-slate-800')} p-3 sm:p-3.5 space-y-2.5 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80 text-[11px] text-slate-400">
           <span>
-            Santarém-PA • Sensação <strong class="text-slate-200">${w.feels}°C</strong> • Umidade <strong class="text-slate-200">${w.humidity}%</strong> • Vento <strong class="text-slate-200">${w.wind} km/h</strong>
+            Santarém-PA • Sensação <strong class="text-slate-200">${w.feels}°C</strong> • Umidade <strong class="text-slate-200">${w.humidity}%</strong> • Vento <strong class="text-slate-200">${w.wind} km/h</strong>${aq ? ` • <strong class="${aqTextCls}">${esc(aq.label)}</strong>${aq.pm25 !== null ? ` <span class="text-slate-400">(PM2.5: ${aq.pm25} µg/m³${aq.aqi !== null ? ` • AQI ${aq.aqi}` : ''})</span>` : ''}` : ''}
           </span>
-          <span class="text-slate-500">${w.updatedHHMM ? `Atualizado ${esc(w.updatedHHMM)} • ` : ''}Open-Meteo</span>
+          <span class="flex items-center gap-2 text-slate-500">
+            <span>${w.updatedHHMM ? `Atualizado ${esc(w.updatedHHMM)} • ` : ''}ECMWF</span>
+            <a href="https://www.google.com/search?q=clima+Santarem+PA" target="_blank" rel="noopener noreferrer"
+              class="text-sky-400 hover:text-sky-300 font-semibold underline decoration-sky-400/40">Google Clima ↗</a>
+          </span>
         </div>
 
         ${w.isStorm ? `
           <div class="rounded-lg bg-rose-500/15 border border-rose-400/40 px-2.5 py-1.5 text-[11px] font-semibold text-rose-200">
             ⚡ Alerta de tempestade em Santarém-PA — atenção a possíveis oscilações de energia e massivas.
+          </div>
+        ` : ''}
+
+        ${hasSmokeAlert ? `
+          <div class="rounded-lg ${isCriticalSmoke ? 'bg-rose-500/15 border-rose-400/40 text-rose-200' : 'bg-amber-500/15 border-amber-400/40 text-amber-200'} border px-2.5 py-1.5 text-[11px] font-semibold">
+            🌫️ ${esc(aq.label)} em Santarém-PA${aq.pm25 !== null ? ` (PM2.5: ${aq.pm25} µg/m³)` : ''} — a fumaça densa pode reduzir a radiação solar e alterar a temperatura local em relação ao modelo.
           </div>
         ` : ''}
 
@@ -1288,13 +1351,14 @@ export function initInicio({
       <div class="flex flex-col items-center">
         <button type="button" id="inicio-weather-toggle" aria-expanded="${state.weatherExpanded ? 'true' : 'false'}"
           class="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-3 py-1 rounded-full border text-[11px] transition ${pillCls}"
-          title="Clique para ${state.weatherExpanded ? 'recolher' : 'ver'} a previsão por hora e próximos 5 dias em Santarém-PA">
+          title="Clique para ${state.weatherExpanded ? 'recolher' : 'ver'} a previsão por hora, qualidade do ar e próximos 5 dias em Santarém-PA">
           <span class="text-sm leading-none">${w.icon}</span>
           <span class="font-bold text-white">Santarém ${w.temp}°C</span>
           <span class="text-slate-400">•</span>
           <span>${esc(w.label)}</span>
           <span class="text-slate-400">•</span>
           <span class="${w.rainChance >= 60 ? 'text-sky-300 font-semibold' : 'text-slate-300'} tabular-nums">💧 ${w.rainChance}%</span>
+          ${hasSmokeAlert && aq.aqi !== null ? `<span class="${aqTextCls} font-bold tabular-nums">• AQI ${aq.aqi}</span>` : ''}
           ${w.isStorm ? '<span class="text-rose-300 font-bold">• Risco massivas</span>' : ''}
           <span class="text-sky-300/90 font-semibold ml-0.5">${state.weatherExpanded ? 'Ocultar ▲' : 'Previsão ▾'}</span>
         </button>
