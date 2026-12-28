@@ -1,0 +1,1154 @@
+// FOX INDIE — Assistente Interno Humanizado (100% local, R$ 0, sem API paga)
+// - Botão flutuante em todas as abas do portal
+// - Conectado em tempo real aos POPs/Manuais, NATIVE (135 ramais + filas), Valor Equipamentos/Taxas,
+//   Jornada de Trabalho (intervalos), Escalas do dia e Avisos/Massivas
+// - Painel de Personalização exclusivo da Liderança salvo no Firestore (pops/_fox_indie_config)
+
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+import { esc, norm, copyText, showPortalToast } from './shared/utils.js';
+import { logLeaderAction } from './shared/audit-log.js';
+import {
+  SECTORS,
+  DEFAULT_SCHEDULES,
+  getCurrentYM,
+  buildMonthCfg,
+  gridUsesExplicitE,
+  gridHasAnyData,
+  applyFixedStaffDefaults
+} from './shared/escala-data.js';
+import {
+  isOffCode,
+  isWorkingCode,
+  formatFirstLastName,
+  formatCompactHours,
+  matchSpecialRowToStaff
+} from './shared/escala-slim-ui.js';
+import { DEFAULT_JORNADA } from './jornada-trabalho.js';
+import { SECTOR_QUEUES, NATIVE_CONTACTS } from './native.js';
+import { MANUALS } from './pops.js';
+import { TABLES as EQUIP_TABLES } from './valor-equipamentos.js';
+
+const FOX_CONFIG_COLLECTION = 'pops';
+const FOX_CONFIG_DOC_ID = '_fox_indie_config';
+
+const DEFAULT_CUSTOM_KB = [
+  {
+    id: 'kb_segunda_via',
+    title: 'Segunda via, PIX e Desbloqueio em Confiança',
+    keywords: 'segunda via, boleto, fatura, pix, desbloqueio, promessa, suspenso',
+    reply: 'Oriente o cliente a gerar o boleto ou código PIX direto no Aplicativo Amazonet. Se o serviço estiver suspenso por atraso, confirme no Hubsoft se já houve desbloqueio em confiança nos últimos 30 dias antes de liberar.',
+    mask: 'Cliente solicitou segunda via da fatura / liberação de acesso. Enviado código PIX/boleto pelo canal de atendimento e orientado sobre o prazo de compensação bancária.',
+    tab: ''
+  }
+];
+
+const QUICK_QUESTIONS = [
+  'Qual diferença entre LED LOS e potência alta?',
+  'Qual diferença entre 2.5g e 5G?',
+  'Cliente com LED LOS vermelho',
+  'Me passa a máscara!',
+  'Sinal -29 dBm é bom?',
+  'Qual o ramal do NOC?',
+  'Quanto custa a ZTE F670L?',
+  'Regras de troca de titularidade',
+  'Quem está de folga hoje?',
+  'Tem alguma massiva ativa?'
+];
+
+const TAB_OPTIONS = [
+  ['', 'Nenhum atalho'],
+  ['pops', 'POPs / Manuais'],
+  ['escalas', 'Escalas & Jornada'],
+  ['native', 'NATIVE (Ramais)'],
+  ['valor-equipamentos', 'Valor Equipamentos'],
+  ['ferramentas', 'Ferramentas'],
+  ['avisos', 'Avisos Operacionais'],
+  ['gameficacao', 'Gameficação'],
+  ['ipc', 'IPC']
+];
+
+const TAB_LABELS = Object.fromEntries(TAB_OPTIONS);
+
+const TONES = {
+  amigavel: {
+    label: 'Amigável & Próximo',
+    emoji: '🦊',
+    openings: (first) => [
+      `Opa, ${first}! Achei isso aqui rapidinho pra você:`,
+      `Bora resolver isso juntos, ${first}! Olha só:`,
+      `Claro, ${first}! Já separei certinho aqui:`
+    ],
+    closings: [
+      'Se precisar da máscara pronta ou de outro detalhe, só me chamar aqui! 😉',
+      'Qualquer coisa, manda outra pergunta que eu puxo na hora pra você.'
+    ],
+    thanks: (first) => [
+      `Imagina, ${first}! Tamo junto no plantão 🚀 Qualquer coisa só dar um alô.`,
+      `Por nada, ${first}! Precisando agilizar outro atendimento, é só chamar por aqui 😊`
+    ]
+  },
+  profissional: {
+    label: 'Profissional & Direto',
+    emoji: '🎧',
+    openings: (first) => [
+      `Olá, ${first}. Segue a orientação encontrada na base oficial:`,
+      `Consultei os registros do portal. Confira:`,
+      `Aqui estão os dados atualizados para o atendimento:`
+    ],
+    closings: ['Caso precise de outra consulta, estou à disposição.'],
+    thanks: (first) => [`À disposição, ${first}. Bom trabalho!`]
+  },
+  energetico: {
+    label: 'Energético & Motivacional',
+    emoji: '⚡',
+    openings: (first) => [
+      `Na mão, ${first}! 🚀 Já puxei tudo pra agilizar:`,
+      `Bora pra cima, ${first}! Olha a resposta certinha 👇`
+    ],
+    closings: ['Rumo à nota 5 no Hubsoft! Qualquer dúvida, chama aqui 🌟'],
+    thanks: (first) => [`É isso aí, ${first}! 🔥 Tamo junto pra bater a meta do mês!`]
+  }
+};
+
+let activeStopper = null;
+let equipCatalogCache = null;
+
+function pick(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function getTimeGreeting() {
+  const h = new Date().getHours();
+  if (h < 12) return 'Bom dia';
+  if (h < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
+
+function getMergedEquipmentCatalog() {
+  if (equipCatalogCache) return equipCatalogCache;
+  const map = new Map();
+  Object.entries(EQUIP_TABLES || {}).forEach(([tblKey, tbl]) => {
+    (tbl.items || []).forEach(it => {
+      const k = norm(it.name);
+      if (!map.has(k)) {
+        map.set(k, {
+          name: it.name,
+          cat: it.cat || '',
+          prices: {},
+          searchKey: norm(`${it.name} ${it.cat || ''}`)
+        });
+      }
+      map.get(k).prices[tblKey] = it.price;
+    });
+  });
+  equipCatalogCache = [...map.values()];
+  return equipCatalogCache;
+}
+
+function getMergedFeesCatalog() {
+  const map = new Map();
+  Object.entries(EQUIP_TABLES || {}).forEach(([tblKey, tbl]) => {
+    (tbl.fees || []).forEach(f => {
+      const k = norm(f.title).replace(/\s*\(pj\)/g, '').trim();
+      if (!map.has(k)) {
+        map.set(k, {
+          title: f.title.replace(/\s*\(PJ\)/i, '').trim(),
+          note: f.notes || '',
+          prices: {}
+        });
+      }
+      map.get(k).prices[tblKey] = f.value;
+    });
+  });
+  return [...map.values()];
+}
+
+function buildTechnicalKnowledge(firstName) {
+  return [
+    {
+      id: 'cmp_los_potencia',
+      topic: 'los',
+      match: (q) =>
+        (q.includes('los') || q.includes('luz vermelha')) &&
+        (q.includes('potencia') || q.includes('atenuac') || q.includes('sinal alto') || q.includes('sinal baixo') || q.includes('dbm') || q.includes('saturad')),
+      build: (tone) => ({
+        bodyHtml: `${pick(tone.openings(firstName))} Boa pergunta! A diferença prática entre <strong>LED LOS</strong> e <strong>Potência Alta (Atenuação)</strong> é essencial no diagnóstico:`,
+        detailBullets: [
+          '🔴 <strong>LED LOS (Loss of Signal):</strong> significa <strong>perda total (ou quase total) de sinal óptico</strong> chegando na ONU (geralmente pior que <strong>-29 / -30 dBm</strong> ou fibra rompida/desconectada). Aqui a conexão <strong>cai totalmente</strong> e a ONU fica offline na OLT.',
+          '⚠️ <strong>Potência / Atenuação Alta (ex.: -26 a -28,5 dBm):</strong> no dia a dia chama-se de "potência alta" quando o número negativo está alto (sinal fraco/atenuado). A ONU ainda pode ficar <strong>online (PON verde)</strong>, mas o cliente sofre <strong>quedas intermitentes, lentidão e perda de pacotes</strong> — e se piorar um pouco mais, vira <strong>LOS</strong>!',
+          '💡 <strong>Obs. técnica (Sinal Saturado):</strong> se a potência estiver <em>forte demais</em> (acima de <strong>-12 dBm</strong>, tipo -8 dBm), também é problema porque satura/trava o receptor da ONU.',
+          '✅ <strong>Resumo rápido:</strong> <strong>Atenuação alta</strong> = sinal fraco/instável (pode ainda autenticar); <strong>LOS</strong> = sinal zerou ou não fecha enlace (sem internet total).'
+        ],
+        actions: [
+          { label: '📘 Abrir POPs / Manuais', openTab: 'pops' }
+        ]
+      })
+    },
+    {
+      id: 'cmp_wifi_bands',
+      topic: 'wifi',
+      match: (q) =>
+        (/\b(2[.,]?[45]\s*g(?:hz)?|24\s*ghz)\b/.test(q) && /\b(5\s*g(?:hz)?|5[.,]0\s*g(?:hz)?|6\s*g(?:hz)?)\b/.test(q)) ||
+        ((q.includes('wifi') || q.includes('wi-fi') || q.includes('frequencia') || q.includes('banda') || q.includes('band steering')) &&
+         (q.includes('diferenca') || q.includes('2.4') || q.includes('2,4') || q.includes('2.5') || q.includes('5g') || q.includes('6g'))),
+      build: (tone, raw) => {
+        const typoHint = /2[.,]?5\s*g/i.test(raw)
+          ? ' <em>(só um toque rápido: a frequência oficial do Wi-Fi é <strong>2.4 GHz</strong>, muita gente fala 2.5G no dia a dia 😉)</em>'
+          : '';
+        return {
+          bodyHtml: `${pick(tone.openings(firstName))} Olha a diferença prática entre o Wi-Fi <strong>2.4 GHz</strong> e o <strong>5 GHz</strong>${typoHint}:`,
+          detailBullets: [
+            '📶 <strong>Wi-Fi 2.4 GHz (Mais alcance, menos velocidade):</strong> atravessa melhor paredes e chega mais longe, porém sofre muita interferência (vizinhos, micro-ondas, Bluetooth) e entrega ~40 a 90 Mbps reais. Ideal para cômodos distantes e dispositivos antigos/IoT.',
+            '🚀 <strong>Wi-Fi 5 GHz (Mais velocidade, menos alcance):</strong> tem canais muito mais limpos e entrega planos altos (200, 400, 600+ Mega) com ping estável, mas perde força ao atravessar paredes. Ideal para usar próximo ao roteador (TV, celular moderno, notebook, games).',
+            '✨ <strong>Wi-Fi 6 / Band Steering:</strong> o Band Steering unifica o nome da rede e escolhe a melhor banda automaticamente.',
+            '✅ <strong>Dica pro atendimento:</strong> cliente reclamou que plano acima de 100 Mega só bate ~50 Mega no celular? Confirme se não está na rede <strong>2.4 GHz</strong>!'
+          ],
+          actions: [{ label: '📘 Abrir MANUAL-WIFI-04 (POPs)', openTab: 'pops' }]
+        };
+      }
+    },
+    {
+      id: 'cmp_onu_roteador',
+      topic: 'leds',
+      match: (q) =>
+        (q.includes('diferenca') || q.includes('vs') || q.includes('qual')) &&
+        ((q.includes('onu') && q.includes('roteador')) || (q.includes('onu') && q.includes('ont'))),
+      build: (tone) => ({
+        bodyHtml: `${pick(tone.openings(firstName))} Essa confusão acontece direto com clientes! Veja a diferença:`,
+        detailBullets: [
+          '🔌 <strong>ONU Bridge:</strong> converte a fibra óptica para cabo de rede (sem Wi-Fi). Precisa de um <strong>Roteador</strong> ligado nela para autenticar PPPoE e distribuir Wi-Fi.',
+          '📡 <strong>ONT (ONU com Wi-Fi integrado):</strong> faz tudo no mesmo aparelho (recebe a fibra e distribui Wi-Fi — ex.: ZTE F670L, Huawei EG8145V5).',
+          '🛠️ <strong>Roteador separado:</strong> recebe cabo na porta WAN. Por isso, quando a fibra rompe, o LED <strong>LOS</strong> acende na <strong>ONU</strong>, e no roteador acende o LED <strong>WAN/Internet</strong>.'
+        ],
+        actions: [{ label: '📘 Abrir MANUAL-REDE-07 (POPs)', openTab: 'pops' }]
+      })
+    },
+    {
+      id: 'cmp_rssi_snr',
+      topic: 'rssi',
+      match: (q) => q.includes('rssi') || q.includes('snr') || q.includes('ruido'),
+      build: (tone) => ({
+        bodyHtml: `${pick(tone.openings(firstName))} Sobre <strong>RSSI</strong> e <strong>SNR</strong> no diagnóstico de Wi-Fi:`,
+        detailBullets: [
+          '📶 <strong>RSSI (Intensidade em dBm):</strong> mede quão forte o Wi-Fi chega no aparelho (<strong>-30 a -55</strong> excelente; <strong>-56 a -67</strong> bom; abaixo de <strong>-75</strong> crítico).',
+          '🔇 <strong>SNR (Sinal-Ruído em dB):</strong> mede quão limpo está o sinal em relação à interferência. Acima de <strong>25 dB</strong> é ótimo; abaixo de <strong>15 dB</strong> gera quedas mesmo com sinal cheio.',
+          '💡 <strong>Dica:</strong> se o RSSI estiver bom mas travar, troque o canal Wi-Fi ou migre o aparelho para <strong>5 GHz</strong>.'
+        ],
+        actions: [{ label: '📘 Abrir MANUAL-WIFI-03 (POPs)', openTab: 'pops' }]
+      })
+    },
+    {
+      id: 'cmp_ping_latencia',
+      topic: 'latencia',
+      match: (q) =>
+        q.includes('ping') || q.includes('latencia') || q.includes('jitter') || q.includes('rtt') || q.includes('lag') || q.includes('jogo') || q.includes('perda de pacote'),
+      build: (tone) => ({
+        bodyHtml: `${pick(tone.openings(firstName))} Para <strong>Ping alto, Latência ou Lag em jogos</strong>, siga esse checklist:`,
+        detailBullets: [
+          '⏱️ <strong>Ping / Latência (ms):</strong> é o tempo de resposta (ida e volta) — diferente da velocidade em Mega. Mesmo um plano alto pode dar lag se houver oscilação.',
+          '📉 <strong>Jitter e Perda de Pacotes:</strong> causam travamento em jogos e voz picotada em chamadas.',
+          '🛠️ <strong>Roteiro rápido:</strong> oriente testar no <strong>cabo de rede</strong> (Wi-Fi 2.4 GHz eleva o jitter), confirme se não há downloads/uploads saturando a rede e cheque o sinal óptico na OLT.'
+        ],
+        actions: [{ label: '📘 Abrir MANUAL-REDE-05 (POPs)', openTab: 'pops' }]
+      })
+    },
+    {
+      id: 'topic_velocidade',
+      topic: 'velocidade',
+      match: (q) =>
+        q.includes('velocidade') || q.includes('speedtest') || q.includes('lentidao') || q.includes('lento') || q.includes('lenta') || q.includes('nao bate') || q.includes('mega'),
+      build: (tone) => ({
+        bodyHtml: `${pick(tone.openings(firstName))} Quando o cliente relata <strong>lentidão ou velocidade abaixo do contratado</strong>, valide estes 3 pontos:`,
+        detailBullets: [
+          '🔌 <strong>1. Fast (10/100) vs Gigabit (10/100/1000):</strong> porta ou placa Fast limita o teste a ~94 Mbps mesmo em planos de 300/500 Mega. Acima de 100 Mega exige porta Gigabit e cabo CAT5e/CAT6.',
+          '📶 <strong>2. Banda do Wi-Fi:</strong> no <strong>2.4 GHz</strong> dificilmente passa de 70–90 Mbps; peça teste no <strong>5 GHz</strong> próximo ao roteador.',
+          '🧪 <strong>3. Teste limpo:</strong> pause downloads/TVs durante o SpeedTest e confirme se o sinal óptico (dBm) está dentro do ideal.'
+        ],
+        actions: [
+          { label: '📘 Abrir MANUAL-REDE-06 (POPs)', openTab: 'pops' },
+          { label: '🔧 Compatibilidade (Ferramentas)', openTab: 'ferramentas' }
+        ]
+      })
+    },
+    {
+      id: 'topic_potencia_optica',
+      topic: 'dbm',
+      match: (q) =>
+        (q.includes('potencia') || q.includes('atenuac') || q.includes('sinal optico') || q.includes('dbm') || q.includes('eirp')) &&
+        !q.includes('los'),
+      build: (tone) => ({
+        bodyHtml: `${pick(tone.openings(firstName))} Sobre <strong>Potência Óptica (RF / dBm)</strong> na fibra GPON:`,
+        detailBullets: [
+          '✅ <strong>Ideal:</strong> entre <strong>-14 dBm e -25 dBm</strong> — sinal estável e saudável.',
+          '⚠️ <strong>Atenção / Limite:</strong> entre <strong>-25,1 dBm e -27,5 dBm</strong> — pode oscilar; confira dobras no cordão/drop.',
+          '🔴 <strong>Crítico (Atenuação alta):</strong> abaixo de <strong>-27,5 dBm</strong> (ex.: -29, -31 dBm) — alto risco de quedas/LOS; exige O.S.',
+          '⚡ <strong>Saturado:</strong> acima de <strong>-12 dBm</strong> — sinal forte demais, pode travar a ONU.',
+          '💡 <em>Dica: você pode mandar o valor direto, tipo <strong>"sinal -28 dBm"</strong>, que eu já faço o diagnóstico na hora!</em>'
+        ],
+        actions: [{ label: '📘 Abrir MANUAL-RF-01 (POPs)', openTab: 'pops' }]
+      })
+    }
+  ];
+}
+
+export function stopFoxIndie() {
+  if (typeof activeStopper === 'function') {
+    activeStopper();
+    activeStopper = null;
+  }
+}
+
+export function initFoxIndie({
+  db,
+  isLeader = false,
+  userUid = '',
+  userRole = 'operador',
+  userName = '',
+  userEmail = '',
+  onNavigate
+}) {
+  stopFoxIndie();
+
+  let disposed = false;
+  let listenersStarted = false;
+  const unsubs = [];
+
+  const displayName = String(userName || userEmail.split('@')[0] || 'Colega').trim();
+  const firstName = displayName.split(/\s+/)[0] || 'Colega';
+  const actor = { uid: userUid, name: displayName, email: userEmail, role: userRole };
+  const currentYM = getCurrentYM();
+  const monthCfg = buildMonthCfg(currentYM, true);
+
+  const initialGrids = {};
+  ['helpdesk', 'teleoperadores', 'lideranca', 'sucesso_cliente'].forEach(secKey => {
+    initialGrids[secKey] = applyFixedStaffDefaults(
+      DEFAULT_SCHEDULES[`${currentYM}_${secKey}`] || {},
+      secKey,
+      monthCfg
+    );
+  });
+
+  const state = {
+    open: false,
+    configOpen: false,
+    savingConfig: false,
+    typing: false,
+    lastTopic: null,
+    config: {
+      botName: 'FOX INDIE',
+      tone: 'amigavel',
+      welcomeOverride: '',
+      customKb: [...DEFAULT_CUSTOM_KB]
+    },
+    jornadaRows: DEFAULT_JORNADA,
+    scheduleGrids: initialGrids,
+    avisos: [],
+    avisosLoaded: false,
+    messages: []
+  };
+
+  const techKnowledge = buildTechnicalKnowledge(firstName);
+
+  function getActiveTone() {
+    return TONES[state.config.tone] || TONES.amigavel;
+  }
+
+  function buildWelcomeMessage() {
+    const saud = getTimeGreeting();
+    const bot = esc(state.config.botName || 'FOX INDIE');
+    if (state.config.welcomeOverride && state.config.welcomeOverride.trim()) {
+      return {
+        from: 'bot',
+        bodyHtml: esc(state.config.welcomeOverride.trim()).replace(/\n/g, '<br>'),
+        detailBullets: [],
+        actions: []
+      };
+    }
+    const body = state.config.tone === 'profissional'
+      ? `${saud}, ${esc(firstName)}. Sou a <strong>${bot}</strong>. Posso auxiliar em dúvidas dos ${MANUALS.length} POPs/Manuais, diagnóstico de dBm, ramais NATIVE, preços/taxas, escalas, intervalos e avisos.`
+      : (state.config.tone === 'energetico'
+        ? `${saud}, ${esc(firstName)}! ⚡ Sou a <strong>${bot}</strong>, sua parceira de plantão! Manda aí qualquer dúvida (LOS, sinal dBm, 2.4 vs 5 GHz, ramal, equipamento, folga ou máscara) que a gente resolve voando!`
+        : `${saud}, ${esc(firstName)}! Tudo certo no plantão? 😊 Sou a <strong>${bot}</strong>. Pode perguntar do seu jeito sobre POPs, comparações (tipo <em>LED LOS vs potência alta</em> ou <em>2.5g e 5G</em>), sinal dBm, ramais NATIVE, equipamentos, intervalos, folgas e massivas!`);
+    return { from: 'bot', bodyHtml: body, detailBullets: [], actions: [] };
+  }
+
+  state.messages = [buildWelcomeMessage()];
+
+  // Cria root dedicado fora do fluxo das abas
+  const root = document.createElement('div');
+  root.id = 'fox-indie-root';
+  document.body.appendChild(root);
+
+  function startLiveListeners() {
+    if (listenersStarted || !db || disposed) return;
+    listenersStarted = true;
+
+    // 1. Configuração personalizada da liderança (pops/_fox_indie_config)
+    try {
+      const unsubCfg = onSnapshot(doc(db, FOX_CONFIG_COLLECTION, FOX_CONFIG_DOC_ID), (snap) => {
+        if (disposed || !snap.exists()) return;
+        const d = snap.data() || {};
+        if (typeof d.botName === 'string' && d.botName.trim()) state.config.botName = d.botName.trim();
+        if (typeof d.tone === 'string' && TONES[d.tone]) state.config.tone = d.tone;
+        if (typeof d.welcomeOverride === 'string') state.config.welcomeOverride = d.welcomeOverride;
+        if (Array.isArray(d.customKb)) state.config.customKb = d.customKb;
+        if (state.messages.length === 1 && state.messages[0].from === 'bot') {
+          state.messages[0] = buildWelcomeMessage();
+        }
+        render();
+      }, () => {});
+      unsubs.push(unsubCfg);
+    } catch (err) {
+      console.warn('FOX INDIE: erro ao ouvir configuração:', err?.message || err);
+    }
+
+    // 2. Avisos / Massivas ao vivo
+    try {
+      const avisosQ = query(collection(db, 'avisos'), orderBy('createdAt', 'desc'), limit(15));
+      const unsubAv = onSnapshot(avisosQ, (snap) => {
+        if (disposed) return;
+        state.avisos = snap.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
+        state.avisosLoaded = true;
+      }, () => {
+        if (disposed) return;
+        state.avisosLoaded = true;
+      });
+      unsubs.push(unsubAv);
+    } catch (err) {
+      console.warn('FOX INDIE: erro ao ouvir avisos:', err?.message || err);
+    }
+
+    // 3. Jornada de Trabalho (horários e intervalos)
+    try {
+      const unsubJt = onSnapshot(doc(db, 'jornada_trabalho', 'padrao'), (snap) => {
+        if (disposed) return;
+        if (snap.exists() && Array.isArray(snap.data()?.rows) && snap.data().rows.length) {
+          state.jornadaRows = snap.data().rows;
+        }
+      }, () => {});
+      unsubs.push(unsubJt);
+    } catch (err) {
+      console.warn('FOX INDIE: erro ao ouvir jornada:', err?.message || err);
+    }
+
+    // 4. Escalas mensais do mês atual
+    ['helpdesk', 'teleoperadores', 'lideranca'].forEach(secKey => {
+      const docKey = `${currentYM}_${secKey}`;
+      try {
+        const unsubSc = onSnapshot(doc(db, 'escalas_mensais', docKey), (snap) => {
+          if (disposed) return;
+          if (snap.exists()) {
+            const d = snap.data() || {};
+            const rawGrid = (d.grid && Object.keys(d.grid).length)
+              ? d.grid
+              : (DEFAULT_SCHEDULES[docKey] || {});
+            state.scheduleGrids[secKey] = applyFixedStaffDefaults(rawGrid, secKey, monthCfg);
+          }
+        }, () => {});
+        unsubs.push(unsubSc);
+      } catch (err) {
+        console.warn(`FOX INDIE: erro ao ouvir escala ${secKey}:`, err?.message || err);
+      }
+    });
+  }
+
+  async function saveConfigToFirestore(summaryText) {
+    if (!db || !isLeader) return;
+    state.savingConfig = true;
+    render();
+    try {
+      await setDoc(doc(db, FOX_CONFIG_COLLECTION, FOX_CONFIG_DOC_ID), {
+        botName: state.config.botName,
+        tone: state.config.tone,
+        welcomeOverride: state.config.welcomeOverride,
+        customKb: state.config.customKb,
+        updatedAt: new Date().toISOString(),
+        updatedBy: displayName
+      }, { merge: true });
+      await logLeaderAction(db, {
+        module: 'pops',
+        action: 'update',
+        summary: summaryText || `Personalizou a assistente ${state.config.botName}`,
+        target: FOX_CONFIG_DOC_ID,
+        actor
+      });
+      showPortalToast(`Configuração da ${state.config.botName} salva para toda a equipe!`, 'success', 2600);
+    } catch (err) {
+      console.error('Erro ao salvar config FOX INDIE:', err);
+      showPortalToast('Não foi possível salvar no Firestore. Verifique sua conexão.', 'error', 3000);
+    } finally {
+      if (!disposed) {
+        state.savingConfig = false;
+        render();
+      }
+    }
+  }
+
+  function computeTodayScheduleSnapshot() {
+    const todayKey = String(new Date().getDate()).padStart(2, '0');
+    const working = [];
+    const off = [];
+    ['helpdesk', 'teleoperadores', 'lideranca'].forEach(secKey => {
+      const cfg = SECTORS[secKey];
+      const grid = state.scheduleGrids[secKey] || {};
+      const hasExplicitE = gridUsesExplicitE(grid);
+      const useImplicitE = !hasExplicitE && gridHasAnyData(grid);
+      (cfg?.staff || []).forEach(person => {
+        const code = (grid[person.id] || {})[todayKey] || '';
+        const item = {
+          name: formatFirstLastName(person.name),
+          fullName: person.name,
+          sector: cfg.label,
+          hours: formatCompactHours(person.turno),
+          code
+        };
+        if (isOffCode(code)) off.push(item);
+        else if (isWorkingCode(code, useImplicitE)) working.push(item);
+      });
+    });
+    return { working, off };
+  }
+
+  function answerQuestion(rawText) {
+    const q = norm(rawText);
+    const tone = getActiveTone();
+
+    // 0. Agradecimentos / Despedidas
+    if (/\b(obrigad|valeu|vlw|tmj|show|perfeito|top|ajudou muito|resolvido)\b/.test(q) && q.length < 48) {
+      return { bodyHtml: pick(tone.thanks(firstName)), detailBullets: [], actions: [] };
+    }
+
+    // 0.5 Saudações
+    if (/^(oi|ola|opa|fala|eai|e ai|bom dia|boa tarde|boa noite|tudo bem|td bem)\b/.test(q) && q.length < 38) {
+      const saud = getTimeGreeting();
+      const msg = state.config.tone === 'profissional'
+        ? `${saud}, ${esc(firstName)}. Como posso ajudar no seu atendimento agora?`
+        : `${saud}, ${esc(firstName)}! Tudo ótimo por aqui 😊 Me conta o que você precisa consultar agora (LOS, sinal dBm, 2.4 vs 5 GHz, ramal, equipamento, titularidade, intervalo ou escala)!`;
+      return { bodyHtml: msg, detailBullets: [], actions: [] };
+    }
+
+    // 0.7 Memória curta de contexto (pedir máscara logo após um tópico)
+    if (/\b(mascara|modelo|texto pronto|copiar)\b/.test(q) && state.lastTopic) {
+      if (state.lastTopic === 'los') {
+        const maskLos = 'Cliente relata LED LOS vermelho na ONU. Confirmado que os cabos internos estão conectados e sem dobras aparentes; verificado na OLT sem sinal óptico (LOS). Encaminhado para verificação física/reparo na fibra.';
+        return {
+          bodyHtml: `Com certeza, ${esc(firstName)}! Como estávamos falando de <strong>LED LOS vermelho</strong>, já deixei a máscara pronta pro Hubsoft aqui 👇`,
+          detailBullets: [`<span class="font-mono text-[11px] text-sky-200">"${esc(maskLos)}"</span>`],
+          actions: [{ label: '📋 Copiar máscara LOS', copy: maskLos, toast: 'Máscara de LOS copiada!' }]
+        };
+      }
+      if (state.lastTopic.startsWith('kb:')) {
+        const item = state.config.customKb.find(k => k.id === state.lastTopic.slice(3));
+        if (item && item.mask) {
+          return {
+            bodyHtml: `Tá na mão! Peguei a máscara de <strong>${esc(item.title)}</strong> cadastrada pela liderança:`,
+            detailBullets: [`<span class="font-mono text-[11px] text-sky-200">"${esc(item.mask)}"</span>`],
+            actions: [{ label: '📋 Copiar máscara', copy: item.mask, toast: 'Máscara copiada!' }]
+          };
+        }
+      }
+    }
+
+    // 1. Base Personalizada da Liderança (prioridade máxima!)
+    for (const item of state.config.customKb) {
+      const kws = String(item.keywords || '').split(/[,;]+/).map(s => norm(s)).filter(Boolean);
+      if (kws.some(kw => kw.length >= 2 && q.includes(kw))) {
+        state.lastTopic = `kb:${item.id}`;
+        const actions = [];
+        if (item.mask) {
+          actions.push({ label: '📋 Copiar máscara pronta', copy: item.mask, toast: 'Máscara copiada!' });
+        }
+        if (item.tab && TAB_LABELS[item.tab]) {
+          actions.push({ label: `Abrir ${TAB_LABELS[item.tab]}`, openTab: item.tab });
+        }
+        return {
+          bodyHtml: `${pick(tone.openings(firstName))} sobre <strong>${esc(item.title)}</strong>:<br><br>${esc(item.reply).replace(/\n/g, '<br>')}`,
+          detailBullets: item.mask
+            ? ['<span class="text-slate-400 text-[11px]">Máscara pronta cadastrada pela liderança disponível abaixo 👇</span>']
+            : [],
+          actions
+        };
+      }
+    }
+
+    // 2. Diagnóstico numérico de sinal dBm / RSSI
+    const dbmMatch = q.match(/(-\d+(?:[.,]\d+)?)\s*(?:dbm|db|rssi)?/);
+    if (dbmMatch && (q.includes('dbm') || q.includes('sinal') || q.includes('rx') || q.includes('olt') || q.includes('rssi') || q.includes('optico') || q.includes('fibra') || q.includes('potencia'))) {
+      state.lastTopic = 'dbm';
+      const val = parseFloat(dbmMatch[1].replace(',', '.'));
+      if (q.includes('rssi') || val <= -40) {
+        let fala = '';
+        if (val >= -55) fala = `Opa! <strong>${val} dBm</strong> no Wi-Fi está <strong>excelente</strong> — o aparelho está bem perto do roteador e aproveita a velocidade máxima.`;
+        else if (val >= -67) fala = `Tranquilo! <strong>${val} dBm</strong> no Wi-Fi é um sinal <strong>bom e estável</strong>.`;
+        else if (val >= -75) fala = `Olha, <strong>${val} dBm</strong> no Wi-Fi já está <strong>fraco (no limite)</strong>. Oriente aproximar do roteador ou testar no 2.4 GHz / cabo.`;
+        else fala = `Vish, <strong>${val} dBm</strong> no Wi-Fi está <strong>crítico</strong>! Nessa distância o cliente vai sentir quedas mesmo com a fibra normal.`;
+        return {
+          bodyHtml: fala,
+          detailBullets: ['Referência Wi-Fi: <strong>-30 a -55</strong> Excelente • <strong>-56 a -67</strong> Bom • <strong>-68 a -75</strong> Limite • <strong>&lt; -75</strong> Crítico.'],
+          actions: [{ label: '📘 Abrir POPs (RSSI)', openTab: 'pops' }]
+        };
+      }
+      let fala = '';
+      if (val > -12) fala = `Atenção, ${esc(firstName)}! <strong>${val} dBm</strong> está <strong>saturado</strong> (forte demais, acima de -12 dBm) — pode travar ou prejudicar a ONU.`;
+      else if (val >= -25) fala = `Show! <strong>${val} dBm</strong> está na faixa <strong>ideal</strong> da fibra (-14 a -25 dBm) ✅ Pode descartar atenuação e focar em PPPoE/Wi-Fi.`;
+      else if (val >= -27.5) fala = `Fica de olho: <strong>${val} dBm</strong> entrou na zona de <strong>atenção/limite</strong> (-25,1 a -27,5 dBm) ⚠️ Cheque dobras na fibra; se houver quedas, abra O.S. de atenuação.`;
+      else fala = `Opa, <strong>${val} dBm</strong> já está <strong>crítico / muito atenuado</strong> (abaixo de -27,5 dBm) 🔴 Alta chance de quedas ou LOS! Valide o conector verde e abra O.S. para reparo óptico.`;
+      return {
+        bodyHtml: fala,
+        detailBullets: ['Faixa GPON: <strong>-14 a -25 dBm</strong> Ideal • <strong>-25,1 a -27,5</strong> Atenção • <strong>abaixo de -27,5</strong> Crítico.'],
+        actions: [{ label: '📘 Abrir POPs (Potência RF)', openTab: 'pops' }]
+      };
+    }
+
+    // 3. Comparações e Tópicos Técnicos dos 7 Manuais
+    for (const entry of techKnowledge) {
+      if (entry.match(q)) {
+        state.lastTopic = entry.topic;
+        return entry.build(tone, rawText);
+      }
+    }
+
+    // 4. LED LOS Vermelho (tratativa direta)
+    if (q.includes('los') || q.includes('luz vermelha') || q.includes('led vermelho') || q.includes('fibra rompida')) {
+      state.lastTopic = 'los';
+      const maskLos = 'Cliente relata LED LOS vermelho na ONU. Confirmado que os cabos internos estão conectados e sem dobras aparentes; verificado na OLT sem sinal óptico (LOS). Encaminhado para verificação física/reparo na fibra.';
+      return {
+        bodyHtml: `${pick(tone.openings(firstName))} Quando o cliente relata <strong>luz vermelha (LOS)</strong>, confirme rapidinho esses 3 pontos antes de abrir O.S.:`,
+        detailBullets: [
+          '<strong>1. É o LED LOS mesmo?</strong> <strong>LOS na ONU</strong> = falha física na fibra. <strong>WAN/Internet no roteador</strong> (com PON verde) = falha lógica (PPPoE, cabo WAN solto ou bloqueio).',
+          '<strong>2. Fixo ou piscando?</strong> <strong>Fixo</strong> = ausência total de sinal (rompimento externo/CTO ou conector solto); <strong>Piscando</strong> = sinal muito atenuado.',
+          '<strong>3. Teste rápido:</strong> confirme se o cabo fino da fibra não dobrou, reinicie a ONU por 30s e valide na OLT/Avisos se não há massiva na CTO.',
+          `<span class="text-slate-400">${pick(tone.closings)}</span>`
+        ],
+        actions: [
+          { label: '📋 Copiar máscara LOS', copy: maskLos, toast: 'Máscara de LOS copiada!' },
+          { label: '📘 Abrir MANUAL-REDE-07', openTab: 'pops' }
+        ]
+      };
+    }
+
+    // 5. Troca de Titularidade
+    if (q.includes('titularidade') || q.includes('troca de titular') || q.includes('falecimento') || q.includes('obito')) {
+      state.lastTopic = 'titularidade';
+      return {
+        bodyHtml: `${pick(tone.openings(firstName))} Na <strong>Troca de Titularidade</strong>, confira esse checklist pra não ter erro no Hubsoft:`,
+        detailBullets: [
+          '• <strong>Financeiro zerado:</strong> sem faturas vencidas no titular atual.',
+          '• <strong>CPF na Amazonet e na Mania:</strong> pesquise sempre nas duas bases; débito em contrato inativo exige quitação antes.',
+          '• <strong>Falecimento:</strong> anexe foto legível do <strong>Atestado de Óbito</strong> na aba Anexos do Hubsoft (dispensa ligação ao titular anterior).',
+          '• <strong>Fechamento:</strong> só conclua o atendimento depois que o novo titular <strong>assinar o contrato digital no App Amazonet</strong>.'
+        ],
+        actions: [{ label: '📘 Abrir MANUAL-SAC-02 (POPs)', openTab: 'pops' }]
+      };
+    }
+
+    // 6. Taxas reais (valor-equipamentos.js)
+    if (q.includes('taxa') || q.includes('mudanca') || q.includes('comodo') || q.includes('endereco') || q.includes('faturada') || q.includes('excedente') || q.includes('cabo')) {
+      state.lastTopic = 'taxas';
+      const fees = getMergedFeesCatalog();
+      const matched = fees.filter(f => norm(`${f.title} ${f.note}`).split(/\s+/).some(w => w.length > 3 && q.includes(w)));
+      const list = matched.length ? matched : fees;
+      return {
+        bodyHtml: `${pick(tone.openings(firstName))} Confira os valores oficiais de taxas no portal:`,
+        detailBullets: list.map(f => {
+          const pParts = [];
+          if (f.prices.santarem) pParts.push(`Santarém <strong class="text-amber-300">${esc(f.prices.santarem)}</strong>`);
+          if (f.prices.manaus) pParts.push(`Manaus <strong class="text-sky-300">${esc(f.prices.manaus)}</strong>`);
+          if (f.prices.pj) pParts.push(`PJ <strong class="text-purple-300">${esc(f.prices.pj)}</strong>`);
+          return `<strong>${esc(f.title)}:</strong> ${pParts.join(' • ')}${f.note ? `<br><span class="text-slate-400">${esc(f.note)}</span>` : ''}`;
+        }),
+        actions: [{ label: '💰 Abrir Valor Equipamentos', openTab: 'valor-equipamentos' }]
+      };
+    }
+
+    // 7. Equipamentos reais (valor-equipamentos.js)
+    if (q.includes('valor') || q.includes('preco') || q.includes('custa') || q.includes('quanto') || q.includes('onu') || q.includes('ont') || q.includes('zte') || q.includes('huawei') || q.includes('intelbras') || q.includes('roteador') || q.includes('fonte') || q.includes('switch') || q.includes('gbic')) {
+      state.lastTopic = 'equip';
+      const catalog = getMergedEquipmentCatalog();
+      const stopWords = new Set(['qual', 'valor', 'preco', 'custa', 'quanto', 'da', 'do', 'de', 'uma', 'um', 'equipamento', 'equipamentos', 'para', 'em', 'no', 'na']);
+      const tokens = q.split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !stopWords.has(t));
+      const scored = catalog
+        .map(eq => ({
+          eq,
+          score: tokens.reduce((acc, tok) => acc + (eq.searchKey.includes(tok) ? (tok.length >= 4 ? 2 : 1) : 0), 0)
+        }))
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score);
+      const list = scored.length ? scored.slice(0, 4).map(x => x.eq) : catalog.slice(0, 4);
+      return {
+        bodyHtml: scored.length
+          ? `${pick(tone.openings(firstName))} Achei ${scored.length === 1 ? 'esse modelo' : `esses ${Math.min(4, scored.length)} modelos`} na tabela oficial:`
+          : `${pick(tone.openings(firstName))} Aqui estão alguns modelos (se quiser um específico, manda o nome tipo <em>ZTE F670L</em> ou <em>Huawei</em>):`,
+        detailBullets: list.map(eq => {
+          const pParts = [];
+          if (eq.prices.santarem) pParts.push(`Santarém: <strong class="text-amber-300">${esc(eq.prices.santarem)}</strong>`);
+          if (eq.prices.manaus) pParts.push(`Manaus: <strong class="text-sky-300">${esc(eq.prices.manaus)}</strong>`);
+          if (eq.prices.pj) pParts.push(`PJ: <strong class="text-purple-300">${esc(eq.prices.pj)}</strong>`);
+          return `<strong>${esc(eq.name)}</strong><br>${pParts.join(' • ')}`;
+        }),
+        actions: [{ label: '💰 Ver tabela completa', openTab: 'valor-equipamentos' }]
+      };
+    }
+
+    // 8. Ramais e Filas NATIVE reais (native.js — 9 filas + 135 contatos!)
+    if (q.includes('ramal') || q.includes('ramais') || q.includes('fila') || q.includes('transferir') || q.includes('telefone') || q.includes('native') || q.includes('noc') || /\b(30\d|10\d\d)\b/.test(q)) {
+      state.lastTopic = 'ramal';
+      const stop = new Set(['qual', 'ramal', 'ramais', 'fila', 'transferir', 'para', 'telefone', 'native', 'do', 'da', 'de', 'no', 'na']);
+      const tokens = q.split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !stop.has(t));
+
+      const qHits = SECTOR_QUEUES.filter(it =>
+        q.includes(it.ramal) ||
+        tokens.some(tok => norm(`${it.sector} ${it.region}`).includes(tok))
+      );
+      const cHits = NATIVE_CONTACTS.filter(c => {
+        if (!c.ramal) return false;
+        if (q.includes(c.ramal)) return true;
+        if (!tokens.length) return false;
+        const cNorm = norm(`${c.name} ${c.user || ''} ${c.sector} ${c.role || ''}`);
+        return tokens.every(tok => cNorm.includes(tok));
+      });
+
+      if (qHits.length || cHits.length) {
+        const bullets = [];
+        const actions = [];
+        qHits.slice(0, 3).forEach(it => {
+          bullets.push(`Fila <strong>${esc(it.sector)}</strong> (${esc(it.region)}) → ramal <strong class="font-mono text-emerald-300">${esc(it.ramal)}</strong>`);
+          actions.push({ label: `📋 Copiar ${it.ramal}`, copy: it.ramal, toast: `Ramal ${it.ramal} (${it.sector}) copiado!` });
+        });
+        cHits.slice(0, 4).forEach(c => {
+          bullets.push(`<strong>${esc(c.name)}</strong> (${esc(c.sector)}${c.role ? ` • ${esc(c.role)}` : ''}) → ramal <strong class="font-mono text-emerald-300">${esc(c.ramal)}</strong>`);
+          actions.push({ label: `📋 Copiar ${c.ramal}`, copy: c.ramal, toast: `Ramal ${c.ramal} (${c.name}) copiado!` });
+        });
+        return {
+          bodyHtml: `${pick(tone.openings(firstName))} Já deixei o botão pronto pra copiar com 1 clique 👇`,
+          detailBullets: bullets,
+          actions
+        };
+      }
+      return {
+        bodyHtml: `Me diz o nome da pessoa ou do setor (ex.: <em>NOC</em>, <em>Agendamento PA</em>, <em>Iane</em>), ou escolha uma das filas principais:`,
+        detailBullets: SECTOR_QUEUES.slice(0, 6).map(it => `<strong>${esc(it.sector)}:</strong> <span class="font-mono text-emerald-300 font-bold">${esc(it.ramal)}</span>`),
+        actions: [{ label: `📞 Abrir NATIVE (${NATIVE_CONTACTS.length} ramais)`, openTab: 'native' }]
+      };
+    }
+
+    // 9. Avisos / Massivas ao vivo (Firestore)
+    if (q.includes('massiva') || q.includes('aviso') || q.includes('instabilidade') || q.includes('manutencao') || q.includes('fora do ar') || q.includes('caiu')) {
+      state.lastTopic = 'avisos';
+      const urgent = state.avisos.filter(a => ['massiva', 'instabilidade'].includes(String(a.categoria || '').toLowerCase()));
+      const list = urgent.length ? urgent.slice(0, 4) : state.avisos.slice(0, 3);
+      if (!list.length) {
+        return {
+          bodyHtml: `Olhei agora no mural de Avisos Operacionais: <strong>nenhuma massiva ou aviso ativo</strong> registrado no momento ✅`,
+          detailBullets: [],
+          actions: [{ label: '🔔 Abrir Avisos Operacionais', openTab: 'avisos' }]
+        };
+      }
+      return {
+        bodyHtml: urgent.length
+          ? `Atenção, ${esc(firstName)}! Encontrei <strong>${urgent.length} ocorrência(s) de massiva/instabilidade</strong> no mural agora:`
+          : `Sem massivas críticas no momento! Aqui estão os <strong>${list.length} últimos avisos</strong> do mural:`,
+        detailBullets: list.map(a => {
+          const cat = String(a.categoria || 'geral').toUpperCase();
+          const msg = String(a.mensagem || '').slice(0, 140);
+          return `<strong>[${esc(cat)}] ${esc(a.titulo || 'Aviso')}</strong><br><span class="text-slate-400">${esc(msg)}${String(a.mensagem || '').length > 140 ? '…' : ''}</span>`;
+        }),
+        actions: [{ label: '🔔 Abrir Avisos Operacionais', openTab: 'avisos' }]
+      };
+    }
+
+    // 10. Escalas, Folgas e Intervalos (Jornada de Trabalho ao vivo!)
+    if (q.includes('folga') || q.includes('ferias') || q.includes('escala') || q.includes('intervalo') || q.includes('almoco') || q.includes('horario') || q.includes('turno') || q.includes('plantao')) {
+      state.lastTopic = 'escala';
+      const asksMe = /\b(meu|minha|estou|eu)\b/.test(q);
+      const targetRow = asksMe
+        ? matchSpecialRowToStaff(displayName, state.jornadaRows)
+        : state.jornadaRows.find(r =>
+          norm(r.name).split(/\s+/).some(w => w.length >= 4 && q.includes(w))
+        );
+
+      if (targetRow) {
+        return {
+          bodyHtml: `Achei na Jornada de Trabalho! O turno de <strong>${esc(targetRow.name)}</strong> (${esc(targetRow.funcao || targetRow.turno || '')}) é das <strong>${esc(targetRow.entrada)} às ${esc(targetRow.saida)}</strong>:`,
+          detailBullets: [
+            `☕ <strong>Intervalo:</strong> <span class="text-emerald-300 font-semibold">${esc(targetRow.intervalo || 'Não informado')}</span>`
+          ],
+          actions: [{ label: '📅 Abrir Escalas & Jornada', openTab: 'escalas' }]
+        };
+      }
+
+      const snap = computeTodayScheduleSnapshot();
+      const offPreview = snap.off.length
+        ? snap.off.map(p => `${esc(p.name)} (${esc(p.code)})`).join(', ')
+        : 'Ninguém registrado de folga ou férias hoje!';
+      return {
+        bodyHtml: `Dei uma olhada nas escalas de hoje: temos <strong>${snap.working.length} colegas escalados</strong> e <strong>${snap.off.length} em folga/férias</strong>.`,
+        detailBullets: [
+          `<strong>Folga / Férias hoje:</strong> ${offPreview}`,
+          '<span class="text-slate-400">Se quiser o intervalo de alguém específico, pergunte tipo <em>"qual o intervalo da Evely?"</em> ou <em>"meu intervalo"</em>.</span>'
+        ],
+        actions: [{ label: '📅 Abrir Escalas completas', openTab: 'escalas' }]
+      };
+    }
+
+    // Fallback acolhedor
+    return {
+      bodyHtml: `Hmm, ainda não tenho uma resposta certinha para <em>"${esc(rawText)}"</em> 😅${isLeader ? ' — mas como liderança você pode me ensinar essa dúvida agora clicando em <strong>⚙</strong> aqui em cima!' : ''}`,
+      detailBullets: [
+        'Já consigo te ajudar na hora com: <strong>LOS vs Potência alta</strong>, <strong>2.4 GHz vs 5 GHz</strong>, <strong>sinal dBm</strong>, <strong>ONU vs Roteador</strong>, <strong>RSSI/SNR</strong>, <strong>Ping/Velocidade</strong>, <strong>Titularidade</strong>, <strong>ramais NATIVE</strong>, <strong>valores/taxas</strong>, <strong>massivas</strong> e <strong>intervalos/folgas</strong>.'
+      ],
+      actions: isLeader
+        ? [{ label: '⚙ Ensinar essa resposta agora', openConfig: true }]
+        : [{ label: '📘 Consultar POPs / Manuais', openTab: 'pops' }]
+    };
+  }
+
+  function renderConfigBodyHtml() {
+    const cfg = state.config;
+    return `
+      <div class="flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Personalização (Liderança)</span>
+            <p class="text-[11px] text-slate-400">Alterações sincronizam em tempo real para toda a equipe</p>
+          </div>
+          <button type="button" id="fox-cfg-back" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 transition">← Voltar ao chat</button>
+        </div>
+
+        <!-- 1. Identidade & Tom -->
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 space-y-2.5">
+          <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">1. Nome, Tom e Saudação</h4>
+          <div class="space-y-1">
+            <label class="text-[11px] text-slate-300 font-semibold" for="fox-cfg-name">Nome da assistente</label>
+            <input id="fox-cfg-name" type="text" maxlength="40" value="${esc(cfg.botName)}"
+              class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:border-sky-400 focus:outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-[11px] text-slate-300 font-semibold" for="fox-cfg-tone">Personalidade</label>
+            <select id="fox-cfg-tone" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:border-sky-400 focus:outline-none">
+              ${Object.entries(TONES).map(([k, v]) => `<option value="${k}" ${cfg.tone === k ? 'selected' : ''}>${esc(`${v.emoji} ${v.label}`)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="text-[11px] text-slate-300 font-semibold" for="fox-cfg-welcome">Mensagem inicial personalizada (opcional)</label>
+            <input id="fox-cfg-welcome" type="text" maxlength="280" value="${esc(cfg.welcomeOverride || '')}"
+              placeholder="Deixe vazio para usar a saudação automática pelo horário"
+              class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none" />
+          </div>
+          <button type="button" id="fox-save-identity" ${state.savingConfig ? 'disabled' : ''}
+            class="w-full py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-xs font-bold text-white transition">
+            ${state.savingConfig ? 'Salvando...' : 'Salvar Identidade'}
+          </button>
+        </div>
+
+        <!-- 2. Ensinar Nova Dúvida / Máscara -->
+        <form id="fox-kb-form" class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 space-y-2">
+          <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">2. Ensinar Nova Dúvida / Máscara</h4>
+          <input id="fox-kb-title" type="text" required maxlength="100" placeholder="Título (ex.: Troca de Senha Wi-Fi)"
+            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
+          <input id="fox-kb-kws" type="text" required maxlength="200" placeholder="Palavras-chave separadas por vírgula (ex.: senha, trocar senha, wifi)"
+            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
+          <textarea id="fox-kb-reply" rows="2" required maxlength="900" placeholder="Resposta que a FOX INDIE vai enviar ao colaborador..."
+            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"></textarea>
+          <input id="fox-kb-mask" type="text" maxlength="600" placeholder="Máscara Hubsoft opcional (cria botão Copiar automático)"
+            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
+          <select id="fox-kb-tab" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:border-emerald-400 focus:outline-none">
+            ${TAB_OPTIONS.map(([val, lbl]) => `<option value="${esc(val)}">Atalho: ${esc(lbl)}</option>`).join('')}
+          </select>
+          <button type="submit" ${state.savingConfig ? 'disabled' : ''}
+            class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-bold text-white transition">
+            + Adicionar à Base da ${esc(cfg.botName)}
+          </button>
+        </form>
+
+        <!-- 3. Lista de Respostas Personalizadas -->
+        <div class="space-y-1.5">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Respostas Cadastradas (${cfg.customKb.length})</span>
+          ${cfg.customKb.length ? cfg.customKb.map(k => `
+            <div class="rounded-lg bg-slate-950/75 border border-slate-800 px-2.5 py-2 flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-white truncate">${esc(k.title)}</div>
+                <div class="text-[10px] text-sky-300/90 truncate">Gatilhos: ${esc(k.keywords)}</div>
+              </div>
+              <button type="button" data-fox-del-kb="${esc(k.id)}"
+                class="px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-bold text-[11px] shrink-0" title="Remover">✕</button>
+            </div>
+          `).join('') : '<p class="text-[11px] text-slate-500">Nenhuma resposta extra cadastrada ainda.</p>'}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderMessagesHtml() {
+    const tone = getActiveTone();
+    const items = state.messages.map(m => {
+      if (m.from === 'user') {
+        return `
+          <div class="flex justify-end">
+            <div class="max-w-[85%] rounded-2xl rounded-br-sm bg-sky-600 text-white px-3 py-2 text-xs font-medium shadow">
+              ${esc(m.text)}
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="flex items-start gap-2">
+          <div class="w-7 h-7 rounded-full bg-gradient-to-br from-amber-500/25 to-sky-500/25 border border-amber-400/45 flex items-center justify-center text-sm shrink-0 mt-0.5">${tone.emoji}</div>
+          <div class="max-w-[88%] rounded-2xl rounded-tl-sm bg-slate-900/95 border border-slate-800 px-3 py-2.5 space-y-2 text-xs leading-relaxed text-slate-200">
+            <div>${m.bodyHtml}</div>
+            ${(m.detailBullets && m.detailBullets.length) ? `
+              <ul class="space-y-1.5 text-[11.5px] text-slate-300 pt-1.5 border-t border-slate-800/80">
+                ${m.detailBullets.map(b => `<li>${b}</li>`).join('')}
+              </ul>
+            ` : ''}
+            ${(m.actions && m.actions.length) ? `
+              <div class="flex flex-wrap gap-1.5 pt-1">
+                ${m.actions.map(a => {
+                  if (a.openConfig) {
+                    return `<button type="button" data-fox-open-cfg="1" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-[11px] font-bold text-amber-200 transition">${esc(a.label)}</button>`;
+                  }
+                  if (a.openTab) {
+                    return `<button type="button" data-fox-nav="${esc(a.openTab)}" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-[11px] font-bold text-sky-200 transition">${esc(a.label)}</button>`;
+                  }
+                  return `<button type="button" data-fox-copy="${esc(a.copy || '')}" data-fox-toast="${esc(a.toast || '')}" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-[11px] font-bold text-emerald-200 transition">${esc(a.label)}</button>`;
+                }).join('')}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const typingHtml = state.typing ? `
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-full bg-amber-500/20 border border-amber-400/45 flex items-center justify-center text-sm shrink-0">${tone.emoji}</div>
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 px-3 py-2 text-[11px] text-slate-400">
+          ${esc(state.config.botName)} digitando...
+        </div>
+      </div>
+    ` : '';
+
+    return items + typingHtml;
+  }
+
+  function render() {
+    if (disposed || !root) return;
+    const tone = getActiveTone();
+    const botName = state.config.botName || 'FOX INDIE';
+
+    const panelHtml = state.open ? `
+      <div id="fox-indie-panel" role="dialog" aria-label="${esc(botName)}"
+        class="fixed bottom-16 right-3 sm:right-5 z-40 w-[calc(100vw-24px)] max-w-[405px] h-[540px] max-h-[78vh] rounded-2xl border border-sky-400/30 bg-[#0b1220] shadow-2xl flex flex-col overflow-hidden">
+        <!-- Cabeçalho -->
+        <div class="px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/85 flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-br from-amber-500/30 to-sky-500/30 border border-amber-400/50 flex items-center justify-center text-base shrink-0">${tone.emoji}</div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs sm:text-sm font-extrabold text-white truncate">${esc(botName)}</span>
+                <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="Online"></span>
+              </div>
+              <p class="text-[10px] text-slate-400 truncate">Assistente de Suporte • POPs, Ramais, dBm e Escalas</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            ${isLeader ? `<button type="button" id="fox-toggle-cfg" class="px-2 py-1 rounded-lg ${state.configOpen ? 'bg-amber-500/30 text-white' : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-200'} border border-amber-400/40 text-[11px] font-bold transition" title="Personalizar ${esc(botName)} (Liderança)">⚙</button>` : ''}
+            <button type="button" id="fox-clear-btn" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">Limpar</button>
+            <button type="button" id="fox-close-btn" aria-label="Fechar ${esc(botName)}" class="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white font-bold text-xs transition">✕</button>
+          </div>
+        </div>
+
+        ${state.configOpen && isLeader ? renderConfigBodyHtml() : `
+          <!-- Mensagens -->
+          <div id="fox-messages" class="flex-1 overflow-y-auto p-3 space-y-3">
+            ${renderMessagesHtml()}
+          </div>
+
+          <!-- Sugestões rápidas -->
+          <div class="px-3 py-2 border-t border-slate-800/80 bg-slate-950/60 flex items-center gap-1.5 overflow-x-auto amz-no-scrollbar shrink-0">
+            ${QUICK_QUESTIONS.map(q => `
+              <button type="button" data-fox-ask="${esc(q)}"
+                class="whitespace-nowrap px-2.5 py-1 rounded-full bg-slate-900 hover:bg-sky-500/20 border border-slate-700/90 hover:border-sky-400/50 text-[11px] font-medium text-slate-200 hover:text-sky-200 transition shrink-0">
+                ${esc(q)}
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- Input -->
+          <form id="fox-chat-form" class="p-2.5 border-t border-slate-800 bg-slate-950/90 flex items-center gap-2 shrink-0">
+            <input id="fox-chat-input" type="text" autocomplete="off"
+              placeholder="Pergunte para a ${esc(botName)}..."
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-400 focus:outline-none text-xs text-white placeholder-slate-500" />
+            <button type="submit" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition shrink-0">Enviar</button>
+          </form>
+        `}
+      </div>
+    ` : '';
+
+    root.innerHTML = `
+      ${panelHtml}
+      <button type="button" id="fox-fab-btn" aria-expanded="${state.open ? 'true' : 'false'}"
+        class="fixed bottom-4 right-3 sm:right-5 z-40 px-3.5 py-2.5 rounded-full bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:brightness-110 border border-sky-400/40 text-white font-extrabold text-xs shadow-2xl flex items-center gap-2 transition"
+        title="Abrir assistente ${esc(botName)}">
+        <span class="text-sm leading-none">${tone.emoji}</span>
+        <span>${state.open ? `Minimizar ${esc(botName)}` : esc(botName)}</span>
+      </button>
+    `;
+
+    const box = root.querySelector('#fox-messages');
+    if (box) box.scrollTop = box.scrollHeight;
+  }
+
+  function sendUserMessage(text) {
+    const clean = String(text || '').trim();
+    if (!clean || state.typing) return;
+    state.messages.push({ from: 'user', text: clean });
+    state.typing = true;
+    render();
+
+    setTimeout(() => {
+      if (disposed) return;
+      const reply = answerQuestion(clean);
+      state.typing = false;
+      state.messages.push({ from: 'bot', ...reply });
+      render();
+      root.querySelector('#fox-chat-input')?.focus();
+    }, 260);
+  }
+
+  function onClick(e) {
+    if (e.target.closest('#fox-fab-btn')) {
+      state.open = !state.open;
+      if (state.open) startLiveListeners();
+      render();
+      if (state.open && !state.configOpen) root.querySelector('#fox-chat-input')?.focus();
+      return;
+    }
+    if (e.target.closest('#fox-close-btn')) {
+      state.open = false;
+      render();
+      return;
+    }
+    if (e.target.closest('#fox-toggle-cfg') && isLeader) {
+      state.configOpen = !state.configOpen;
+      render();
+      return;
+    }
+    if (e.target.closest('#fox-cfg-back') || e.target.closest('[data-fox-open-cfg]')) {
+      if (!isLeader) return;
+      state.configOpen = Boolean(e.target.closest('[data-fox-open-cfg]'));
+      render();
+      return;
+    }
+    if (e.target.closest('#fox-clear-btn')) {
+      state.lastTopic = null;
+      state.messages = [buildWelcomeMessage()];
+      render();
+      return;
+    }
+    if (e.target.closest('#fox-save-identity') && isLeader) {
+      const nameVal = root.querySelector('#fox-cfg-name')?.value.trim();
+      const toneVal = root.querySelector('#fox-cfg-tone')?.value;
+      const welcVal = root.querySelector('#fox-cfg-welcome')?.value.trim() || '';
+      if (nameVal) state.config.botName = nameVal;
+      if (toneVal && TONES[toneVal]) state.config.tone = toneVal;
+      state.config.welcomeOverride = welcVal;
+      state.messages = [buildWelcomeMessage()];
+      saveConfigToFirestore(`Atualizou identidade da assistente (${state.config.botName} / ${state.config.tone})`);
+      return;
+    }
+    const delBtn = e.target.closest('[data-fox-del-kb]');
+    if (delBtn && isLeader) {
+      const targetId = delBtn.dataset.foxDelKb;
+      const removed = state.config.customKb.find(k => k.id === targetId);
+      state.config.customKb = state.config.customKb.filter(k => k.id !== targetId);
+      saveConfigToFirestore(`Removeu resposta personalizada "${removed?.title || targetId}" da ${state.config.botName}`);
+      return;
+    }
+    const askBtn = e.target.closest('[data-fox-ask]');
+    if (askBtn) {
+      sendUserMessage(askBtn.dataset.foxAsk);
+      return;
+    }
+    const navBtn = e.target.closest('[data-fox-nav]');
+    if (navBtn && typeof onNavigate === 'function') {
+      const targetTab = navBtn.dataset.foxNav;
+      if (targetTab) {
+        onNavigate(targetTab);
+        state.open = false;
+        render();
+      }
+      return;
+    }
+    const copyBtn = e.target.closest('[data-fox-copy]');
+    if (copyBtn) {
+      const val = copyBtn.dataset.foxCopy || '';
+      const msg = copyBtn.dataset.foxToast || 'Copiado!';
+      copyText(
+        val,
+        () => showPortalToast(msg, 'success', 2200),
+        () => showPortalToast('Não foi possível copiar.', 'error', 2400)
+      );
+    }
+  }
+
+  function onSubmit(e) {
+    if (e.target && e.target.id === 'fox-chat-form') {
+      e.preventDefault();
+      const inp = root.querySelector('#fox-chat-input');
+      if (!inp) return;
+      const v = inp.value;
+      inp.value = '';
+      sendUserMessage(v);
+      return;
+    }
+    if (e.target && e.target.id === 'fox-kb-form' && isLeader) {
+      e.preventDefault();
+      const title = root.querySelector('#fox-kb-title')?.value.trim() || '';
+      const keywords = root.querySelector('#fox-kb-kws')?.value.trim() || '';
+      const reply = root.querySelector('#fox-kb-reply')?.value.trim() || '';
+      const mask = root.querySelector('#fox-kb-mask')?.value.trim() || '';
+      const tab = root.querySelector('#fox-kb-tab')?.value || '';
+      if (!title || !keywords || !reply) return;
+      state.config.customKb = [
+        { id: `kb_${Date.now()}`, title, keywords, reply, mask, tab },
+        ...state.config.customKb
+      ];
+      saveConfigToFirestore(`Adicionou resposta "${title}" na ${state.config.botName}`);
+    }
+  }
+
+  function onKeyDown(e) {
+    if (e.key === 'Escape' && state.open) {
+      state.open = false;
+      render();
+    }
+  }
+
+  root.addEventListener('click', onClick);
+  root.addEventListener('submit', onSubmit);
+  document.addEventListener('keydown', onKeyDown);
+
+  render();
+
+  activeStopper = () => {
+    disposed = true;
+    while (unsubs.length) {
+      const fn = unsubs.pop();
+      try { if (typeof fn === 'function') fn(); } catch (_) { /* noop */ }
+    }
+    root.removeEventListener('click', onClick);
+    root.removeEventListener('submit', onSubmit);
+    document.removeEventListener('keydown', onKeyDown);
+    root.remove();
+  };
+}

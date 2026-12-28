@@ -833,6 +833,7 @@
     import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
     import { esc } from "./shared/utils.js";
     import { initProfileAvatar, stopProfileAvatar } from "./shared/profile-avatar.js";
+    import { initFoxIndie, stopFoxIndie } from "./fox-indie.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC9yj3seIf9WPbBxfH15IYVcmbid8XIG74",
@@ -1340,6 +1341,7 @@
       const mySessionId = ++authSessionId;
       stopIdleMonitor();
       stopProfileAvatar();
+      stopFoxIndie();
       await runCleanups();
       if (mySessionId !== authSessionId) return;
 
@@ -1449,6 +1451,16 @@
         userEmail: user.email || '',
         userCargo: badgeLabel,
         firestoreProfilePhoto
+      });
+
+      initFoxIndie({
+        db,
+        isLeader,
+        userUid: user.uid,
+        userRole: role,
+        userName: nome,
+        userEmail: user.email || '',
+        onNavigate: (targetTab) => switchTab(targetTab)
       });
 
       navGroupLideranca?.classList.toggle('hidden', !isLeader);
