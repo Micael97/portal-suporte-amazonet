@@ -40,6 +40,7 @@ import {
   extractQueryTokens,
   matchIspGlossary,
   searchManualsContent,
+  isEligibleForWikipedia,
   searchWikipediaPt,
   buildGoogleSearchUrl,
   parseKnowledgeImportText
@@ -94,7 +95,7 @@ const TAB_LABELS = Object.fromEntries(TAB_OPTIONS);
 const TONES = {
   amigavel: {
     label: 'Amigável & Próximo',
-    emoji: '🦊',
+    emoji: '🌙',
     openings: (first) => [
       `Opa, ${first}! Achei isso aqui rapidinho pra você:`,
       `Bora resolver isso juntos, ${first}! Olha só:`,
@@ -111,7 +112,7 @@ const TONES = {
   },
   profissional: {
     label: 'Profissional & Direto',
-    emoji: '🎧',
+    emoji: '🌙',
     openings: (first) => [
       `Olá, ${first}. Segue a orientação encontrada na base oficial:`,
       `Consultei os registros do portal. Confira:`,
@@ -122,7 +123,7 @@ const TONES = {
   },
   energetico: {
     label: 'Energético & Motivacional',
-    emoji: '⚡',
+    emoji: '🌙',
     openings: (first) => [
       `Na mão, ${first}! 🚀 Já puxei tudo pra agilizar:`,
       `Bora pra cima, ${first}! Olha a resposta certinha 👇`
@@ -1016,13 +1017,16 @@ export function initFoxIndie({
       };
     }
 
-    // Camada 3: consulta automática gratuita na Wikipédia PT-BR (R$ 0, sem API key)
-    if (!disposed) {
-      state.typingLabel = `Pesquisando na Wikipédia PT-BR...`;
-      render();
-    }
-    const wikiHit = await searchWikipediaPt(rawText);
+    // Camada 3: consulta automática gratuita na Wikipédia PT-BR apenas para termos conceituais (nunca procedimentos internos)
     const googleUrl = buildGoogleSearchUrl(rawText);
+    let wikiHit = null;
+    if (isEligibleForWikipedia(rawText)) {
+      if (!disposed) {
+        state.typingLabel = `Pesquisando na Wikipédia PT-BR...`;
+        render();
+      }
+      wikiHit = await searchWikipediaPt(rawText);
+    }
 
     if (wikiHit) {
       state.lastTopic = 'wiki';
@@ -1056,7 +1060,7 @@ export function initFoxIndie({
     fallbackActions.push({ label: '📘 Consultar POPs / Manuais', openTab: 'pops' });
 
     return {
-      bodyHtml: `Hmm, ainda não encontrei uma resposta certinha para <em>"${esc(rawText)}"</em> 😅${isLeader ? ' — mas como liderança você já pode cadastrar agora clicando abaixo!' : ' — você pode <strong>enviar essa dúvida pra Liderança</strong> em 1 clique para atualizarmos a base!'}`,
+      bodyHtml: `Ainda não tenho o procedimento oficial cadastrado para <em>"${esc(rawText)}"</em> 😅${isLeader ? ' — mas como liderança você já pode cadastrar agora clicando abaixo!' : ' — você pode <strong>enviar essa dúvida pra Liderança</strong> em 1 clique para atualizarmos a base!'}`,
       detailBullets: [
         'Já domino na hora: <strong>CGNAT, IPv6, PPPoE, DNS, DHCP, Bridge, NAT/Portas, GPON/OLT/CTO, Mesh/Cabo</strong>, <strong>LOS vs Potência alta</strong>, <strong>2.4 vs 5 GHz</strong>, <strong>sinal dBm</strong>, <strong>RSSI/SNR</strong>, <strong>Titularidade</strong>, <strong>7 Manuais</strong>, <strong>ramais NATIVE</strong>, <strong>valores/taxas</strong>, <strong>massivas</strong> e <strong>escalas/intervalos</strong>.'
       ],
@@ -1300,7 +1304,7 @@ export function initFoxIndie({
       }
       return `
         <div class="flex items-start gap-2">
-          <div class="w-7 h-7 rounded-full bg-gradient-to-br from-amber-500/25 to-sky-500/25 border border-amber-400/45 flex items-center justify-center text-sm shrink-0 mt-0.5">${tone.emoji}</div>
+          <div class="w-7 h-7 rounded-full bg-gradient-to-br from-indigo-500/30 to-sky-500/30 border border-sky-400/50 flex items-center justify-center text-sm shrink-0 mt-0.5">${tone.emoji}</div>
           <div class="max-w-[88%] rounded-2xl rounded-tl-sm bg-slate-900/95 border border-slate-800 px-3 py-2.5 space-y-2 text-xs leading-relaxed text-slate-200">
             <div>${m.bodyHtml}</div>
             ${(m.detailBullets && m.detailBullets.length) ? `
@@ -1341,7 +1345,7 @@ export function initFoxIndie({
 
     const typingHtml = state.typing ? `
       <div class="flex items-center gap-2">
-        <div class="w-7 h-7 rounded-full bg-amber-500/20 border border-amber-400/45 flex items-center justify-center text-sm shrink-0">${tone.emoji}</div>
+        <div class="w-7 h-7 rounded-full bg-indigo-500/25 border border-sky-400/50 flex items-center justify-center text-sm shrink-0">${tone.emoji}</div>
         <div class="rounded-2xl bg-slate-900 border border-slate-800 px-3 py-2 text-[11px] text-slate-400">
           ${esc(state.typingLabel || `${state.config.botName} digitando...`)}
         </div>
@@ -1363,7 +1367,7 @@ export function initFoxIndie({
         <!-- Cabeçalho -->
         <div class="px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/85 flex items-center justify-between gap-2 shrink-0">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-8 h-8 rounded-full bg-gradient-to-br from-amber-500/30 to-sky-500/30 border border-amber-400/50 flex items-center justify-center text-base shrink-0">${tone.emoji}</div>
+            <div class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500/35 to-sky-500/30 border border-sky-400/50 flex items-center justify-center text-base shrink-0">${tone.emoji}</div>
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
                 <span class="text-xs sm:text-sm font-extrabold text-white truncate">${esc(botName)}</span>

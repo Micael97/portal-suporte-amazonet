@@ -340,38 +340,97 @@ export async function searchManualsContent(raw) {
 // ============================================================================
 const WIKI_CACHE = new Map();
 
+const INTERNAL_PROCEDURAL_RE = /\b(como\s+(?:posso|faco|fazer|oferecer|solicitar|abrir|lancar|registrar|cancelar|transferir|vender|agendar|reagendar|cobrar|liberar|desbloquear|trocar|mudar|alterar|atender|tratar|proceder)|oferecer|migracao\s+de\s+plano|migrar\s+plano|upgrade|downgrade|fidelidade|multa|cancelamento|desconto|fatura|boleto|segunda\s+via|hubsoft|amazonet|mania|visita\s+tecnica|ordem\s+de\s+servico|agendamento|reagendamento|procedimento|protocolo\s+interno|plano\s+de\s+internet|contrato|instalacao|retirada\s+de\s+equipamento|comodato)\b/;
+
+const DEFINITIONAL_START_RE = /^(?:o\s+que\s+(?:e|é|sao|são|significa)|qual\s+(?:e|é)\s+o\s+significado\s+de|me\s+explica(?:\s+o\s+que\s+(?:e|é))?|explique(?:\s+o\s+que\s+(?:e|é))?|como\s+funciona|para\s+que\s+serve|defina|definicao\s+de|definição\s+de)\b/i;
+
+const OFFTOPIC_DESC_RE = /\b(politic|presidente|senador|deputad|governador|prefeit|futebolist|jogador|cantor|cantora|ator|atriz|filme|novela|album|banda|municipio|comuna|escritor|jornalista|empresari|club\s+de\s+futebol|time\s+de\s+futebol|selecao)\b/;
+
 function cleanWikiQuery(raw) {
   let s = String(raw || '').trim();
   s = s.replace(/^[¿?¡!\s]+|[¿?¡!\s]+$/g, '');
+  s = s.replace(/^(?:luna|fox\s+indie)[,:\s-]+/i, '');
   s = s.replace(/^(o\s+que\s+(?:e|é|sao|são|significa)|qual\s+(?:e|é)\s+o\s+significado\s+de|me\s+explica(?:\s+o\s+que\s+(?:e|é))?|explique(?:\s+o\s+que\s+(?:e|é))?|como\s+funciona|para\s+que\s+serve|defina|definicao\s+de|definição\s+de)\s+/i, '');
   s = s.replace(/^(?:o|a|os|as|um|uma)\s+/i, '');
   s = s.replace(/[?!.]+$/g, '').trim();
   return s;
 }
 
-export async function searchWikipediaPt(raw) {
-  const term = cleanWikiQuery(raw);
-  if (!term || term.length < 2 || term.length > 100) return null;
+export function isEligibleForWikipedia(raw) {
+  const trimmed = String(raw || '').trim();
+  const qNorm = norm(trimmed);
+  if (!qNorm || qNorm.length < 2) return false;
+  // Nunca consultar Wikipédia para procedimentos internos/comerciais da empresa
+  if (INTERNAL_PROCEDURAL_RE.test(qNorm)) return false;
 
-  const cacheKey = norm(term);
-  if (WIKI_CACHE.has(cacheKey)) return WIKI_CACHE.get(cacheKey);
+  const cleaned = cleanWikiQuery(trimmed);
+  const tokens = extractQueryTokens(cleaned);
+  if (!tokens.length || tokens.length > 4) return false;
+
+  const isDefinitional = DEFINITIONAL_START_RE.test(trimmed.replace(/^(?:luna|fox\s+indie)[,:\s-]+/i, ''));
+  // Permite perguntas conceituais ("o que é X", "como funciona X") ou termos curtos (1 a 3 palavras)
+  return isDefinitional || tokens.length <= 3;
+}
+
+function escapeRegex(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function titleMatchesQuery(titleNorm, termNorm, qTokens) {
+  if (!titleNorm || !termNorm) return false;
+  if (titleNorm === termNorm) return true;
+  if (termNorm.length >= 3 && new RegExp(`(^|[^a-z0-9])${escapeRegex(termNorm)}([^a-z0-9]|$)`).test(titleNorm)) {
+    return true;
+  }
+  if (!qTokens.length) return false;
+  const matched = qTokens.filter(tok =>
+    tok.length >= 2 && new RegExp(`(^|[^a-z0-9])${escapeRegex(tok)}([^a-z0-9]|$)`).test(titleNorm)
+  ).length;
+  if (qTokens.length === 1) return matched === 1;
+  return (matched / qTokens.length) >= 0.6;
+}
+
+export async function searchWikipediaPt(raw) {
+  if (!isEligibleForWikipedia(raw)) return null;
+  const term = cleanWikiQuery(raw);
+  if (!term || term.length < 2 || term.length > 80) return null;
+
+  const termNorm = norm(term);
+  if (WIKI_CACHE.has(termNorm)) return WIKI_CACHE.get(termNorm);
 
   try {
-    const searchUrl = `https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(term)}&srlimit=3&utf8=1&format=json&origin=*`;
+    const searchUrl = `https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(term)}&srlimit=5&utf8=1&format=json&origin=*`;
     const searchRes = await fetch(searchUrl, { signal: AbortSignal.timeout ? AbortSignal.timeout(5500) : undefined });
     if (!searchRes.ok) return null;
     const searchData = await searchRes.json();
     const hits = searchData?.query?.search || [];
     if (!hits.length) {
-      WIKI_CACHE.set(cacheKey, null);
+      WIKI_CACHE.set(termNorm, null);
       return null;
     }
 
     const qTokens = extractQueryTokens(term);
-    const chosen = hits.find(h => {
-      const tNorm = norm(h.title);
-      return qTokens.some(tok => tNorm.includes(tok));
-    }) || hits[0];
+    const isShortAcronym = /^[a-z0-9-]{2,7}$/.test(termNorm);
+
+    // 1º tenta correspondência direta no título (nunca cai cegamente no hits[0]!)
+    let chosen = hits.find(h => titleMatchesQuery(norm(h.title), termNorm, qTokens)) || null;
+
+    // 2º para siglas técnicas (ex.: BGP -> "Border Gateway Protocol"), aceita se o snippet/resumo definir a sigla exata
+    if (!chosen && isShortAcronym) {
+      chosen = hits.find(h => {
+        const snipNorm = norm(String(h.snippet || '').replace(/<[^>]+>/g, ' '));
+        return new RegExp(`(^|[^a-z0-9])${escapeRegex(termNorm)}([^a-z0-9]|$)`).test(snipNorm);
+      }) || null;
+      // Fallback caso o mock/API não traga snippet para a sigla, valida na frase inicial do resumo abaixo
+      if (!chosen && hits.length === 1) {
+        chosen = hits[0];
+      }
+    }
+
+    if (!chosen) {
+      WIKI_CACHE.set(termNorm, null);
+      return null;
+    }
 
     const summaryUrl = `https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(chosen.title)}`;
     const sumRes = await fetch(summaryUrl, {
@@ -382,7 +441,25 @@ export async function searchWikipediaPt(raw) {
     const sumData = await sumRes.json();
     const extract = cleanText(sumData?.extract || '');
     if (!extract || extract.length < 30 || sumData?.type === 'disambiguation') {
-      WIKI_CACHE.set(cacheKey, null);
+      WIKI_CACHE.set(termNorm, null);
+      return null;
+    }
+
+    const titleNorm = norm(sumData.title || chosen.title);
+    const descNorm = norm(sumData.description || '');
+    const leadNorm = norm(extract.slice(0, 180));
+
+    // Rejeita biografias, políticos, artistas, filmes e municípios fora de contexto
+    if (OFFTOPIC_DESC_RE.test(descNorm)) {
+      WIKI_CACHE.set(termNorm, null);
+      return null;
+    }
+
+    // Validação final: ou o título bate com o termo, ou a sigla aparece explicitamente na frase inicial do resumo
+    const validTitle = titleMatchesQuery(titleNorm, termNorm, qTokens);
+    const validAcronymLead = isShortAcronym && new RegExp(`(^|[^a-z0-9])${escapeRegex(termNorm)}([^a-z0-9]|$)`).test(leadNorm);
+    if (!validTitle && !validAcronymLead) {
+      WIKI_CACHE.set(termNorm, null);
       return null;
     }
 
@@ -392,10 +469,10 @@ export async function searchWikipediaPt(raw) {
       extract: extract.length > 460 ? `${extract.slice(0, 455).trim()}…` : extract,
       url: sumData?.content_urls?.desktop?.page || `https://pt.wikipedia.org/wiki/${encodeURIComponent(chosen.title)}`
     };
-    WIKI_CACHE.set(cacheKey, result);
+    WIKI_CACHE.set(termNorm, result);
     return result;
   } catch (err) {
-    console.warn('[FOX INDIE] Falha ao consultar Wikipédia PT-BR:', err);
+    console.warn('[Luna] Falha ao consultar Wikipédia PT-BR:', err);
     return null;
   }
 }
