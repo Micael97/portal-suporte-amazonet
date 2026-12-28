@@ -1421,18 +1421,15 @@ export function renderMobileDayStripHtml({
 }
 
 /**
- * Renderiza os dois cards lado a lado abaixo da grade (Quem trabalha no dia + Detalhes do Colaborador).
+ * Renderiza os dois cards lado a lado abaixo da grade:
+ * Esquerda: Quem trabalha no dia | Direita: Quem folga no dia (F / FE / FER).
  */
 export function renderEscalaDetailSplitHtml({
   sectorCfg,
   activeGrid = {},
-  allDays = [],
-  monthCfg,
   selectedDayObj,
   isTodaySelected = false,
   specialDay = null,
-  selectedPerson = null,
-  violatedStaff = {},
   blockedOp = false
 }) {
   if (!sectorCfg || !selectedDayObj || blockedOp) return '';
@@ -1442,14 +1439,38 @@ export function renderEscalaDetailSplitHtml({
   const hasExplicitE = gridUsesExplicitE(activeGrid);
   const useImplicitE = !hasExplicitE && gridHasAnyData(activeGrid);
   const dowName = DOW_LONG_BR[selectedDayObj.dowIdx] || selectedDayObj.dow;
+  const dayPhrase = `${isTodaySelected ? 'hoje' : dowName}, dia ${selectedDayObj.d}/${selectedDayObj.m}`;
+
+  const folgasF = [];
+  const feriadosFE = [];
+  const feriasFER = [];
+
+  const renderStaffButtons = (list, toneCls = 'text-slate-200 hover:text-sky-300') =>
+    list.map(item => `
+      <button type="button" data-staffid="${esc(item.person.id)}"
+        class="esc-staff-cell text-left ${toneCls} transition"
+        title="${esc(item.person.name)} • ${esc(formatCompactHours(item.person.turno))}">
+        ${esc(item.label)}
+      </button>`).join('<span class="text-slate-500">, </span>');
+
+  const rowHtml = (lbl, contentHtml, tone = 'text-slate-200') => `
+    <div class="grid grid-cols-[118px_1fr] gap-2 py-2 border-t border-slate-800/80 first:border-t-0 text-xs">
+      <span class="text-slate-400 font-semibold tabular-nums">${esc(lbl)}</span>
+      <div class="${tone}">${contentHtml}</div>
+    </div>`;
 
   let leftBodyHtml = '';
   let leftBadge = '';
   if (specialDay) {
     leftBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/45 text-[10px] font-bold text-amber-200">${specialDay.rows.length} na especial</span>`;
-    const offSpec = sectorCfg.staff
-      .filter(p => !specialDay.byStaffId?.[p.id])
-      .map(p => `${formatFirstLastName(p.name)} (${(activeGrid[p.id] || {})[dayKey] || 'F'})`);
+    sectorCfg.staff.forEach(p => {
+      if (specialDay.byStaffId?.[p.id]) return;
+      const c = (activeGrid[p.id] || {})[dayKey] || 'F';
+      const item = { person: p, label: formatFirstLastName(p.name) };
+      if (c === 'FER') feriasFER.push(item);
+      else if (c === 'FE') feriadosFE.push(item);
+      else folgasF.push(item);
+    });
     leftBodyHtml = `
       <div class="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/60">
         <table class="w-full border-collapse text-[11px]">
@@ -1476,108 +1497,72 @@ export function renderEscalaDetailSplitHtml({
           </tbody>
         </table>
       </div>
-      ${offSpec.length ? `
-        <div class="grid grid-cols-[112px_1fr] gap-2 pt-2 mt-2 border-t border-slate-800/80 text-xs">
-          <span class="text-slate-400 font-medium">Folga / Férias</span>
-          <span class="text-rose-200/90">${esc(offSpec.join(', '))}</span>
-        </div>` : ''}
     `;
   } else {
     const groups = {};
-    const folgas = [];
-    const ferias = [];
     let workingCount = 0;
 
     sectorCfg.staff.forEach(p => {
       const code = (activeGrid[p.id] || {})[dayKey] || '';
       if (code === 'FER') {
-        ferias.push(formatFirstLastName(p.name));
-      } else if (code === 'F' || code === 'FE') {
-        folgas.push(formatFirstLastName(p.name) + (code === 'FE' ? ' (FE)' : ''));
+        feriasFER.push({ person: p, label: formatFirstLastName(p.name) });
+      } else if (code === 'FE') {
+        feriadosFE.push({ person: p, label: formatFirstLastName(p.name) });
+      } else if (code === 'F') {
+        folgasF.push({ person: p, label: formatFirstLastName(p.name) });
       } else if (isWorkingCode(code, useImplicitE)) {
         workingCount++;
         const hKey = formatCompactHours(getEffectiveTurnoForDay(p, dayNum));
         if (!groups[hKey]) groups[hKey] = [];
-        groups[hKey].push(formatFirstLastName(p.name) + (code === 'HE' ? ' (HE)' : ''));
+        groups[hKey].push({
+          person: p,
+          label: formatFirstLastName(p.name) + (code === 'HE' ? ' (HE)' : '')
+        });
       }
     });
 
     leftBadge = `<span class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300">${workingCount}/${sectorCfg.staff.length} escalados</span>`;
-    const rowHtml = (lbl, txt, tone = 'text-slate-200') => `
-      <div class="grid grid-cols-[118px_1fr] gap-2 py-2 border-t border-slate-800/80 first:border-t-0 text-xs">
-        <span class="text-slate-400 font-semibold tabular-nums">${esc(lbl)}</span>
-        <span class="${tone}">${esc(txt)}</span>
-      </div>`;
-
-    const groupRows = Object.keys(groups).sort().map(h => rowHtml(h, groups[h].join(', '))).join('');
+    const groupRows = Object.keys(groups).sort()
+      .map(h => rowHtml(h, renderStaffButtons(groups[h])))
+      .join('');
     leftBodyHtml = `
       <div>
         ${groupRows || '<p class="text-xs text-slate-500 py-2">Nenhum colaborador escalado neste dia.</p>'}
-        ${folgas.length ? rowHtml(`De folga (${folgas.length})`, folgas.join(', '), 'text-rose-300') : ''}
-        ${ferias.length ? rowHtml(`De férias (${ferias.length})`, ferias.join(', '), 'text-purple-300') : ''}
       </div>
     `;
   }
 
-  const person = selectedPerson || sectorCfg.staff[0];
-  let rightCardHtml = '';
-  if (person) {
-    const pSched = activeGrid[person.id] || {};
-    const folgaDays = [];
-    const heDays = [];
-    const ferDays = [];
-    allDays.forEach(d => {
-      const c = pSched[d.key] || '';
-      if (c === 'F' || c === 'FE') folgaDays.push(`${d.d}${c === 'FE' ? '(FE)' : ''}`);
-      else if (c === 'HE') heDays.push(d.d);
-      else if (c === 'FER') ferDays.push(d.d);
-    });
-    const spMe = specialDay?.byStaffId?.[person.id] || null;
-    const pViols = violatedStaff[person.id] || [];
+  const totalOff = folgasF.length + feriadosFE.length + feriasFER.length;
+  const offRows = [
+    folgasF.length ? rowHtml(`Folga (${folgasF.length})`, renderStaffButtons(folgasF, 'text-rose-300 hover:text-rose-200'), 'text-rose-300') : '',
+    feriadosFE.length ? rowHtml(`Feriado (${feriadosFE.length})`, renderStaffButtons(feriadosFE, 'text-blue-300 hover:text-blue-200'), 'text-blue-300') : '',
+    feriasFER.length ? rowHtml(`Férias (${feriasFER.length})`, renderStaffButtons(feriasFER, 'text-purple-300 hover:text-purple-200'), 'text-purple-300') : ''
+  ].filter(Boolean).join('');
 
-    const infoRow = (lbl, val, tone = 'text-slate-200') => `
-      <div class="grid grid-cols-[112px_1fr] gap-2 py-2 border-t border-slate-800/80 first:border-t-0 text-xs">
-        <span class="text-slate-400 font-semibold">${esc(lbl)}</span>
-        <span class="${tone}">${val}</span>
-      </div>`;
-
-    rightCardHtml = `
-      <div class="rounded-xl border ${pViols.length ? 'border-rose-500/60' : 'border-slate-800'} bg-slate-900 p-4 space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <button type="button" data-staffid="${esc(person.id)}"
-            class="esc-staff-cell text-left text-sm font-extrabold ${pViols.length ? 'esc-name-violated' : 'text-white hover:text-sky-300'} truncate transition"
-            title="Abrir ficha completa de ${esc(person.name)}">
-            ${esc(person.name)}
-          </button>
-          <span class="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300 tabular-nums shrink-0">
-            ${esc(formatCompactHours(person.turno))}
-          </span>
-        </div>
-        <div>
-          ${infoRow('Horário padrão', esc(SHIFT_HOURS[person.turno] || person.turno))}
-          ${Array.isArray(person.fixedOffDays) && person.fixedOffDays.length
-            ? infoRow('Folga fixa', '<span class="text-sky-300 font-semibold">Sábado e Domingo</span>')
-            : ''}
-          ${spMe
-            ? infoRow(`★ Dia ${selectedDayObj.d}/${selectedDayObj.m}`, `<strong class="text-amber-200">${esc(spMe.entradaFmt)} às ${esc(spMe.saidaFmt)}</strong> <span class="text-slate-400">(Int: ${esc(spMe.intervaloFmt)})</span>`)
-            : ''}
-          ${infoRow(`Folgas (${folgaDays.length})`, folgaDays.length ? esc(folgaDays.join(', ')) : '<span class="text-slate-500">Nenhuma</span>', 'text-rose-200')}
-          ${heDays.length ? infoRow(`Hora extra (${heDays.length})`, esc(`Dias ${heDays.join(', ')}`), 'text-amber-300 font-semibold') : ''}
-          ${ferDays.length ? infoRow(`Férias (${ferDays.length}d)`, esc(`Dia ${ferDays[0]} a ${ferDays[ferDays.length - 1]}`), 'text-purple-300 font-semibold') : ''}
-          ${pViols.length ? infoRow('⚠ Regra', esc(pViols.map(v => `${v.count} domingos (${v.dates.join(', ')})`).join(' | ')), 'text-rose-300 font-bold') : ''}
-        </div>
+  const rightCardHtml = `
+    <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-extrabold text-white">
+          Quem folga ${esc(dayPhrase)}
+        </h3>
+        <span class="px-2 py-0.5 rounded-full ${totalOff ? 'bg-rose-500/15 border border-rose-500/35 text-rose-300' : 'bg-emerald-500/15 border border-emerald-500/35 text-emerald-300'} text-[10px] font-bold">
+          ${totalOff}/${sectorCfg.staff.length} ${totalOff === 1 ? 'ausente' : 'ausentes'}
+        </span>
       </div>
-    `;
-  }
+      <div>
+        ${offRows || '<p class="text-xs text-emerald-400/80 py-2">Nenhum colaborador de folga ou férias neste dia.</p>'}
+      </div>
+    </div>
+  `;
 
   return `
-    <div class="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-3">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
       <div class="rounded-xl border ${specialDay ? 'border-amber-500/45' : 'border-slate-800'} bg-slate-900 p-4 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-sm font-extrabold ${specialDay ? 'text-amber-200' : 'text-white'}">
             ${specialDay
               ? `★ ${esc(specialDay.title)}`
-              : `Quem trabalha ${isTodaySelected ? 'hoje' : dowName}, dia ${esc(selectedDayObj.d)}/${esc(selectedDayObj.m)}`}
+              : `Quem trabalha ${esc(dayPhrase)}`}
           </h3>
           ${leftBadge}
         </div>

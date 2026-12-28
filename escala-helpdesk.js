@@ -2845,21 +2845,12 @@ export function initEscalaHelpdesk({
     }
 
     if (detailSplitEl) {
-      const allMonthDays = buildMonthDays(monthCfg);
-      const selectedPerson = sectorCfg.staff.find(p => p.id === state.selectedStaffId)
-        || (loggedStaff && loggedStaff.sectorKey === state.sector ? loggedStaff.person : null)
-        || sectorCfg.staff[0]
-        || null;
       detailSplitEl.innerHTML = renderEscalaDetailSplitHtml({
         sectorCfg,
         activeGrid,
-        allDays: allMonthDays,
-        monthCfg,
         selectedDayObj: dObj,
         isTodaySelected,
         specialDay: selectedSpecial,
-        selectedPerson,
-        violatedStaff,
         blockedOp
       });
     }
