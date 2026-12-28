@@ -88,6 +88,120 @@
       background-color: rgba(245, 158, 11, 0.10);
     }
 
+    /* Novo visual Dark das Escalas (Hero Seu Dia, Férias contínuas, Mira cruzada, Legenda dimmer, Mobile strip) */
+    .esc-hero-dia {
+      background: linear-gradient(135deg, #0b1428 0%, #0f2042 56%, #0b1220 100%);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      box-shadow: 0 8px 24px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+    .esc-arc-base {
+      stroke: rgba(148, 163, 184, 0.28);
+    }
+    .esc-arc-fill {
+      stroke: #38bdf8;
+      animation: escArcDraw 1.15s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+    }
+    .esc-arc-fill-esp {
+      stroke: #f59e0b;
+    }
+    @keyframes escArcDraw {
+      from { stroke-dashoffset: 100; }
+    }
+    .esc-arc-dot {
+      animation: escArcDotIn 0.35s 0.8s both;
+    }
+    @keyframes escArcDotIn {
+      from { opacity: 0; }
+    }
+    .esc-arc-pulse {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: escArcPulse 2.3s ease-out infinite;
+    }
+    @keyframes escArcPulse {
+      from { transform: scale(0.72); opacity: 0.78; }
+      to { transform: scale(2.15); opacity: 0; }
+    }
+
+    .esc-col-mira {
+      background-color: rgba(56, 189, 248, 0.09) !important;
+    }
+    .esc-k {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 24px;
+      margin: 1px;
+      border-radius: 5px;
+      transition: opacity 0.18s ease, transform 0.13s ease, filter 0.15s ease;
+      user-select: none;
+    }
+    td:hover > .esc-k:not(.esc-k-fer) {
+      transform: scale(1.08);
+    }
+    .esc-k-fer {
+      background: rgba(139, 92, 246, 0.34);
+      color: #ede9fe;
+      font-weight: 800;
+      border-radius: 0;
+      margin: 1px -1px;
+      white-space: nowrap;
+      overflow: visible;
+    }
+    .esc-k-fer-start {
+      border-radius: 5px 0 0 5px;
+      margin-left: 1px;
+      justify-content: flex-start;
+      padding-left: 6px;
+      position: relative;
+      z-index: 2;
+    }
+    .esc-k-fer-end {
+      border-radius: 0 5px 5px 0;
+      margin-right: 1px;
+    }
+    .esc-k-fer-start.esc-k-fer-end {
+      border-radius: 5px;
+      justify-content: center;
+      padding-left: 0;
+    }
+    td.esc-fer-join-left {
+      border-left-color: transparent !important;
+    }
+    td.esc-fer-join-right {
+      border-right-color: transparent !important;
+    }
+    #esc-table.esc-dim-mode .esc-k:not(.esc-k-match) {
+      opacity: 0.15;
+    }
+    .esc-mob-day-strip {
+      display: flex;
+      gap: 5px;
+      overflow-x: auto;
+      padding: 4px 2px 6px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .esc-mob-day-strip::-webkit-scrollbar {
+      display: none;
+    }
+    .esc-mob-day-btn {
+      flex: 0 0 44px;
+      border-radius: 8px;
+      padding: 5px 2px;
+      text-align: center;
+      line-height: 1.2;
+      transition: background-color 0.15s, border-color 0.15s;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .esc-arc-fill, .esc-arc-dot, .esc-arc-pulse {
+        animation: none !important;
+      }
+      td:hover > .esc-k:not(.esc-k-fer) {
+        transform: none;
+      }
+    }
+
     .mural-frame {
       background: linear-gradient(180deg, rgba(14, 165, 233, 0.08) 0%, #0b1220 45%, #070d19 100%);
       border: 1px solid var(--amz-border);

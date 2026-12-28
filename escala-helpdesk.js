@@ -59,7 +59,13 @@ import {
   buildGeneralOffViews,
   buildGeneralOffCSV,
   buildMonthSpecialIndex,
-  renderSpecialScheduleTopCard
+  renderSpecialScheduleTopCard,
+  findLoggedInStaff,
+  renderSeuDiaHeroHtml,
+  drawSeuDiaHeroMarkers,
+  renderMobileDayStripHtml,
+  renderEscalaDetailSplitHtml,
+  renderGeneralDetailSplitHtml
 } from './shared/escala-slim-ui.js';
 
 const HEARTBEAT_MS = 25000;
@@ -147,11 +153,14 @@ export function initEscalaHelpdesk({
   let unsubGeneral = [];
   let unsubSpecialDocs = [];
   let unsubMonths = null;
+  let unsubMyHeroGrid = null;
   let heartbeatTimer = null;
   let clockCheckTimer = null;
+  let clockTickCount = 0;
   let observerTimer = null;
   let lastOpBlockedState = false;
   let neighborFetchToken = 0;
+  const loggedStaff = findLoggedInStaff(myName, userEmail);
 
   let savedDrawerPref = null;
   let savedSoftEPref = true;
@@ -174,6 +183,10 @@ export function initEscalaHelpdesk({
     codeFilter: null,
     shiftFilter: null,
     selectedDayKey: String(Math.min(new Date().getDate(), 31)).padStart(2, '0'),
+    selectedStaffId: (loggedStaff && loggedStaff.sectorKey === initialSector)
+      ? loggedStaff.person.id
+      : (SECTORS[initialSector]?.staff?.[0]?.id || ''),
+    myHeroGrid: {},
     drawerOpen: defaultDrawerOpen,
     softE: savedSoftEPref,
     specialDocs: initialSpecialDocs
@@ -210,6 +223,7 @@ export function initEscalaHelpdesk({
 
   container.innerHTML = `
     <div class="space-y-2.5 w-full max-w-full overflow-x-hidden">
+      <section id="esc-seu-dia-hero" class="w-full"></section>
       <div id="esc-future-month-bar" class="hidden rounded-xl border border-indigo-500/45 bg-indigo-950/40 px-4 py-2 text-xs text-indigo-100 flex flex-wrap items-center justify-between gap-2"></div>
       <div id="esc-prod-banner" class="hidden rounded-xl border border-amber-400/50 bg-amber-950/50 px-4 py-2.5 text-xs text-amber-100"></div>
       <div id="esc-agent-notice" class="hidden rounded-xl border border-sky-500/45 bg-sky-950/50 px-4 py-2.5 text-xs text-sky-100 flex flex-wrap items-center justify-between gap-3"></div>
@@ -384,11 +398,14 @@ export function initEscalaHelpdesk({
           <section id="esc-today-drawer" class="w-full"></section>
 
           <div class="w-full min-w-0 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
+            <div id="esc-mobile-day-strip" class="md:hidden border-b border-slate-800/80"></div>
             <div class="hidden md:block w-full overflow-x-auto">
               <table id="esc-table" class="w-full min-w-[1040px] xl:min-w-0 table-fixed border-collapse"></table>
             </div>
             <div id="esc-mobile-cards" class="md:hidden p-2.5 space-y-2.5"></div>
           </div>
+
+          <section id="esc-detail-split" class="w-full"></section>
         </div>
 
         <div id="esc-content-overlay" class="hidden absolute inset-0 z-10 flex items-center justify-center p-4">
@@ -458,6 +475,9 @@ export function initEscalaHelpdesk({
     ` : ''}
   `;
 
+  const heroEl = container.querySelector('#esc-seu-dia-hero');
+  const mobileDayStripEl = container.querySelector('#esc-mobile-day-strip');
+  const detailSplitEl = container.querySelector('#esc-detail-split');
   const tableEl = container.querySelector('#esc-table');
   const mobileEl = container.querySelector('#esc-mobile-cards');
   const todayDrawerEl = container.querySelector('#esc-today-drawer');
@@ -1567,6 +1587,86 @@ export function initEscalaHelpdesk({
     });
   }
 
+  function subscribeMyHeroGrid() {
+    if (typeof unsubMyHeroGrid === 'function') {
+      unsubMyHeroGrid();
+      unsubMyHeroGrid = null;
+    }
+    if (!loggedStaff) return;
+    const curYM = getCurrentYM();
+    const curCfg = buildMonthCfg(curYM, true);
+    const key = `${curYM}_${loggedStaff.sectorKey}`;
+    state.myHeroGrid = applyFixedStaffDefaults(cloneObj(DEFAULT_SCHEDULES[key] || {}), loggedStaff.sectorKey, curCfg);
+    if (!db) return;
+    try {
+      unsubMyHeroGrid = onSnapshot(getDocRef(key), (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          const raw = data.grid ? cloneObj(data.grid) : cloneObj(DEFAULT_SCHEDULES[key] || {});
+          state.myHeroGrid = applyFixedStaffDefaults(raw, loggedStaff.sectorKey, curCfg);
+        } else {
+          state.myHeroGrid = applyFixedStaffDefaults(cloneObj(DEFAULT_SCHEDULES[key] || {}), loggedStaff.sectorKey, curCfg);
+        }
+        renderSeuDiaHero();
+      }, () => {});
+    } catch (_) {}
+  }
+
+  function renderSeuDiaHero() {
+    if (!heroEl || !container.isConnected) return;
+    const monthCfg = getMonthCfg();
+    const todayYM = getCurrentYM();
+    const todayKeyInMonth = monthCfg.key === todayYM
+      ? String(Math.min(new Date().getDate(), monthCfg.daysCount)).padStart(2, '0')
+      : null;
+    const allDays = buildMonthDays(monthCfg);
+    const blockedOp = !isGeneralOffMode() && isOperatorBlocked() && (!loggedStaff || loggedStaff.sectorKey === state.sector);
+
+    let myGridForHero = state.myHeroGrid;
+    if (loggedStaff && monthCfg.key === todayYM) {
+      if (!isGeneralOffMode() && state.sector === loggedStaff.sectorKey) {
+        myGridForHero = getDisplayedGrid();
+      } else if (isGeneralOffMode() && state.generalGrids[loggedStaff.sectorKey]) {
+        myGridForHero = state.generalGrids[loggedStaff.sectorKey];
+      }
+    }
+
+    let specialToday = null;
+    if (loggedStaff && todayKeyInMonth) {
+      const mySectorCfg = SECTORS[loggedStaff.sectorKey];
+      if (mySectorCfg) {
+        const spIdx = buildMonthSpecialIndex({
+          specialDocs: state.specialDocs,
+          sectorKey: loggedStaff.sectorKey,
+          monthCfg,
+          isLeader,
+          staffList: mySectorCfg.staff
+        });
+        specialToday = spIdx[todayKeyInMonth] || null;
+      }
+    }
+
+    heroEl.innerHTML = renderSeuDiaHeroHtml({
+      loggedStaff,
+      myGrid: myGridForHero,
+      monthCfg,
+      allDays,
+      todayKeyInMonth,
+      specialToday,
+      blockedOp
+    });
+    drawSeuDiaHeroMarkers(heroEl);
+  }
+
+  function scrollMobileDayStrip() {
+    if (!mobileDayStripEl) return;
+    const strip = mobileDayStripEl.querySelector('.esc-mob-day-strip');
+    const activeBtn = strip && strip.querySelector('[aria-pressed="true"]');
+    if (strip && activeBtn) {
+      strip.scrollLeft = activeBtn.offsetLeft - strip.offsetLeft - strip.clientWidth / 2 + activeBtn.offsetWidth / 2;
+    }
+  }
+
   function subscribeCurrentSchedule() {
     if (typeof unsubSnapshot === 'function') { unsubSnapshot(); unsubSnapshot = null; }
     stopGeneralSubscriptions();
@@ -2208,6 +2308,7 @@ export function initEscalaHelpdesk({
 
   function render() {
     if (!container.isConnected || !tableEl?.isConnected) return;
+    renderSeuDiaHero();
     renderFutureMonthBar();
     renderOperatorProductionState();
     renderAgentNotice();
@@ -2326,8 +2427,34 @@ export function initEscalaHelpdesk({
         monthCfg,
         isLeader
       });
+      tableEl.classList.remove('esc-dim-mode');
       tableEl.innerHTML = tableHtml;
       mobileEl.innerHTML = mobileHtml || '<p class="text-center text-xs text-slate-500 py-6">Nenhum colaborador encontrado para este filtro.</p>';
+      if (mobileDayStripEl) {
+        const spGen = buildMonthSpecialIndex({
+          specialDocs: state.specialDocs,
+          sectorKey: 'helpdesk',
+          monthCfg,
+          isLeader,
+          staffList: SECTORS.helpdesk.staff
+        });
+        mobileDayStripEl.innerHTML = renderMobileDayStripHtml({
+          visibleDays,
+          selectedDayKey: dObj.key,
+          todayKeyInMonth,
+          specialByDay: spGen
+        });
+        scrollMobileDayStrip();
+      }
+      if (detailSplitEl) {
+        detailSplitEl.innerHTML = renderGeneralDetailSplitHtml({
+          generalGrids: state.generalGrids,
+          selectedDayObj: dObj,
+          isTodaySelected,
+          sectorFilter: state.generalSectorFilter,
+          offMode: state.generalOffMode
+        });
+      }
 
       container.querySelector('#esc-selected-day-lbl').textContent = `${dObj.d}/${dObj.m} (${dObj.dow})`;
       container.querySelector('#esc-day-stats').textContent = `${genSummary.totalOff} Folgas/Aus. • ${genSummary.totalWorking} Escalados`;
@@ -2531,12 +2658,7 @@ export function initEscalaHelpdesk({
         norm(person.turno).includes(norm(state.search)) ||
         norm(compactHours).includes(norm(state.search));
       const matchShift = !state.shiftFilter || person.turno.includes(state.shiftFilter);
-      const matchCode = blockedOp || !state.codeFilter || visibleDays.some(d => {
-        const spRow = (!editableNow && specialByDay[d.key]) ? specialByDay[d.key].byStaffId[person.id] : null;
-        const effCode = pSched[d.key] || (spRow ? 'E' : '');
-        return effCode === state.codeFilter;
-      });
-      const isVisible = matchSearch && matchShift && matchCode;
+      const isVisible = matchSearch && matchShift;
       const dimmed = isVisible ? '' : 'dimmed-row';
 
       const hasViolation = personViolations.length > 0;
@@ -2562,15 +2684,34 @@ export function initEscalaHelpdesk({
         const spDay = specialByDay[d.key];
         const spRow = (!blockedOp && !editableNow && spDay) ? spDay.byStaffId[person.id] : null;
         const effectiveCode = rawCode || (spRow ? 'E' : '');
-        const isSpecialGold = Boolean(!blockedOp && !editableNow && spDay && (effectiveCode === 'E' || effectiveCode === 'HE'));
+        const isSpecialGold = Boolean(!blockedOp && !editableNow && spDay && effectiveCode === 'E');
         const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
         const isToday = todayKeyInMonth === d.key;
         const violationMsg = violatedCells[`${person.id}_${d.key}`];
-        const cls = violationMsg
-          ? 'bg-rose-600/35 text-rose-100 font-extrabold'
-          : (isSpecialGold
-            ? 'bg-amber-500/30 text-amber-200 font-extrabold'
-            : getCellBadgeClasses(effectiveCode, state.softE && !editableNow));
+
+        let badgeCls = '';
+        let disp = '';
+        let joinLeft = '';
+        let joinRight = '';
+        if (blockedOp) {
+          badgeCls = 'bg-slate-950/40 text-slate-600';
+          disp = '·';
+        } else if (effectiveCode === 'FER' && !violationMsg) {
+          const prevFer = idx > 0 && (pSched[visibleDays[idx - 1].key] || '') === 'FER';
+          const nextFer = idx < visibleDays.length - 1 && (pSched[visibleDays[idx + 1].key] || '') === 'FER';
+          badgeCls = `esc-k-fer${prevFer ? '' : ' esc-k-fer-start'}${nextFer ? '' : ' esc-k-fer-end'}`;
+          if (prevFer) joinLeft = 'esc-fer-join-left';
+          if (nextFer) joinRight = 'esc-fer-join-right';
+          disp = prevFer ? '' : 'Férias';
+        } else {
+          badgeCls = violationMsg
+            ? 'bg-rose-600/40 text-rose-100 font-extrabold'
+            : (isSpecialGold
+              ? 'bg-amber-500/30 text-amber-200 font-extrabold ring-1 ring-inset ring-amber-400/50'
+              : getCellBadgeClasses(effectiveCode, state.softE && !editableNow));
+          disp = effectiveCode;
+        }
+
         const isFocused = editableNow && state.focusedCell && state.focusedCell.staffId === person.id && state.focusedCell.dayKey === d.key;
         const isLiveFocus = liveCell && liveCell.staffId === person.id && liveCell.dayKey === d.key;
         const sel = isFocused
@@ -2580,10 +2721,8 @@ export function initEscalaHelpdesk({
             : (isLiveFocus
               ? 'ring-2 ring-inset ring-sky-400 animate-pulse'
               : ((!blockedOp && state.selectedDayKey === d.key) ? 'ring-1 ring-inset ring-amber-400' : '')));
-        const hi = (!blockedOp && state.codeFilter && effectiveCode === state.codeFilter) ? 'ring-1 ring-blue-400' : '';
-        const disp = blockedOp
-          ? '·'
-          : (isCompactMonth && effectiveCode === 'FER' ? 'FR' : effectiveCode);
+        const isCodeMatch = !blockedOp && state.codeFilter && effectiveCode === state.codeFilter;
+        const matchCls = isCodeMatch ? 'esc-k-match ring-1 ring-sky-400/80' : '';
         const spTip = spRow
           ? `★ ESCALA ESPECIAL (${d.d}/${d.m}) — ${person.name} (${effectiveCode}): Ent ${spRow.entradaFmt} • Int ${spRow.intervaloFmt} • Sai ${spRow.saidaFmt}`
           : (isSpecialGold
@@ -2593,7 +2732,7 @@ export function initEscalaHelpdesk({
           ? 'Em produção / manutenção'
           : (violationMsg || spTip || `${person.name} • ${d.d}/${d.m}: ${CODE_LABELS[rawCode] || rawCode || 'Vazio'}`);
         const colTint = spDay ? 'esc-special-col' : (isToday ? 'esc-today-col' : '');
-        html += `<td data-daykey="${d.key}" data-staffid="${person.id}" title="${esc(titleTxt)}" class="esc-cell border border-slate-800 text-center py-1 ${wkSep} ${colTint} ${cls} ${sel} ${hi} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer hover:brightness-125 select-none">${esc(disp)}</td>`;
+        html += `<td data-daykey="${d.key}" data-col="${d.key}" data-staffid="${person.id}" title="${esc(titleTxt)}" class="esc-cell border border-slate-800 text-center p-0 ${wkSep} ${colTint} ${joinLeft} ${joinRight} ${sel} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer select-none"><div class="esc-k ${badgeCls} ${matchCls}">${esc(disp)}</div></td>`;
       });
       html += '</tr>';
 
@@ -2615,7 +2754,7 @@ export function initEscalaHelpdesk({
                 const spDay = specialByDay[d.key];
                 const spRow = (!blockedOp && !editableNow && spDay) ? spDay.byStaffId[person.id] : null;
                 const effectiveCode = rawCode || (spRow ? 'E' : '');
-                const isSpecialGold = Boolean(!blockedOp && !editableNow && spDay && (effectiveCode === 'E' || effectiveCode === 'HE'));
+                const isSpecialGold = Boolean(!blockedOp && !editableNow && spDay && effectiveCode === 'E');
                 const violationMsg = violatedCells[`${person.id}_${d.key}`];
                 const cls = violationMsg
                   ? 'bg-rose-600/35 text-rose-100 font-extrabold'
@@ -2665,7 +2804,7 @@ export function initEscalaHelpdesk({
       const tone = spDay ? 'text-amber-300' : getCoverageToneClass(covCount, dStats.total);
       const colTint = spDay ? 'esc-special-col' : (isToday ? 'esc-today-col' : '');
       return `
-        <td class="py-1 px-0.5 text-center border border-slate-800 ${wkSep} ${colTint}">
+        <td data-col="${d.key}" class="py-1 px-0.5 text-center border border-slate-800 ${wkSep} ${colTint}">
           <button type="button" data-cov-daykey="${d.key}"
             class="esc-cov-day-btn w-full h-5 rounded text-[10px] tabular-nums font-extrabold transition ${
               isSel
@@ -2689,10 +2828,41 @@ export function initEscalaHelpdesk({
       </tfoot>
     `;
 
+    tableEl.classList.toggle('esc-dim-mode', Boolean(!blockedOp && state.codeFilter));
     tableEl.innerHTML = html;
     mobileEl.innerHTML = mobileCards.length
       ? mobileCards.join('')
       : '<p class="text-center text-xs text-slate-500 py-6">Nenhum colaborador encontrado para este filtro.</p>';
+
+    if (mobileDayStripEl) {
+      mobileDayStripEl.innerHTML = blockedOp ? '' : renderMobileDayStripHtml({
+        visibleDays,
+        selectedDayKey: dObj.key,
+        todayKeyInMonth,
+        specialByDay
+      });
+      scrollMobileDayStrip();
+    }
+
+    if (detailSplitEl) {
+      const allMonthDays = buildMonthDays(monthCfg);
+      const selectedPerson = sectorCfg.staff.find(p => p.id === state.selectedStaffId)
+        || (loggedStaff && loggedStaff.sectorKey === state.sector ? loggedStaff.person : null)
+        || sectorCfg.staff[0]
+        || null;
+      detailSplitEl.innerHTML = renderEscalaDetailSplitHtml({
+        sectorCfg,
+        activeGrid,
+        allDays: allMonthDays,
+        monthCfg,
+        selectedDayObj: dObj,
+        isTodaySelected,
+        specialDay: selectedSpecial,
+        selectedPerson,
+        violatedStaff,
+        blockedOp
+      });
+    }
 
     ['E', 'F', 'HE', 'FE', 'FER'].forEach(c => {
       const el = container.querySelector(`#esc-cnt-${c}`);
@@ -3045,6 +3215,10 @@ export function initEscalaHelpdesk({
     }
     const staffCell = target.closest('.esc-staff-cell');
     if (staffCell) {
+      if (staffCell.dataset.staffid) {
+        state.selectedStaffId = staffCell.dataset.staffid;
+        render();
+      }
       openStaffModal(staffCell.dataset.staffid);
       return;
     }
@@ -3052,6 +3226,7 @@ export function initEscalaHelpdesk({
     if (cell) {
       const { staffid, daykey } = cell.dataset;
       state.focusedCell = { staffId: staffid, dayKey: daykey };
+      if (staffid) state.selectedStaffId = staffid;
       if (canIEditNow()) {
         applyCellChange(staffid, daykey);
       } else {
@@ -3114,11 +3289,41 @@ export function initEscalaHelpdesk({
     }
   });
 
+  let hoveredColKey = null;
+  function clearColMira() {
+    if (!hoveredColKey) return;
+    tableEl.querySelectorAll('td.esc-col-mira').forEach(el => el.classList.remove('esc-col-mira'));
+    hoveredColKey = null;
+  }
+
   tableEl.addEventListener('mouseover', (e) => {
     const cell = e.target.closest('.esc-cell');
     if (cell) state.hoveredCell = { staffId: cell.dataset.staffid, dayKey: cell.dataset.daykey };
+    const colTd = e.target.closest('td[data-col]');
+    const nextCol = colTd ? colTd.dataset.col : null;
+    if (nextCol !== hoveredColKey) {
+      clearColMira();
+      if (nextCol) {
+        hoveredColKey = nextCol;
+        tableEl.querySelectorAll(`td[data-col="${nextCol}"]`).forEach(el => el.classList.add('esc-col-mira'));
+      }
+    }
   });
-  tableEl.addEventListener('mouseleave', () => { state.hoveredCell = null; });
+  tableEl.addEventListener('mouseleave', () => {
+    state.hoveredCell = null;
+    clearColMira();
+  });
+
+  mobileDayStripEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-mob-daykey]');
+    if (!btn) return;
+    state.selectedDayKey = btn.dataset.mobDaykey;
+    render();
+  });
+
+  detailSplitEl?.addEventListener('click', (e) => {
+    handleCellClick(e.target);
+  });
 
   const onKeyDown = (e) => {
     // Só processa atalhos quando a aba Escala Mensal está realmente visível na tela
@@ -3520,10 +3725,13 @@ export function initEscalaHelpdesk({
   });
 
   clockCheckTimer = setInterval(() => {
+    clockTickCount++;
     if (isLeader && state.editSession?.active) {
       renderCollabBar();
     } else if (!isLeader && lastOpBlockedState !== isOperatorBlocked()) {
       render();
+    } else if (clockTickCount % 4 === 0) {
+      renderSeuDiaHero();
     }
   }, 15000);
 
@@ -3539,6 +3747,7 @@ export function initEscalaHelpdesk({
     stopGeneralSubscriptions();
     stopSpecialSubscriptions();
     if (typeof unsubMonths === 'function') { unsubMonths(); unsubMonths = null; }
+    if (typeof unsubMyHeroGrid === 'function') { unsubMyHeroGrid(); unsubMyHeroGrid = null; }
     stopTimers();
     if (clockCheckTimer) { clearInterval(clockCheckTimer); clockCheckTimer = null; }
     window.removeEventListener('keydown', onKeyDown);
@@ -3551,5 +3760,6 @@ export function initEscalaHelpdesk({
 
   subscribeMonthsConfig();
   subscribeSpecialSchedules();
+  subscribeMyHeroGrid();
   subscribeCurrentSchedule();
 }

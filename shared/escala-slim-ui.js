@@ -616,7 +616,7 @@ export function buildGeneralOffViews({
         const spDay = specialBySector[secKey]?.[d.key] || null;
         const spRow = spDay ? (spDay.byStaffId?.[person.id] || null) : null;
         const code = rawCode || (spRow ? 'E' : '');
-        const isSpecialGold = Boolean(spDay && (code === 'E' || code === 'HE'));
+        const isSpecialGold = Boolean(spDay && code === 'E');
         const wkSep = idx > 0 && d.weekNum !== visibleDays[idx - 1].weekNum ? 'esc-wk-sep' : '';
         const isToday = todayKeyInMonth === d.key;
         const isSel = selectedDayKey === d.key;
@@ -624,15 +624,24 @@ export function buildGeneralOffViews({
           ? Boolean(code)
           : matchesGeneralOffFilter(code, offMode);
 
-        let cls = 'bg-slate-950/35 text-slate-700';
+        let badgeCls = 'text-slate-700';
         let disp = '';
-        if (showThisCode) {
-          cls = isSpecialGold
-            ? 'bg-amber-500/30 text-amber-200 font-extrabold'
+        let joinLeft = '';
+        let joinRight = '';
+        if (showThisCode && code === 'FER') {
+          const prevFer = idx > 0 && (pSched[visibleDays[idx - 1].key] || '') === 'FER';
+          const nextFer = idx < visibleDays.length - 1 && (pSched[visibleDays[idx + 1].key] || '') === 'FER';
+          badgeCls = `esc-k-fer${prevFer ? '' : ' esc-k-fer-start'}${nextFer ? '' : ' esc-k-fer-end'}`;
+          if (prevFer) joinLeft = 'esc-fer-join-left';
+          if (nextFer) joinRight = 'esc-fer-join-right';
+          disp = prevFer ? '' : 'Férias';
+        } else if (showThisCode) {
+          badgeCls = isSpecialGold
+            ? 'bg-amber-500/30 text-amber-200 font-extrabold ring-1 ring-inset ring-amber-400/50'
             : getSlimCellBadgeClasses(code, softE);
-          disp = isCompactMonth && code === 'FER' ? 'FR' : code;
+          disp = code;
         } else if (code === 'E') {
-          cls = 'bg-slate-950/25 text-slate-700/60';
+          badgeCls = 'bg-slate-950/25 text-slate-700/60';
           disp = '·';
         }
         const selRing = isSel ? 'ring-1 ring-inset ring-amber-400' : '';
@@ -642,7 +651,7 @@ export function buildGeneralOffViews({
           : (isSpecialGold
             ? `★ Dia de Escala Especial (${d.d}/${d.m}) — ${person.name} (${secMeta.label}): ${CODE_LABELS[code] || code}`
             : `${person.name} (${secMeta.label}) • ${d.d}/${d.m}: ${CODE_LABELS[code] || code || 'Vazio'}`);
-        html += `<td data-daykey="${d.key}" class="esc-gen-day-cell border border-slate-800 text-center py-1 ${wkSep} ${colTint} ${cls} ${selRing} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer select-none" title="${esc(titleTxt)}">${esc(disp)}</td>`;
+        html += `<td data-daykey="${d.key}" data-col="${d.key}" class="esc-gen-day-cell border border-slate-800 text-center p-0 ${wkSep} ${colTint} ${joinLeft} ${joinRight} ${selRing} ${isCompactMonth ? 'text-[9px]' : 'text-[11px]'} cursor-pointer select-none" title="${esc(titleTxt)}"><div class="esc-k ${badgeCls}">${esc(disp)}</div></td>`;
       });
       html += '</tr>';
 
@@ -1156,3 +1165,487 @@ export function renderSpecialScheduleTopCard({
     </div>
   `;
 }
+
+// =============================================================================
+// NOVO VISUAL DARK DAS ESCALAS (Hero Seu Dia + Faixa Mobile + Detalhes Lado a Lado)
+// =============================================================================
+
+const DOW_LONG_BR = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+const DOW_SHORT_BR = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+function formatHumanTime(hhmm) {
+  return String(hhmm || '').replace(/\b0?(\d{1,2}):(\d{2})/g, (_, h, m) => `${Number(h)}h${m === '00' ? '' : m}`);
+}
+
+function getEffectiveTurnoForDay(person, dayNum) {
+  const raw = String(person?.turno || '').trim();
+  if (raw === 'N→Inter') return dayNum <= 14 ? 'N' : 'Inter';
+  return raw;
+}
+
+function parseShiftRangeMinutes(turnoKey) {
+  const raw = SHIFT_HOURS[turnoKey] || '';
+  const m = raw.match(/(\d{1,2}:\d{2})\s*(?:às|as|[-–])\s*(\d{1,2}:\d{2})/i);
+  if (!m) return null;
+  const startMin = timeToMinutes(m[1]);
+  const endMin = timeToMinutes(m[2]);
+  if (startMin >= 9999 || endMin >= 9999) return null;
+  return { startStr: m[1], endStr: m[2], startMin, endMin };
+}
+
+function formatDurationBr(totalMins) {
+  const safe = Math.max(0, Math.round(totalMins));
+  const h = Math.floor(safe / 60);
+  const r = safe % 60;
+  if (h && r) return `${h}h${String(r).padStart(2, '0')}`;
+  if (h) return `${h}h`;
+  if (r) return `${r} min`;
+  return 'menos de 1 min';
+}
+
+/**
+ * Localiza o colaborador logado nos setores oficiais usando nome ou prefixo do e-mail.
+ */
+export function findLoggedInStaff(userName = '', userEmail = '') {
+  const candidates = [];
+  const cleanName = String(userName || '').trim();
+  if (cleanName) candidates.push(cleanName);
+  const emailLocal = String(userEmail || '').split('@')[0].replace(/[._-]+/g, ' ').trim();
+  if (emailLocal && norm(emailLocal) !== norm(cleanName)) candidates.push(emailLocal);
+
+  const sectorOrder = ['helpdesk', 'teleoperadores', 'lideranca', 'sucesso_cliente'];
+  for (const cand of candidates) {
+    for (const sectorKey of sectorOrder) {
+      const cfg = SECTORS[sectorKey];
+      if (!cfg) continue;
+      const matched = matchSpecialRowToStaff(cand, cfg.staff);
+      if (matched) return { sectorKey, person: matched };
+    }
+  }
+  return null;
+}
+
+/**
+ * Renderiza o Hero "Seu Dia" em tema dark com arco SVG animado do andamento do turno.
+ */
+export function renderSeuDiaHeroHtml({
+  loggedStaff,
+  myGrid = {},
+  monthCfg,
+  allDays = [],
+  todayKeyInMonth = null,
+  specialToday = null,
+  blockedOp = false
+}) {
+  if (!monthCfg) return '';
+
+  if (blockedOp) {
+    return `
+      <div class="esc-hero-dia rounded-xl px-4 py-3.5 text-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Seu dia • ${esc(monthCfg.baseLabel)}</p>
+          <h3 class="text-base sm:text-lg font-extrabold text-white mt-0.5">Escala em atualização pela liderança</h3>
+          <p class="text-xs text-slate-300 mt-0.5">Assim que a escala oficial for liberada, o acompanhamento do seu turno aparecerá aqui.</p>
+        </div>
+      </div>
+    `;
+  }
+
+  if (!loggedStaff || !todayKeyInMonth) {
+    return `
+      <div class="esc-hero-dia rounded-xl px-4 py-3 text-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-sky-300/90">Painel de Escalas • ${esc(monthCfg.baseLabel)}</p>
+          <h3 class="text-sm sm:text-base font-extrabold text-white mt-0.5">
+            ${todayKeyInMonth ? 'Acompanhe a escala da equipe em tempo real' : `Visualizando ${esc(monthCfg.baseLabel)}`}
+          </h3>
+          <p class="text-xs text-slate-300/90 mt-0.5">
+            ${todayKeyInMonth
+              ? 'Passe o mouse na grade para destacar linha e coluna ou clique em qualquer dia/nome para ver detalhes.'
+              : 'Selecione o mês atual para acompanhar ao vivo o andamento do seu turno de hoje.'}
+          </p>
+        </div>
+      </div>
+    `;
+  }
+
+  const { sectorKey, person } = loggedStaff;
+  const secCfg = SECTORS[sectorKey];
+  const pSched = myGrid?.[person.id] || {};
+  const hasExplicitE = gridUsesExplicitE(myGrid);
+  const useImplicitE = !hasExplicitE && gridHasAnyData(myGrid);
+  const todayNum = Number(todayKeyInMonth) || 1;
+  const rawCode = pSched[todayKeyInMonth] || '';
+  const spMe = specialToday?.byStaffId?.[person.id] || null;
+  const workingToday = isWorkingCode(rawCode, useImplicitE) || Boolean(spMe);
+
+  // Próxima folga/ausência no mês
+  let nextOffDay = null;
+  for (const dObj of allDays) {
+    const dNum = Number(dObj.key);
+    if (dNum <= todayNum) continue;
+    const c = pSched[dObj.key] || '';
+    if (isOffCode(c)) {
+      nextOffDay = dObj;
+      break;
+    }
+  }
+
+  const nextOffTxt = nextOffDay
+    ? `Sua próxima folga é ${Number(nextOffDay.key) === todayNum + 1 ? 'amanhã, ' : ''}${DOW_LONG_BR[nextOffDay.dowIdx]}, dia ${nextOffDay.d}.`
+    : `Sem mais folgas registradas em ${MONTH_SHORT[monthCfg.month]}.`;
+
+  const turnoHoje = getEffectiveTurnoForDay(person, todayNum);
+  const parsedBase = parseShiftRangeMinutes(turnoHoje);
+  const startStr = spMe && spMe.entradaFmt !== '—' ? spMe.entradaFmt : (parsedBase?.startStr || '08:00');
+  const endStr = spMe && spMe.saidaFmt !== '—' ? spMe.saidaFmt : (parsedBase?.endStr || '18:00');
+  const startMin = timeToMinutes(startStr);
+  const endMin = timeToMinutes(endStr);
+
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const validRange = startMin < 9999 && endMin < 9999 && endMin > startMin;
+  const frac = validRange ? Math.max(0, Math.min(1, (nowMin - startMin) / (endMin - startMin))) : 0;
+
+  let statusLine = '';
+  if (workingToday && validRange) {
+    if (nowMin < startMin) statusLine = `Seu turno começa em ${formatDurationBr(startMin - nowMin)}.`;
+    else if (nowMin >= endMin) statusLine = 'Seu turno de hoje já terminou.';
+    else statusLine = `Faltam ${formatDurationBr(endMin - nowMin)} para você sair.`;
+  }
+
+  const titleTxt = workingToday
+    ? `Hoje você trabalha, das ${formatHumanTime(startStr)} às ${formatHumanTime(endStr)}`
+    : `Hoje você está de ${rawCode === 'FER' ? 'férias' : (rawCode === 'FE' ? 'feriado' : 'folga')}`;
+
+  const arcPath = 'M14 86 C150 30 350 12 506 38';
+  const arcSvg = workingToday && validRange
+    ? `
+      <div class="w-full max-w-[390px] lg:justify-self-end">
+        <svg viewBox="0 0 520 116" class="w-full h-auto block overflow-visible" role="img" aria-label="Andamento do turno das ${esc(formatHumanTime(startStr))} às ${esc(formatHumanTime(endStr))}">
+          <path class="esc-arc-base" d="${arcPath}" fill="none" stroke-width="8" stroke-linecap="round"></path>
+          <path id="esc-hero-arc" class="esc-arc-fill${spMe ? ' esc-arc-fill-esp' : ''}"
+            data-f="${frac.toFixed(4)}"
+            data-hini="${esc(formatHumanTime(startStr))}"
+            data-hfim="${esc(formatHumanTime(endStr))}"
+            data-is-esp="${spMe ? '1' : '0'}"
+            d="${arcPath}" pathLength="100" fill="none" stroke-width="8" stroke-linecap="round"
+            style="stroke-dasharray:${(frac * 100).toFixed(2)} 200;${frac > 0 ? '' : 'opacity:0'}"></path>
+          <g id="esc-hero-marcas" fill="#e2e8f0" style="font-size:13px;font-weight:700"></g>
+        </svg>
+      </div>`
+    : '';
+
+  return `
+    <div class="esc-hero-dia rounded-xl px-4 py-3.5 text-slate-100 grid grid-cols-1 ${arcSvg ? 'lg:grid-cols-[minmax(280px,1fr)_minmax(280px,390px)]' : ''} gap-3 lg:gap-6 items-center">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-sky-300/90">
+          <span>Seu dia • ${esc(formatFirstLastName(person.name))} (${esc(secCfg?.label || '')})</span>
+          ${spMe ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200">★ Escala Especial</span>' : ''}
+          ${rawCode === 'HE' ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200">HE</span>' : ''}
+        </div>
+        <h3 class="text-base sm:text-xl font-extrabold text-white tracking-tight mt-0.5 leading-snug">${esc(titleTxt)}</h3>
+        <p class="text-xs sm:text-[13px] text-slate-300 mt-1 leading-relaxed">
+          ${statusLine ? `<span class="text-sky-200 font-semibold">${esc(statusLine)}</span> ` : ''}${esc(nextOffTxt)}
+        </p>
+      </div>
+      ${arcSvg}
+    </div>
+  `;
+}
+
+/**
+ * Desenha os marcadores de entrada, saída e ponto pulsante ao vivo sobre o arco SVG do Hero.
+ */
+export function drawSeuDiaHeroMarkers(rootEl) {
+  if (!rootEl) return;
+  const arc = rootEl.querySelector('#esc-hero-arc');
+  const g = rootEl.querySelector('#esc-hero-marcas');
+  if (!arc || !g || typeof arc.getTotalLength !== 'function') return;
+
+  const L = arc.getTotalLength();
+  if (!L) return;
+  const f = Math.max(0, Math.min(1, Number(arc.dataset.f) || 0));
+  const at = x => arc.getPointAtLength(L * Math.max(0, Math.min(1, x)));
+  const isEsp = arc.dataset.isEsp === '1';
+  const accent = isEsp ? '#f59e0b' : '#38bdf8';
+
+  const mark = (x, label, anchor) => {
+    const q = at(x);
+    return `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="3.5" fill="#94a3b8"></circle><text x="${q.x.toFixed(1)}" y="${(q.y + 25).toFixed(1)}" text-anchor="${anchor}">${esc(label)}</text>`;
+  };
+  const q = at(f);
+  g.innerHTML =
+    mark(0.005, arc.dataset.hini || '', 'start') +
+    mark(0.995, arc.dataset.hfim || '', 'end') +
+    `<g class="esc-arc-dot">
+      <circle class="esc-arc-pulse" cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="11" fill="${accent}"></circle>
+      <circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="8" fill="#ffffff"></circle>
+      <circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="4" fill="${accent}"></circle>
+    </g>`;
+}
+
+/**
+ * Faixa horizontal rolável de dias para celular (com destaque de Hoje, Dom/Fer e Escala Especial).
+ */
+export function renderMobileDayStripHtml({
+  visibleDays = [],
+  selectedDayKey = '01',
+  todayKeyInMonth = null,
+  specialByDay = {}
+}) {
+  if (!visibleDays.length) return '';
+  return `
+    <div class="esc-mob-day-strip px-2 pt-2">
+      ${visibleDays.map(d => {
+        const isToday = todayKeyInMonth === d.key;
+        const isSel = selectedDayKey === d.key;
+        const spDay = specialByDay[d.key];
+        const cls = isToday
+          ? 'bg-sky-500 text-slate-950 border-sky-400 font-extrabold'
+          : (spDay
+            ? 'bg-amber-500/20 text-amber-200 border-amber-500/55 font-bold'
+            : (d.red
+              ? 'bg-rose-950/50 text-rose-300 border-rose-800/70'
+              : 'bg-slate-950/80 text-slate-300 border-slate-800'));
+        const ring = isSel ? 'ring-2 ring-amber-400' : '';
+        return `
+          <button type="button" data-mob-daykey="${d.key}" aria-pressed="${isSel ? 'true' : 'false'}"
+            class="esc-mob-day-btn border ${cls} ${ring}">
+            <span class="block text-[9px] uppercase opacity-80">${spDay ? '★' : DOW_SHORT_BR[d.dowIdx]}</span>
+            <span class="block text-xs font-extrabold tabular-nums">${esc(d.d)}</span>
+          </button>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+/**
+ * Renderiza os dois cards lado a lado abaixo da grade (Quem trabalha no dia + Detalhes do Colaborador).
+ */
+export function renderEscalaDetailSplitHtml({
+  sectorCfg,
+  activeGrid = {},
+  allDays = [],
+  monthCfg,
+  selectedDayObj,
+  isTodaySelected = false,
+  specialDay = null,
+  selectedPerson = null,
+  violatedStaff = {},
+  blockedOp = false
+}) {
+  if (!sectorCfg || !selectedDayObj || blockedOp) return '';
+
+  const dayKey = selectedDayObj.key;
+  const dayNum = Number(dayKey) || 1;
+  const hasExplicitE = gridUsesExplicitE(activeGrid);
+  const useImplicitE = !hasExplicitE && gridHasAnyData(activeGrid);
+  const dowName = DOW_LONG_BR[selectedDayObj.dowIdx] || selectedDayObj.dow;
+
+  let leftBodyHtml = '';
+  let leftBadge = '';
+  if (specialDay) {
+    leftBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/45 text-[10px] font-bold text-amber-200">${specialDay.rows.length} na especial</span>`;
+    const offSpec = sectorCfg.staff
+      .filter(p => !specialDay.byStaffId?.[p.id])
+      .map(p => `${formatFirstLastName(p.name)} (${(activeGrid[p.id] || {})[dayKey] || 'F'})`);
+    leftBodyHtml = `
+      <div class="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/60">
+        <table class="w-full border-collapse text-[11px]">
+          <thead>
+            <tr class="bg-slate-900/90 text-[10px] uppercase text-slate-400 border-b border-slate-800">
+              <th class="py-1.5 px-2.5 text-left">Colaborador</th>
+              <th class="py-1.5 px-2 text-center text-emerald-300">Ent.</th>
+              <th class="py-1.5 px-2 text-center text-sky-300">Intervalo</th>
+              <th class="py-1.5 px-2 text-center text-amber-300">Saída</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/70">
+            ${specialDay.rows.map(r => `
+              <tr class="hover:bg-slate-800/40">
+                <td class="py-1.5 px-2.5 font-semibold text-slate-100">
+                  ${r.staffId
+                    ? `<button type="button" data-staffid="${esc(r.staffId)}" class="esc-staff-cell text-left hover:text-sky-300 transition">${esc(r.displayName)}</button>`
+                    : esc(r.displayName)}
+                </td>
+                <td class="py-1.5 px-2 text-center font-mono font-bold text-emerald-300 tabular-nums">${esc(r.entradaFmt)}</td>
+                <td class="py-1.5 px-2 text-center font-mono text-sky-200 tabular-nums">${esc(r.intervaloFmt)}</td>
+                <td class="py-1.5 px-2 text-center font-mono font-bold text-amber-300 tabular-nums">${esc(r.saidaFmt)}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      ${offSpec.length ? `
+        <div class="grid grid-cols-[112px_1fr] gap-2 pt-2 mt-2 border-t border-slate-800/80 text-xs">
+          <span class="text-slate-400 font-medium">Folga / Férias</span>
+          <span class="text-rose-200/90">${esc(offSpec.join(', '))}</span>
+        </div>` : ''}
+    `;
+  } else {
+    const groups = {};
+    const folgas = [];
+    const ferias = [];
+    let workingCount = 0;
+
+    sectorCfg.staff.forEach(p => {
+      const code = (activeGrid[p.id] || {})[dayKey] || '';
+      if (code === 'FER') {
+        ferias.push(formatFirstLastName(p.name));
+      } else if (code === 'F' || code === 'FE') {
+        folgas.push(formatFirstLastName(p.name) + (code === 'FE' ? ' (FE)' : ''));
+      } else if (isWorkingCode(code, useImplicitE)) {
+        workingCount++;
+        const hKey = formatCompactHours(getEffectiveTurnoForDay(p, dayNum));
+        if (!groups[hKey]) groups[hKey] = [];
+        groups[hKey].push(formatFirstLastName(p.name) + (code === 'HE' ? ' (HE)' : ''));
+      }
+    });
+
+    leftBadge = `<span class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300">${workingCount}/${sectorCfg.staff.length} escalados</span>`;
+    const rowHtml = (lbl, txt, tone = 'text-slate-200') => `
+      <div class="grid grid-cols-[118px_1fr] gap-2 py-2 border-t border-slate-800/80 first:border-t-0 text-xs">
+        <span class="text-slate-400 font-semibold tabular-nums">${esc(lbl)}</span>
+        <span class="${tone}">${esc(txt)}</span>
+      </div>`;
+
+    const groupRows = Object.keys(groups).sort().map(h => rowHtml(h, groups[h].join(', '))).join('');
+    leftBodyHtml = `
+      <div>
+        ${groupRows || '<p class="text-xs text-slate-500 py-2">Nenhum colaborador escalado neste dia.</p>'}
+        ${folgas.length ? rowHtml(`De folga (${folgas.length})`, folgas.join(', '), 'text-rose-300') : ''}
+        ${ferias.length ? rowHtml(`De férias (${ferias.length})`, ferias.join(', '), 'text-purple-300') : ''}
+      </div>
+    `;
+  }
+
+  const person = selectedPerson || sectorCfg.staff[0];
+  let rightCardHtml = '';
+  if (person) {
+    const pSched = activeGrid[person.id] || {};
+    const folgaDays = [];
+    const heDays = [];
+    const ferDays = [];
+    allDays.forEach(d => {
+      const c = pSched[d.key] || '';
+      if (c === 'F' || c === 'FE') folgaDays.push(`${d.d}${c === 'FE' ? '(FE)' : ''}`);
+      else if (c === 'HE') heDays.push(d.d);
+      else if (c === 'FER') ferDays.push(d.d);
+    });
+    const spMe = specialDay?.byStaffId?.[person.id] || null;
+    const pViols = violatedStaff[person.id] || [];
+
+    const infoRow = (lbl, val, tone = 'text-slate-200') => `
+      <div class="grid grid-cols-[112px_1fr] gap-2 py-2 border-t border-slate-800/80 first:border-t-0 text-xs">
+        <span class="text-slate-400 font-semibold">${esc(lbl)}</span>
+        <span class="${tone}">${val}</span>
+      </div>`;
+
+    rightCardHtml = `
+      <div class="rounded-xl border ${pViols.length ? 'border-rose-500/60' : 'border-slate-800'} bg-slate-900 p-4 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" data-staffid="${esc(person.id)}"
+            class="esc-staff-cell text-left text-sm font-extrabold ${pViols.length ? 'esc-name-violated' : 'text-white hover:text-sky-300'} truncate transition"
+            title="Abrir ficha completa de ${esc(person.name)}">
+            ${esc(person.name)}
+          </button>
+          <span class="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300 tabular-nums shrink-0">
+            ${esc(formatCompactHours(person.turno))}
+          </span>
+        </div>
+        <div>
+          ${infoRow('Horário padrão', esc(SHIFT_HOURS[person.turno] || person.turno))}
+          ${Array.isArray(person.fixedOffDays) && person.fixedOffDays.length
+            ? infoRow('Folga fixa', '<span class="text-sky-300 font-semibold">Sábado e Domingo</span>')
+            : ''}
+          ${spMe
+            ? infoRow(`★ Dia ${selectedDayObj.d}/${selectedDayObj.m}`, `<strong class="text-amber-200">${esc(spMe.entradaFmt)} às ${esc(spMe.saidaFmt)}</strong> <span class="text-slate-400">(Int: ${esc(spMe.intervaloFmt)})</span>`)
+            : ''}
+          ${infoRow(`Folgas (${folgaDays.length})`, folgaDays.length ? esc(folgaDays.join(', ')) : '<span class="text-slate-500">Nenhuma</span>', 'text-rose-200')}
+          ${heDays.length ? infoRow(`Hora extra (${heDays.length})`, esc(`Dias ${heDays.join(', ')}`), 'text-amber-300 font-semibold') : ''}
+          ${ferDays.length ? infoRow(`Férias (${ferDays.length}d)`, esc(`Dia ${ferDays[0]} a ${ferDays[ferDays.length - 1]}`), 'text-purple-300 font-semibold') : ''}
+          ${pViols.length ? infoRow('⚠ Regra', esc(pViols.map(v => `${v.count} domingos (${v.dates.join(', ')})`).join(' | ')), 'text-rose-300 font-bold') : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-3">
+      <div class="rounded-xl border ${specialDay ? 'border-amber-500/45' : 'border-slate-800'} bg-slate-900 p-4 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold ${specialDay ? 'text-amber-200' : 'text-white'}">
+            ${specialDay
+              ? `★ ${esc(specialDay.title)}`
+              : `Quem trabalha ${isTodaySelected ? 'hoje' : dowName}, dia ${esc(selectedDayObj.d)}/${esc(selectedDayObj.m)}`}
+          </h3>
+          ${leftBadge}
+        </div>
+        ${leftBodyHtml}
+      </div>
+      ${rightCardHtml}
+    </div>
+  `;
+}
+
+/**
+ * Renderiza o card de resumo consolidado abaixo da Escala Geral (Liderança).
+ */
+export function renderGeneralDetailSplitHtml({
+  generalGrids = {},
+  selectedDayObj,
+  isTodaySelected = false,
+  sectorFilter = 'all',
+  offMode = 'full'
+}) {
+  if (!selectedDayObj) return '';
+  const dowName = DOW_LONG_BR[selectedDayObj.dowIdx] || selectedDayObj.dow;
+  const sum = computeGeneralDaySummary(generalGrids, selectedDayObj.key, sectorFilter, offMode);
+  const secs = sectorFilter === 'all' ? GENERAL_OFF_SECTORS : [sectorFilter];
+
+  return `
+    <div class="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-3">
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold text-white">
+            Resumo Geral — ${isTodaySelected ? 'hoje' : dowName}, dia ${esc(selectedDayObj.d)}/${esc(selectedDayObj.m)}
+          </h3>
+          <span class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300">
+            ${sum.totalWorking} escalados • ${sum.totalOff} ausentes
+          </span>
+        </div>
+        <div>
+          ${secs.map(secKey => {
+            const cfg = SECTORS[secKey];
+            const info = sum.bySector[secKey] || { offList: [], working: 0, total: 0 };
+            const txt = info.offList.length
+              ? info.offList.map(o => `${formatFirstLastName(o.name)} (${o.code})`).join(', ')
+              : 'Sem folgas ou ausências neste dia';
+            return `
+              <div class="grid grid-cols-[135px_1fr] gap-2 py-2 border-t border-slate-800/80 first:border-t-0 text-xs">
+                <span class="text-slate-300 font-semibold">${esc(cfg.label)} <span class="text-emerald-400">(${info.working}/${info.total})</span></span>
+                <span class="${info.offList.length ? 'text-rose-300' : 'text-emerald-400/80'}">${esc(txt)}</span>
+              </div>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 flex flex-col justify-between gap-2 text-xs">
+        <div class="space-y-1.5">
+          <h3 class="text-sm font-extrabold text-white">Visão Consolidada da Liderança</h3>
+          <p class="text-slate-400 leading-relaxed">
+            Clique em qualquer dia da grade para atualizar o resumo ao lado, ou clique no nome de um colaborador para ver sua ficha mensal completa.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800/80">
+          ${GENERAL_OFF_SECTORS.map(secKey => `
+            <button type="button" data-jump-sector="${esc(secKey)}"
+              class="esc-jump-sector-btn px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-sky-300 transition">
+              Abrir ${esc(SECTORS[secKey].label)} →
+            </button>`).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
