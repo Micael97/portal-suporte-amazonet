@@ -15,7 +15,7 @@ const STOPWORDS = new Set([
   'me', 'te', 'meu', 'minha', 'seu', 'sua', 'isso', 'isto', 'aquele', 'aquela',
   'explica', 'explique', 'significa', 'significado', 'funciona', 'serve', 'diferenca',
   'entre', 'fala', 'diga', 'diz', 'quero', 'saber', 'duvida', 'ajuda', 'favor',
-  'porfavor', 'fox', 'indie', 'cliente', 'suporte'
+  'porfavor', 'fox', 'indie', 'luna', 'cliente', 'suporte'
 ]);
 
 export function extractQueryTokens(raw) {

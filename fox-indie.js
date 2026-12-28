@@ -366,7 +366,7 @@ export function initFoxIndie({
     sentQuestions: new Set(),
     sendingQuestionKey: '',
     config: {
-      botName: 'FOX INDIE',
+      botName: 'Luna',
       tone: 'amigavel',
       welcomeOverride: '',
       customKb: [...DEFAULT_CUSTOM_KB]
@@ -405,7 +405,7 @@ export function initFoxIndie({
 
   function buildWelcomeMessage() {
     const saud = getTimeGreeting();
-    const bot = esc(state.config.botName || 'FOX INDIE');
+    const bot = esc(state.config.botName || 'Luna');
     if (state.config.welcomeOverride && state.config.welcomeOverride.trim()) {
       return {
         from: 'bot',
@@ -581,7 +581,7 @@ export function initFoxIndie({
         createdAtMs: Date.now()
       });
       state.sentQuestions.add(key);
-      showPortalToast('Dúvida enviada para a Liderança! Assim que atualizarem, a FOX INDIE já responde.', 'success', 3400);
+      showPortalToast(`Dúvida enviada para a Liderança! Assim que atualizarem, a ${state.config.botName || 'Luna'} já responde.`, 'success', 3400);
     } catch (err) {
       console.error('Erro ao enviar dúvida para liderança:', err);
       const isPerm = String(err?.code || '').includes('permission');
@@ -1209,7 +1209,7 @@ export function initFoxIndie({
             class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
           <input id="fox-kb-kws" type="text" required maxlength="200" value="${esc(prefill?.keywords || '')}" placeholder="Palavras-chave separadas por vírgula (ex.: senha, trocar senha, wifi)"
             class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
-          <textarea id="fox-kb-reply" rows="3" required maxlength="1200" placeholder="Resposta que a FOX INDIE vai enviar ao colaborador..."
+          <textarea id="fox-kb-reply" rows="3" required maxlength="1200" placeholder="Resposta que a ${esc(cfg.botName || 'Luna')} vai enviar ao colaborador..."
             class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"></textarea>
           <input id="fox-kb-mask" type="text" maxlength="600" placeholder="Máscara Hubsoft opcional (cria botão Copiar automático)"
             class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none" />
@@ -1354,7 +1354,7 @@ export function initFoxIndie({
   function render() {
     if (disposed || !root) return;
     const tone = getActiveTone();
-    const botName = state.config.botName || 'FOX INDIE';
+    const botName = state.config.botName || 'Luna';
     const pendingCount = isLeader ? getPendingQuestionsCount() : 0;
 
     const panelHtml = state.open ? `
