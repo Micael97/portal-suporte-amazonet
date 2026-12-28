@@ -25,6 +25,7 @@ import {
   SECTORS,
   SHIFT_HOURS,
   MONTH_SHORT,
+  MONTH_FULL,
   DEFAULT_SCHEDULES,
   getCurrentYM,
   buildMonthCfg,
@@ -35,6 +36,7 @@ import {
 } from './shared/escala-data.js';
 import {
   findLoggedInStaff,
+  matchSpecialRowToStaff,
   buildMonthSpecialIndex,
   isOffCode,
   isWorkingCode,
@@ -42,6 +44,7 @@ import {
 } from './shared/escala-slim-ui.js';
 import { resolveBirthdayForUser } from './shared/profile-avatar.js';
 import {
+  fetchGvizTable,
   fetchAgentsBase,
   matchesSector,
   matchLoggedOperator
@@ -52,11 +55,20 @@ import {
   computeIpcHelpdesk,
   computeIpcTele
 } from './shared/ipc-engine.js';
+import {
+  parseIntervalSegments,
+  parseTimeToMin,
+  formatMinToHHMM
+} from './shared/jornada-gantt.js';
+import { DEFAULT_JORNADA } from './jornada-trabalho.js';
 import { SECTOR_QUEUES, NATIVE_CONTACTS } from './native.js';
 import { MANUALS } from './pops.js';
 import { TABLES as EQUIP_TABLES } from './valor-equipamentos.js';
 
 const RANK_CACHE_TTL_MS = 10 * 60 * 1000;
+const ANIV_SHEET_URL = "https://docs.google.com/spreadsheets/d/1J6mpxn3e6SjoxKGfFOArk3uEyIp4TSLkMLRgckURQjA/gviz/tq?tqx=out:json&sheet=Anivers%C3%A1rios";
+const ANIV_MONTH_CACHE_KEY = 'amz_aniv_all_list_v1';
+const ANIV_MONTH_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const QUICK_SUGGESTIONS = ['ramal', 'LOS', 'roteador', 'escala', 'ZTE', '307'];
 const DOW_LONG_BR = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 
@@ -401,30 +413,286 @@ function buildSmartIndex() {
   return smartIndexCache;
 }
 
-function drawHeroArc(rootEl) {
-  if (!rootEl) return;
+function parseBirthDayMonth(cell) {
+  if (!cell) return null;
+  const gvizMatch = String(cell.v || '').match(/Date\(\d+,(\d+),(\d+)(?:,\d+,\d+,\d+)?\)/);
+  if (gvizMatch) {
+    const month = parseInt(gvizMatch[1], 10) + 1;
+    const day = parseInt(gvizMatch[2], 10);
+    if (day >= 1 && day <= 31 && month >= 1 && month <= 12) return { day, month };
+    return null;
+  }
+  const text = String(cell.f || cell.v || '').trim();
+  const brMatch = text.match(/^(\d{1,2})\/(\d{1,2})/);
+  if (brMatch) {
+    const day = parseInt(brMatch[1], 10);
+    const month = parseInt(brMatch[2], 10);
+    if (day >= 1 && day <= 31 && month >= 1 && month <= 12) return { day, month };
+  }
+  return null;
+}
+
+async function loadAllBirthdaysList() {
+  const cached = readCache(ANIV_MONTH_CACHE_KEY, ANIV_MONTH_CACHE_TTL_MS);
+  if (Array.isArray(cached) && cached.length) return cached;
+  const list = [];
+  try {
+    const table = await fetchGvizTable(ANIV_SHEET_URL);
+    (table.rows || []).forEach(r => {
+      const cells = r.c || [];
+      const nome = String(cells[0]?.v || '').trim();
+      const cargo = String(cells[1]?.v || '').trim();
+      const parsed = parseBirthDayMonth(cells[4]);
+      if (!nome || !parsed) return;
+      list.push({ nome, cargo, day: parsed.day, month: parsed.month });
+    });
+    if (list.length) writeCache(ANIV_MONTH_CACHE_KEY, list);
+  } catch (err) {
+    console.warn('Início: não foi possível carregar aniversariantes do mês:', err?.message || err);
+  }
+  return list;
+}
+
+function getDayPhase(nowMin) {
+  if (nowMin >= 360 && nowMin < 1020) {
+    const isMorning = nowMin < 720;
+    return {
+      key: 'day',
+      label: isMorning ? 'Manhã' : 'Tarde',
+      pill: isMorning ? '☀️ Dia • Manhã' : '☀️ Dia • Tarde',
+      pillCls: 'bg-amber-500/15 border-amber-400/40 text-amber-200',
+      arcColor: '#38bdf8',
+      heroCls: ''
+    };
+  }
+  if (nowMin >= 1020 && nowMin < 1110) {
+    return {
+      key: 'sunset',
+      label: 'Entardecer',
+      pill: '🌅 Entardecer',
+      pillCls: 'bg-orange-500/15 border-orange-400/45 text-orange-200',
+      arcColor: '#fb923c',
+      heroCls: 'amz-hero-sunset'
+    };
+  }
+  const isDawn = nowMin < 360;
+  return {
+    key: 'night',
+    label: isDawn ? 'Madrugada' : 'Noite',
+    pill: isDawn ? '🌌 Noite • Madrugada' : '🌙 Noite',
+    pillCls: 'bg-indigo-500/20 border-indigo-400/45 text-indigo-200',
+    arcColor: '#818cf8',
+    heroCls: 'amz-hero-night'
+  };
+}
+
+function extractSpecialIntervalText(spRow, isTele) {
+  if (!spRow) return '';
+  if (isTele) {
+    const parts = [];
+    (spRow.intsFmt || []).forEach((val, idx) => {
+      if (val && val !== '—') {
+        const sMin = parseTimeToMin(val);
+        if (sMin !== null) {
+          const dur = idx === 1 ? 20 : 10;
+          parts.push(`${idx + 1}º: ${formatMinToHHMM(sMin)}–${formatMinToHHMM(sMin + dur)}`);
+        }
+      }
+    });
+    return parts.join(' | ');
+  }
+  const rawInt = String(spRow.intervaloFmt || '').trim();
+  if (!rawInt || rawInt === '—') return '';
+  const m = rawInt.match(/(\d{1,2}:\d{2})\s*(?:\/|–|-|às)\s*(\d{1,2}:\d{2})/);
+  if (m) return `Almoço: ${m[1]}–${m[2]}`;
+  return `Intervalo: ${rawInt}`;
+}
+
+function findLoggedJornadaRow(rows, userName, userEmail, staffName = '') {
+  if (!Array.isArray(rows) || !rows.length) return null;
+  const candidates = [];
+  if (staffName) candidates.push(staffName);
+  if (userName && norm(userName) !== norm(staffName)) candidates.push(userName);
+  const emailLocal = String(userEmail || '').split('@')[0].replace(/[._-]+/g, ' ').trim();
+  if (emailLocal && !candidates.some(c => norm(c) === norm(emailLocal))) candidates.push(emailLocal);
+
+  for (const cand of candidates) {
+    const matched = matchSpecialRowToStaff(cand, rows);
+    if (matched) return matched;
+  }
+  return null;
+}
+
+function computeBreakInfo(intervalText, nowMin) {
+  const allSegs = parseIntervalSegments(intervalText);
+  const primary = allSegs.filter(s => !s.optional);
+  const list = primary.length ? primary : allSegs;
+  if (!list.length) return null;
+
+  const breaks = list.map((seg, idx) => {
+    const startLbl = formatHumanTime(seg.startStr);
+    const endLbl = formatHumanTime(seg.endStr);
+    const shortLbl = seg.kind === 'almoco'
+      ? 'Almoço'
+      : (seg.shortLabel && seg.shortLabel.includes('Int') ? seg.shortLabel : `${idx + 1}º Int.`);
+    return {
+      label: shortLbl,
+      start: seg.startMin,
+      end: seg.endMin,
+      text: seg.kind === 'almoco' ? `${startLbl} às ${endLbl}` : `${startLbl}–${endLbl}`
+    };
+  });
+
+  const summaryText = breaks.length === 1
+    ? `${breaks[0].label}: ${breaks[0].text}`
+    : breaks.map(b => `${b.label} ${b.text}`).join(' • ');
+
+  const current = breaks.find(b => nowMin >= b.start && nowMin < b.end);
+  if (current) {
+    return {
+      breaks,
+      summaryText,
+      inBreak: true,
+      badgeCls: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200',
+      statusText: `Em ${current.label.toLowerCase()} agora • volta em ${formatDurationBr(current.end - nowMin)}`
+    };
+  }
+  const next = breaks.find(b => b.start > nowMin);
+  if (next) {
+    return {
+      breaks,
+      summaryText,
+      inBreak: false,
+      badgeCls: 'bg-sky-500/15 border-sky-400/35 text-sky-200',
+      statusText: `${next.label} em ${formatDurationBr(next.start - nowMin)}`
+    };
+  }
+  return {
+    breaks,
+    summaryText,
+    inBreak: false,
+    badgeCls: 'bg-slate-800/80 border-slate-700 text-slate-300',
+    statusText: 'Intervalo concluído'
+  };
+}
+
+function drawHeroArc(rootEl, shift) {
+  if (!rootEl || !shift) return;
   const arc = rootEl.querySelector('#inicio-hero-arc');
   const g = rootEl.querySelector('#inicio-hero-marcas');
   if (!arc || !g || typeof arc.getTotalLength !== 'function') return;
   const L = arc.getTotalLength();
   if (!L) return;
-  const f = clamp01(Number(arc.dataset.f));
-  const isEsp = arc.dataset.isEsp === '1';
-  const accent = isEsp ? '#f59e0b' : '#38bdf8';
+
+  const f = clamp01(shift.frac);
+  const phase = shift.phase || getDayPhase(shift.nowMin || 0);
   const at = x => arc.getPointAtLength(L * clamp01(x));
   const p0 = at(0.005);
   const p1 = at(0.995);
   const cur = at(f);
-  g.innerHTML = `
-    <circle cx="${p0.x.toFixed(1)}" cy="${p0.y.toFixed(1)}" r="3.5" fill="#94a3b8"></circle>
-    <text x="${p0.x.toFixed(1)}" y="${(p0.y + 22).toFixed(1)}" fill="#cbd5e1" font-size="12" font-weight="700" text-anchor="start">${esc(arc.dataset.start || '')}</text>
-    <circle cx="${p1.x.toFixed(1)}" cy="${p1.y.toFixed(1)}" r="3.5" fill="#94a3b8"></circle>
-    <text x="${p1.x.toFixed(1)}" y="${(p1.y + 22).toFixed(1)}" fill="#cbd5e1" font-size="12" font-weight="700" text-anchor="end">${esc(arc.dataset.end || '')}</text>
-    <g>
-      <circle class="esc-arc-pulse" cx="${cur.x.toFixed(1)}" cy="${cur.y.toFixed(1)}" r="10" fill="${accent}"></circle>
-      <circle cx="${cur.x.toFixed(1)}" cy="${cur.y.toFixed(1)}" r="7" fill="#ffffff"></circle>
-      <circle cx="${cur.x.toFixed(1)}" cy="${cur.y.toFixed(1)}" r="3.6" fill="${accent}"></circle>
+  const span = Math.max(1, (shift.endMin || 0) - (shift.startMin || 0));
+  const dAttr = arc.getAttribute('d') || '';
+
+  // Segmentos de intervalo destacados em verde sobre a curva
+  const breaksList = shift.breakInfo?.breaks || [];
+  const breakMarkersSvg = breaksList.map(b => {
+    const bfStart = clamp01((b.start - shift.startMin) / span);
+    const bfEnd = clamp01((b.end - shift.startMin) / span);
+    const bfMid = (bfStart + bfEnd) / 2;
+    const pm = at(bfMid);
+    const segLen = Math.max(2.2, (bfEnd - bfStart) * 100);
+    const offset = -(bfStart * 100);
+    const lbl = breaksList.length === 1 ? b.text : b.label;
+    return `
+      <path d="${dAttr}" pathLength="100" fill="none"
+        stroke="#34d399" stroke-width="8.5" stroke-linecap="butt"
+        stroke-dasharray="${segLen.toFixed(2)} 200" stroke-dashoffset="${offset.toFixed(2)}"
+        opacity="0.85"></path>
+      <circle cx="${pm.x.toFixed(1)}" cy="${pm.y.toFixed(1)}" r="3.2" fill="#064e3b" stroke="#6ee7b7" stroke-width="1.6"></circle>
+      <text x="${pm.x.toFixed(1)}" y="${(pm.y - 14).toFixed(1)}" fill="#6ee7b7" font-size="11" font-weight="700" text-anchor="middle">☕ ${esc(lbl)}</text>
+    `;
+  }).join('');
+
+  // Estrelinhas sutis no fundo quando for noite/madrugada
+  const nightStarsSvg = phase.key === 'night' ? `
+    <g opacity="0.85">
+      <circle class="amz-bg-star" cx="85" cy="20" r="1.4" fill="#c7d2fe"></circle>
+      <circle class="amz-bg-star" style="animation-delay:0.8s" cx="165" cy="11" r="1.1" fill="#e0e7ff"></circle>
+      <circle class="amz-bg-star" style="animation-delay:1.4s" cx="278" cy="9" r="1.5" fill="#93c5fd"></circle>
+      <circle class="amz-bg-star" style="animation-delay:0.4s" cx="355" cy="16" r="1.2" fill="#c7d2fe"></circle>
+      <circle class="amz-bg-star" style="animation-delay:1.9s" cx="408" cy="10" r="1.1" fill="#e0e7ff"></circle>
     </g>
+  ` : '';
+
+  // Marcador celestial animado (Sol / Pôr do Sol / Lua + Estrelas)
+  let celestialIcon = '';
+  if (phase.key === 'day') {
+    celestialIcon = `
+      <g transform="translate(${cur.x.toFixed(1)}, ${cur.y.toFixed(1)})">
+        <circle class="amz-celestial-halo" cx="0" cy="0" r="16" fill="#fbbf24"></circle>
+        <g class="amz-sun-rays" stroke="#fde047" stroke-width="2" stroke-linecap="round">
+          <line x1="0" y1="-13" x2="0" y2="-9.5"></line>
+          <line x1="0" y1="9.5" x2="0" y2="13"></line>
+          <line x1="-13" y1="0" x2="-9.5" y2="0"></line>
+          <line x1="9.5" y1="0" x2="13" y2="0"></line>
+          <line x1="-9.2" y1="-9.2" x2="-6.8" y2="-6.8"></line>
+          <line x1="6.8" y1="6.8" x2="9.2" y2="9.2"></line>
+          <line x1="9.2" y1="-9.2" x2="6.8" y2="-6.8"></line>
+          <line x1="-6.8" y1="6.8" x2="-9.2" y2="9.2"></line>
+        </g>
+        <circle cx="0" cy="0" r="7.2" fill="#fbbf24" stroke="#fef9c3" stroke-width="1.6"></circle>
+        <circle cx="-1.8" cy="-1.8" r="2.2" fill="#fef9c3" opacity="0.85"></circle>
+      </g>
+    `;
+  } else if (phase.key === 'sunset') {
+    celestialIcon = `
+      <g transform="translate(${cur.x.toFixed(1)}, ${cur.y.toFixed(1)})">
+        <circle class="amz-celestial-halo" cx="0" cy="0" r="16" fill="#fb923c"></circle>
+        <g class="amz-sun-rays" stroke="#fdba74" stroke-width="1.9" stroke-linecap="round">
+          <line x1="0" y1="-12.5" x2="0" y2="-9"></line>
+          <line x1="-12.5" y1="0" x2="-9" y2="0"></line>
+          <line x1="9" y1="0" x2="12.5" y2="0"></line>
+          <line x1="-8.8" y1="-8.8" x2="-6.4" y2="-6.4"></line>
+          <line x1="8.8" y1="-8.8" x2="6.4" y2="-6.4"></line>
+        </g>
+        <circle cx="0" cy="0" r="7.2" fill="#f97316" stroke="#fed7aa" stroke-width="1.5"></circle>
+        <line x1="-10" y1="7.5" x2="10" y2="7.5" stroke="#fdba74" stroke-width="1.6" stroke-linecap="round" opacity="0.9"></line>
+      </g>
+    `;
+  } else {
+    celestialIcon = `
+      <g transform="translate(${cur.x.toFixed(1)}, ${cur.y.toFixed(1)})">
+        <circle class="amz-celestial-halo" cx="0" cy="0" r="15.5" fill="#818cf8"></circle>
+        <g class="amz-moon-body">
+          <circle cx="0" cy="0" r="8.2" fill="#0f172a" stroke="#a5b4fc" stroke-width="1.4"></circle>
+          <path d="M 2.5 -5.8 A 6.2 6.2 0 1 0 5.5 3.6 A 4.8 4.8 0 1 1 2.5 -5.8 Z" fill="#e0e7ff"></path>
+        </g>
+        <circle class="amz-star-twinkle-1" cx="11.5" cy="-8.5" r="1.8" fill="#fde68a"></circle>
+        <circle class="amz-star-twinkle-2" cx="-11" cy="-7" r="1.4" fill="#c7d2fe"></circle>
+        <circle class="amz-star-twinkle-3" cx="12.5" cy="5.5" r="1.3" fill="#93c5fd"></circle>
+      </g>
+    `;
+  }
+
+  const nowHHMM = formatMinToHHMM(shift.nowMin);
+  const inBreak = Boolean(shift.breakInfo?.inBreak);
+  const curLabel = inBreak
+    ? `☕ Em intervalo (${nowHHMM})`
+    : `${nowHHMM} • ${phase.label}`;
+  const curLabelFill = inBreak
+    ? '#6ee7b7'
+    : (phase.key === 'day' ? '#fde68a' : (phase.key === 'sunset' ? '#fdba74' : '#c7d2fe'));
+
+  g.innerHTML = `
+    ${nightStarsSvg}
+    ${breakMarkersSvg}
+    <circle cx="${p0.x.toFixed(1)}" cy="${p0.y.toFixed(1)}" r="3.5" fill="#94a3b8"></circle>
+    <text x="${p0.x.toFixed(1)}" y="${(p0.y + 22).toFixed(1)}" fill="#cbd5e1" font-size="12" font-weight="700" text-anchor="start">${esc(shift.startLbl || '')}</text>
+    <circle cx="${p1.x.toFixed(1)}" cy="${p1.y.toFixed(1)}" r="3.5" fill="#94a3b8"></circle>
+    <text x="${p1.x.toFixed(1)}" y="${(p1.y + 22).toFixed(1)}" fill="#cbd5e1" font-size="12" font-weight="700" text-anchor="end">${esc(shift.endLbl || '')}</text>
+    ${celestialIcon}
+    <text x="${Math.max(66, Math.min(374, cur.x)).toFixed(1)}" y="${(cur.y + 27).toFixed(1)}"
+      fill="${curLabelFill}" font-size="11.5" font-weight="800" text-anchor="middle">${esc(curLabel)}</text>
   `;
 }
 
@@ -469,6 +737,9 @@ export function initInicio({
     search: '',
     activeCat: 'todos',
     bday: null,
+    monthBirthdays: [],
+    monthBirthdaysLoaded: false,
+    jornadaRows: DEFAULT_JORNADA,
     myGrid: fallbackGrid,
     blockedOp: false,
     specialDocs: {},
@@ -498,12 +769,14 @@ export function initInicio({
 
   function computeTodayShiftInfo() {
     const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const phase = getDayPhase(nowMin);
     const todayKey = String(now.getDate()).padStart(2, '0');
     const todayNum = Number(todayKey) || 1;
     const isSameMonth = now.getFullYear() === monthCfg.year && now.getMonth() === monthCfg.month;
 
     if (!loggedStaff || !isSameMonth) {
-      return { hasStaff: false, todayWorkingCount: 0, sectorTotal: 0 };
+      return { hasStaff: false, todayWorkingCount: 0, sectorTotal: 0, nowMin, phase };
     }
 
     const { sectorKey, person } = loggedStaff;
@@ -525,7 +798,9 @@ export function initInicio({
         hasStaff: true,
         blocked: true,
         todayWorkingCount,
-        sectorTotal
+        sectorTotal,
+        nowMin,
+        phase
       };
     }
 
@@ -558,13 +833,26 @@ export function initInicio({
 
     const turnoHoje = getEffectiveTurnoForDay(person, todayNum);
     const parsedBase = parseShiftRangeMinutes(turnoHoje);
-    const startStr = spMe && spMe.entradaFmt !== '—' ? spMe.entradaFmt : (parsedBase?.startStr || '08:00');
-    const endStr = spMe && spMe.saidaFmt !== '—' ? spMe.saidaFmt : (parsedBase?.endStr || '18:00');
+    const jornadaRow = findLoggedJornadaRow(state.jornadaRows, userName, userEmail, person.name);
+
+    const startStr = spMe && spMe.entradaFmt !== '—'
+      ? spMe.entradaFmt
+      : (parsedBase?.startStr || jornadaRow?.entrada || '08:00');
+    const endStr = spMe && spMe.saidaFmt !== '—'
+      ? spMe.saidaFmt
+      : (parsedBase?.endStr || jornadaRow?.saida || '18:00');
     const startMin = timeToMinutes(startStr);
     const endMin = timeToMinutes(endStr);
-    const nowMin = now.getHours() * 60 + now.getMinutes();
     const validRange = startMin < 9999 && endMin < 9999 && endMin > startMin;
     const frac = validRange ? clamp01((nowMin - startMin) / (endMin - startMin)) : 0;
+
+    // Intervalo real do colaborador (Escala Especial sobrescreve a Jornada padrão)
+    const rawIntervalText = spMe
+      ? extractSpecialIntervalText(spMe, Boolean(specialToday?.isTele))
+      : String(jornadaRow?.intervalo || '').trim();
+    const breakInfo = workingToday && rawIntervalText
+      ? computeBreakInfo(rawIntervalText, nowMin)
+      : null;
 
     let remaining = '';
     if (workingToday && validRange) {
@@ -586,6 +874,11 @@ export function initInicio({
       shiftShort: `${startLbl} às ${endLbl}`,
       startLbl,
       endLbl,
+      startMin,
+      endMin,
+      nowMin,
+      phase,
+      breakInfo,
       validRange,
       frac,
       remaining,
@@ -707,6 +1000,7 @@ export function initInicio({
   function renderHeroHtml(shift) {
     const bdayTxt = formatBirthdayCountdown(state.bday);
     const badgeTxt = computeBadgeText();
+    const phase = shift.phase || getDayPhase(new Date().getHours() * 60 + new Date().getMinutes());
 
     let subtitleHtml = '';
     if (shift.hasStaff && shift.blocked) {
@@ -747,18 +1041,32 @@ export function initInicio({
       `;
     }
 
-    const arcPath = 'M16 68 C135 20 295 10 424 32';
+    const breakBarHtml = shift.hasStaff && !shift.blocked && shift.workingToday && shift.breakInfo
+      ? `
+        <div id="inicio-break-bar" class="rounded-xl bg-slate-950/60 border border-slate-800/90 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <span class="inline-flex items-center gap-1.5 font-extrabold text-emerald-300 shrink-0">
+              <span>☕</span>
+              <span>Seu intervalo:</span>
+            </span>
+            <span class="font-mono font-semibold text-slate-100 tabular-nums">${esc(shift.breakInfo.summaryText)}</span>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full border text-[11px] font-bold shrink-0 ${shift.breakInfo.badgeCls}">
+            ${esc(shift.breakInfo.statusText)}
+          </span>
+        </div>
+      `
+      : '';
+
+    const arcPath = 'M16 74 C135 26 295 16 424 38';
+    const arcStroke = shift.isSpecial ? '#f59e0b' : phase.arcColor;
     const arcBlock = shift.hasStaff && !shift.blocked && shift.workingToday && shift.validRange
       ? `
         <div class="pt-3 flex justify-center">
-          <svg viewBox="0 0 440 94" class="w-full max-w-[420px] h-auto block overflow-visible" role="img" aria-label="Progresso do turno ${esc(shift.shiftShort)}">
+          <svg viewBox="0 0 440 112" class="w-full max-w-[440px] h-auto block overflow-visible" role="img" aria-label="Progresso do turno ${esc(shift.shiftShort)} — ${esc(phase.label)}">
             <path class="esc-arc-base" d="${arcPath}" fill="none" stroke-width="7.5" stroke-linecap="round"></path>
-            <path id="inicio-hero-arc" class="esc-arc-fill${shift.isSpecial ? ' esc-arc-fill-esp' : ''}"
-              data-f="${shift.frac.toFixed(4)}"
-              data-start="${esc(shift.startLbl)}"
-              data-end="${esc(shift.endLbl)}"
-              data-is-esp="${shift.isSpecial ? '1' : '0'}"
-              d="${arcPath}" pathLength="100" fill="none" stroke-width="7.5" stroke-linecap="round"
+            <path id="inicio-hero-arc" class="esc-arc-fill"
+              d="${arcPath}" pathLength="100" fill="none" stroke="${arcStroke}" stroke-width="7.5" stroke-linecap="round"
               style="stroke-dasharray:${(shift.frac * 100).toFixed(2)} 200;${shift.frac > 0 ? '' : 'opacity:0'}"></path>
             <g id="inicio-hero-marcas"></g>
           </svg>
@@ -767,13 +1075,18 @@ export function initInicio({
       : '';
 
     return `
-      <section class="esc-hero-dia rounded-2xl px-5 py-5 sm:px-7 sm:py-6 space-y-3.5">
-        <!-- Linha 1: Badge do setor + Contagem regressiva do aniversário -->
-        <div class="flex flex-wrap items-center gap-2.5 text-xs">
-          <span class="px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/45 text-sky-200 font-extrabold uppercase tracking-wide text-[11px]">
-            ${esc(badgeTxt)}
+      <section class="esc-hero-dia ${phase.heroCls} rounded-2xl px-5 py-5 sm:px-7 sm:py-6 space-y-3.5">
+        <!-- Linha 1: Badge do setor + Contagem regressiva do aniversário + Indicador Dia/Noite -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/45 text-sky-200 font-extrabold uppercase tracking-wide text-[11px]">
+              ${esc(badgeTxt)}
+            </span>
+            ${bdayTxt ? `<span id="inicio-bday-txt" class="text-sky-300/95 font-mono text-xs tabular-nums">${esc(bdayTxt)}</span>` : ''}
+          </div>
+          <span id="inicio-phase-pill" class="px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${phase.pillCls}">
+            ${esc(phase.pill)}
           </span>
-          ${bdayTxt ? `<span id="inicio-bday-txt" class="text-sky-300/95 font-mono text-xs tabular-nums">${esc(bdayTxt)}</span>` : ''}
         </div>
 
         <!-- Linha 2: Saudação + Resumo do turno -->
@@ -781,6 +1094,9 @@ export function initInicio({
           <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Bom turno, ${esc(firstName)}!</h1>
           ${subtitleHtml}
         </div>
+
+        <!-- Faixa Slim do Intervalo do Colaborador -->
+        ${breakBarHtml}
 
         <!-- Linha 3: Posição na Gameficação / IPC dentro do próprio card -->
         <div id="inicio-rank-slot">${renderRankBarHtml()}</div>
@@ -798,8 +1114,74 @@ export function initInicio({
           </button>
         </div>
 
-        <!-- Linha 5: Arco SVG centralizado abaixo dos botões -->
+        <!-- Linha 5: Arco SVG centralizado abaixo dos botões (com intervalo + Sol/Lua animados) -->
         ${arcBlock}
+      </section>
+    `;
+  }
+
+  function renderMonthBirthdaysCardHtml() {
+    if (!state.monthBirthdays.length) return '';
+    const now = new Date();
+    const todayDay = now.getDate();
+    const monthName = MONTH_FULL[now.getMonth()] || MONTH_SHORT[now.getMonth()] || 'Mês';
+    const monthShort = MONTH_SHORT[now.getMonth()] || '';
+
+    const list = state.monthBirthdays.map(p => ({
+      ...p,
+      shortName: formatFirstLastName(p.nome),
+      isToday: p.day === todayDay,
+      dateStr: `${String(p.day).padStart(2, '0')}/${monthShort}`
+    }));
+
+    const todayList = list.filter(p => p.isToday);
+    const hasToday = todayList.length > 0;
+    const heading = hasToday
+      ? (todayList.length === 1 ? '🎉 Aniversariante de Hoje' : '🎉 Aniversariantes de Hoje')
+      : `🎈 Aniversariantes de ${monthName}`;
+    const message = hasToday
+      ? 'Dia de festa no time! 🎉 Envie um parabéns especial e torne o dia do seu colega ainda mais feliz.'
+      : 'Tem celebração na equipe este mês! 🎂 Aproveite para mandar um parabéns especial aos colegas aniversariantes.';
+
+    return `
+      <section class="amz-bday-card rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0 flex-1">
+            <div class="amz-bday-float w-10 h-10 rounded-xl bg-pink-500/20 border border-pink-400/40 flex items-center justify-center text-xl shrink-0" aria-hidden="true">
+              🎂
+            </div>
+            <div class="min-w-0 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-pink-300">${esc(heading)}</span>
+                <span class="px-2 py-0.5 rounded-full bg-pink-500/15 border border-pink-400/35 text-[10px] font-bold text-pink-200">
+                  ${list.length} no mês
+                </span>
+              </div>
+              <p class="text-xs sm:text-[13px] text-slate-200 leading-snug">${esc(message)}</p>
+              <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                ${list.map(p => `
+                  <button type="button" data-open="aniversario" title="${esc(p.nome)}${p.cargo ? ` • ${p.cargo}` : ''}"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition ${
+                      p.isToday
+                        ? 'bg-pink-500/20 hover:bg-pink-500/30 border-pink-400/55 text-white font-bold'
+                        : 'bg-slate-950/75 hover:bg-slate-800 border-slate-700/90 text-slate-200 font-semibold'
+                    }">
+                    <span>${p.isToday ? '🥳' : '🎂'}</span>
+                    <span>${esc(p.shortName)}</span>
+                    <span class="text-[11px] ${p.isToday ? 'text-pink-200' : 'text-slate-400'} font-mono">${p.isToday ? 'HOJE' : esc(p.dateStr)}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" data-open="aniversario"
+              class="px-3 py-1.5 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 border border-pink-400/40 text-xs font-bold text-pink-200 hover:text-white transition">
+              Ver Mural →
+            </button>
+          </div>
+        </div>
       </section>
     `;
   }
@@ -811,6 +1193,10 @@ export function initInicio({
     }
     if (mod.id === 'escalas' && shift.sectorTotal > 0) {
       return `${shift.todayWorkingCount}/${shift.sectorTotal} hoje`;
+    }
+    if (mod.id === 'aniversario' && state.monthBirthdaysLoaded) {
+      const cnt = state.monthBirthdays.length;
+      return cnt ? `${cnt} este mês` : 'Mural mensal';
     }
     if (mod.id === 'gameficacao' && state.rankStatus === 'agent' && state.rankData) {
       return `${state.rankData.pos}º lugar`;
@@ -940,6 +1326,7 @@ export function initInicio({
     container.innerHTML = `
       <div class="space-y-4">
         <div id="inicio-hero-wrap">${renderHeroHtml(shift)}</div>
+        <div id="inicio-bday-wrap">${renderMonthBirthdaysCardHtml()}</div>
 
         <section class="rounded-2xl border border-slate-800 bg-slate-900/95 p-4 sm:p-5 space-y-4">
           <div class="space-y-3">
@@ -980,7 +1367,7 @@ export function initInicio({
         </section>
       </div>
     `;
-    drawHeroArc(container);
+    drawHeroArc(container, shift);
   }
 
   function updateHeroAndBadges() {
@@ -989,7 +1376,11 @@ export function initInicio({
     const heroWrap = container.querySelector('#inicio-hero-wrap');
     if (heroWrap) {
       heroWrap.innerHTML = renderHeroHtml(shift);
-      drawHeroArc(container);
+      drawHeroArc(container, shift);
+    }
+    const bdayWrap = container.querySelector('#inicio-bday-wrap');
+    if (bdayWrap) {
+      bdayWrap.innerHTML = renderMonthBirthdaysCardHtml();
     }
     const resultsWrap = container.querySelector('#inicio-search-results');
     if (resultsWrap) {
@@ -1074,14 +1465,24 @@ export function initInicio({
   // Render imediato (com fallback de escala e skeleton de posição)
   renderFull();
 
-  // 1. Aniversário em tempo real
+  // 1. Aniversário do colaborador + Aniversariantes do mês (Google Sheets com cache 12h)
   resolveBirthdayForUser(userName, userEmail).then(bday => {
     if (disposed || !bday) return;
     state.bday = bday;
     updateHeroAndBadges();
   }).catch(() => {});
 
-  // 2. Avisos / Massivas em tempo real (Firestore)
+  loadAllBirthdaysList().then(allBdays => {
+    if (disposed) return;
+    const curMonth = new Date().getMonth() + 1;
+    state.monthBirthdays = (allBdays || [])
+      .filter(p => p.month === curMonth)
+      .sort((a, b) => a.day - b.day);
+    state.monthBirthdaysLoaded = true;
+    updateHeroAndBadges();
+  }).catch(() => {});
+
+  // 2. Avisos / Massivas + Jornada de Trabalho em tempo real (Firestore)
   if (db) {
     try {
       const avisosQ = query(collection(db, 'avisos'), orderBy('createdAt', 'desc'), limit(25));
@@ -1107,6 +1508,20 @@ export function initInicio({
       unsubs.push(unsubAvisos);
     } catch (err) {
       console.warn('Início: não foi possível ouvir avisos:', err?.message || err);
+    }
+
+    // Jornada de Trabalho (horários e intervalos oficiais)
+    try {
+      const unsubJornada = onSnapshot(doc(db, 'jornada_trabalho', 'padrao'), (snap) => {
+        if (disposed) return;
+        if (snap.exists() && Array.isArray(snap.data()?.rows) && snap.data().rows.length) {
+          state.jornadaRows = snap.data().rows;
+          updateHeroAndBadges();
+        }
+      }, () => {});
+      unsubs.push(unsubJornada);
+    } catch (err) {
+      console.warn('Início: não foi possível ouvir jornada de trabalho:', err?.message || err);
     }
 
     // 3. Escala mensal e Escalas Especiais do setor do usuário logado
@@ -1143,8 +1558,20 @@ export function initInicio({
         try {
           const unsubSp = onSnapshot(doc(db, 'escalas_especiais', spDocKey), (snap) => {
             if (disposed) return;
-            const list = snap.exists() && Array.isArray(snap.data()?.list) ? snap.data().list : [];
-            state.specialDocs[spDocKey] = list;
+            if (snap.exists()) {
+              const d = snap.data() || {};
+              if (Array.isArray(d.schedules) && d.schedules.length) {
+                state.specialDocs[spDocKey] = d.schedules;
+              } else if (Array.isArray(d.list) && d.list.length) {
+                state.specialDocs[spDocKey] = d.list;
+              } else if (d.title || Array.isArray(d.helpdeskRows) || Array.isArray(d.teleRows)) {
+                state.specialDocs[spDocKey] = [d];
+              } else {
+                state.specialDocs[spDocKey] = [];
+              }
+            } else {
+              state.specialDocs[spDocKey] = [];
+            }
             updateHeroAndBadges();
           }, () => {});
           unsubs.push(unsubSp);

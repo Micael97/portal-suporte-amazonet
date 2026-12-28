@@ -4,7 +4,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const DEFAULT_JORNADA = [
+export const DEFAULT_JORNADA = [
   { id: 'jt1',  name: 'Lucas Lobato da Fonseca',           funcao: 'Ligação',    turno: 'Madrugada', entrada: '00:00', saida: '06:20', intervalo: '1º: 01:00–01:10 | 2º: 03:00–03:20 | 3º: 05:00–05:10' },
   { id: 'jt2',  name: 'Micael Alexander Brito Sousa',      funcao: 'Líder',      turno: 'Manhã',     entrada: '07:00', saida: '16:24', intervalo: 'Almoço: 11:00–12:00' },
   { id: 'jt3',  name: 'Antonio David Palheta de Freitas',  funcao: 'Ligação',    turno: 'Manhã',     entrada: '07:00', saida: '13:20', intervalo: '1º: 07:30–07:40 ou 08:10–08:20 | 2º: 10:20–10:40 | 3º: 11:50–12:00' },

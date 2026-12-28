@@ -123,6 +123,88 @@
       to { transform: scale(2.15); opacity: 0; }
     }
 
+    /* Animações Dia/Entardecer/Noite do Menu Inicial e Card de Aniversariantes */
+    .amz-hero-sunset {
+      background: linear-gradient(155deg, #16142d 0%, #241b3f 52%, #0d1221 100%);
+      border-color: rgba(251, 146, 60, 0.34);
+    }
+    .amz-hero-night {
+      background: linear-gradient(155deg, #070d1f 0%, #0d1633 52%, #070b17 100%);
+      border-color: rgba(129, 140, 248, 0.34);
+    }
+    .amz-bday-card {
+      background: linear-gradient(135deg, rgba(236, 72, 153, 0.10) 0%, rgba(15, 23, 42, 0.96) 46%, rgba(56, 189, 248, 0.08) 100%);
+      border: 1px solid rgba(244, 114, 182, 0.30);
+      box-shadow: 0 8px 22px rgba(2, 6, 23, 0.42);
+    }
+    @keyframes amzSunSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes amzHaloPulse {
+      0%, 100% { transform: scale(0.92); opacity: 0.48; }
+      50% { transform: scale(1.26); opacity: 0.16; }
+    }
+    @keyframes amzMoonFloat {
+      0%, 100% { transform: translateY(0px) rotate(-6deg); }
+      50% { transform: translateY(-1.8px) rotate(4deg); }
+    }
+    @keyframes amzStarTwinkle {
+      0%, 100% { opacity: 0.25; transform: scale(0.72); }
+      50% { opacity: 1; transform: scale(1.18); }
+    }
+    @keyframes amzSkyStarDrift {
+      0%, 100% { opacity: 0.18; }
+      50% { opacity: 0.72; }
+    }
+    @keyframes amzBdayFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-2.5px); }
+    }
+    .amz-sun-rays {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: amzSunSpin 14s linear infinite;
+    }
+    .amz-celestial-halo {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: amzHaloPulse 2.6s ease-in-out infinite;
+    }
+    .amz-moon-body {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: amzMoonFloat 3.6s ease-in-out infinite;
+    }
+    .amz-star-twinkle-1 {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: amzStarTwinkle 2.0s ease-in-out infinite;
+    }
+    .amz-star-twinkle-2 {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: amzStarTwinkle 2.6s 0.55s ease-in-out infinite;
+    }
+    .amz-star-twinkle-3 {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: amzStarTwinkle 2.3s 1.1s ease-in-out infinite;
+    }
+    .amz-bg-star {
+      animation: amzSkyStarDrift 3.2s ease-in-out infinite;
+    }
+    .amz-bday-float {
+      animation: amzBdayFloat 3s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .amz-sun-rays, .amz-celestial-halo, .amz-moon-body,
+      .amz-star-twinkle-1, .amz-star-twinkle-2, .amz-star-twinkle-3,
+      .amz-bg-star, .amz-bday-float {
+        animation: none !important;
+      }
+    }
+
     .esc-col-mira {
       background-color: rgba(56, 189, 248, 0.09) !important;
     }
