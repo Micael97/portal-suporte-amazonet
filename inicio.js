@@ -69,8 +69,12 @@ const RANK_CACHE_TTL_MS = 10 * 60 * 1000;
 const ANIV_SHEET_URL = "https://docs.google.com/spreadsheets/d/1J6mpxn3e6SjoxKGfFOArk3uEyIp4TSLkMLRgckURQjA/gviz/tq?tqx=out:json&sheet=Anivers%C3%A1rios";
 const ANIV_MONTH_CACHE_KEY = 'amz_aniv_all_list_v1';
 const ANIV_MONTH_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const WEATHER_STM_URL = "https://api.open-meteo.com/v1/forecast?latitude=-2.4431&longitude=-54.7083&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSantarem&forecast_days=5";
+const WEATHER_CACHE_KEY = 'amz_weather_stm_v1';
+const WEATHER_CACHE_TTL_MS = 20 * 60 * 1000;
 const QUICK_SUGGESTIONS = ['ramal', 'LOS', 'roteador', 'escala', 'ZTE', '307'];
 const DOW_LONG_BR = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+const DOW_SHORT_BR = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 const PATENTES = [
   { min: 100, label: 'Campeão', icon: '👑' },
@@ -696,6 +700,111 @@ function drawHeroArc(rootEl, shift) {
   `;
 }
 
+function mapWmoWeather(code, isDay = 1) {
+  const c = Number(code);
+  const day = Boolean(isDay);
+  if (c === 0) return { icon: day ? '☀️' : '🌙', label: day ? 'Céu limpo' : 'Noite limpa', isStorm: false };
+  if (c === 1) return { icon: day ? '🌤️' : '🌙', label: 'Poucas nuvens', isStorm: false };
+  if (c === 2) return { icon: day ? '⛅' : '☁️', label: 'Parcialmente nublado', isStorm: false };
+  if (c === 3) return { icon: '☁️', label: 'Nublado', isStorm: false };
+  if (c === 45 || c === 48) return { icon: '🌫️', label: 'Neblina', isStorm: false };
+  if (c >= 51 && c <= 57) return { icon: '🌦️', label: 'Garoa', isStorm: false };
+  if (c >= 61 && c <= 65) return { icon: '🌧️', label: c === 65 ? 'Chuva forte' : 'Chuva', isStorm: false };
+  if (c >= 80 && c <= 82) return { icon: c === 82 ? '🌧️' : '🌦️', label: c === 82 ? 'Chuva forte' : 'Pancadas de chuva', isStorm: false };
+  if (c >= 95 && c <= 99) return { icon: '⛈️', label: 'Tempestade', isStorm: true };
+  return { icon: day ? '⛅' : '☁️', label: 'Tempo instável', isStorm: false };
+}
+
+async function loadSantaremWeather() {
+  const cached = readCache(WEATHER_CACHE_KEY, WEATHER_CACHE_TTL_MS);
+  if (cached && typeof cached.temp === 'number') return cached;
+
+  try {
+    const res = await fetch(WEATHER_STM_URL, { method: 'GET' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    const cur = json?.current;
+    if (!cur || typeof cur.temperature_2m !== 'number') return null;
+
+    const wmo = mapWmoWeather(cur.weather_code, cur.is_day);
+    const curTimeStr = String(cur.time || '');
+    const updatedHHMM = curTimeStr.length >= 16 ? curTimeStr.slice(11, 16) : '';
+
+    // Próximas 6 faixas horárias (de 2 em 2 horas a partir da hora atual)
+    const hTimes = Array.isArray(json?.hourly?.time) ? json.hourly.time : [];
+    const hTemps = Array.isArray(json?.hourly?.temperature_2m) ? json.hourly.temperature_2m : [];
+    const hProbs = Array.isArray(json?.hourly?.precipitation_probability) ? json.hourly.precipitation_probability : [];
+    const hCodes = Array.isArray(json?.hourly?.weather_code) ? json.hourly.weather_code : [];
+    const hIsDay = Array.isArray(json?.hourly?.is_day) ? json.hourly.is_day : [];
+
+    const curHourPrefix = curTimeStr.slice(0, 13);
+    let startIdx = hTimes.findIndex(t => String(t || '').slice(0, 13) >= curHourPrefix);
+    if (startIdx < 0) startIdx = 0;
+
+    const currentRainChance = typeof hProbs[startIdx] === 'number'
+      ? Math.round(hProbs[startIdx])
+      : Math.round(Number(json?.daily?.precipitation_probability_max?.[0] || 0));
+
+    const hourly = [];
+    for (let idx = startIdx + 1; idx < hTimes.length && hourly.length < 6; idx += 2) {
+      const tStr = String(hTimes[idx] || '');
+      const hh = tStr.length >= 13 ? `${tStr.slice(11, 13)}h` : '';
+      const hw = mapWmoWeather(hCodes[idx], hIsDay[idx] ?? 1);
+      hourly.push({
+        h: hh,
+        icon: hw.icon,
+        temp: Math.round(Number(hTemps[idx] ?? cur.temperature_2m)),
+        rain: Math.round(Number(hProbs[idx] ?? 0))
+      });
+    }
+
+    // Próximos 5 dias
+    const dTimes = Array.isArray(json?.daily?.time) ? json.daily.time : [];
+    const dCodes = Array.isArray(json?.daily?.weather_code) ? json.daily.weather_code : [];
+    const dMax = Array.isArray(json?.daily?.temperature_2m_max) ? json.daily.temperature_2m_max : [];
+    const dMin = Array.isArray(json?.daily?.temperature_2m_min) ? json.daily.temperature_2m_min : [];
+    const dRain = Array.isArray(json?.daily?.precipitation_probability_max) ? json.daily.precipitation_probability_max : [];
+
+    const daily = dTimes.slice(0, 5).map((iso, i) => {
+      const parts = String(iso || '').split('-');
+      const dt = parts.length === 3
+        ? new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
+        : null;
+      const dw = mapWmoWeather(dCodes[i], 1);
+      const dayLbl = i === 0 ? 'Hoje' : (dt ? DOW_SHORT_BR[dt.getDay()] : iso);
+      const dateLbl = parts.length === 3 ? `${parts[2]}/${MONTH_SHORT[Number(parts[1]) - 1] || parts[1]}` : '';
+      return {
+        day: dayLbl,
+        date: dateLbl,
+        icon: dw.icon,
+        max: Math.round(Number(dMax[i] ?? cur.temperature_2m)),
+        min: Math.round(Number(dMin[i] ?? cur.temperature_2m)),
+        rain: Math.round(Number(dRain[i] ?? 0))
+      };
+    });
+
+    const parsed = {
+      temp: Math.round(cur.temperature_2m),
+      feels: Math.round(Number(cur.apparent_temperature ?? cur.temperature_2m)),
+      humidity: Math.round(Number(cur.relative_humidity_2m ?? 0)),
+      wind: Math.round(Number(cur.wind_speed_10m ?? 0)),
+      rainChance: currentRainChance,
+      icon: wmo.icon,
+      label: wmo.label,
+      isStorm: wmo.isStorm,
+      updatedHHMM,
+      hourly,
+      daily
+    };
+
+    writeCache(WEATHER_CACHE_KEY, parsed);
+    return parsed;
+  } catch (err) {
+    console.warn('Início: clima de Santarém-PA indisponível no momento:', err?.message || err);
+    return null;
+  }
+}
+
 export function stopInicio() {
   if (typeof activeStopper === 'function') {
     activeStopper();
@@ -739,6 +848,8 @@ export function initInicio({
     bday: null,
     monthBirthdays: [],
     monthBirthdaysLoaded: false,
+    weather: null,
+    weatherExpanded: false,
     jornadaRows: DEFAULT_JORNADA,
     myGrid: fallbackGrid,
     blockedOp: false,
@@ -1114,9 +1225,81 @@ export function initInicio({
           </button>
         </div>
 
-        <!-- Linha 5: Arco SVG centralizado abaixo dos botões (com intervalo + Sol/Lua animados) -->
-        ${arcBlock}
+        <!-- Linha 5: Arco SVG + Clima minimalista de Santarém-PA logo abaixo da curva -->
+        <div class="space-y-2">
+          ${arcBlock}
+          <div id="inicio-weather-wrap">${renderMinimalWeatherHtml()}</div>
+        </div>
       </section>
+    `;
+  }
+
+  function renderMinimalWeatherHtml() {
+    const w = state.weather;
+    if (!w) return '';
+
+    const pillCls = w.isStorm
+      ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-400/45 text-rose-200'
+      : 'bg-slate-950/55 hover:bg-slate-900/80 border-slate-700/80 text-slate-200';
+
+    const forecastPanel = state.weatherExpanded ? `
+      <div id="inicio-weather-panel" class="mt-2.5 mx-auto max-w-2xl rounded-xl bg-slate-950/75 border ${w.isStorm ? 'border-rose-400/40' : 'border-slate-800'} p-3 sm:p-3.5 space-y-2.5 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80 text-[11px] text-slate-400">
+          <span>
+            Santarém-PA • Sensação <strong class="text-slate-200">${w.feels}°C</strong> • Umidade <strong class="text-slate-200">${w.humidity}%</strong> • Vento <strong class="text-slate-200">${w.wind} km/h</strong>
+          </span>
+          <span class="text-slate-500">${w.updatedHHMM ? `Atualizado ${esc(w.updatedHHMM)} • ` : ''}Open-Meteo</span>
+        </div>
+
+        ${w.isStorm ? `
+          <div class="rounded-lg bg-rose-500/15 border border-rose-400/40 px-2.5 py-1.5 text-[11px] font-semibold text-rose-200">
+            ⚡ Alerta de tempestade em Santarém-PA — atenção a possíveis oscilações de energia e massivas.
+          </div>
+        ` : ''}
+
+        ${w.hourly.length ? `
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+            ${w.hourly.map(hr => `
+              <div class="rounded-lg bg-slate-900/75 border border-slate-800/80 px-2 py-1.5 text-center">
+                <div class="text-[10px] font-mono text-slate-400">${esc(hr.h)}</div>
+                <div class="text-sm leading-tight my-0.5">${hr.icon}</div>
+                <div class="text-[11px] font-bold text-white tabular-nums">${hr.temp}°</div>
+                <div class="text-[10px] ${hr.rain >= 60 ? 'text-sky-300' : 'text-slate-500'} tabular-nums">💧${hr.rain}%</div>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        ${w.daily.length ? `
+          <div class="grid grid-cols-1 sm:grid-cols-5 gap-1.5 pt-1 border-t border-slate-800/70">
+            ${w.daily.map(d => `
+              <div class="rounded-lg bg-slate-900/60 border border-slate-800/75 px-2.5 py-1.5 flex sm:flex-col items-center justify-between sm:text-center gap-1 text-[11px]">
+                <span class="font-bold text-slate-300">${esc(d.day)} <span class="text-[10px] font-normal text-slate-500">${esc(d.date)}</span></span>
+                <span class="text-sm leading-none">${d.icon}</span>
+                <span class="tabular-nums text-slate-300"><strong class="text-white">${d.max}°</strong> / ${d.min}° <span class="text-sky-300 text-[10px]">💧${d.rain}%</span></span>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      </div>
+    ` : '';
+
+    return `
+      <div class="flex flex-col items-center">
+        <button type="button" id="inicio-weather-toggle" aria-expanded="${state.weatherExpanded ? 'true' : 'false'}"
+          class="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-3 py-1 rounded-full border text-[11px] transition ${pillCls}"
+          title="Clique para ${state.weatherExpanded ? 'recolher' : 'ver'} a previsão por hora e próximos 5 dias em Santarém-PA">
+          <span class="text-sm leading-none">${w.icon}</span>
+          <span class="font-bold text-white">Santarém ${w.temp}°C</span>
+          <span class="text-slate-400">•</span>
+          <span>${esc(w.label)}</span>
+          <span class="text-slate-400">•</span>
+          <span class="${w.rainChance >= 60 ? 'text-sky-300 font-semibold' : 'text-slate-300'} tabular-nums">💧 ${w.rainChance}%</span>
+          ${w.isStorm ? '<span class="text-rose-300 font-bold">• Risco massivas</span>' : ''}
+          <span class="text-sky-300/90 font-semibold ml-0.5">${state.weatherExpanded ? 'Ocultar ▲' : 'Previsão ▾'}</span>
+        </button>
+        ${forecastPanel}
+      </div>
     `;
   }
 
@@ -1407,6 +1590,13 @@ export function initInicio({
   }
 
   function onClick(e) {
+    if (e.target.closest('#inicio-weather-toggle')) {
+      state.weatherExpanded = !state.weatherExpanded;
+      const wrap = container.querySelector('#inicio-weather-wrap');
+      if (wrap) wrap.innerHTML = renderMinimalWeatherHtml();
+      return;
+    }
+
     if (e.target.closest('#inicio-clear-search')) {
       state.search = '';
       const inp = container.querySelector('#inicio-search');
@@ -1464,6 +1654,14 @@ export function initInicio({
 
   // Render imediato (com fallback de escala e skeleton de posição)
   renderFull();
+
+  // Clima e previsão ao vivo de Santarém-PA (Open-Meteo, cache 20 min)
+  loadSantaremWeather().then(weather => {
+    if (disposed || !weather) return;
+    state.weather = weather;
+    const wrap = container.querySelector('#inicio-weather-wrap');
+    if (wrap) wrap.innerHTML = renderMinimalWeatherHtml();
+  }).catch(() => {});
 
   // 1. Aniversário do colaborador + Aniversariantes do mês (Google Sheets com cache 12h)
   resolveBirthdayForUser(userName, userEmail).then(bday => {
