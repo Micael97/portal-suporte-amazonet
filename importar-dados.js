@@ -32,7 +32,7 @@ function fmtIsoBR(iso) {
 function clearReportCaches() {
   clearSheetsMemoryCache();
   try {
-    const prefixes = ['amz_relatorio_', 'amz_rel_lid_', 'amz_gamef_', 'amz_ipc_'];
+    const prefixes = ['amz_relatorio_', 'amz_rel_lid_', 'amz_gamef_', 'amz_ipc_', 'amz_inicio_perf_'];
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
       if (k && prefixes.some(p => k.startsWith(p))) {

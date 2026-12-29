@@ -5,6 +5,8 @@
 import {
   doc,
   getDoc,
+  getDocFromCache,
+  getDocFromServer,
   setDoc,
   deleteDoc
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
@@ -36,6 +38,7 @@ export const BI_BLOCK_GROUPS = {
 const PT_MONTHS_SHORT = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 const MAX_DOC_BYTES = 900000;
 const TICKET_CHUNK_TARGET = 5000;
+const BG_REFRESH_COOLDOWN_MS = 60 * 1000;
 
 let biDb = null;
 let configCache = null;
@@ -46,6 +49,7 @@ let lastBiError = '';
 const monthDocCache = new Map();
 const monthDocInflight = new Map();
 const ticketsCache = new Map();
+const bgRefreshAt = new Map();
 
 export function initBiFirebaseDb(dbInstance) {
   biDb = dbInstance || null;
@@ -69,6 +73,7 @@ export function clearBiMemoryCache() {
   monthDocCache.clear();
   monthDocInflight.clear();
   ticketsCache.clear();
+  bgRefreshAt.clear();
 }
 
 // ---------- Helpers de Data, Duração e Identificação ----------
@@ -1449,13 +1454,65 @@ function unpackTicketsPart(partData) {
   return partData.items || [];
 }
 
+// Helper cache-first (stale-while-revalidate): lê do IndexedDB em ~10ms e atualiza silenciosamente em segundo plano
+async function getDocCacheFirst(ref, { force = false, key = '', isUsableCache = null, onFresh = null } = {}) {
+  const dbSnapshot = biDb;
+  const now = Date.now();
+  if (force) {
+    try {
+      const fresh = await getDocFromServer(ref);
+      if (key) bgRefreshAt.set(key, now);
+      return fresh;
+    } catch {
+      const fallback = await getDoc(ref);
+      if (key) bgRefreshAt.set(key, now);
+      return fallback;
+    }
+  }
+
+  try {
+    const cachedSnap = await getDocFromCache(ref);
+    if (cachedSnap.exists() && (!isUsableCache || isUsableCache(cachedSnap))) {
+      const lastRefresh = key ? (bgRefreshAt.get(key) || 0) : 0;
+      if (!key || (now - lastRefresh) >= BG_REFRESH_COOLDOWN_MS) {
+        if (key) bgRefreshAt.set(key, now);
+        setTimeout(() => {
+          if (biDb !== dbSnapshot) return;
+          getDocFromServer(ref).then((freshSnap) => {
+            if (biDb !== dbSnapshot) return;
+            if (typeof onFresh === 'function') onFresh(freshSnap);
+          }).catch(() => { /* offline ou rede lenta: segue com cache local */ });
+        }, 0);
+      }
+      return cachedSnap;
+    }
+  } catch {
+    // Cache miss no IndexedDB: busca normalmente do servidor (e popula o IndexedDB automaticamente)
+  }
+
+  const snap = await getDoc(ref);
+  if (key) bgRefreshAt.set(key, Date.now());
+  return snap;
+}
+
 export async function getBiConfig(force = false) {
   if (!biDb) return null;
   if (configCache && !force) return configCache;
   if (!force && configInflight) return configInflight;
   const run = (async () => {
     try {
-      const snap = await getDoc(doc(biDb, BI_COLLECTIONS.config, 'base'));
+      const ref = doc(biDb, BI_COLLECTIONS.config, 'base');
+      const snap = await getDocCacheFirst(ref, {
+        force,
+        key: 'cfg:base',
+        isUsableCache: (s) => {
+          const u = unpackConfigDoc(s.data());
+          return Boolean(u && ((u.agentsBase?.length || 0) > 0 || (u.fotosAgentes?.length || 0) > 0 || (u.historicoPodio?.length || 0) > 0));
+        },
+        onFresh: (freshSnap) => {
+          configCache = freshSnap.exists() ? unpackConfigDoc(freshSnap.data()) : null;
+        }
+      });
       configCache = snap.exists() ? unpackConfigDoc(snap.data()) : null;
       lastBiError = '';
       return configCache;
@@ -1475,7 +1532,29 @@ export async function getBiManifest(force = false) {
   if (!force && manifestInflight) return manifestInflight;
   const run = (async () => {
     try {
-      const snap = await getDoc(doc(biDb, BI_COLLECTIONS.config, 'manifest'));
+      const ref = doc(biDb, BI_COLLECTIONS.config, 'manifest');
+      const snap = await getDocCacheFirst(ref, {
+        force,
+        key: 'cfg:manifest',
+        isUsableCache: (s) => {
+          const u = unpackManifestDoc(s.data());
+          return Boolean(u && u.months && Object.keys(u.months).length > 0);
+        },
+        onFresh: (freshSnap) => {
+          const prev = manifestCache;
+          const next = freshSnap.exists() ? unpackManifestDoc(freshSnap.data()) : { months: {} };
+          manifestCache = next;
+          // Se algum mês foi atualizado no servidor, invalida o cache em RAM desse mês para a próxima leitura pegar o novo
+          if (prev?.months && next?.months) {
+            Object.entries(next.months).forEach(([ym, info]) => {
+              if (prev.months[ym]?.updatedAt !== info?.updatedAt) {
+                monthDocCache.delete(ym);
+                ticketsCache.delete(ym);
+              }
+            });
+          }
+        }
+      });
       manifestCache = snap.exists() ? unpackManifestDoc(snap.data()) : { months: {} };
       lastBiError = '';
       return manifestCache;
@@ -1489,13 +1568,32 @@ export async function getBiManifest(force = false) {
   try { return await run; } finally { if (manifestInflight === run) manifestInflight = null; }
 }
 
-export async function getBiMonthDoc(ym, force = false) {
+export async function getBiMonthDoc(ym, force = false, expectedUpdatedAt = '') {
   if (!biDb || !ym) return null;
-  if (monthDocCache.has(ym) && !force) return monthDocCache.get(ym);
+  if (monthDocCache.has(ym) && !force) {
+    const cached = monthDocCache.get(ym);
+    if (!expectedUpdatedAt || !cached || cached.updatedAt === expectedUpdatedAt) {
+      return cached;
+    }
+  }
   if (!force && monthDocInflight.has(ym)) return monthDocInflight.get(ym);
   const run = (async () => {
     try {
-      const snap = await getDoc(doc(biDb, BI_COLLECTIONS.mensal, ym));
+      const ref = doc(biDb, BI_COLLECTIONS.mensal, ym);
+      const snap = await getDocCacheFirst(ref, {
+        force,
+        key: `mensal:${ym}`,
+        isUsableCache: (s) => {
+          const raw = s.data();
+          if (!raw) return false;
+          if (expectedUpdatedAt && raw.updatedAt !== expectedUpdatedAt) return false;
+          return true;
+        },
+        onFresh: (freshSnap) => {
+          const freshData = freshSnap.exists() ? normalizeLoadedMonthDoc(freshSnap.data()) : null;
+          monthDocCache.set(ym, freshData);
+        }
+      });
       const data = snap.exists() ? normalizeLoadedMonthDoc(snap.data()) : null;
       monthDocCache.set(ym, data);
       return data;
@@ -1535,7 +1633,9 @@ export async function loadBiDocsForRange(startISO, endISO, requiredBlocks = [], 
     return { available: false, docs: [], missingMonths };
   }
 
-  const docs = (await Promise.all(months.map(ym => getBiMonthDoc(ym, force)))).filter(Boolean);
+  const docs = (await Promise.all(
+    months.map(ym => getBiMonthDoc(ym, force, manifest.months[ym]?.updatedAt || ''))
+  )).filter(Boolean);
   if (docs.length !== months.length) {
     return { available: false, docs: [], missingMonths: months };
   }
@@ -1560,12 +1660,31 @@ export async function loadBiTicketsForRange(startISO, endISO, force = false) {
   for (const ym of months) {
     let monthRecs = (!force && ticketsCache.has(ym)) ? ticketsCache.get(ym) : null;
     if (!monthRecs) {
-      const snap = await getDoc(doc(biDb, BI_COLLECTIONS.tickets, ym));
+      const expectedUpdatedAt = manifest.months[ym]?.updatedAt || '';
+      const headRef = doc(biDb, BI_COLLECTIONS.tickets, ym);
+      const snap = await getDocCacheFirst(headRef, {
+        force,
+        key: `tickets:${ym}`,
+        isUsableCache: (s) => {
+          const raw = s.data();
+          if (!raw) return false;
+          if (expectedUpdatedAt && raw.updatedAt && raw.updatedAt !== expectedUpdatedAt) return false;
+          return true;
+        },
+        onFresh: () => {
+          ticketsCache.delete(ym);
+        }
+      });
       if (!snap.exists()) return { available: false, records: [] };
       const { agents, items: rawItems, parts } = unpackTicketsHead(snap.data());
       if (parts > 1) {
         const extraSnaps = await Promise.all(
-          Array.from({ length: parts - 1 }, (_, i) => getDoc(doc(biDb, BI_COLLECTIONS.tickets, `${ym}_p${i + 2}`)))
+          Array.from({ length: parts - 1 }, (_, i) =>
+            getDocCacheFirst(doc(biDb, BI_COLLECTIONS.tickets, `${ym}_p${i + 2}`), {
+              force,
+              key: `tickets:${ym}_p${i + 2}`
+            })
+          )
         );
         extraSnaps.forEach(ps => {
           if (ps.exists()) rawItems.push(...unpackTicketsPart(ps.data()));

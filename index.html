@@ -11,6 +11,15 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+  <link rel="modulepreload" href="./shared/utils.js" />
+  <link rel="modulepreload" href="./shared/bi-firebase.js" />
+  <link rel="modulepreload" href="./shared/sheets-api.js" />
+  <link rel="modulepreload" href="./shared/ipc-engine.js" />
+  <link rel="modulepreload" href="./shared/profile-avatar.js" />
+  <link rel="modulepreload" href="./shared/escala-data.js" />
+  <link rel="modulepreload" href="./shared/escala-slim-ui.js" />
+  <link rel="modulepreload" href="./fox-indie.js" />
+  <link rel="modulepreload" href="./inicio.js" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -849,12 +858,14 @@
       persistentLocalCache,
       persistentMultipleTabManager,
       doc,
-      getDoc
+      getDoc,
+      getDocFromCache,
+      getDocFromServer
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
     import { esc } from "./shared/utils.js";
     import { initProfileAvatar, stopProfileAvatar } from "./shared/profile-avatar.js";
     import { initFoxIndie, stopFoxIndie } from "./fox-indie.js";
-    import { initBiFirebaseDb, clearBiMemoryCache } from "./shared/bi-firebase.js";
+    import { initBiFirebaseDb, clearBiMemoryCache, getBiConfig, getBiManifest } from "./shared/bi-firebase.js";
     import { clearSheetsMemoryCache } from "./shared/sheets-api.js";
 
     const firebaseConfig = {
@@ -1302,12 +1313,22 @@
     let idleCheckTimer = null;
     let idleSigningOut = false;
 
+    const SENSITIVE_CACHE_PREFIXES = [
+      'amz_inicio_perf_',
+      'amz_rel_lid_',
+      'amz_user_profile_'
+    ];
+
     function clearPortalCaches() {
+      // Preserva caches públicos/não sensíveis (clima, aniversários, fotos, tipos GViz, relatório geral e preferências de UI)
+      // para evitar re-download lento ao reabrir o portal, limpando apenas dados pessoais/exclusivos de liderança.
       try {
         const toRemove = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (k && k.startsWith('amz_')) toRemove.push(k);
+          if (k && SENSITIVE_CACHE_PREFIXES.some(p => k.startsWith(p))) {
+            toRemove.push(k);
+          }
         }
         toRemove.forEach(k => localStorage.removeItem(k));
       } catch (_) {}
@@ -1429,9 +1450,23 @@
       let sector = '';
       let firestoreProfilePhoto = null;
       const isGoogleLogin = user.providerData?.some(p => p.providerId === 'google.com');
+      const userDocRef = doc(db, 'users', user.uid);
+      let loadedFromCache = false;
 
       try {
-        const snap = await getDoc(doc(db, 'users', user.uid));
+        let snap = null;
+        try {
+          const cachedSnap = await getDocFromCache(userDocRef);
+          if (cachedSnap.exists() && cachedSnap.data()?.active !== false) {
+            snap = cachedSnap;
+            loadedFromCache = true;
+          }
+        } catch (_) {
+          // Cache miss local (1º acesso neste navegador): segue para leitura normal do servidor
+        }
+        if (!snap) {
+          snap = await getDoc(userDocRef);
+        }
         if (mySessionId !== authSessionId) return;
         if (!snap.exists()) {
           await signOut(auth);
@@ -1508,6 +1543,8 @@
       });
 
       initBiFirebaseDb(db);
+      // Aquecimento silencioso do cache BI em paralelo com a abertura da tela inicial
+      Promise.allSettled([getBiConfig(), getBiManifest()]).catch(() => {});
 
       navGroupLideranca?.classList.toggle('hidden', !isLeader);
       document.getElementById('nav-relatorio-lideranca')?.classList.toggle('hidden', !isLeader);
@@ -1519,6 +1556,44 @@
       startIdleMonitor();
       setEscalaSubtab('helpdesk', false);
       switchTab('inicio');
+
+      // Revalidação silenciosa no servidor quando o perfil veio do cache local (garante revogação/troca de cargo imediata)
+      if (loadedFromCache) {
+        getDocFromServer(userDocRef).then(async (freshSnap) => {
+          if (mySessionId !== authSessionId) return;
+          if (!freshSnap.exists()) {
+            await signOut(auth).catch(() => {});
+            showLoginError('Usuário sem perfil ativo no portal. Solicite à liderança o cadastro do seu acesso.');
+            return;
+          }
+          const fd = freshSnap.data() || {};
+          if (fd.active === false) {
+            await signOut(auth).catch(() => {});
+            showLoginError('Seu acesso está desativado. Procure a liderança.');
+            return;
+          }
+          const freshRole = String(fd.role || 'operador').trim().toLowerCase();
+          const freshSector = String(fd.sector || '').trim().toLowerCase();
+          if (freshRole !== role || freshSector !== sector) {
+            window.location.reload();
+            return;
+          }
+          const freshName = String(fd.name || nome).trim();
+          const freshCargo = String(fd.cargo || '').trim();
+          const freshBadge = freshCargo || ROLE_DEFAULT_LABELS[freshRole] || freshRole;
+          if (freshName && freshName !== session.name) {
+            session.name = freshName;
+            const el = document.getElementById('user-name');
+            if (el) el.textContent = freshName;
+          }
+          if (freshBadge && freshBadge !== session.cargo) {
+            session.cargo = freshBadge;
+            if (userBadgeEl) userBadgeEl.textContent = freshBadge;
+          }
+        }).catch(() => {
+          // Sem rede no momento: segue normalmente com a sessão já validada em cache
+        });
+      }
     });
 
     document.getElementById('login-form').addEventListener('submit', async (e) => {
