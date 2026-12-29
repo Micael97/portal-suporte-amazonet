@@ -381,3 +381,124 @@ export function applyFixedStaffDefaults(grid, sectorKey, monthCfg) {
   return out;
 }
 
+// ---------- Gerenciamento Dinâmico de Colaboradores por Setor (Firestore) ----------
+
+export const SECTOR_STAFF_KEYS = ['helpdesk', 'teleoperadores', 'sucesso_cliente', 'lideranca'];
+
+const STAFF_ID_PREFIX = {
+  helpdesk: 'hd',
+  teleoperadores: 'tp',
+  sucesso_cliente: 'cs',
+  lideranca: 'ld'
+};
+
+function cloneStaffMember(p) {
+  const copy = {
+    id: String(p.id || '').trim(),
+    turno: String(p.turno || '').trim(),
+    name: String(p.name || '').trim(),
+    gender: p.gender === 'F' ? 'F' : 'M'
+  };
+  if (p.team) copy.team = String(p.team).trim();
+  if (Array.isArray(p.aliases) && p.aliases.length) {
+    copy.aliases = p.aliases.map(a => String(a || '').trim()).filter(Boolean);
+  }
+  if (Array.isArray(p.fixedOffDays) && p.fixedOffDays.length) {
+    copy.fixedOffDays = [...new Set(p.fixedOffDays.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b);
+  }
+  return copy;
+}
+
+const DEFAULT_SECTOR_STAFF = Object.fromEntries(
+  SECTOR_STAFF_KEYS.map(k => [k, (SECTORS[k]?.staff || []).map(cloneStaffMember)])
+);
+
+const staffChangeListeners = new Set();
+
+export function getStaffConfigDocId(sectorKey) {
+  // Nota: "_staff_sucesso_cliente" casa com ".*_sucesso_cliente$" nas regras do Firestore,
+  // preservando o isolamento de permissão por setor sem alterar nenhuma Security Rule.
+  return `_staff_${sectorKey}`;
+}
+
+export function getDefaultSectorStaff(sectorKey) {
+  return (DEFAULT_SECTOR_STAFF[sectorKey] || []).map(cloneStaffMember);
+}
+
+export function generateNewStaffId(sectorKey, existingStaff = []) {
+  const prefix = STAFF_ID_PREFIX[sectorKey] || 'st';
+  const used = new Set((existingStaff || []).map(p => String(p?.id || '').trim()).filter(Boolean));
+  let maxNum = 0;
+  used.forEach(id => {
+    const m = id.match(new RegExp(`^${prefix}(\\d+)$`));
+    if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+  });
+  let candidate = `${prefix}${maxNum + 1}`;
+  while (used.has(candidate)) {
+    maxNum += 1;
+    candidate = `${prefix}${maxNum + 1}`;
+  }
+  return candidate;
+}
+
+export function normalizeStaffList(rawList, sectorKey) {
+  const secCfg = SECTORS[sectorKey];
+  if (!secCfg || !Array.isArray(rawList)) return [];
+  const defaultShift = secCfg.shifts?.[0] || 'Comercial';
+  const usedIds = new Set();
+  const out = [];
+
+  rawList.forEach(raw => {
+    const name = String(raw?.name || '').trim();
+    if (!name) return;
+    let id = String(raw?.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!id || usedIds.has(id)) {
+      id = generateNewStaffId(sectorKey, [...out, ...[...usedIds].map(x => ({ id: x }))]);
+    }
+    usedIds.add(id);
+
+    const turno = String(raw?.turno || '').trim() || defaultShift;
+    const gender = String(raw?.gender || '').trim().toUpperCase() === 'F' ? 'F' : 'M';
+    const item = { id, turno, name, gender };
+
+    if (secCfg.hasTeam) {
+      const team = String(raw?.team || '').trim() || '01';
+      item.team = team;
+    }
+
+    const aliases = Array.isArray(raw?.aliases)
+      ? raw.aliases.map(a => String(a || '').trim()).filter(Boolean)
+      : typeof raw?.aliases === 'string'
+        ? raw.aliases.split(/[,\n;]+/).map(a => a.trim()).filter(Boolean)
+        : [];
+    if (aliases.length) item.aliases = [...new Set(aliases)];
+
+    const fixedOffDays = Array.isArray(raw?.fixedOffDays)
+      ? [...new Set(raw.fixedOffDays.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b)
+      : [];
+    if (fixedOffDays.length) item.fixedOffDays = fixedOffDays;
+
+    out.push(item);
+  });
+
+  return out;
+}
+
+export function applySectorStaffOverride(sectorKey, rawList) {
+  if (!SECTORS[sectorKey]) return;
+  const normalized = Array.isArray(rawList) && rawList.length
+    ? normalizeStaffList(rawList, sectorKey)
+    : (Array.isArray(rawList) ? [] : getDefaultSectorStaff(sectorKey));
+  SECTORS[sectorKey].staff = normalized;
+  staffChangeListeners.forEach(fn => {
+    try { fn(sectorKey, normalized); } catch (err) { console.warn('Erro em listener de staff:', err); }
+  });
+}
+
+export function subscribeStaffChanges(listener) {
+  if (typeof listener !== 'function') return () => {};
+  staffChangeListeners.add(listener);
+  return () => staffChangeListeners.delete(listener);
+}
+
+

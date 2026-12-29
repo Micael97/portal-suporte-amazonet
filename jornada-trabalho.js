@@ -26,7 +26,7 @@ export const DEFAULT_JORNADA = [
 
 import { esc, norm, fmtDateTimeBR } from "./shared/utils.js";
 import { logLeaderAction } from "./shared/audit-log.js";
-import { DEFAULT_SCHEDULES, buildMonthCfg, applyFixedStaffDefaults } from "./shared/escala-data.js";
+import { DEFAULT_SCHEDULES, buildMonthCfg, applyFixedStaffDefaults, subscribeStaffChanges } from "./shared/escala-data.js";
 import { formatISODateBR } from "./shared/escala-slim-ui.js";
 import {
   LINKED_SCHEDULE_SECTORS,
@@ -687,6 +687,15 @@ export function initJornadaTrabalho({
 
   subscribeMonthSchedules(state.selectedDateISO.slice(0, 7));
   subscribeSpecialSchedules();
+  const unsubStaff = subscribeStaffChanges((changedSector) => {
+    if (LINKED_SCHEDULE_SECTORS.includes(changedSector) && subscribedMonthKey) {
+      const mCfg = buildMonthCfg(subscribedMonthKey, true);
+      if (state.scheduleGrids[changedSector]) {
+        state.scheduleGrids[changedSector] = applyFixedStaffDefaults(state.scheduleGrids[changedSector], changedSector, mCfg);
+      }
+      renderMainView();
+    }
+  });
 
   if (db) {
     unsub = onSnapshot(doc(db, 'jornada_trabalho', 'padrao'), (snap) => {
@@ -707,6 +716,7 @@ export function initJornadaTrabalho({
   activeStopper = () => {
     if (typeof unsub === 'function') { unsub(); unsub = null; }
     if (typeof unsubSpecial === 'function') { unsubSpecial(); unsubSpecial = null; }
+    if (typeof unsubStaff === 'function') { unsubStaff(); }
     stopScheduleSubscriptions();
     if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
     window.removeEventListener('keydown', handleEscKey);

@@ -1,15 +1,17 @@
 // Central de Importação BI (.xlsx / .csv -> Firebase) — Exclusivo Liderança
-import { esc, dayBR } from './shared/utils.js';
+import { esc, norm, dayBR, showPortalToast } from './shared/utils.js';
 import { ensureXLSX } from './shared/escala-io.js';
 import { logLeaderAction } from './shared/audit-log.js';
-import { clearSheetsMemoryCache } from './shared/sheets-api.js';
+import { clearSheetsMemoryCache, fetchAgentsBase } from './shared/sheets-api.js';
 import {
   BI_BLOCKS,
   getBiConfig,
   getBiManifest,
   parseWorkbookToBiPayload,
   publishBiPayloadToFirestore,
-  deleteBiMonthOrBlock
+  deleteBiMonthOrBlock,
+  saveBiConfigDirect,
+  normalizeBiImageUrl
 } from './shared/bi-firebase.js';
 
 const MONTH_NAMES_PT = {
@@ -162,6 +164,114 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
           <div class="text-xs text-slate-400 py-4 text-center">Carregando histórico do Firebase...</div>
         </div>
       </div>
+
+      <!-- Gerenciador Direto da Base de Agentes (BI) -->
+      <div id="imp-agents-section" class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Cadastro Direto</span>
+              <h3 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-white">Gerenciar Base de Agentes (BI)</h3>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-1">
+              Adicione, edite ou exclua agentes, equipes, setores, logins (aliases) e fotos direto pelo site — sem precisar subir arquivo Excel. Reflete em <strong class="text-slate-200">Início, IPC, Gameficação e Relatórios</strong>.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="imp-agents-sync-sheets-btn" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+              Puxar do Google Sheets
+            </button>
+            <button id="imp-agent-add-btn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition">
+              + Novo Agente
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="imp-agents-search" type="text" placeholder="Buscar agente, líder ou alias..."
+            class="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+          <select id="imp-agents-sector-filter" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+            <option value="all">Todos os setores</option>
+            <option value="helpdesk">Helpdesk</option>
+            <option value="teleoperadores">Teleoperadores</option>
+            <option value="sucesso_cliente">Sucesso do Cliente</option>
+            <option value="lideranca">Liderança</option>
+            <option value="outros">Outros</option>
+          </select>
+          <span id="imp-agents-count" class="text-[11px] text-slate-400 font-semibold px-1"></span>
+        </div>
+
+        <div id="imp-agents-feedback" class="hidden rounded-lg p-2.5 text-xs"></div>
+        <div id="imp-agents-list" class="space-y-1.5">
+          <div class="text-xs text-slate-400 py-4 text-center">Carregando base de agentes...</div>
+        </div>
+      </div>
+
+      <!-- Modal Adicionar / Editar Agente BI -->
+      <div id="imp-agent-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div class="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/60">
+            <div>
+              <h4 id="imp-agent-modal-title" class="text-sm font-extrabold text-white">Novo Agente</h4>
+              <p class="text-[11px] text-slate-400">Salvo direto em <code class="text-sky-300">bi_config/base</code> no Firebase</p>
+            </div>
+            <button id="imp-agent-modal-close" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">✕</button>
+          </div>
+          <form id="imp-agent-form" class="p-4 space-y-3">
+            <input type="hidden" id="imp-ag-original-name" value="" />
+            <div>
+              <label for="imp-ag-name" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Nome Oficial do Agente *</label>
+              <input id="imp-ag-name" type="text" required placeholder="Ex.: Lucas Mota Bentes"
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="imp-ag-funcao" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Setor / Operação *</label>
+                <input id="imp-ag-funcao" type="text" list="imp-ag-funcao-list" required placeholder="Helpdesk ou Teleoperadores"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500" />
+                <datalist id="imp-ag-funcao-list">
+                  <option value="Helpdesk"></option>
+                  <option value="Teleoperadores"></option>
+                  <option value="Sucesso do Cliente"></option>
+                  <option value="Liderança"></option>
+                </datalist>
+              </div>
+              <div>
+                <label for="imp-ag-lider" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Liderança / Equipe</label>
+                <input id="imp-ag-lider" type="text" list="imp-ag-lider-list" placeholder="Ex.: Equipe Micael"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500" />
+                <datalist id="imp-ag-lider-list"></datalist>
+              </div>
+            </div>
+
+            <div>
+              <label for="imp-ag-aliases" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Logins / Aliases nos Relatórios (opcional)</label>
+              <textarea id="imp-ag-aliases" rows="2" placeholder="Ex.: lucas.bentes, lucas mota, lucas m. (separados por vírgula ou linha)"
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></textarea>
+              <p class="text-[10px] text-slate-500 mt-0.5">Usado para juntar automaticamente os atendimentos de Chat, Hubsoft e Ligações nesse agente. O nome oficial já é incluído automaticamente.</p>
+            </div>
+
+            <div class="flex items-start gap-3">
+              <div class="flex-1">
+                <label for="imp-ag-photo" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">URL da Foto (opcional — Gameficação / Avatar)</label>
+                <input id="imp-ag-photo" type="url" placeholder="https://... (aceita link do Google Drive)"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+              </div>
+              <div id="imp-ag-photo-preview" class="w-12 h-12 mt-5 rounded-full border border-slate-700 bg-slate-950 flex items-center justify-center text-xs font-bold text-slate-400 overflow-hidden shrink-0">
+                ?
+              </div>
+            </div>
+
+            <div id="imp-ag-modal-err" class="hidden rounded-lg border border-rose-700 bg-rose-950/50 px-3 py-2 text-xs text-rose-200"></div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button id="imp-agent-cancel-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300">Cancelar</button>
+              <button id="imp-agent-save-btn" type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white transition">Salvar no Firebase</button>
+            </div>
+          </form>
+        </div>
+      </div>
     </div>
   `;
 
@@ -176,6 +286,27 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
   const feedbackEl = container.querySelector('#imp-feedback');
   const previewWrap = container.querySelector('#imp-preview-wrap');
   const monthsListEl = container.querySelector('#imp-months-list');
+  const agentsListEl = container.querySelector('#imp-agents-list');
+  const agentsSearchEl = container.querySelector('#imp-agents-search');
+  const agentsSectorFilterEl = container.querySelector('#imp-agents-sector-filter');
+  const agentsCountEl = container.querySelector('#imp-agents-count');
+  const agentsFeedbackEl = container.querySelector('#imp-agents-feedback');
+  const agentsSyncSheetsBtn = container.querySelector('#imp-agents-sync-sheets-btn');
+  const agentAddBtn = container.querySelector('#imp-agent-add-btn');
+  const agentModal = container.querySelector('#imp-agent-modal');
+  const agentModalTitle = container.querySelector('#imp-agent-modal-title');
+  const agentForm = container.querySelector('#imp-agent-form');
+  const agOriginalNameEl = container.querySelector('#imp-ag-original-name');
+  const agNameEl = container.querySelector('#imp-ag-name');
+  const agFuncaoEl = container.querySelector('#imp-ag-funcao');
+  const agLiderEl = container.querySelector('#imp-ag-lider');
+  const agLiderListEl = container.querySelector('#imp-ag-lider-list');
+  const agAliasesEl = container.querySelector('#imp-ag-aliases');
+  const agPhotoEl = container.querySelector('#imp-ag-photo');
+  const agPhotoPreviewEl = container.querySelector('#imp-ag-photo-preview');
+  const agModalErrEl = container.querySelector('#imp-ag-modal-err');
+  const agSaveBtn = container.querySelector('#imp-agent-save-btn');
+  let pendingDeleteAgentNorm = '';
 
   function setProgress(visible, text = '', pct = 0) {
     progressWrap.classList.toggle('hidden', !visible);
@@ -444,6 +575,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       currentManifest = man || { months: {} };
       renderTopStats();
       renderMonthsInventory();
+      renderAgentsManager();
     } catch (err) {
       if (disposed) return;
       monthsListEl.innerHTML = `<div class="rounded-lg border border-rose-800 bg-rose-950/40 p-4 text-xs text-rose-200">Erro ao consultar Firebase: ${esc(err.message)}. Verifique se as Regras do Firestore para <code>bi_config</code> e <code>bi_mensal</code> já foram aplicadas.</div>`;
@@ -646,6 +778,462 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       }
     } finally {
       busy = false;
+    }
+  });
+
+  // ---------- Gerenciador Direto da Base de Agentes (BI) ----------
+
+  function showAgentsFeedback(type, msg) {
+    const styles = {
+      ok: 'border border-emerald-700/70 bg-emerald-950/40 text-emerald-200',
+      warn: 'border border-amber-700/70 bg-amber-950/40 text-amber-200',
+      err: 'border border-rose-700/70 bg-rose-950/40 text-rose-200'
+    };
+    agentsFeedbackEl.className = `rounded-lg p-2.5 text-xs ${styles[type] || styles.warn}`;
+    agentsFeedbackEl.innerHTML = msg;
+    agentsFeedbackEl.classList.remove('hidden');
+  }
+
+  function hideAgentsFeedback() {
+    agentsFeedbackEl.classList.add('hidden');
+  }
+
+  function classifyAgentSector(funcao) {
+    const f = norm(funcao || '');
+    if (f.includes('help') || f.includes('suporte')) return 'helpdesk';
+    if (f.includes('tele') || f.includes('call') || f.includes('fone') || f.includes('ligac')) return 'teleoperadores';
+    if (f.includes('sucesso') || f === 'cs') return 'sucesso_cliente';
+    if (f.includes('lider') || f.includes('superv') || f.includes('gest')) return 'lideranca';
+    return 'outros';
+  }
+
+  function getAliasesForAgent(agentName) {
+    const nTarget = norm(agentName);
+    const aliasesMap = currentConfig?.aliases || {};
+    const out = [];
+    Object.entries(aliasesMap).forEach(([k, val]) => {
+      if (norm(val) === nTarget && norm(k) !== nTarget) {
+        out.push(k);
+      }
+    });
+    return out.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }
+
+  function getPhotoForAgent(agentName) {
+    const nTarget = norm(agentName);
+    const list = currentConfig?.fotosAgentes || [];
+    const hit = list.find(f => norm(f.agente) === nTarget);
+    return hit?.imagem || '';
+  }
+
+  function updatePhotoPreview(rawUrl, fallbackName = '') {
+    const url = normalizeBiImageUrl(rawUrl || '');
+    const initials = String(fallbackName || '?')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(p => p[0]?.toUpperCase() || '')
+      .join('') || '?';
+    agPhotoPreviewEl.textContent = initials;
+    if (!url) return;
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = '';
+    img.className = 'w-full h-full object-cover object-center';
+    img.addEventListener('error', () => {
+      agPhotoPreviewEl.textContent = initials;
+    });
+    agPhotoPreviewEl.innerHTML = '';
+    agPhotoPreviewEl.appendChild(img);
+  }
+
+  function refreshLeaderDatalist() {
+    const leaders = [...new Set(
+      (currentConfig?.agentsBase || [])
+        .map(a => String(a.lider || '').trim())
+        .filter(Boolean)
+    )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    agLiderListEl.innerHTML = leaders.map(l => `<option value="${esc(l)}"></option>`).join('');
+  }
+
+  function renderAgentsManager() {
+    const allAgents = Array.isArray(currentConfig?.agentsBase) ? currentConfig.agentsBase : [];
+    agentsSyncSheetsBtn.classList.toggle('hidden', allAgents.length > 0);
+    refreshLeaderDatalist();
+
+    const q = norm(agentsSearchEl.value || '');
+    const secFilter = agentsSectorFilterEl.value || 'all';
+
+    const filtered = allAgents.filter(ag => {
+      if (secFilter !== 'all' && classifyAgentSector(ag.funcao) !== secFilter) return false;
+      if (!q) return true;
+      const aliases = getAliasesForAgent(ag.nome);
+      const hay = norm(`${ag.nome} ${ag.funcao || ''} ${ag.lider || ''} ${aliases.join(' ')}`);
+      return hay.includes(q);
+    });
+
+    agentsCountEl.textContent = `${filtered.length} de ${allAgents.length} agente(s)`;
+
+    if (!allAgents.length) {
+      agentsListEl.innerHTML = `
+        <div class="rounded-lg border border-slate-800/80 bg-slate-950/60 p-5 text-center space-y-2">
+          <p class="text-xs font-semibold text-slate-300">Nenhum agente salvo em <code class="text-sky-300">bi_config/base</code> ainda.</p>
+          <p class="text-[11px] text-slate-500">Clique em <strong>Puxar do Google Sheets</strong> para trazer a base atual com 1 clique, ou em <strong>+ Novo Agente</strong> para cadastrar manualmente.</p>
+        </div>`;
+      return;
+    }
+
+    if (!filtered.length) {
+      agentsListEl.innerHTML = `<div class="rounded-lg border border-slate-800/80 bg-slate-950/60 p-4 text-center text-xs text-slate-400">Nenhum agente encontrado para esse filtro.</div>`;
+      return;
+    }
+
+    const sectorBadge = (funcao) => {
+      const cat = classifyAgentSector(funcao);
+      const cls = cat === 'helpdesk'
+        ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+        : cat === 'teleoperadores'
+          ? 'bg-violet-500/15 text-violet-300 border-violet-500/30'
+          : cat === 'sucesso_cliente'
+            ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+            : cat === 'lideranca'
+              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+              : 'bg-slate-800 text-slate-300 border-slate-700';
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold ${cls}">${esc(funcao || 'Sem setor')}</span>`;
+    };
+
+    agentsListEl.innerHTML = `
+      <div class="overflow-x-auto rounded-xl border border-slate-800">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-950/80 text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
+              <th class="py-2 px-3">Agente</th>
+              <th class="py-2 px-3">Setor</th>
+              <th class="py-2 px-3">Liderança / Equipe</th>
+              <th class="py-2 px-3">Aliases (Logins)</th>
+              <th class="py-2 px-3 text-right">Ações</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/70">
+            ${filtered.map(ag => {
+              const nName = norm(ag.nome);
+              const aliases = getAliasesForAgent(ag.nome);
+              const photo = getPhotoForAgent(ag.nome);
+              const initials = ag.nome.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase() || '').join('') || '?';
+              const isConfirming = pendingDeleteAgentNorm === nName;
+              return `
+                <tr class="hover:bg-slate-800/35 transition">
+                  <td class="py-2 px-3">
+                    <div class="flex items-center gap-2.5">
+                      <div class="w-7 h-7 rounded-full border border-slate-700 bg-slate-800 flex items-center justify-center text-[10px] font-extrabold text-sky-300 overflow-hidden shrink-0">
+                        ${photo ? `<img src="${esc(photo)}" alt="" class="w-full h-full object-cover object-center imp-ag-avatar-img" data-fallback="${esc(initials)}" />` : esc(initials)}
+                      </div>
+                      <span class="font-bold text-slate-100">${esc(ag.nome)}</span>
+                    </div>
+                  </td>
+                  <td class="py-2 px-3 whitespace-nowrap">${sectorBadge(ag.funcao)}</td>
+                  <td class="py-2 px-3 text-slate-300 whitespace-nowrap">${esc(ag.lider || '—')}</td>
+                  <td class="py-2 px-3">
+                    ${aliases.length
+                      ? `<div class="flex flex-wrap gap-1">${aliases.slice(0, 4).map(al => `<span class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] text-slate-400 font-mono">${esc(al)}</span>`).join('')}${aliases.length > 4 ? `<span class="text-[10px] text-slate-500">+${aliases.length - 4}</span>` : ''}</div>`
+                      : `<span class="text-[10px] text-slate-500">Apenas nome oficial</span>`}
+                  </td>
+                  <td class="py-2 px-3 text-right whitespace-nowrap">
+                    ${isConfirming ? `
+                      <div class="inline-flex items-center gap-1.5">
+                        <span class="text-[10px] text-rose-300 font-semibold">Excluir?</span>
+                        <button type="button" data-ag-confirm-del="${esc(ag.nome)}" class="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-[10px] font-bold text-white transition">Sim</button>
+                        <button type="button" data-ag-cancel-del="1" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-slate-300 transition">Não</button>
+                      </div>
+                    ` : `
+                      <div class="inline-flex items-center gap-1.5">
+                        <button type="button" data-ag-edit="${esc(ag.nome)}" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">Editar</button>
+                        <button type="button" data-ag-ask-del="${esc(ag.nome)}" class="px-2 py-1 rounded-md bg-rose-950/60 hover:bg-rose-900/70 border border-rose-800/60 text-[11px] font-semibold text-rose-200 transition">Excluir</button>
+                      </div>
+                    `}
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    agentsListEl.querySelectorAll('.imp-ag-avatar-img').forEach(img => {
+      img.addEventListener('error', () => {
+        const fb = img.dataset.fallback || '?';
+        const parent = img.parentElement;
+        if (parent) parent.textContent = fb;
+      });
+    });
+  }
+
+  function openAgentModal(agent = null) {
+    agModalErrEl.classList.add('hidden');
+    if (agent) {
+      agentModalTitle.textContent = `Editar Agente — ${agent.nome}`;
+      agOriginalNameEl.value = agent.nome;
+      agNameEl.value = agent.nome;
+      agFuncaoEl.value = agent.funcao || '';
+      agLiderEl.value = agent.lider || '';
+      agAliasesEl.value = getAliasesForAgent(agent.nome).join(', ');
+      const photo = getPhotoForAgent(agent.nome);
+      agPhotoEl.value = photo;
+      updatePhotoPreview(photo, agent.nome);
+    } else {
+      agentModalTitle.textContent = 'Novo Agente (Base BI)';
+      agOriginalNameEl.value = '';
+      agNameEl.value = '';
+      agFuncaoEl.value = 'Helpdesk';
+      agLiderEl.value = '';
+      agAliasesEl.value = '';
+      agPhotoEl.value = '';
+      updatePhotoPreview('', '?');
+    }
+    agentModal.classList.remove('hidden');
+    agNameEl.focus();
+  }
+
+  function closeAgentModal() {
+    agentModal.classList.add('hidden');
+  }
+
+  agentAddBtn.addEventListener('click', () => openAgentModal(null));
+  container.querySelector('#imp-agent-modal-close')?.addEventListener('click', closeAgentModal);
+  container.querySelector('#imp-agent-cancel-btn')?.addEventListener('click', closeAgentModal);
+  agentModal.addEventListener('click', e => {
+    if (e.target === agentModal) closeAgentModal();
+  });
+
+  agPhotoEl.addEventListener('input', () => updatePhotoPreview(agPhotoEl.value, agNameEl.value));
+  agNameEl.addEventListener('input', () => {
+    if (!agPhotoEl.value.trim()) updatePhotoPreview('', agNameEl.value);
+  });
+
+  agentsSearchEl.addEventListener('input', renderAgentsManager);
+  agentsSectorFilterEl.addEventListener('change', renderAgentsManager);
+
+  agentsSyncSheetsBtn.addEventListener('click', async () => {
+    if (busy) return;
+    busy = true;
+    hideAgentsFeedback();
+    agentsSyncSheetsBtn.disabled = true;
+    agentsSyncSheetsBtn.textContent = 'Importando...';
+    try {
+      const sheetAgents = await fetchAgentsBase(true);
+      if (disposed) return;
+      if (!sheetAgents.length) {
+        showAgentsFeedback('warn', 'Nenhum agente retornado da planilha do Google Sheets.');
+        return;
+      }
+      const agentsBase = sheetAgents.map(a => ({ nome: a.nome, lider: a.lider || '', funcao: a.funcao || '' }));
+      const aliases = {};
+      agentsBase.forEach(a => { aliases[norm(a.nome)] = a.nome; });
+      const actor = { uid: userUid, name: userName, email: userEmail, role: userRole };
+      currentConfig = await saveBiConfigDirect({ agentsBase, aliases }, actor);
+      clearReportCaches();
+      logLeaderAction({
+        db,
+        module: 'importacao_bi',
+        action: 'sync_agents',
+        summary: `Importou ${agentsBase.length} agentes do Google Sheets para o Firebase BI`,
+        target: 'bi_config/base',
+        actor
+      });
+      renderTopStats();
+      renderAgentsManager();
+      showAgentsFeedback('ok', `<strong>${agentsBase.length} agentes</strong> importados do Google Sheets para o Firebase. Agora você pode adicionar, editar ou excluir qualquer um direto aqui.`);
+      showPortalToast(`${agentsBase.length} agentes sincronizados!`, 'ok');
+    } catch (err) {
+      if (!disposed) showAgentsFeedback('err', `Falha ao puxar do Sheets: ${esc(err.message || String(err))}`);
+    } finally {
+      busy = false;
+      if (!disposed) {
+        agentsSyncSheetsBtn.disabled = false;
+        agentsSyncSheetsBtn.textContent = 'Puxar do Google Sheets';
+      }
+    }
+  });
+
+  agentForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    agModalErrEl.classList.add('hidden');
+
+    const origName = agOriginalNameEl.value.trim();
+    const origNorm = norm(origName);
+    const nome = agNameEl.value.trim();
+    const nNome = norm(nome);
+    const funcao = agFuncaoEl.value.trim();
+    const lider = agLiderEl.value.trim();
+    const rawAliases = agAliasesEl.value
+      .split(/[,\n;]+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    const photoUrl = normalizeBiImageUrl(agPhotoEl.value.trim());
+
+    if (!nome || !funcao) {
+      agModalErrEl.textContent = 'Informe o nome oficial e o setor/operação do agente.';
+      agModalErrEl.classList.remove('hidden');
+      return;
+    }
+    if (nNome === 'bot service account') {
+      agModalErrEl.textContent = 'BOT SERVICE ACCOUNT é reservado pelo sistema.';
+      agModalErrEl.classList.remove('hidden');
+      return;
+    }
+
+    const existingList = [...(currentConfig?.agentsBase || [])];
+    const duplicate = existingList.find(a => norm(a.nome) === nNome && norm(a.nome) !== origNorm);
+    if (duplicate) {
+      agModalErrEl.textContent = `Já existe um agente chamado "${duplicate.nome}" na base.`;
+      agModalErrEl.classList.remove('hidden');
+      return;
+    }
+
+    busy = true;
+    agSaveBtn.disabled = true;
+    agSaveBtn.textContent = 'Salvando...';
+    try {
+      const nextAgents = existingList.filter(a => norm(a.nome) !== origNorm && norm(a.nome) !== nNome);
+      nextAgents.push({ nome, lider, funcao });
+
+      const nextAliases = { ...(currentConfig?.aliases || {}) };
+      // Remove aliases que apontavam para o agente antigo (ou para o nome novo antes desta edição)
+      Object.keys(nextAliases).forEach(k => {
+        const targetN = norm(nextAliases[k]);
+        if ((origNorm && targetN === origNorm) || targetN === nNome) {
+          delete nextAliases[k];
+        }
+      });
+      nextAliases[nNome] = nome;
+      rawAliases.forEach(al => {
+        const nal = norm(al);
+        if (nal && nal !== 'bot service account') nextAliases[nal] = nome;
+      });
+
+      const nextFotos = [...(currentConfig?.fotosAgentes || [])].filter(
+        f => norm(f.agente) !== origNorm && norm(f.agente) !== nNome
+      );
+      if (photoUrl) {
+        nextFotos.push({
+          agente: nome,
+          imagem: photoUrl,
+          operacao: funcao,
+          lideranca: lider,
+          status: 'ATIVO'
+        });
+      }
+
+      const actor = { uid: userUid, name: userName, email: userEmail, role: userRole };
+      currentConfig = await saveBiConfigDirect({
+        agentsBase: nextAgents,
+        aliases: nextAliases,
+        fotosAgentes: nextFotos
+      }, actor);
+      if (disposed) return;
+
+      clearReportCaches();
+      logLeaderAction({
+        db,
+        module: 'importacao_bi',
+        action: origName ? 'edit_agent' : 'add_agent',
+        summary: origName
+          ? `Editou agente BI: ${origName}${origName !== nome ? ` → ${nome}` : ''} (${funcao})`
+          : `Adicionou agente BI: ${nome} (${funcao})`,
+        details: `Liderança: ${lider || '—'} | Aliases: ${rawAliases.join(', ') || 'nenhum'}`,
+        target: nome,
+        actor
+      });
+
+      closeAgentModal();
+      pendingDeleteAgentNorm = '';
+      renderTopStats();
+      renderAgentsManager();
+      showAgentsFeedback('ok', origName
+        ? `Agente <strong>${esc(nome)}</strong> atualizado no Firebase.`
+        : `Agente <strong>${esc(nome)}</strong> adicionado à base de BI.`);
+      showPortalToast(origName ? `Agente ${nome} atualizado!` : `Agente ${nome} adicionado!`, 'ok');
+    } catch (err) {
+      if (!disposed) {
+        agModalErrEl.textContent = `Erro ao salvar no Firebase: ${err.message || String(err)}`;
+        agModalErrEl.classList.remove('hidden');
+      }
+    } finally {
+      busy = false;
+      if (!disposed) {
+        agSaveBtn.disabled = false;
+        agSaveBtn.textContent = 'Salvar no Firebase';
+      }
+    }
+  });
+
+  agentsListEl.addEventListener('click', async e => {
+    const editBtn = e.target.closest('[data-ag-edit]');
+    if (editBtn) {
+      const targetName = editBtn.dataset.agEdit;
+      const agent = (currentConfig?.agentsBase || []).find(a => norm(a.nome) === norm(targetName));
+      if (agent) openAgentModal(agent);
+      return;
+    }
+
+    const askDelBtn = e.target.closest('[data-ag-ask-del]');
+    if (askDelBtn) {
+      pendingDeleteAgentNorm = norm(askDelBtn.dataset.agAskDel);
+      renderAgentsManager();
+      return;
+    }
+
+    if (e.target.closest('[data-ag-cancel-del]')) {
+      pendingDeleteAgentNorm = '';
+      renderAgentsManager();
+      return;
+    }
+
+    const confirmDelBtn = e.target.closest('[data-ag-confirm-del]');
+    if (confirmDelBtn && !busy) {
+      const targetName = confirmDelBtn.dataset.agConfirmDel;
+      const targetNorm = norm(targetName);
+      busy = true;
+      hideAgentsFeedback();
+      try {
+        const nextAgents = (currentConfig?.agentsBase || []).filter(a => norm(a.nome) !== targetNorm);
+        const nextAliases = { ...(currentConfig?.aliases || {}) };
+        Object.keys(nextAliases).forEach(k => {
+          if (norm(nextAliases[k]) === targetNorm) delete nextAliases[k];
+        });
+        const nextFotos = (currentConfig?.fotosAgentes || []).filter(f => norm(f.agente) !== targetNorm);
+
+        const actor = { uid: userUid, name: userName, email: userEmail, role: userRole };
+        currentConfig = await saveBiConfigDirect({
+          agentsBase: nextAgents,
+          aliases: nextAliases,
+          fotosAgentes: nextFotos
+        }, actor);
+        if (disposed) return;
+
+        clearReportCaches();
+        logLeaderAction({
+          db,
+          module: 'importacao_bi',
+          action: 'delete_agent',
+          summary: `Excluiu agente BI: ${targetName}`,
+          target: targetName,
+          actor
+        });
+
+        pendingDeleteAgentNorm = '';
+        renderTopStats();
+        renderAgentsManager();
+        showAgentsFeedback('ok', `Agente <strong>${esc(targetName)}</strong> removido da base de BI.`);
+        showPortalToast(`Agente ${targetName} removido.`, 'ok');
+      } catch (err) {
+        if (!disposed) showAgentsFeedback('err', `Erro ao excluir agente: ${esc(err.message || String(err))}`);
+      } finally {
+        busy = false;
+      }
     }
   });
 

@@ -9,7 +9,7 @@ import {
   arrayRemove,
   runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { esc, norm, fmtDateTimeBR } from './shared/utils.js';
+import { esc, norm, fmtDateTimeBR, showPortalToast } from './shared/utils.js';
 import { logLeaderAction } from './shared/audit-log.js';
 import {
   MONTHS_CONFIG_DOC_ID,
@@ -20,6 +20,7 @@ import {
   SHIFT_HOURS,
   CODE_LABELS,
   SECTORS,
+  SECTOR_STAFF_KEYS,
   DEFAULT_SCHEDULES,
   getCurrentYM,
   getNextYM,
@@ -32,8 +33,14 @@ import {
   gridUsesExplicitE,
   gridHasAnyData,
   evaluateFemaleSundayViolations,
-  applyFixedStaffDefaults
+  applyFixedStaffDefaults,
+  generateNewStaffId,
+  subscribeStaffChanges
 } from './shared/escala-data.js';
+import {
+  saveSectorStaffToFirestore,
+  resetSectorStaffToDefault
+} from './shared/escala-staff-sync.js';
 import {
   ensureXLSX,
   parseDelimitedText,
@@ -133,6 +140,15 @@ export function initEscalaHelpdesk({
   const actor = { uid: myUid, name: myName, email: userEmail, role: normalizedRole };
   const isSupervisor = normalizedRole === 'supervisor';
   const canManageMonthConfig = isLeader && (isCreator || isSupervisor || normalizedSector !== 'sucesso_cliente');
+  const canManageStaffForSector = (secKey) => {
+    if (!isLeader || !SECTORS[secKey]) return false;
+    if (isCreator || isSupervisor) return true;
+    if (normalizedRole !== 'lideranca') return false;
+    return secKey === 'sucesso_cliente'
+      ? normalizedSector === 'sucesso_cliente'
+      : normalizedSector !== 'sucesso_cliente';
+  };
+  const manageableStaffSectors = SECTOR_STAFF_KEYS.filter(canManageStaffForSector);
 
   const initialSector = isLeader && normalizedSector !== 'sucesso_cliente'
     ? GENERAL_OFF_SECTOR_KEY
@@ -156,6 +172,7 @@ export function initEscalaHelpdesk({
   let unsubSpecialDocs = [];
   let unsubMonths = null;
   let unsubMyHeroGrid = null;
+  let unsubStaffChanges = null;
   let heartbeatTimer = null;
   let clockCheckTimer = null;
   let clockTickCount = 0;
@@ -270,6 +287,13 @@ export function initEscalaHelpdesk({
             </div>
 
             ${isLeader ? `
+              ${manageableStaffSectors.length ? `
+                <button id="esc-manage-staff-btn" type="button"
+                  class="px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-xs font-semibold text-sky-200 transition"
+                  title="Adicionar, editar, reordenar ou excluir colaboradores da escala">
+                  Colaboradores
+                </button>
+              ` : ''}
               <button id="esc-toggle-edit" type="button"
                 class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
                 Editar Escala
@@ -472,6 +496,128 @@ export function initEscalaHelpdesk({
               <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold">Criar Mês</button>
             </div>
           </form>
+        </div>
+      </div>
+    ` : ''}
+
+    ${manageableStaffSectors.length ? `
+      <div id="esc-staff-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[66] flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-slate-900 border border-sky-500/40 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+          <div class="bg-slate-950/80 px-4 py-3 flex items-center justify-between border-b border-slate-800 shrink-0">
+            <div>
+              <h3 class="font-extrabold text-sm text-white">Gerenciar Colaboradores da Escala</h3>
+              <p class="text-[11px] text-slate-400">Adicione, edite turno/folga fixa, reordene ou exclua colaboradores direto pelo site (salvo em tempo real no Firebase).</p>
+            </div>
+            <button id="esc-staff-close" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">✕</button>
+          </div>
+
+          <!-- Seletor de Setor dentro do Modal -->
+          <div id="esc-staff-sector-tabs" class="flex items-center gap-1 px-4 pt-2 border-b border-slate-800 bg-slate-900/90 overflow-x-auto whitespace-nowrap shrink-0">
+            ${manageableStaffSectors.map(secKey => `
+              <button type="button" data-staff-sec="${secKey}" class="esc-staff-sec-btn px-3 py-2 text-xs transition shrink-0">
+                ${esc(SECTORS[secKey].label)}
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="p-4 space-y-3 overflow-y-auto flex-1 text-xs">
+            <div id="esc-staff-feedback" class="hidden rounded-lg p-2.5 text-xs"></div>
+
+            <!-- Formulário de Adição / Edição de Colaborador -->
+            <form id="esc-staff-form" class="hidden rounded-xl border border-sky-500/35 bg-slate-950/75 p-3.5 space-y-3">
+              <div class="flex items-center justify-between">
+                <h4 id="esc-sf-title" class="text-xs font-extrabold uppercase tracking-wider text-sky-300">Novo Colaborador</h4>
+                <button id="esc-sf-cancel" type="button" class="text-[11px] text-slate-400 hover:text-white font-semibold">Cancelar edição</button>
+              </div>
+              <input type="hidden" id="esc-sf-id" value="" />
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div class="sm:col-span-6">
+                  <label for="esc-sf-name" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Nome Completo *</label>
+                  <input id="esc-sf-name" type="text" required placeholder="Ex.: João Victor Silva"
+                    class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500" />
+                </div>
+                <div class="sm:col-span-4">
+                  <label for="esc-sf-turno" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Turno / Horário *</label>
+                  <select id="esc-sf-turno" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500"></select>
+                </div>
+                <div class="sm:col-span-2">
+                  <label for="esc-sf-gender" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Gênero</label>
+                  <select id="esc-sf-gender" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500">
+                    <option value="M">M</option>
+                    <option value="F">F</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div id="esc-sf-team-wrap" class="sm:col-span-3">
+                  <label for="esc-sf-team" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Equipe</label>
+                  <input id="esc-sf-team" type="text" placeholder="01 ou 02"
+                    class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500" />
+                </div>
+                <div class="sm:col-span-9">
+                  <label for="esc-sf-aliases" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Apelidos / Aliases (opcional, separados por vírgula)</label>
+                  <input id="esc-sf-aliases" type="text" placeholder="Ex.: João Victor, João"
+                    class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+                </div>
+              </div>
+
+              <div>
+                <span class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Folgas Fixas Semanais (opcional — preenche F automático no mês)</span>
+                <div id="esc-sf-fixed-days" class="flex flex-wrap items-center gap-1.5">
+                  ${[
+                    { d: 0, lbl: 'Dom' },
+                    { d: 1, lbl: 'Seg' },
+                    { d: 2, lbl: 'Ter' },
+                    { d: 3, lbl: 'Qua' },
+                    { d: 4, lbl: 'Qui' },
+                    { d: 5, lbl: 'Sex' },
+                    { d: 6, lbl: 'Sáb' }
+                  ].map(item => `
+                    <label class="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-700 bg-slate-900 hover:border-sky-500/60 cursor-pointer select-none text-[11px] text-slate-200">
+                      <input type="checkbox" class="esc-sf-fixed-cb accent-sky-500" value="${item.d}" />
+                      <span>${item.lbl}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="flex items-center justify-end gap-2 pt-1">
+                <button id="esc-sf-submit" type="submit" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition">Aplicar na Lista</button>
+              </div>
+            </form>
+
+            <!-- Ação rápida + contador -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span id="esc-staff-list-count" class="text-xs font-bold text-slate-200"></span>
+                <span id="esc-staff-dirty-badge" class="hidden px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-bold text-amber-300">Alterações não salvas</span>
+              </div>
+              <button id="esc-staff-new-btn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition">
+                + Adicionar Colaborador
+              </button>
+            </div>
+
+            <!-- Lista de Colaboradores -->
+            <div id="esc-staff-list" class="space-y-1.5"></div>
+          </div>
+
+          <div class="px-4 py-3 border-t border-slate-800 bg-slate-950/70 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div id="esc-staff-reset-wrap" class="flex items-center gap-2">
+              <button id="esc-staff-reset-ask" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-300 transition">
+                Restaurar Padrão
+              </button>
+              <div id="esc-staff-reset-confirm" class="hidden inline-flex items-center gap-1.5 text-[11px]">
+                <span class="text-amber-300 font-semibold">Restaurar lista inicial?</span>
+                <button id="esc-staff-reset-yes" type="button" class="px-2 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold">Sim</button>
+                <button id="esc-staff-reset-no" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Não</button>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="esc-staff-cancel" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">Fechar</button>
+              <button id="esc-staff-save" type="button" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white transition">Salvar no Firebase</button>
+            </div>
+          </div>
         </div>
       </div>
     ` : ''}
@@ -3707,6 +3853,389 @@ export function initEscalaHelpdesk({
     });
   }
 
+  // ---------- Gerenciador de Colaboradores da Escala (Direto pelo Site) ----------
+  const manageStaffBtn = container.querySelector('#esc-manage-staff-btn');
+  const staffModalEl = container.querySelector('#esc-staff-modal');
+  let staffModalSector = manageableStaffSectors[0] || 'helpdesk';
+  let staffDraftList = [];
+  let staffModalDirty = false;
+  let staffModalBusy = false;
+  let pendingDeleteStaffId = '';
+
+  if (manageStaffBtn && staffModalEl) {
+    const staffTabsEl = staffModalEl.querySelector('#esc-staff-sector-tabs');
+    const staffFeedbackEl = staffModalEl.querySelector('#esc-staff-feedback');
+    const staffFormEl = staffModalEl.querySelector('#esc-staff-form');
+    const sfTitleEl = staffModalEl.querySelector('#esc-sf-title');
+    const sfIdEl = staffModalEl.querySelector('#esc-sf-id');
+    const sfNameEl = staffModalEl.querySelector('#esc-sf-name');
+    const sfTurnoEl = staffModalEl.querySelector('#esc-sf-turno');
+    const sfGenderEl = staffModalEl.querySelector('#esc-sf-gender');
+    const sfTeamWrapEl = staffModalEl.querySelector('#esc-sf-team-wrap');
+    const sfTeamEl = staffModalEl.querySelector('#esc-sf-team');
+    const sfAliasesEl = staffModalEl.querySelector('#esc-sf-aliases');
+    const sfFixedCbs = [...staffModalEl.querySelectorAll('.esc-sf-fixed-cb')];
+    const staffListCountEl = staffModalEl.querySelector('#esc-staff-list-count');
+    const staffDirtyBadgeEl = staffModalEl.querySelector('#esc-staff-dirty-badge');
+    const staffListEl = staffModalEl.querySelector('#esc-staff-list');
+    const staffNewBtn = staffModalEl.querySelector('#esc-staff-new-btn');
+    const staffSaveBtn = staffModalEl.querySelector('#esc-staff-save');
+    const staffResetAskBtn = staffModalEl.querySelector('#esc-staff-reset-ask');
+    const staffResetConfirmEl = staffModalEl.querySelector('#esc-staff-reset-confirm');
+    const staffResetYesBtn = staffModalEl.querySelector('#esc-staff-reset-yes');
+    const staffResetNoBtn = staffModalEl.querySelector('#esc-staff-reset-no');
+    const DOW_LABELS_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+    const showStaffFeedback = (type, msg) => {
+      const styles = {
+        ok: 'border border-emerald-700/70 bg-emerald-950/40 text-emerald-200',
+        warn: 'border border-amber-700/70 bg-amber-950/40 text-amber-200',
+        err: 'border border-rose-700/70 bg-rose-950/40 text-rose-200'
+      };
+      staffFeedbackEl.className = `rounded-lg p-2.5 text-xs ${styles[type] || styles.warn}`;
+      staffFeedbackEl.innerHTML = msg;
+      staffFeedbackEl.classList.remove('hidden');
+    };
+
+    const hideStaffFeedback = () => staffFeedbackEl.classList.add('hidden');
+
+    const closeStaffForm = () => {
+      staffFormEl.classList.add('hidden');
+      sfIdEl.value = '';
+    };
+
+    const populateShiftOptions = (secKey, currentShift = '') => {
+      const secCfg = SECTORS[secKey];
+      const opts = [...(secCfg?.shifts || ['Comercial'])];
+      if (currentShift && !opts.includes(currentShift)) opts.push(currentShift);
+      sfTurnoEl.innerHTML = opts.map(sh => {
+        const hrs = SHIFT_HOURS[sh] ? ` — ${SHIFT_HOURS[sh]}` : '';
+        return `<option value="${esc(sh)}">${esc(sh + hrs)}</option>`;
+      }).join('');
+      if (currentShift) sfTurnoEl.value = currentShift;
+    };
+
+    const openStaffForm = (person = null) => {
+      hideStaffFeedback();
+      const secCfg = SECTORS[staffModalSector];
+      sfTeamWrapEl.classList.toggle('hidden', !secCfg?.hasTeam);
+      if (person) {
+        sfTitleEl.textContent = `Editar Colaborador — ${person.name}`;
+        sfIdEl.value = person.id;
+        sfNameEl.value = person.name;
+        populateShiftOptions(staffModalSector, person.turno);
+        sfGenderEl.value = person.gender === 'F' ? 'F' : 'M';
+        sfTeamEl.value = person.team || '01';
+        sfAliasesEl.value = Array.isArray(person.aliases) ? person.aliases.join(', ') : '';
+        const offSet = new Set(Array.isArray(person.fixedOffDays) ? person.fixedOffDays : []);
+        sfFixedCbs.forEach(cb => { cb.checked = offSet.has(Number(cb.value)); });
+      } else {
+        sfTitleEl.textContent = `Novo Colaborador — ${secCfg?.label || staffModalSector}`;
+        sfIdEl.value = '';
+        sfNameEl.value = '';
+        populateShiftOptions(staffModalSector, secCfg?.shifts?.[0] || 'Comercial');
+        sfGenderEl.value = 'M';
+        sfTeamEl.value = '01';
+        sfAliasesEl.value = '';
+        sfFixedCbs.forEach(cb => { cb.checked = false; });
+      }
+      staffFormEl.classList.remove('hidden');
+      sfNameEl.focus();
+    };
+
+    const loadSectorIntoModal = (secKey) => {
+      staffModalSector = secKey;
+      staffDraftList = (SECTORS[secKey]?.staff || []).map(p => ({
+        ...p,
+        aliases: Array.isArray(p.aliases) ? [...p.aliases] : undefined,
+        fixedOffDays: Array.isArray(p.fixedOffDays) ? [...p.fixedOffDays] : undefined
+      }));
+      staffModalDirty = false;
+      pendingDeleteStaffId = '';
+      closeStaffForm();
+      hideStaffFeedback();
+      staffResetConfirmEl.classList.add('hidden');
+      staffResetAskBtn.classList.remove('hidden');
+      renderStaffModal();
+    };
+
+    const renderStaffModal = () => {
+      const secCfg = SECTORS[staffModalSector];
+      staffTabsEl.querySelectorAll('.esc-staff-sec-btn').forEach(btn => {
+        const active = btn.dataset.staffSec === staffModalSector;
+        btn.className = active
+          ? 'esc-staff-sec-btn px-3 py-2 text-xs transition shrink-0 border-b-2 border-sky-400 text-white font-bold'
+          : 'esc-staff-sec-btn px-3 py-2 text-xs transition shrink-0 border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium';
+      });
+
+      staffListCountEl.textContent = `${secCfg?.label || staffModalSector}: ${staffDraftList.length} colaborador(es)`;
+      staffDirtyBadgeEl.classList.toggle('hidden', !staffModalDirty);
+
+      if (!staffDraftList.length) {
+        staffListEl.innerHTML = `<div class="rounded-lg border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400">Nenhum colaborador na lista. Clique em <strong>+ Adicionar Colaborador</strong>.</div>`;
+        return;
+      }
+
+      staffListEl.innerHTML = staffDraftList.map((p, idx) => {
+        const isConfirming = pendingDeleteStaffId === p.id;
+        const hrs = SHIFT_HOURS[p.turno] || '';
+        const offBadges = Array.isArray(p.fixedOffDays) && p.fixedOffDays.length
+          ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-300">Folga fixa: ${p.fixedOffDays.map(d => DOW_LABELS_SHORT[d]).join('/')}</span>`
+          : '';
+        const teamBadge = secCfg?.hasTeam && p.team
+          ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300">Eq. ${esc(p.team)}</span>`
+          : '';
+        const genderBadge = p.gender === 'F'
+          ? `<span class="px-1.5 py-0.5 rounded bg-pink-500/15 border border-pink-500/30 text-[10px] font-bold text-pink-300" title="Aplica limite de 2 domingos/competência">F</span>`
+          : `<span class="px-1.5 py-0.5 rounded bg-slate-800/80 border border-slate-700 text-[10px] font-semibold text-slate-400">M</span>`;
+        const aliasText = Array.isArray(p.aliases) && p.aliases.length
+          ? `<span class="text-[10px] text-slate-500 truncate max-w-[220px]" title="Aliases: ${esc(p.aliases.join(', '))}">Aliases: ${esc(p.aliases.join(', '))}</span>`
+          : '';
+
+        return `
+          <div class="rounded-xl border border-slate-800 bg-slate-950/65 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="flex flex-col gap-0.5 shrink-0">
+                <button type="button" data-sf-move-up="${idx}" ${idx === 0 ? 'disabled' : ''} class="w-5 h-4 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-[9px] text-slate-300 leading-none">▲</button>
+                <button type="button" data-sf-move-dn="${idx}" ${idx === staffDraftList.length - 1 ? 'disabled' : ''} class="w-5 h-4 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-[9px] text-slate-300 leading-none">▼</button>
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-bold text-slate-100 text-xs">${esc(p.name)}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-300">${esc(p.turno)}${hrs ? ` • ${esc(hrs)}` : ''}</span>
+                  ${teamBadge}
+                  ${genderBadge}
+                  ${offBadges}
+                </div>
+                ${aliasText ? `<div class="mt-0.5 flex items-center gap-2">${aliasText}</div>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${isConfirming ? `
+                <span class="text-[10px] text-rose-300 font-semibold">Remover?</span>
+                <button type="button" data-sf-confirm-del="${esc(p.id)}" class="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-[10px] font-bold text-white">Sim</button>
+                <button type="button" data-sf-cancel-del="1" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-slate-300">Não</button>
+              ` : `
+                <button type="button" data-sf-edit="${esc(p.id)}" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">Editar</button>
+                <button type="button" data-sf-ask-del="${esc(p.id)}" class="px-2 py-1 rounded-md bg-rose-950/60 hover:bg-rose-900/70 border border-rose-800/60 text-[11px] font-semibold text-rose-200 transition">Excluir</button>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+    };
+
+    const closeStaffModal = () => {
+      staffModalEl.classList.add('hidden');
+      closeStaffForm();
+    };
+
+    manageStaffBtn.addEventListener('click', () => {
+      const targetSec = manageableStaffSectors.includes(state.sector)
+        ? state.sector
+        : manageableStaffSectors[0];
+      loadSectorIntoModal(targetSec);
+      staffModalEl.classList.remove('hidden');
+    });
+
+    staffModalEl.querySelector('#esc-staff-close')?.addEventListener('click', closeStaffModal);
+    staffModalEl.querySelector('#esc-staff-cancel')?.addEventListener('click', closeStaffModal);
+    staffModalEl.addEventListener('click', (e) => { if (e.target === staffModalEl) closeStaffModal(); });
+
+    staffTabsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.esc-staff-sec-btn');
+      if (!btn || staffModalBusy) return;
+      const nextSec = btn.dataset.staffSec;
+      if (nextSec && nextSec !== staffModalSector) {
+        loadSectorIntoModal(nextSec);
+      }
+    });
+
+    staffNewBtn.addEventListener('click', () => openStaffForm(null));
+    staffModalEl.querySelector('#esc-sf-cancel')?.addEventListener('click', closeStaffForm);
+
+    staffFormEl.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = sfNameEl.value.trim();
+      if (!name) return;
+      const secCfg = SECTORS[staffModalSector];
+      const editId = sfIdEl.value.trim();
+      const turno = sfTurnoEl.value.trim() || secCfg?.shifts?.[0] || 'Comercial';
+      const gender = sfGenderEl.value === 'F' ? 'F' : 'M';
+      const team = secCfg?.hasTeam ? (sfTeamEl.value.trim() || '01') : '';
+      const aliases = sfAliasesEl.value.split(/[,\n;]+/).map(s => s.trim()).filter(Boolean);
+      const fixedOffDays = sfFixedCbs.filter(cb => cb.checked).map(cb => Number(cb.value)).sort((a, b) => a - b);
+
+      const entry = {
+        id: editId || generateNewStaffId(staffModalSector, staffDraftList),
+        turno,
+        name,
+        gender
+      };
+      if (team) entry.team = team;
+      if (aliases.length) entry.aliases = [...new Set(aliases)];
+      if (fixedOffDays.length) entry.fixedOffDays = fixedOffDays;
+
+      if (editId) {
+        const idx = staffDraftList.findIndex(p => p.id === editId);
+        if (idx >= 0) staffDraftList[idx] = entry;
+        else staffDraftList.push(entry);
+      } else {
+        staffDraftList.push(entry);
+      }
+
+      staffModalDirty = true;
+      closeStaffForm();
+      renderStaffModal();
+      showStaffFeedback('warn', `<strong>${esc(name)}</strong> ${editId ? 'atualizado' : 'adicionado'} na lista. Clique em <strong>Salvar no Firebase</strong> para aplicar na escala oficial.`);
+    });
+
+    staffListEl.addEventListener('click', (e) => {
+      const upBtn = e.target.closest('[data-sf-move-up]');
+      if (upBtn) {
+        const i = Number(upBtn.dataset.sfMoveUp);
+        if (i > 0) {
+          [staffDraftList[i - 1], staffDraftList[i]] = [staffDraftList[i], staffDraftList[i - 1]];
+          staffModalDirty = true;
+          renderStaffModal();
+        }
+        return;
+      }
+      const dnBtn = e.target.closest('[data-sf-move-dn]');
+      if (dnBtn) {
+        const i = Number(dnBtn.dataset.sfMoveDn);
+        if (i >= 0 && i < staffDraftList.length - 1) {
+          [staffDraftList[i], staffDraftList[i + 1]] = [staffDraftList[i + 1], staffDraftList[i]];
+          staffModalDirty = true;
+          renderStaffModal();
+        }
+        return;
+      }
+      const editBtn = e.target.closest('[data-sf-edit]');
+      if (editBtn) {
+        const p = staffDraftList.find(x => x.id === editBtn.dataset.sfEdit);
+        if (p) openStaffForm(p);
+        return;
+      }
+      const askDelBtn = e.target.closest('[data-sf-ask-del]');
+      if (askDelBtn) {
+        pendingDeleteStaffId = askDelBtn.dataset.sfAskDel;
+        renderStaffModal();
+        return;
+      }
+      if (e.target.closest('[data-sf-cancel-del]')) {
+        pendingDeleteStaffId = '';
+        renderStaffModal();
+        return;
+      }
+      const confirmDelBtn = e.target.closest('[data-sf-confirm-del]');
+      if (confirmDelBtn) {
+        const delId = confirmDelBtn.dataset.sfConfirmDel;
+        const removed = staffDraftList.find(x => x.id === delId);
+        staffDraftList = staffDraftList.filter(x => x.id !== delId);
+        pendingDeleteStaffId = '';
+        staffModalDirty = true;
+        renderStaffModal();
+        if (removed) {
+          showStaffFeedback('warn', `<strong>${esc(removed.name)}</strong> removido da lista. Clique em <strong>Salvar no Firebase</strong> para confirmar.`);
+        }
+      }
+    });
+
+    staffResetAskBtn.addEventListener('click', () => {
+      staffResetAskBtn.classList.add('hidden');
+      staffResetConfirmEl.classList.remove('hidden');
+    });
+    staffResetNoBtn.addEventListener('click', () => {
+      staffResetConfirmEl.classList.add('hidden');
+      staffResetAskBtn.classList.remove('hidden');
+    });
+    staffResetYesBtn.addEventListener('click', async () => {
+      if (staffModalBusy) return;
+      staffModalBusy = true;
+      staffResetYesBtn.disabled = true;
+      try {
+        const restored = await resetSectorStaffToDefault(db, staffModalSector, actor);
+        logLeaderAction({
+          db,
+          module: 'escalas',
+          action: 'reset_staff',
+          summary: `Restaurou lista padrão de colaboradores de ${SECTORS[staffModalSector]?.label || staffModalSector}`,
+          target: SECTORS[staffModalSector]?.label || staffModalSector,
+          actor
+        });
+        loadSectorIntoModal(staffModalSector);
+        showStaffFeedback('ok', `Lista padrão de <strong>${esc(SECTORS[staffModalSector]?.label || staffModalSector)}</strong> restaurada (${restored.length} colaboradores).`);
+        showPortalToast('Lista padrão restaurada!', 'ok');
+      } catch (err) {
+        showStaffFeedback('err', `Erro ao restaurar padrão: ${esc(err.message || String(err))}`);
+      } finally {
+        staffModalBusy = false;
+        staffResetYesBtn.disabled = false;
+      }
+    });
+
+    staffSaveBtn.addEventListener('click', async () => {
+      if (staffModalBusy) return;
+      if (!staffDraftList.length) {
+        showStaffFeedback('err', 'Adicione pelo menos 1 colaborador antes de salvar.');
+        return;
+      }
+      staffModalBusy = true;
+      staffSaveBtn.disabled = true;
+      staffSaveBtn.textContent = 'Salvando...';
+      hideStaffFeedback();
+      try {
+        const saved = await saveSectorStaffToFirestore(db, staffModalSector, staffDraftList, actor);
+        logLeaderAction({
+          db,
+          module: 'escalas',
+          action: 'update_staff',
+          summary: `Atualizou colaboradores da escala de ${SECTORS[staffModalSector]?.label || staffModalSector} (${saved.length} pessoas)`,
+          details: saved.map(p => `${p.name} (${p.turno})`).join(', ').slice(0, 750),
+          target: SECTORS[staffModalSector]?.label || staffModalSector,
+          actor
+        });
+        staffDraftList = saved.map(p => ({ ...p }));
+        staffModalDirty = false;
+        renderStaffModal();
+        showStaffFeedback('ok', `<strong>Salvo no Firebase!</strong> A escala de <strong>${esc(SECTORS[staffModalSector]?.label || staffModalSector)}</strong> já foi atualizada em tempo real para toda a equipe.`);
+        showPortalToast('Colaboradores atualizados na escala!', 'ok');
+      } catch (err) {
+        showStaffFeedback('err', `Erro ao salvar no Firebase: ${esc(err.message || String(err))}`);
+      } finally {
+        staffModalBusy = false;
+        staffSaveBtn.disabled = false;
+        staffSaveBtn.textContent = 'Salvar no Firebase';
+      }
+    });
+  }
+
+  unsubStaffChanges = subscribeStaffChanges((changedSector) => {
+    const mCfg = getMonthCfg();
+    if (state.sector === changedSector) {
+      state.grid = applyFixedStaffDefaults(state.grid, changedSector, mCfg);
+      if (state.draftGrid) {
+        state.draftGrid = applyFixedStaffDefaults(state.draftGrid, changedSector, mCfg);
+      }
+      render();
+      renderSeuDiaHero();
+    } else if (state.sector === GENERAL_OFF_SECTOR_KEY && GENERAL_OFF_SECTORS.includes(changedSector)) {
+      if (state.generalGrids?.[changedSector]) {
+        state.generalGrids[changedSector] = applyFixedStaffDefaults(state.generalGrids[changedSector], changedSector, mCfg);
+      }
+      render();
+      renderSeuDiaHero();
+    } else {
+      renderSeuDiaHero();
+    }
+    if (staffModalEl && !staffModalEl.classList.contains('hidden') && changedSector === staffModalSector && !staffModalDirty) {
+      staffDraftList = (SECTORS[changedSector]?.staff || []).map(p => ({ ...p }));
+      const countEl = staffModalEl.querySelector('#esc-staff-list-count');
+      if (countEl) countEl.textContent = `${SECTORS[changedSector]?.label || changedSector}: ${staffDraftList.length} colaborador(es)`;
+    }
+  });
+
   openDayBtn.addEventListener('click', () => openDayModal(state.selectedDayKey));
   container.querySelector('#esc-modal-close').addEventListener('click', () => modalEl.classList.add('hidden'));
   modalEl.addEventListener('click', (e) => { if (e.target === modalEl) modalEl.classList.add('hidden'); });
@@ -3741,6 +4270,7 @@ export function initEscalaHelpdesk({
     stopSpecialSubscriptions();
     if (typeof unsubMonths === 'function') { unsubMonths(); unsubMonths = null; }
     if (typeof unsubMyHeroGrid === 'function') { unsubMyHeroGrid(); unsubMyHeroGrid = null; }
+    if (typeof unsubStaffChanges === 'function') { unsubStaffChanges(); unsubStaffChanges = null; }
     stopTimers();
     if (clockCheckTimer) { clearInterval(clockCheckTimer); clockCheckTimer = null; }
     window.removeEventListener('keydown', onKeyDown);

@@ -32,7 +32,8 @@ import {
   buildMonthDays,
   gridUsesExplicitE,
   gridHasAnyData,
-  applyFixedStaffDefaults
+  applyFixedStaffDefaults,
+  subscribeStaffChanges
 } from './shared/escala-data.js';
 import {
   findLoggedInStaff,
@@ -935,7 +936,7 @@ export function initInicio({
   const unsubs = [];
   let clockTimer = null;
 
-  const loggedStaff = findLoggedInStaff(userName, userEmail);
+  let loggedStaff = findLoggedInStaff(userName, userEmail);
   const nowInit = new Date();
   const currentYM = getCurrentYM();
   const perfMonths = buildPerformanceMonthOptions(nowInit, 12);
@@ -2348,6 +2349,15 @@ export function initInicio({
   }
 
   loadPerformanceForMonth(state.perfMonth, false);
+
+  unsubs.push(subscribeStaffChanges((changedSector) => {
+    if (disposed) return;
+    loggedStaff = findLoggedInStaff(userName, userEmail);
+    if (loggedStaff && loggedStaff.sectorKey === changedSector) {
+      state.schedGrid = applyFixedStaffDefaults(state.schedGrid || {}, changedSector, monthCfg);
+    }
+    updateHeroAndBadges();
+  }));
 
   // Atualiza arco de progresso do turno + contagem regressiva a cada 60s
   clockTimer = setInterval(() => {

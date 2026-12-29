@@ -1973,6 +1973,75 @@ export async function deleteBiMonthOrBlock(ym, blockGroup = 'all', actor = {}) {
   manifestCache = finalManifest;
 }
 
+export function normalizeBiImageUrl(rawUrl) {
+  return normalizeImageUrl(cleanText(rawUrl));
+}
+
+// Salva alterações diretas na Base de Agentes / Aliases / Fotos no bi_config/base (sem precisar de arquivo .xlsx)
+export async function saveBiConfigDirect({ agentsBase = null, aliases = null, fotosAgentes = null } = {}, actor = {}) {
+  if (!biDb) throw new Error('Firestore não inicializado.');
+  const nowIso = new Date().toISOString();
+  const actorLabel = actor.name || actor.email || 'Liderança';
+  const currentCfg = (await getBiConfig(true)) || {};
+
+  const rawAgents = Array.isArray(agentsBase) ? agentsBase : (currentCfg.agentsBase || []);
+  const dedupAgents = [];
+  const seenNames = new Set();
+  rawAgents.forEach(item => {
+    const nome = cleanText(item?.nome);
+    const nNome = norm(nome);
+    if (!nNome || nNome === 'bot service account' || seenNames.has(nNome)) return;
+    seenNames.add(nNome);
+    dedupAgents.push({
+      nome,
+      lider: cleanText(item?.lider) === '-' ? '' : cleanText(item?.lider),
+      funcao: cleanText(item?.funcao) === '-' ? '' : cleanText(item?.funcao)
+    });
+  });
+  dedupAgents.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+
+  const baseAliases = aliases && typeof aliases === 'object' ? { ...aliases } : { ...(currentCfg.aliases || {}) };
+  const cleanAliases = {};
+  Object.entries(baseAliases).forEach(([k, targetName]) => {
+    const nk = norm(k);
+    const cleanTarget = cleanText(targetName);
+    if (!nk || !cleanTarget || nk === 'bot service account') return;
+    cleanAliases[nk] = cleanTarget;
+  });
+  // Garante que o nome oficial normalizado de cada agente sempre mapeie para si mesmo
+  dedupAgents.forEach(a => {
+    const nn = norm(a.nome);
+    if (nn) cleanAliases[nn] = a.nome;
+  });
+
+  const nextFotos = Array.isArray(fotosAgentes)
+    ? fotosAgentes
+      .map(f => ({
+        agente: cleanText(f?.agente),
+        imagem: normalizeImageUrl(cleanText(f?.imagem)),
+        operacao: cleanText(f?.operacao),
+        lideranca: cleanText(f?.lideranca),
+        status: cleanText(f?.status) || 'ATIVO'
+      }))
+      .filter(f => f.agente && f.imagem)
+    : (currentCfg.fotosAgentes || []);
+
+  const nextCfg = {
+    agentsBase: dedupAgents,
+    aliases: cleanAliases,
+    fotosAgentes: nextFotos,
+    historicoPodio: currentCfg.historicoPodio || [],
+    updatedAt: nowIso,
+    updatedBy: actorLabel,
+    updatedByEmail: actor.email || ''
+  };
+
+  await setDoc(doc(biDb, BI_COLLECTIONS.config, 'base'), packConfigDoc(nextCfg));
+  configCache = nextCfg;
+  bgRefreshAt.set('cfg:base', Date.now());
+  return nextCfg;
+}
+
 // ---------- Helpers de Leitura Agregada para os Relatórios & IPC ----------
 
 // Helper: retorna última data lançada de cada bloco a partir dos docs carregados
