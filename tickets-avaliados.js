@@ -56,52 +56,53 @@ export function initTicketsAvaliados({ container }) {
   container.innerHTML = `
     <div class="space-y-4">
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div>
-            <h2 class="text-sm font-extrabold text-white uppercase tracking-wide">Tickets Avaliados — Helpdesk (Chat Nota)</h2>
-            <p class="text-[11px] text-slate-400">Consulta exclusiva da liderança com todas as avaliações registradas na aba CHAT NOTA.</p>
+            <h2 class="text-sm font-extrabold text-white uppercase tracking-wide">Tickets Avaliados</h2>
+            <p class="text-[11px] text-slate-400">Avaliações registradas em CHAT NOTA.</p>
           </div>
-          <button id="ta-refresh" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+          <button id="ta-refresh" type="button" class="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
             Atualizar
           </button>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 items-end">
-          <div>
-            <label for="ta-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Inicial</label>
-            <input id="ta-start" type="date" value="${state.startISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+        <div class="flex flex-wrap items-end gap-2">
+          <div class="flex items-end gap-1.5">
+            <div>
+              <label for="ta-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Início</label>
+              <input id="ta-start" type="date" value="${state.startISO}" class="w-[126px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            </div>
+            <span class="text-[11px] text-slate-500 pb-1.5">a</span>
+            <div>
+              <label for="ta-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Fim</label>
+              <input id="ta-end" type="date" value="${state.endISO}" class="w-[126px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            </div>
           </div>
           <div>
-            <label for="ta-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Final</label>
-            <input id="ta-end" type="date" value="${state.endISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
-          </div>
-          <div>
-            <label for="ta-agent" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Agente</label>
-            <select id="ta-agent" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
-              <option value="TODOS">Todos os Agentes</option>
+            <label for="ta-agent" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Agente</label>
+            <select id="ta-agent" class="w-[150px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+              <option value="TODOS">Todos</option>
             </select>
           </div>
           <div>
-            <label for="ta-nota" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Nota</label>
-            <select id="ta-nota" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
-              <option value="TODAS">Todas as Notas</option>
+            <label for="ta-nota" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Nota</label>
+            <select id="ta-nota" class="w-[132px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+              <option value="TODAS">Todas</option>
               <option value="5">★ 5 Estrelas</option>
               <option value="4">★ 4 Estrelas</option>
               <option value="3">★ 3 Estrelas</option>
               <option value="2">★ 2 Estrelas</option>
               <option value="1">★ 1 Estrela</option>
-              <option value="BAIXAS">Críticas (1 a 3 ★)</option>
+              <option value="BAIXAS">Críticas (1–3 ★)</option>
             </select>
           </div>
-          <div>
-            <label for="ta-search" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Buscar</label>
-            <input id="ta-search" type="text" placeholder="Ticket, agente, comentário..." class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+          <div class="flex-1 min-w-[160px]">
+            <label for="ta-search" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Buscar</label>
+            <input id="ta-search" type="text" placeholder="Ticket, agente ou comentário..." class="w-full h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
           </div>
-          <div>
-            <button id="ta-apply" type="button" class="w-full px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">
-              Consultar
-            </button>
-          </div>
+          <button id="ta-apply" type="button" class="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">
+            Consultar
+          </button>
         </div>
       </div>
 

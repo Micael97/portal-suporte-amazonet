@@ -49,7 +49,7 @@ export function formatCompactHours(turno) {
   return raw.replace(/\s+às\s+/i, '–');
 }
 
-export function getSlimCellBadgeClasses(code, softE = true) {
+export function getSlimCellBadgeClasses(code, softE = false) {
   if (code === 'E') {
     return softE
       ? 'bg-slate-950/35 text-emerald-400/55 font-semibold'
@@ -455,7 +455,7 @@ export function buildGeneralOffViews({
   sectorFilter = 'all',
   offMode = 'full',
   onlyWithOff = false,
-  softE = true,
+  softE = false,
   specialDocs = null,
   monthCfg = null,
   isLeader = false

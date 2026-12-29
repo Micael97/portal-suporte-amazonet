@@ -19,7 +19,7 @@ const SECTORS = [
 ];
 
 const LEADERS = BI_LEADERS.map(l => (
-  l.id === 'TODOS' ? { id: 'TODOS', label: 'Todas as Lideranças' } : l
+  l.id === 'TODOS' ? { id: 'TODOS', label: 'Todas' } : l
 ));
 
 const topN = (obj, n = 10) => Object.entries(obj)
@@ -629,36 +629,39 @@ export function initRelatorioLideranca(arg) {
         </div>
 
         <div class="flex flex-wrap items-end gap-2">
-          <div>
-            <label for="lid-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Inicial</label>
-            <input id="lid-start" type="date" value="${state.startISO}" class="w-[138px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
-          </div>
-          <div>
-            <label for="lid-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Final</label>
-            <input id="lid-end" type="date" value="${state.endISO}" class="w-[138px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+          <div class="flex items-end gap-1.5">
+            <div>
+              <label for="lid-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Início</label>
+              <input id="lid-start" type="date" value="${state.startISO}" class="w-[126px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            </div>
+            <span class="text-[11px] text-slate-500 pb-1.5">a</span>
+            <div>
+              <label for="lid-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Fim</label>
+              <input id="lid-end" type="date" value="${state.endISO}" class="w-[126px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            </div>
           </div>
           <button id="lid-apply" type="button" class="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">
             Aplicar
           </button>
 
-          <div class="hidden sm:block h-7 w-px bg-slate-800 mx-1"></div>
+          <div class="hidden sm:block h-7 w-px bg-slate-800 mx-0.5"></div>
 
           <div>
-            <label for="lid-view-mode" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Exibição</label>
-            <select id="lid-view-mode" class="w-[116px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+            <label for="lid-view-mode" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Exibição</label>
+            <select id="lid-view-mode" class="w-[106px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
               <option value="equipe" selected>Equipe</option>
               <option value="individual">Individual</option>
             </select>
           </div>
           <div>
-            <label for="lid-leader" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Liderança</label>
-            <select id="lid-leader" class="w-[164px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+            <label for="lid-leader" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Liderança</label>
+            <select id="lid-leader" class="w-[136px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
               ${LEADERS.map(l => `<option value="${l.id}">${esc(l.label)}</option>`).join('')}
             </select>
           </div>
           <div id="lid-agent-wrap" class="hidden">
-            <label for="lid-agent" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Operador</label>
-            <select id="lid-agent" class="w-[186px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"></select>
+            <label for="lid-agent" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Operador</label>
+            <select id="lid-agent" class="w-[170px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"></select>
           </div>
         </div>
       </div>

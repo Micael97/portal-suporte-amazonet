@@ -1640,150 +1640,115 @@ export function initInicio({
     const isAgent = state.perfStatus === 'agent' && state.perfData;
     const isTeam = state.perfStatus === 'team' && state.perfData;
 
-    const kpiTile = (label, value, sub, ok) => {
-      const valCls = ok === true
-        ? 'text-emerald-300'
-        : (ok === false ? 'text-amber-300' : 'text-white');
-      const dotCls = ok === true
-        ? 'bg-emerald-400'
-        : (ok === false ? 'bg-amber-400' : 'bg-sky-400');
+    const getPillarTone = (pctVal) => {
+      if (pctVal >= 80) return { text: 'text-emerald-300', bar: 'from-emerald-500 to-emerald-400', border: 'border-emerald-500/25' };
+      if (pctVal >= 65) return { text: 'text-amber-300', bar: 'from-amber-500 to-amber-400', border: 'border-amber-500/25' };
+      return { text: 'text-rose-300', bar: 'from-rose-500 to-rose-400', border: 'border-rose-500/25' };
+    };
+
+    const renderPillarBars = (pillars) => {
+      const colsCls = pillars.length >= 6
+        ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
+        : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5';
       return `
-        <div class="rounded-xl bg-slate-950/75 border border-slate-800/90 px-3 py-2.5 flex flex-col justify-between gap-1">
-          <div class="flex items-center justify-between gap-1.5">
-            <span class="text-[10.5px] font-bold uppercase tracking-wide text-slate-400 truncate">${esc(label)}</span>
-            <span class="w-1.5 h-1.5 rounded-full ${dotCls} shrink-0"></span>
-          </div>
-          <div class="text-base sm:text-lg font-extrabold ${valCls} tabular-nums leading-tight">${esc(value)}</div>
-          <div class="text-[10.5px] text-slate-400 truncate">${esc(sub)}</div>
+        <div class="grid ${colsCls} gap-2.5">
+          ${pillars.map(p => {
+            const pctNum = Math.max(0, Number(p.pct || 0));
+            const barH = Math.min(100, Math.max(4, Math.round(pctNum)));
+            const tone = getPillarTone(pctNum);
+            return `
+              <div class="rounded-xl bg-slate-950/75 border border-slate-800/90 hover:${tone.border} px-3 py-3 flex flex-col items-center justify-between gap-2 transition">
+                <div class="text-sm sm:text-base font-extrabold ${tone.text} tabular-nums leading-none">
+                  ${fmtPtNum(pctNum, 1)}%
+                </div>
+
+                <div class="relative w-10 sm:w-12 h-24 rounded-lg bg-slate-900/90 border border-slate-800/90 overflow-hidden flex items-end justify-center">
+                  <div class="w-full rounded-t-md bg-gradient-to-t ${tone.bar} transition-all duration-500" style="height:${barH}%"></div>
+                  <div class="absolute inset-x-0 border-t border-dashed border-white/40 pointer-events-none" style="bottom:80%" title="Meta 80%"></div>
+                </div>
+
+                <div class="w-full text-center space-y-0.5">
+                  <p class="text-[11px] font-bold text-slate-200 truncate" title="${esc(p.label)}">${esc(p.label)}</p>
+                  <p class="text-xs font-extrabold text-white tabular-nums truncate" title="Valor bruto feito">${esc(p.raw)}</p>
+                  ${p.meta ? `<p class="text-[10px] text-slate-400 truncate">${esc(p.meta)}</p>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       `;
     };
 
-    let statusPillHtml = '';
+    let summaryPillHtml = '';
     if (isAgent) {
-      const onMeta = (state.perfData.ipcFinal || 0) >= IPC_RULES.globalMeta;
-      statusPillHtml = onMeta
-        ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-bold text-emerald-300">✓ NA META (≥ 80%)</span>'
-        : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-[10px] font-bold text-amber-200">⚡ EM EVOLUÇÃO</span>';
+      const d = state.perfData;
+      const onMeta = (d.ipcFinal || 0) >= IPC_RULES.globalMeta;
+      summaryPillHtml = `
+        <span class="px-2 py-0.5 rounded-full ${onMeta ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300' : 'bg-amber-500/15 border-amber-400/40 text-amber-200'} border text-[10.5px] font-bold tabular-nums">
+          IPC ${fmtPtNum(d.ipcFinal)}% • 🏆 ${d.pos}º/${d.total}
+        </span>`;
     } else if (isTeam) {
-      statusPillHtml = `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/35 text-[10px] font-bold text-sky-200">${esc(state.perfData.sectorLabel)}</span>`;
+      const t = state.perfData;
+      const onMeta = (t.avgIpc || 0) >= IPC_RULES.globalMeta;
+      summaryPillHtml = `
+        <span class="px-2 py-0.5 rounded-full ${onMeta ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300' : 'bg-sky-500/15 border-sky-400/35 text-sky-200'} border text-[10.5px] font-bold tabular-nums">
+          ${esc(t.sectorLabel)} • IPC Médio ${fmtPtNum(t.avgIpc)}% (${t.onMetaCount}/${t.totalAgents} na meta)
+        </span>`;
     }
 
     let bodyHtml = '';
     if (state.perfStatus === 'loading') {
       bodyHtml = `
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 animate-pulse">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 animate-pulse">
           ${Array.from({ length: 5 }).map(() => `
-            <div class="rounded-xl bg-slate-950/60 border border-slate-800/80 px-3 py-3 space-y-2">
+            <div class="rounded-xl bg-slate-950/60 border border-slate-800/80 px-3 py-4 flex flex-col items-center gap-2.5">
+              <div class="h-3.5 w-12 rounded bg-slate-800"></div>
+              <div class="h-24 w-10 rounded-lg bg-slate-800/80"></div>
               <div class="h-2.5 w-16 rounded bg-slate-800"></div>
-              <div class="h-5 w-14 rounded bg-slate-800"></div>
-              <div class="h-2 w-24 rounded bg-slate-800/70"></div>
+              <div class="h-3 w-14 rounded bg-slate-800/70"></div>
             </div>
           `).join('')}
         </div>
       `;
-    } else if (isAgent) {
-      const d = state.perfData;
-      const pct = Math.min(100, Math.max(2, Math.round(d.ipcFinal || 0)));
-      const barCls = (d.ipcFinal || 0) >= IPC_RULES.globalMeta
-        ? 'from-emerald-500 to-sky-400'
-        : 'from-amber-500 to-sky-400';
-
-      let tilesHtml = '';
-      if (d.panel === 'teleoperadores') {
-        const cfg = IPC_RULES.tele;
-        tilesHtml = `
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            ${kpiTile('Lig. Recebidas', String(d.rec || 0), `Meta ${Math.round(d.metaRec || 0)}`, (d.rec || 0) >= (d.metaRec || 0) && (d.metaRec || 0) > 0)}
-            ${kpiTile('Lig. Efetuadas', String(d.efe || 0), `Meta ${Math.round(d.metaEfe || 0)}`, (d.efe || 0) >= (d.metaEfe || 0) && (d.metaEfe || 0) > 0)}
-            ${kpiTile('Nota Média', d.nota > 0 ? `${fmtPtNum(d.nota, 2)} ★` : '—', `${d.notaC || 0} aval. (${fmtPtNum(d.pctAval, 0)}%)`, d.nota >= cfg.metaNota)}
-            ${kpiTile('TMA Recebidas', fmtMinSec(d.tma), 'Meta ≤ 05:00', d.tma > 0 ? d.tma <= cfg.metaTmaMin : null)}
-            ${kpiTile('Tabulação', `${fmtPtNum(d.pctTab, 1)}%`, `${d.tab || 0} tabulações`, (d.pctTab || 0) >= 95)}
-            ${kpiTile('Hubsoft', `${fmtPtNum(d.pctHub, 1)}%`, `${d.hub || 0} reg. • ${d.diasCount || 0}d ativos`, (d.pctHub || 0) >= 95)}
-          </div>
-        `;
-      } else {
-        const cfg = IPC_RULES.helpdesk;
-        tilesHtml = `
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-            ${kpiTile('Chats Líquidos', String(d.liq || 0), `Meta ${Math.round(d.metaVol || 0)} • ${d.tr || 0} transf.`, (d.liq || 0) >= (d.metaVol || 0) && (d.metaVol || 0) > 0)}
-            ${kpiTile('Nota Média', d.nota > 0 ? `${fmtPtNum(d.nota, 2)} ★` : '—', `${d.notaC || 0} aval. (${fmtPtNum(d.pctAval, 0)}%)`, d.nota >= cfg.metaNota)}
-            ${kpiTile('TMR Médio', fmtMinSec(d.tmr), 'Meta ≤ 02:00', d.tmr > 0 ? d.tmr <= cfg.metaTmrMin : null)}
-            ${kpiTile('TMA Médio', fmtMinSec(d.tma), 'Meta ≤ 30:00', d.tma > 0 ? d.tma <= cfg.metaTmaMin : null)}
-            ${kpiTile('Hubsoft', `${fmtPtNum(d.pctHub, 1)}%`, `${d.hub || 0} reg. • ${d.diasCount || 0}d ativos`, (d.pctHub || 0) >= 95)}
-          </div>
-        `;
-      }
-
-      bodyHtml = `
-        <div class="rounded-xl bg-slate-950/75 border border-slate-800/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            <span class="font-extrabold text-white text-sm tabular-nums">IPC ${fmtPtNum(d.ipcFinal)}%</span>
-            <span class="text-slate-600">•</span>
-            <span class="font-bold text-amber-300">🏆 ${d.pos}º de ${d.total}</span>
-            <span class="text-slate-600">•</span>
-            <span class="font-semibold text-slate-200">${d.patente.icon} ${esc(d.patente.label)}</span>
-            ${d.gapText ? `<span class="text-[11px] text-slate-400">(${esc(d.gapText)})</span>` : ''}
-          </div>
-          <div class="flex items-center gap-2.5 w-full sm:w-52 shrink-0">
-            <div class="relative flex-1 h-2 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
-              <div class="h-full rounded-full bg-gradient-to-r ${barCls}" style="width:${pct}%"></div>
-              <div class="absolute top-0 bottom-0 w-0.5 bg-white/70" style="left:80%" title="Meta 80%"></div>
-            </div>
-            <span class="text-[10.5px] font-mono text-slate-400 shrink-0">Meta 80%</span>
-          </div>
-        </div>
-        ${tilesHtml}
-      `;
-    } else if (isTeam) {
-      const t = state.perfData;
-      bodyHtml = `
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          ${kpiTile('Top 1 do Mês', esc(t.top1Name), `IPC ${fmtPtNum(t.top1Ipc)}% • ${t.top1Patente.icon} ${t.top1Patente.label}`, true)}
-          ${kpiTile('Média da Equipe', `${fmtPtNum(t.avgIpc)}%`, `${t.sectorLabel} • Meta 80%`, t.avgIpc >= IPC_RULES.globalMeta)}
-          ${kpiTile('Na Meta (≥ 80%)', `${t.onMetaCount}/${t.totalAgents}`, `${t.totalAgents ? Math.round((t.onMetaCount / t.totalAgents) * 100) : 0}% do setor`, t.onMetaCount > 0)}
-          ${kpiTile(t.panel === 'teleoperadores' ? 'Ligações do Setor' : 'Chats do Setor', String(t.totalVolume || 0), `Período ${periodText}`, null)}
-        </div>
-      `;
+    } else if ((isAgent || isTeam) && Array.isArray(state.perfData.pillars) && state.perfData.pillars.length) {
+      bodyHtml = renderPillarBars(state.perfData.pillars);
     } else if (state.perfStatus === 'empty') {
       bodyHtml = `
         <div class="rounded-xl bg-slate-950/60 border border-slate-800/80 px-3.5 py-3 text-xs text-slate-400">
-          Sem registros de atendimento encontrados no período <strong class="text-slate-200">${esc(periodText)}</strong>. Escolha outro mês no menu suspenso acima.
+          Sem registros no período <strong class="text-slate-200">${esc(periodText)}</strong>. Selecione outro mês ao lado.
         </div>
       `;
     } else {
       bodyHtml = `
         <div class="rounded-xl bg-slate-950/60 border border-slate-800/80 px-3.5 py-3 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
-          <span>Não foi possível carregar o desempenho de <strong class="text-slate-200">${esc(periodText)}</strong> agora.</span>
+          <span>Não foi possível carregar os pilares de <strong class="text-slate-200">${esc(periodText)}</strong>.</span>
           <button type="button" id="inicio-perf-retry" class="px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-400/40 text-[11px] font-bold text-sky-200 transition">Tentar novamente</button>
         </div>
       `;
     }
-
-    const titleText = isTeam ? 'Desempenho Mensal da Equipe' : 'Seu Desempenho Mensal';
 
     return `
       <section class="rounded-2xl border border-slate-800 bg-slate-900/95 p-4 sm:p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2.5">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
             <span class="text-base leading-none">📊</span>
-            <h2 class="text-sm sm:text-base font-extrabold text-white">${esc(titleText)}</h2>
-            <span class="px-2.5 py-0.5 rounded-lg bg-sky-500/15 border border-sky-400/35 font-mono text-[11px] font-bold text-sky-200">
+            <h2 class="text-sm sm:text-base font-extrabold text-white">Atingimento Médio por Pilar</h2>
+            <span class="px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-400/35 font-mono text-[11px] font-bold text-sky-200">
               ${esc(periodText)}
             </span>
-            ${statusPillHtml}
+            ${summaryPillHtml}
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <label for="inicio-perf-month" class="sr-only">Selecionar mês do desempenho</label>
+            <label for="inicio-perf-month" class="sr-only">Selecionar mês</label>
             <select id="inicio-perf-month"
-              class="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-sky-400/60 focus:border-sky-400 focus:outline-none text-xs font-semibold text-slate-100 transition cursor-pointer">
+              class="h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-sky-400/60 focus:border-sky-400 focus:outline-none text-xs font-semibold text-slate-100 transition cursor-pointer">
               ${perfMonths.map(m => `
                 <option value="${esc(m.ym)}" ${m.ym === state.perfMonth ? 'selected' : ''}>${esc(m.optionLabel)}</option>
               `).join('')}
             </select>
             <button type="button" data-open="ipc"
-              class="px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700/90 text-xs font-bold text-sky-300 hover:text-white transition shrink-0">
+              class="h-8 px-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700/90 text-xs font-bold text-sky-300 hover:text-white transition shrink-0">
               Ver IPC →
             </button>
           </div>
@@ -2126,7 +2091,7 @@ export function initInicio({
       ? 'teleoperadores'
       : 'helpdesk';
 
-    const cacheKey = `amz_inicio_perf_v1_${mOpt.ym}_${guessedPanel}_${norm(userEmail || userName || 'anon')}`;
+    const cacheKey = `amz_inicio_perf_v2_${mOpt.ym}_${guessedPanel}_${norm(userEmail || userName || 'anon')}`;
     const ttlMs = isCurrentMonth ? RANK_CACHE_TTL_MS : PERF_CLOSED_CACHE_TTL_MS;
     if (!force) {
       const cached = readCache(cacheKey, ttlMs);
@@ -2229,6 +2194,23 @@ export function initInicio({
           gapText = `faltam ${fmtPtNum(diff)} p.p. p/ o ${pos - 1}º lugar`;
         }
 
+        const pillars = targetPanel === 'teleoperadores'
+          ? [
+              { label: 'Recebidas', pct: me.pilares?.rec || 0, raw: `${(me.rec || 0).toLocaleString('pt-BR')} lig.`, meta: `meta ${Math.round(me.metaRec || 0)}` },
+              { label: 'Efetuadas', pct: me.pilares?.efe || 0, raw: `${(me.efe || 0).toLocaleString('pt-BR')} lig.`, meta: `meta ${Math.round(me.metaEfe || 0)}` },
+              { label: 'TMA (Rec.)', pct: me.pilares?.tma || 0, raw: fmtMinSec(me.tma), meta: 'meta ≤ 05:00' },
+              { label: 'Nota (CSAT)', pct: me.pilares?.nota || 0, raw: me.nota > 0 ? `${fmtPtNum(me.nota, 2)} ★` : '—', meta: `${me.notaC || 0} notas` },
+              { label: 'Tabulação', pct: me.pilares?.tab || 0, raw: `${(me.tab || 0).toLocaleString('pt-BR')} tab.`, meta: `${fmtPtNum(me.pctTab || 0, 0)}%` },
+              { label: 'Hubsoft', pct: me.pilares?.hub || 0, raw: `${(me.hub || 0).toLocaleString('pt-BR')} reg.`, meta: `${fmtPtNum(me.pctHub || 0, 0)}%` }
+            ]
+          : [
+              { label: 'Produtividade', pct: me.pilares?.prod || 0, raw: `${(me.liq || 0).toLocaleString('pt-BR')} chats`, meta: `meta ${Math.round(me.metaVol || 0).toLocaleString('pt-BR')}` },
+              { label: 'Qualidade', pct: me.pilares?.qual || 0, raw: me.nota > 0 ? `${fmtPtNum(me.nota, 2)} ★` : '—', meta: `${me.notaC || 0} notas` },
+              { label: 'Prontidão (TMR)', pct: me.pilares?.pron || 0, raw: fmtMinSec(me.tmr), meta: 'meta ≤ 02:00' },
+              { label: 'Eficiência (TMA)', pct: me.pilares?.efic || 0, raw: fmtMinSec(me.tma), meta: 'meta ≤ 30:00' },
+              { label: 'Hubsoft', pct: me.pilares?.hub || 0, raw: `${(me.hub || 0).toLocaleString('pt-BR')} reg.`, meta: `${fmtPtNum(me.pctHub || 0, 0)}%` }
+            ];
+
         const payload = {
           panel: targetPanel,
           sectorLabel: targetPanel === 'teleoperadores' ? 'Teleoperadores' : 'Helpdesk',
@@ -2243,19 +2225,18 @@ export function initInicio({
           pctAval: me.pctAval || 0,
           pctHub: me.pctHub || 0,
           hub: me.hub || 0,
-          // Helpdesk
           liq: me.liq || 0,
           tr: me.tr || 0,
           metaVol: me.metaVol || 0,
           tmr: me.tmr || 0,
           tma: me.tma || 0,
-          // Teleoperadores
           rec: me.rec || 0,
           efe: me.efe || 0,
           metaRec: me.metaRec || 0,
           metaEfe: me.metaEfe || 0,
           tab: me.tab || 0,
-          pctTab: me.pctTab || 0
+          pctTab: me.pctTab || 0,
+          pillars
         };
 
         state.perfStatus = 'agent';
@@ -2283,6 +2264,49 @@ export function initInicio({
         const top1 = rows[0];
         const avgIpc = rows.reduce((acc, r) => acc + (r.ipcFinal || 0), 0) / rows.length;
         const onMetaCount = rows.filter(r => (r.ipcFinal || 0) >= IPC_RULES.globalMeta).length;
+        const meanP = (k) => rows.reduce((acc, r) => acc + (r.pilares?.[k] || 0), 0) / rows.length;
+
+        let teamPillars = [];
+        if (targetPanel === 'teleoperadores') {
+          const totRec = rows.reduce((a, r) => a + (r.rec || 0), 0);
+          const totEfe = rows.reduce((a, r) => a + (r.efe || 0), 0);
+          const totRecM = rows.reduce((a, r) => a + (r.tRecM || 0), 0);
+          const totNotaS = rows.reduce((a, r) => a + (r.notaS || 0), 0);
+          const totNotaC = rows.reduce((a, r) => a + (r.notaC || 0), 0);
+          const totTab = rows.reduce((a, r) => a + (r.tab || 0), 0);
+          const totHub = rows.reduce((a, r) => a + (r.hub || 0), 0);
+          const teamTma = totRec > 0 ? totRecM / totRec : 0;
+          const teamNota = totNotaC > 0 ? totNotaS / totNotaC : 0;
+          teamPillars = [
+            { label: 'Recebidas', pct: meanP('rec'), raw: `${totRec.toLocaleString('pt-BR')} lig.`, meta: `${rows.length} agentes` },
+            { label: 'Efetuadas', pct: meanP('efe'), raw: `${totEfe.toLocaleString('pt-BR')} lig.`, meta: `total ${(totRec + totEfe).toLocaleString('pt-BR')}` },
+            { label: 'TMA (Rec.)', pct: meanP('tma'), raw: fmtMinSec(teamTma), meta: 'meta ≤ 05:00' },
+            { label: 'Nota (CSAT)', pct: meanP('nota'), raw: teamNota > 0 ? `${fmtPtNum(teamNota, 2)} ★` : '—', meta: `${totNotaC.toLocaleString('pt-BR')} notas` },
+            { label: 'Tabulação', pct: meanP('tab'), raw: `${totTab.toLocaleString('pt-BR')} tab.`, meta: 'total setor' },
+            { label: 'Hubsoft', pct: meanP('hub'), raw: `${totHub.toLocaleString('pt-BR')} reg.`, meta: 'total setor' }
+          ];
+        } else {
+          const totLiq = rows.reduce((a, r) => a + (r.liq || 0), 0);
+          const totBruto = rows.reduce((a, r) => a + (r.bruto || 0), 0);
+          const totTmrS = rows.reduce((a, r) => a + (r.tmrS || 0), 0);
+          const totTmrC = rows.reduce((a, r) => a + (r.tmrC || 0), 0);
+          const totTmaS = rows.reduce((a, r) => a + (r.tmaS || 0), 0);
+          const totTmaC = rows.reduce((a, r) => a + (r.tmaC || 0), 0);
+          const totNotaS = rows.reduce((a, r) => a + (r.notaS || 0), 0);
+          const totNotaC = rows.reduce((a, r) => a + (r.notaC || 0), 0);
+          const totHub = rows.reduce((a, r) => a + (r.hub || 0), 0);
+          const teamTmr = totTmrC > 0 ? totTmrS / totTmrC : 0;
+          const teamTma = totTmaC > 0 ? totTmaS / totTmaC : 0;
+          const teamNota = totNotaC > 0 ? totNotaS / totNotaC : 0;
+          teamPillars = [
+            { label: 'Produtividade', pct: meanP('prod'), raw: `${totLiq.toLocaleString('pt-BR')} chats`, meta: `bruto ${totBruto.toLocaleString('pt-BR')}` },
+            { label: 'Qualidade', pct: meanP('qual'), raw: teamNota > 0 ? `${fmtPtNum(teamNota, 2)} ★` : '—', meta: `${totNotaC.toLocaleString('pt-BR')} notas` },
+            { label: 'Prontidão (TMR)', pct: meanP('pron'), raw: fmtMinSec(teamTmr), meta: 'meta ≤ 02:00' },
+            { label: 'Eficiência (TMA)', pct: meanP('efic'), raw: fmtMinSec(teamTma), meta: 'meta ≤ 30:00' },
+            { label: 'Hubsoft', pct: meanP('hub'), raw: `${totHub.toLocaleString('pt-BR')} reg.`, meta: totLiq > 0 ? `${Math.round((totHub / totLiq) * 100)}% chats` : 'total setor' }
+          ];
+        }
+
         const payload = {
           panel: targetPanel,
           sectorLabel: targetPanel === 'teleoperadores' ? 'Teleoperadores' : 'Helpdesk',
@@ -2292,7 +2316,8 @@ export function initInicio({
           avgIpc,
           onMetaCount,
           totalAgents: rows.length,
-          totalVolume
+          totalVolume,
+          pillars: teamPillars
         };
 
         state.perfStatus = 'team';

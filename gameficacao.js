@@ -32,8 +32,8 @@ const PHOTOS_CACHE_KEY = 'amz_gamef_photos_v5';
 const PHOTOS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const PANELS = [
-  { id: 'teleoperadores', label: 'Gameficação Teleoperadores', title: '🏆 ARENA DE GAMEFICAÇÃO • TELEOPERADORES' },
-  { id: 'helpdesk', label: 'Gameficação Helpdesk', title: '🏆 ARENA DE GAMEFICAÇÃO • HELPDESK' },
+  { id: 'teleoperadores', label: 'Teleoperadores', title: '🏆 ARENA DE GAMEFICAÇÃO • TELEOPERADORES' },
+  { id: 'helpdesk', label: 'Helpdesk', title: '🏆 ARENA DE GAMEFICAÇÃO • HELPDESK' },
   { id: 'campeoes', label: 'Histórico de Campeões', title: '🏆 HISTÓRICO DE CAMPEÕES' }
 ];
 
@@ -569,11 +569,11 @@ export function initGameficacao(arg) {
             `).join('')}
           </div>
 
-          <div id="gamef-date-controls" class="flex flex-wrap items-center gap-2 pb-2">
-            <input id="gamef-start" type="date" value="${state.startISO}" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
-            <span class="text-xs text-slate-500">até</span>
-            <input id="gamef-end" type="date" value="${state.endISO}" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
-            <button id="gamef-consultar" type="button" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Consultar</button>
+          <div id="gamef-date-controls" class="flex flex-wrap items-center gap-1.5 pb-2">
+            <input id="gamef-start" type="date" value="${state.startISO}" class="w-[124px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            <span class="text-[11px] text-slate-500">a</span>
+            <input id="gamef-end" type="date" value="${state.endISO}" class="w-[124px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            <button id="gamef-consultar" type="button" class="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Consultar</button>
           </div>
           <button id="gamef-refresh-champs" type="button" class="hidden mb-2 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Atualizar Histórico</button>
         </div>

@@ -134,9 +134,11 @@ export function initEscalaHelpdesk({
   const isSupervisor = normalizedRole === 'supervisor';
   const canManageMonthConfig = isLeader && (isCreator || isSupervisor || normalizedSector !== 'sucesso_cliente');
 
-  const initialSector = (normalizedSector && SECTORS[normalizedSector] && normalizedSector !== 'lideranca')
-    ? normalizedSector
-    : 'helpdesk';
+  const initialSector = isLeader && normalizedSector !== 'sucesso_cliente'
+    ? GENERAL_OFF_SECTOR_KEY
+    : ((normalizedSector && SECTORS[normalizedSector] && normalizedSector !== 'lideranca')
+      ? normalizedSector
+      : 'helpdesk');
 
   const currentYM = getCurrentYM();
   const initialMap = new Map(BASE_MONTHS.map(m => [m.key, buildMonthCfg(m.key, m.visibleNow)]).filter(([, v]) => Boolean(v)));
@@ -163,12 +165,12 @@ export function initEscalaHelpdesk({
   const loggedStaff = findLoggedInStaff(myName, userEmail);
 
   let savedDrawerPref = null;
-  let savedSoftEPref = true;
+  let savedSoftEPref = false;
   try {
     const rawD = localStorage.getItem('amz_esc_drawer_open');
     if (rawD === '1' || rawD === '0') savedDrawerPref = rawD === '1';
-    const rawE = localStorage.getItem('amz_esc_soft_e');
-    if (rawE === '0') savedSoftEPref = false;
+    const rawE = localStorage.getItem('amz_esc_soft_e_v2');
+    if (rawE === '1') savedSoftEPref = true;
   } catch {}
   const defaultDrawerOpen = savedDrawerPref !== null
     ? savedDrawerPref
@@ -185,7 +187,7 @@ export function initEscalaHelpdesk({
     selectedDayKey: String(Math.min(new Date().getDate(), 31)).padStart(2, '0'),
     selectedStaffId: (loggedStaff && loggedStaff.sectorKey === initialSector)
       ? loggedStaff.person.id
-      : (SECTORS[initialSector]?.staff?.[0]?.id || ''),
+      : (SECTORS[initialSector]?.staff?.[0]?.id || SECTORS.helpdesk?.staff?.[0]?.id || ''),
     myHeroGrid: {},
     drawerOpen: defaultDrawerOpen,
     softE: savedSoftEPref,
@@ -234,17 +236,17 @@ export function initEscalaHelpdesk({
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-2.5 sm:p-3 space-y-2">
         <div class="flex flex-wrap items-end justify-between gap-2 border-b border-slate-800">
           <div id="esc-sector-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
-            ${Object.entries(SECTORS).map(([key, cfg]) => `
-              <button data-sector="${key}" class="esc-sector-btn px-3 py-2 text-xs transition shrink-0">
-                ${esc(cfg.label)}
-              </button>
-            `).join('')}
             ${isLeader ? `
               <button data-sector="${GENERAL_OFF_SECTOR_KEY}" class="esc-sector-btn px-3 py-2 text-xs transition shrink-0"
                 title="Visão consolidada de Helpdesk, Teleoperadores e Liderança">
                 Escala Geral
               </button>
             ` : ''}
+            ${['helpdesk', 'teleoperadores', 'sucesso_cliente', 'lideranca'].filter(k => SECTORS[k]).map(key => `
+              <button data-sector="${key}" class="esc-sector-btn px-3 py-2 text-xs transition shrink-0">
+                ${esc(SECTORS[key].label)}
+              </button>
+            `).join('')}
           </div>
 
           <div class="flex flex-wrap items-center gap-1.5 pb-2">
@@ -3410,7 +3412,7 @@ export function initEscalaHelpdesk({
 
   softEToggleEl?.addEventListener('change', (e) => {
     state.softE = Boolean(e.target.checked);
-    try { localStorage.setItem('amz_esc_soft_e', state.softE ? '1' : '0'); } catch {}
+    try { localStorage.setItem('amz_esc_soft_e_v2', state.softE ? '1' : '0'); } catch {}
     render();
   });
 

@@ -24,11 +24,17 @@ import {
   computeIpcTele
 } from './shared/ipc-engine.js';
 
-const LEADERS = ['TODAS', 'MICAEL', 'LEONARDO', 'WILL', 'LUCAS GABRIEL'];
+const LEADERS = [
+  { id: 'TODAS', label: 'Todas' },
+  { id: 'MICAEL', label: 'Micael' },
+  { id: 'LEONARDO', label: 'Leonardo' },
+  { id: 'WILL', label: 'Will' },
+  { id: 'LUCAS GABRIEL', label: 'Lucas Gabriel' }
+];
 const TEAMS = [
-  { id: 'TODAS', label: 'Todas as Equipes' },
-  { id: 'MICAEL', label: 'Equipe Micael / Equipe 2' },
-  { id: 'LEONARDO', label: 'Equipe Leonardo / Equipe 1' }
+  { id: 'TODAS', label: 'Todas' },
+  { id: 'MICAEL', label: 'Equipe Micael' },
+  { id: 'LEONARDO', label: 'Equipe Leonardo' }
 ];
 
 let activeStopper = null;
@@ -72,63 +78,63 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
 
   container.innerHTML = `
     <div class="space-y-4">
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5">
         <div class="flex flex-wrap items-end justify-between gap-2 border-b border-slate-800">
           <div id="ipc-panel-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
-            <button type="button" data-panel="helpdesk" class="ipc-tab-btn px-3.5 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0">IPC Helpdesk</button>
-            <button type="button" data-panel="teleoperador" class="ipc-tab-btn px-3.5 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0">IPC Teleoperadores</button>
+            <button type="button" data-panel="helpdesk" class="ipc-tab-btn px-3.5 py-2 text-xs transition border-b-2 border-sky-400 text-white font-semibold shrink-0">Helpdesk</button>
+            <button type="button" data-panel="teleoperador" class="ipc-tab-btn px-3.5 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0">Teleoperadores</button>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2 pb-2">
-            <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[10px] font-bold uppercase ${isLeader ? 'text-sky-300' : 'text-emerald-300'}">
-              ${isLeader ? 'Visão Liderança (Equipe Completa)' : `Visão Individual (${esc(userName || userEmail)})`}
+          <div class="flex flex-wrap items-center gap-1.5 pb-2">
+            <span class="px-2 py-1 rounded-md bg-slate-950 border border-slate-800 text-[10px] font-bold uppercase ${isLeader ? 'text-sky-300' : 'text-emerald-300'}">
+              ${isLeader ? 'Liderança' : esc(userName || userEmail)}
             </span>
-            <button id="ipc-rules-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">Regras do Cálculo</button>
-            <button id="ipc-refresh" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">Atualizar</button>
+            <button id="ipc-rules-btn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">Regras</button>
+            <button id="ipc-refresh" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">Atualizar</button>
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 ${isLeader ? 'lg:grid-cols-6' : 'lg:grid-cols-3'} gap-2.5 items-end">
-          <div>
-            <label for="ipc-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Inicial</label>
-            <input id="ipc-start" type="date" value="${state.startISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
-          </div>
-          <div>
-            <label for="ipc-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Final</label>
-            <input id="ipc-end" type="date" value="${state.endISO}" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+        <div class="flex flex-wrap items-end gap-2">
+          <div class="flex items-end gap-1.5">
+            <div>
+              <label for="ipc-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Início</label>
+              <input id="ipc-start" type="date" value="${state.startISO}" class="w-[126px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            </div>
+            <span class="text-[11px] text-slate-500 pb-1.5">a</span>
+            <div>
+              <label for="ipc-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Fim</label>
+              <input id="ipc-end" type="date" value="${state.endISO}" class="w-[126px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            </div>
           </div>
           ${isLeader ? `
             <div>
-              <label for="ipc-lider" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Liderança</label>
-              <select id="ipc-lider" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
-                ${LEADERS.map(l => `<option value="${l}">${esc(l)}</option>`).join('')}
+              <label for="ipc-lider" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Liderança</label>
+              <select id="ipc-lider" class="w-[128px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+                ${LEADERS.map(l => `<option value="${l.id}">${esc(l.label)}</option>`).join('')}
               </select>
             </div>
             <div>
-              <label for="ipc-equipe" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Equipe</label>
-              <select id="ipc-equipe" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+              <label for="ipc-equipe" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Equipe</label>
+              <select id="ipc-equipe" class="w-[136px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
                 ${TEAMS.map(t => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}
               </select>
             </div>
             <div>
-              <label for="ipc-daymode" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Base de Dias (Meta)</label>
-              <select id="ipc-daymode" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
-                <option value="uteis" selected>Todos os Dias (Seg–Dom)</option>
-                <option value="ativos">Dias Ativos do Agente</option>
+              <label for="ipc-daymode" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Base</label>
+              <select id="ipc-daymode" class="w-[144px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100">
+                <option value="uteis" selected>Período (Seg–Dom)</option>
+                <option value="ativos">Dias Ativos</option>
               </select>
             </div>
           ` : ''}
-          <div>
-            <button id="ipc-apply" type="button" class="w-full px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Aplicar</button>
-          </div>
+          <button id="ipc-apply" type="button" class="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Aplicar</button>
         </div>
 
         <div id="ipc-last-dates"></div>
         <div id="ipc-rules-box" class="hidden rounded-lg bg-slate-950 border border-slate-800 p-3 text-[11px] text-slate-300 space-y-1">
-          <p class="font-bold text-white">Critérios oficiais aplicados no IPC:</p>
-          <p><strong class="text-cyan-300">Helpdesk (5 pilares × 20% • Seg–Dom):</strong> Produtividade (48/dia), Qualidade (CSAT 4,5), Prontidão (TMR ≤ 00:02:00), Eficiência (TMA ≤ 00:30:00) e Hubsoft (100%). Penalidade Pro-Rata sobre 20% quando Qtd Notas &lt; 50% da Meta de Chats.</p>
-          <p><strong class="text-orange-300">Teleoperadores (6 pilares × 16,67% • Seg–Sáb):</strong> Recebidas (8,3/dia), Efetuadas (25/dia), TMA Recebidas padrão PABX (≤ 00:05:00), Nota (4,5), Tabulação (100%) e Hubsoft (100%). Penalidade Pro-Rata sobre 16,67% quando % Avaliação &lt; 50%.</p>
-          <p><strong class="text-amber-300">Meta Global:</strong> <strong>≥ 80,0%</strong>.</p>
+          <p class="font-bold text-white">Critérios do IPC (Meta Global ≥ 80%):</p>
+          <p><strong class="text-cyan-300">Helpdesk (5 pilares × 20% • Seg–Dom):</strong> Produtividade (48/dia), Qualidade (4,5), TMR (≤ 02:00), TMA (≤ 30:00) e Hubsoft (100%). Penalidade Pro-Rata se Qtd Notas &lt; 50% da Meta.</p>
+          <p><strong class="text-orange-300">Teleoperadores (6 pilares × 16,67% • Seg–Sáb):</strong> Recebidas (8,3/dia), Efetuadas (25/dia), TMA PABX (≤ 05:00), Nota (4,5), Tabulação (100%) e Hubsoft (100%). Penalidade Pro-Rata se % Aval. &lt; 50%.</p>
         </div>
       </div>
 
@@ -312,13 +318,13 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
       <div class="grid grid-cols-1 ${isLeader ? 'lg:grid-cols-2' : ''} gap-4">
         ${isLeader ? `
           <div class="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <h3 class="text-xs font-extrabold uppercase text-white mb-1">Ranking IPC Final por Colaborador</h3>
+            <h3 class="text-xs font-extrabold uppercase text-white mb-1">Ranking IPC</h3>
             <p class="text-[11px] text-slate-400 mb-2">Verde ≥ 80% • Âmbar 65%–79% • Vermelho &lt; 65%</p>
             <div class="relative h-72"><canvas id="ipc-ch-rank"></canvas></div>
           </div>` : ''}
         <div class="rounded-xl border border-slate-800 bg-slate-900 p-4">
-          <h3 class="text-xs font-extrabold uppercase text-white mb-1">${isLeader ? 'Atingimento Médio por Pilar (Equipe)' : 'Meu Desempenho por Pilar (%)'}</h3>
-          <p class="text-[11px] text-slate-400 mb-2">Período: ${dayBR(periodStart)} a ${dayBR(periodEnd)}</p>
+          <h3 class="text-xs font-extrabold uppercase text-white mb-1">${isLeader ? 'Atingimento Médio por Pilar' : 'Meu Atingimento por Pilar'}</h3>
+          <p class="text-[11px] text-slate-400 mb-2">${dayBR(periodStart)} a ${dayBR(periodEnd)}</p>
           <div class="relative h-72"><canvas id="ipc-ch-pillars"></canvas></div>
         </div>
       </div>
@@ -408,8 +414,8 @@ export function initIpc({ container, isLeader = false, userName = '', userEmail 
 
       if (selDayMode && selDayMode.options?.[0]) {
         selDayMode.options[0].textContent = targetPanel === 'helpdesk'
-          ? 'Todos os Dias (Seg–Dom)'
-          : 'Dias Úteis (Seg–Sáb)';
+          ? 'Período (Seg–Dom)'
+          : 'Úteis (Seg–Sáb)';
       }
 
       container.querySelectorAll('.ipc-tab-btn').forEach(b => {

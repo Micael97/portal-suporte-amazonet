@@ -580,35 +580,36 @@ export function initRelatorio(container) {
           <div id="rel-sector-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar max-w-full">
             ${SECTORS.map(s => `<button type="button" data-sector="${s.id}" class="rel-sec-btn px-3.5 py-2 text-xs transition shrink-0">${esc(s.label)}</button>`).join('')}
           </div>
-          <div class="flex flex-wrap items-center gap-2 pb-2">
+          <div class="flex flex-wrap items-center gap-1.5 pb-2">
             <div class="flex items-center gap-1.5">
               <label for="rel-leader-select" class="text-[10px] font-bold uppercase text-slate-400">Liderança:</label>
-              <select id="rel-leader-select" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100">
+              <select id="rel-leader-select" class="h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100">
                 ${BI_LEADERS.map(l => `<option value="${l.id}">${esc(l.label)}</option>`).join('')}
               </select>
             </div>
-            <button id="rel-diag-toggle" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">Status da Planilha</button>
-            <button id="rel-refresh" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">Atualizar</button>
+            <button id="rel-diag-toggle" type="button" class="h-8 px-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">Fonte</button>
+            <button id="rel-refresh" type="button" class="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">Atualizar</button>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-end justify-between gap-3">
-          <div class="flex flex-wrap items-end gap-2">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <div class="flex flex-wrap items-end gap-1.5">
             <div>
-              <label for="rel-date-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Inicial</label>
-              <input id="rel-date-start" type="date" value="${startISO}" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+              <label for="rel-date-start" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Início</label>
+              <input id="rel-date-start" type="date" value="${startISO}" class="w-[126px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
             </div>
+            <span class="text-[11px] text-slate-500 pb-1.5">a</span>
             <div>
-              <label for="rel-date-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Data Final</label>
-              <input id="rel-date-end" type="date" value="${endISO}" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+              <label for="rel-date-end" class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Fim</label>
+              <input id="rel-date-end" type="date" value="${endISO}" class="w-[126px] h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100" />
             </div>
-            <button id="rel-apply-dates" type="button" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Aplicar</button>
+            <button id="rel-apply-dates" type="button" class="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Aplicar</button>
           </div>
-          <div id="rel-presets" class="flex flex-wrap items-center gap-1.5">
-            <button type="button" data-preset="diario" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition">Ontem</button>
-            <button type="button" data-preset="semanal" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition">7 dias</button>
-            <button type="button" data-preset="mensal" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition">31 dias</button>
-            <button type="button" data-preset="mes_atual" class="rel-pre-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition">Mês Atual</button>
+          <div id="rel-presets" class="flex flex-wrap items-center gap-1">
+            <button type="button" data-preset="diario" class="rel-pre-btn h-8 px-2.5 rounded-lg text-[11px] font-semibold transition">Ontem</button>
+            <button type="button" data-preset="semanal" class="rel-pre-btn h-8 px-2.5 rounded-lg text-[11px] font-bold transition">7 dias</button>
+            <button type="button" data-preset="mensal" class="rel-pre-btn h-8 px-2.5 rounded-lg text-[11px] font-semibold transition">31 dias</button>
+            <button type="button" data-preset="mes_atual" class="rel-pre-btn h-8 px-2.5 rounded-lg text-[11px] font-semibold transition">Mês Atual</button>
           </div>
         </div>
 
