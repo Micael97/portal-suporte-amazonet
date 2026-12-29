@@ -50,6 +50,7 @@ import {
   matchLoggedOperator
 } from './shared/sheets-api.js';
 import {
+  IPC_RULES,
   fetchIpcHelpdeskTables,
   fetchIpcTeleTables,
   computeIpcHelpdesk,
@@ -66,6 +67,7 @@ import { MANUALS } from './pops.js';
 import { TABLES as EQUIP_TABLES } from './valor-equipamentos.js';
 
 const RANK_CACHE_TTL_MS = 10 * 60 * 1000;
+const PERF_CLOSED_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const ANIV_SHEET_URL = "https://docs.google.com/spreadsheets/d/1J6mpxn3e6SjoxKGfFOArk3uEyIp4TSLkMLRgckURQjA/gviz/tq?tqx=out:json&sheet=Anivers%C3%A1rios";
 const ANIV_MONTH_CACHE_KEY = 'amz_aniv_all_list_v1';
 const ANIV_MONTH_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -266,6 +268,53 @@ function fmtPtNum(v, digits = 1) {
   return (Number(v) || 0).toFixed(digits).replace('.', ',');
 }
 
+function fmtMinSec(minsFloat) {
+  const n = Number(minsFloat);
+  if (!Number.isFinite(n) || n <= 0) return '—';
+  const totalSec = Math.round(n * 60);
+  const mm = Math.floor(totalSec / 60);
+  const ss = totalSec % 60;
+  return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}
+
+function buildPerformanceMonthOptions(refDate = new Date(), count = 12) {
+  const list = [];
+  const baseYear = refDate.getFullYear();
+  const baseMonth = refDate.getMonth();
+  const todayISO = toISO(refDate);
+
+  for (let i = 0; i < count; i += 1) {
+    const dt = new Date(baseYear, baseMonth - i, 1);
+    const y = dt.getFullYear();
+    const mIdx = dt.getMonth();
+    const mm = String(mIdx + 1).padStart(2, '0');
+    const yy = String(y).slice(-2);
+    const lastDay = new Date(y, mIdx + 1, 0).getDate();
+    const lastDD = String(lastDay).padStart(2, '0');
+    const ym = `${y}-${mm}`;
+    const startISO = `${y}-${mm}-01`;
+    const fullEndISO = `${y}-${mm}-${lastDD}`;
+    const isCurrent = i === 0;
+    const queryEndISO = (isCurrent && todayISO < fullEndISO) ? todayISO : fullEndISO;
+    const rangeLabel = `01/${mm}/${yy} a ${lastDD}/${mm}/${yy}`;
+    const monthName = MONTH_FULL[mIdx] || MONTH_SHORT[mIdx] || mm;
+
+    list.push({
+      ym,
+      year: y,
+      monthIdx: mIdx,
+      monthName,
+      startISO,
+      fullEndISO,
+      queryEndISO,
+      isCurrent,
+      rangeLabel,
+      optionLabel: `${monthName}/${y} (${rangeLabel})`
+    });
+  }
+  return list;
+}
+
 function timeToMinutes(hhmm) {
   const m = String(hhmm || '').match(/(\d{1,2}):(\d{2})/);
   if (!m) return 9999;
@@ -309,7 +358,7 @@ function formatBirthdayCountdown(bday, now = new Date()) {
   if (todayMonth === bday.month && todayDay === bday.day) {
     return '🎉 Feliz aniversário hoje!';
   }
-  let targetYear = now.getFullYear();
+  const targetYear = now.getFullYear();
   let target = new Date(targetYear, bday.month - 1, bday.day, 0, 0, 0, 0);
   if (target <= now) {
     target = new Date(targetYear + 1, bday.month - 1, bday.day, 0, 0, 0, 0);
@@ -877,6 +926,7 @@ export function initInicio({
   const loggedStaff = findLoggedInStaff(userName, userEmail);
   const nowInit = new Date();
   const currentYM = getCurrentYM();
+  const perfMonths = buildPerformanceMonthOptions(nowInit, 12);
   const monthCfg = buildMonthCfg(currentYM, true);
   const allDays = buildMonthDays(monthCfg);
 
@@ -884,6 +934,8 @@ export function initInicio({
   const fallbackGrid = loggedStaff
     ? applyFixedStaffDefaults(DEFAULT_SCHEDULES[fallbackDefaultKey] || {}, loggedStaff.sectorKey, monthCfg)
     : {};
+
+  let perfReqId = 0;
 
   const state = {
     search: '',
@@ -902,7 +954,10 @@ export function initInicio({
     instabCount: 0,
     avisosLoaded: false,
     rankStatus: 'loading', // 'loading' | 'agent' | 'team' | 'unavailable'
-    rankData: null
+    rankData: null,
+    perfMonth: perfMonths[0]?.ym || currentYM,
+    perfStatus: 'loading', // 'loading' | 'agent' | 'team' | 'empty' | 'unavailable'
+    perfData: null
   };
 
   const displayName = String(userName || loggedStaff?.person?.name || userEmail.split('@')[0] || 'Colaborador').trim();
@@ -1567,12 +1622,173 @@ export function initInicio({
     `).join('');
   }
 
+  function renderMonthlyPerformanceCardHtml() {
+    const activeMonth = perfMonths.find(m => m.ym === state.perfMonth) || perfMonths[0];
+    const periodText = activeMonth ? activeMonth.rangeLabel : '';
+    const isAgent = state.perfStatus === 'agent' && state.perfData;
+    const isTeam = state.perfStatus === 'team' && state.perfData;
+
+    const kpiTile = (label, value, sub, ok) => {
+      const valCls = ok === true
+        ? 'text-emerald-300'
+        : (ok === false ? 'text-amber-300' : 'text-white');
+      const dotCls = ok === true
+        ? 'bg-emerald-400'
+        : (ok === false ? 'bg-amber-400' : 'bg-sky-400');
+      return `
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800/90 px-3 py-2.5 flex flex-col justify-between gap-1">
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="text-[10.5px] font-bold uppercase tracking-wide text-slate-400 truncate">${esc(label)}</span>
+            <span class="w-1.5 h-1.5 rounded-full ${dotCls} shrink-0"></span>
+          </div>
+          <div class="text-base sm:text-lg font-extrabold ${valCls} tabular-nums leading-tight">${esc(value)}</div>
+          <div class="text-[10.5px] text-slate-400 truncate">${esc(sub)}</div>
+        </div>
+      `;
+    };
+
+    let statusPillHtml = '';
+    if (isAgent) {
+      const onMeta = (state.perfData.ipcFinal || 0) >= IPC_RULES.globalMeta;
+      statusPillHtml = onMeta
+        ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-bold text-emerald-300">✓ NA META (≥ 80%)</span>'
+        : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-[10px] font-bold text-amber-200">⚡ EM EVOLUÇÃO</span>';
+    } else if (isTeam) {
+      statusPillHtml = `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/35 text-[10px] font-bold text-sky-200">${esc(state.perfData.sectorLabel)}</span>`;
+    }
+
+    let bodyHtml = '';
+    if (state.perfStatus === 'loading') {
+      bodyHtml = `
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 animate-pulse">
+          ${Array.from({ length: 5 }).map(() => `
+            <div class="rounded-xl bg-slate-950/60 border border-slate-800/80 px-3 py-3 space-y-2">
+              <div class="h-2.5 w-16 rounded bg-slate-800"></div>
+              <div class="h-5 w-14 rounded bg-slate-800"></div>
+              <div class="h-2 w-24 rounded bg-slate-800/70"></div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else if (isAgent) {
+      const d = state.perfData;
+      const pct = Math.min(100, Math.max(2, Math.round(d.ipcFinal || 0)));
+      const barCls = (d.ipcFinal || 0) >= IPC_RULES.globalMeta
+        ? 'from-emerald-500 to-sky-400'
+        : 'from-amber-500 to-sky-400';
+
+      let tilesHtml = '';
+      if (d.panel === 'teleoperadores') {
+        const cfg = IPC_RULES.tele;
+        tilesHtml = `
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            ${kpiTile('Lig. Recebidas', String(d.rec || 0), `Meta ${Math.round(d.metaRec || 0)}`, (d.rec || 0) >= (d.metaRec || 0) && (d.metaRec || 0) > 0)}
+            ${kpiTile('Lig. Efetuadas', String(d.efe || 0), `Meta ${Math.round(d.metaEfe || 0)}`, (d.efe || 0) >= (d.metaEfe || 0) && (d.metaEfe || 0) > 0)}
+            ${kpiTile('Nota Média', d.nota > 0 ? `${fmtPtNum(d.nota, 2)} ★` : '—', `${d.notaC || 0} aval. (${fmtPtNum(d.pctAval, 0)}%)`, d.nota >= cfg.metaNota)}
+            ${kpiTile('TMA Recebidas', fmtMinSec(d.tma), 'Meta ≤ 05:00', d.tma > 0 ? d.tma <= cfg.metaTmaMin : null)}
+            ${kpiTile('Tabulação', `${fmtPtNum(d.pctTab, 1)}%`, `${d.tab || 0} tabulações`, (d.pctTab || 0) >= 95)}
+            ${kpiTile('Hubsoft', `${fmtPtNum(d.pctHub, 1)}%`, `${d.hub || 0} reg. • ${d.diasCount || 0}d ativos`, (d.pctHub || 0) >= 95)}
+          </div>
+        `;
+      } else {
+        const cfg = IPC_RULES.helpdesk;
+        tilesHtml = `
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+            ${kpiTile('Chats Líquidos', String(d.liq || 0), `Meta ${Math.round(d.metaVol || 0)} • ${d.tr || 0} transf.`, (d.liq || 0) >= (d.metaVol || 0) && (d.metaVol || 0) > 0)}
+            ${kpiTile('Nota Média', d.nota > 0 ? `${fmtPtNum(d.nota, 2)} ★` : '—', `${d.notaC || 0} aval. (${fmtPtNum(d.pctAval, 0)}%)`, d.nota >= cfg.metaNota)}
+            ${kpiTile('TMR Médio', fmtMinSec(d.tmr), 'Meta ≤ 02:00', d.tmr > 0 ? d.tmr <= cfg.metaTmrMin : null)}
+            ${kpiTile('TMA Médio', fmtMinSec(d.tma), 'Meta ≤ 30:00', d.tma > 0 ? d.tma <= cfg.metaTmaMin : null)}
+            ${kpiTile('Hubsoft', `${fmtPtNum(d.pctHub, 1)}%`, `${d.hub || 0} reg. • ${d.diasCount || 0}d ativos`, (d.pctHub || 0) >= 95)}
+          </div>
+        `;
+      }
+
+      bodyHtml = `
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <span class="font-extrabold text-white text-sm tabular-nums">IPC ${fmtPtNum(d.ipcFinal)}%</span>
+            <span class="text-slate-600">•</span>
+            <span class="font-bold text-amber-300">🏆 ${d.pos}º de ${d.total}</span>
+            <span class="text-slate-600">•</span>
+            <span class="font-semibold text-slate-200">${d.patente.icon} ${esc(d.patente.label)}</span>
+            ${d.gapText ? `<span class="text-[11px] text-slate-400">(${esc(d.gapText)})</span>` : ''}
+          </div>
+          <div class="flex items-center gap-2.5 w-full sm:w-52 shrink-0">
+            <div class="relative flex-1 h-2 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+              <div class="h-full rounded-full bg-gradient-to-r ${barCls}" style="width:${pct}%"></div>
+              <div class="absolute top-0 bottom-0 w-0.5 bg-white/70" style="left:80%" title="Meta 80%"></div>
+            </div>
+            <span class="text-[10.5px] font-mono text-slate-400 shrink-0">Meta 80%</span>
+          </div>
+        </div>
+        ${tilesHtml}
+      `;
+    } else if (isTeam) {
+      const t = state.perfData;
+      bodyHtml = `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          ${kpiTile('Top 1 do Mês', esc(t.top1Name), `IPC ${fmtPtNum(t.top1Ipc)}% • ${t.top1Patente.icon} ${t.top1Patente.label}`, true)}
+          ${kpiTile('Média da Equipe', `${fmtPtNum(t.avgIpc)}%`, `${t.sectorLabel} • Meta 80%`, t.avgIpc >= IPC_RULES.globalMeta)}
+          ${kpiTile('Na Meta (≥ 80%)', `${t.onMetaCount}/${t.totalAgents}`, `${t.totalAgents ? Math.round((t.onMetaCount / t.totalAgents) * 100) : 0}% do setor`, t.onMetaCount > 0)}
+          ${kpiTile(t.panel === 'teleoperadores' ? 'Ligações do Setor' : 'Chats do Setor', String(t.totalVolume || 0), `Período ${periodText}`, null)}
+        </div>
+      `;
+    } else if (state.perfStatus === 'empty') {
+      bodyHtml = `
+        <div class="rounded-xl bg-slate-950/60 border border-slate-800/80 px-3.5 py-3 text-xs text-slate-400">
+          Sem registros de atendimento encontrados no período <strong class="text-slate-200">${esc(periodText)}</strong>. Escolha outro mês no menu suspenso acima.
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="rounded-xl bg-slate-950/60 border border-slate-800/80 px-3.5 py-3 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+          <span>Não foi possível carregar o desempenho de <strong class="text-slate-200">${esc(periodText)}</strong> agora.</span>
+          <button type="button" id="inicio-perf-retry" class="px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-400/40 text-[11px] font-bold text-sky-200 transition">Tentar novamente</button>
+        </div>
+      `;
+    }
+
+    const titleText = isTeam ? 'Desempenho Mensal da Equipe' : 'Seu Desempenho Mensal';
+
+    return `
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/95 p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <span class="text-base leading-none">📊</span>
+            <h2 class="text-sm sm:text-base font-extrabold text-white">${esc(titleText)}</h2>
+            <span class="px-2.5 py-0.5 rounded-lg bg-sky-500/15 border border-sky-400/35 font-mono text-[11px] font-bold text-sky-200">
+              ${esc(periodText)}
+            </span>
+            ${statusPillHtml}
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="inicio-perf-month" class="sr-only">Selecionar mês do desempenho</label>
+            <select id="inicio-perf-month"
+              class="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-sky-400/60 focus:border-sky-400 focus:outline-none text-xs font-semibold text-slate-100 transition cursor-pointer">
+              ${perfMonths.map(m => `
+                <option value="${esc(m.ym)}" ${m.ym === state.perfMonth ? 'selected' : ''}>${esc(m.optionLabel)}</option>
+              `).join('')}
+            </select>
+            <button type="button" data-open="ipc"
+              class="px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700/90 text-xs font-bold text-sky-300 hover:text-white transition shrink-0">
+              Ver IPC →
+            </button>
+          </div>
+        </div>
+
+        ${bodyHtml}
+      </section>
+    `;
+  }
+
   function renderFull() {
     if (disposed || !container) return;
     const shift = computeTodayShiftInfo();
     container.innerHTML = `
       <div class="space-y-4">
         <div id="inicio-hero-wrap">${renderHeroHtml(shift)}</div>
+        <div id="inicio-perf-wrap">${renderMonthlyPerformanceCardHtml()}</div>
         <div id="inicio-bday-wrap">${renderMonthBirthdaysCardHtml()}</div>
 
         <section class="rounded-2xl border border-slate-800 bg-slate-900/95 p-4 sm:p-5 space-y-4">
@@ -1617,6 +1833,12 @@ export function initInicio({
     drawHeroArc(container, shift);
   }
 
+  function updatePerfOnly() {
+    if (disposed || !container) return;
+    const perfWrap = container.querySelector('#inicio-perf-wrap');
+    if (perfWrap) perfWrap.innerHTML = renderMonthlyPerformanceCardHtml();
+  }
+
   function updateHeroAndBadges() {
     if (disposed || !container) return;
     const shift = computeTodayShiftInfo();
@@ -1624,6 +1846,10 @@ export function initInicio({
     if (heroWrap) {
       heroWrap.innerHTML = renderHeroHtml(shift);
       drawHeroArc(container, shift);
+    }
+    const perfWrap = container.querySelector('#inicio-perf-wrap');
+    if (perfWrap) {
+      perfWrap.innerHTML = renderMonthlyPerformanceCardHtml();
     }
     const bdayWrap = container.querySelector('#inicio-bday-wrap');
     if (bdayWrap) {
@@ -1653,7 +1879,22 @@ export function initInicio({
     }
   }
 
+  function onChange(e) {
+    if (e.target && e.target.id === 'inicio-perf-month') {
+      const nextYm = e.target.value;
+      if (nextYm && nextYm !== state.perfMonth) {
+        state.perfMonth = nextYm;
+        loadPerformanceForMonth(nextYm, false);
+      }
+    }
+  }
+
   function onClick(e) {
+    if (e.target.closest('#inicio-perf-retry')) {
+      loadPerformanceForMonth(state.perfMonth, true);
+      return;
+    }
+
     if (e.target.closest('#inicio-weather-toggle')) {
       state.weatherExpanded = !state.weatherExpanded;
       const wrap = container.querySelector('#inicio-weather-wrap');
@@ -1714,6 +1955,7 @@ export function initInicio({
   }
 
   container.addEventListener('input', onInput);
+  container.addEventListener('change', onChange);
   container.addEventListener('click', onClick);
 
   // Render imediato (com fallback de escala e skeleton de posição)
@@ -1844,14 +2086,27 @@ export function initInicio({
     }
   }
 
-  // 4. Posição real na Gameficação / IPC (assíncrono com cache local de 10 min)
-  async function loadGamificationPosition() {
-    const startISO = `${currentYM}-01`;
-    const endISO = toISO(nowInit);
-    const rangeKeys = buildDateKeys(startISO, endISO);
+  // 4. Desempenho Mensal + Posição real na Gameficação / IPC (por mês selecionado no menu suspenso)
+  async function loadPerformanceForMonth(ymKey, force = false) {
+    const myReq = ++perfReqId;
+    const mOpt = perfMonths.find(m => m.ym === ymKey) || perfMonths[0];
+    if (!mOpt) return;
+
+    const isCurrentMonth = mOpt.ym === currentYM;
+    const rangeKeys = buildDateKeys(mOpt.startISO, mOpt.queryEndISO);
+
+    state.perfStatus = 'loading';
+    state.perfData = null;
+    updatePerfOnly();
+
     if (!rangeKeys.length) {
-      state.rankStatus = 'unavailable';
-      updateHeroAndBadges();
+      state.perfStatus = 'empty';
+      if (isCurrentMonth) {
+        state.rankStatus = 'unavailable';
+        updateHeroAndBadges();
+      } else {
+        updatePerfOnly();
+      }
       return;
     }
 
@@ -1859,19 +2114,33 @@ export function initInicio({
       ? 'teleoperadores'
       : 'helpdesk';
 
-    const cacheKey = `amz_inicio_rank_v1_${currentYM}_${guessedPanel}_${norm(userEmail || userName || 'anon')}`;
-    const cached = readCache(cacheKey, RANK_CACHE_TTL_MS);
-    if (cached && cached.status && cached.data) {
-      if (disposed) return;
-      state.rankStatus = cached.status;
-      state.rankData = cached.data;
-      updateHeroAndBadges();
-      return;
+    const cacheKey = `amz_inicio_perf_v1_${mOpt.ym}_${guessedPanel}_${norm(userEmail || userName || 'anon')}`;
+    const ttlMs = isCurrentMonth ? RANK_CACHE_TTL_MS : PERF_CLOSED_CACHE_TTL_MS;
+    if (!force) {
+      const cached = readCache(cacheKey, ttlMs);
+      if (cached && cached.status) {
+        if (disposed || myReq !== perfReqId) return;
+        state.perfStatus = cached.status;
+        state.perfData = cached.data || null;
+        if (isCurrentMonth && (cached.status === 'agent' || cached.status === 'team') && cached.data) {
+          state.rankStatus = cached.status;
+          state.rankData = cached.data;
+          updateHeroAndBadges();
+        } else {
+          if (isCurrentMonth && cached.status === 'empty') {
+            state.rankStatus = 'unavailable';
+            updateHeroAndBadges();
+          } else {
+            updatePerfOnly();
+          }
+        }
+        return;
+      }
     }
 
     try {
-      const agents = await fetchAgentsBase(false);
-      if (disposed) return;
+      const agents = await fetchAgentsBase(force);
+      if (disposed || myReq !== perfReqId) return;
 
       const matchedOps = matchLoggedOperator(agents, userName, userEmail);
       const matchedOp = matchedOps[0] || null;
@@ -1886,33 +2155,60 @@ export function initInicio({
 
       const sectorAgents = agents.filter(a => matchesSector(a.normFuncao || a.funcao, targetPanel));
       if (!sectorAgents.length) {
-        state.rankStatus = 'unavailable';
-        updateHeroAndBadges();
+        state.perfStatus = 'empty';
+        if (isCurrentMonth) {
+          state.rankStatus = 'unavailable';
+          updateHeroAndBadges();
+        } else {
+          updatePerfOnly();
+        }
         return;
       }
 
       const { tables } = targetPanel === 'helpdesk'
-        ? await fetchIpcHelpdeskTables(startISO, endISO, false)
-        : await fetchIpcTeleTables(startISO, endISO, false);
-      if (disposed) return;
+        ? await fetchIpcHelpdeskTables(mOpt.startISO, mOpt.queryEndISO, force)
+        : await fetchIpcTeleTables(mOpt.startISO, mOpt.queryEndISO, force);
+      if (disposed || myReq !== perfReqId) return;
 
       const rows = targetPanel === 'helpdesk'
         ? computeIpcHelpdesk(tables, sectorAgents, rangeKeys, 'periodo')
         : computeIpcTele(tables, sectorAgents, rangeKeys, 'periodo');
 
       if (!rows.length) {
-        state.rankStatus = 'unavailable';
-        updateHeroAndBadges();
+        state.perfStatus = 'empty';
+        writeCache(cacheKey, { status: 'empty', data: null });
+        if (isCurrentMonth) {
+          state.rankStatus = 'unavailable';
+          updateHeroAndBadges();
+        } else {
+          updatePerfOnly();
+        }
         return;
       }
 
-      // Tenta localizar o operador logado no ranking calculado
       const myIdx = matchedOp
         ? rows.findIndex(r => norm(r.nome) === matchedOp.normNome)
         : -1;
 
       if (myIdx >= 0) {
         const me = rows[myIdx];
+        const hasActivity = targetPanel === 'helpdesk'
+          ? ((me.bruto || 0) > 0 || (me.notaC || 0) > 0 || (me.hub || 0) > 0)
+          : ((me.tot || 0) > 0 || (me.notaC || 0) > 0 || (me.hub || 0) > 0 || (me.tab || 0) > 0);
+
+        if (!hasActivity) {
+          state.perfStatus = 'empty';
+          state.perfData = null;
+          writeCache(cacheKey, { status: 'empty', data: null });
+          if (isCurrentMonth) {
+            state.rankStatus = 'unavailable';
+            updateHeroAndBadges();
+          } else {
+            updatePerfOnly();
+          }
+          return;
+        }
+
         const pos = myIdx + 1;
         let gapText = 'Líder do mês!';
         if (pos > 1) {
@@ -1920,40 +2216,101 @@ export function initInicio({
           const diff = Math.max(0.1, (above.ipcFinal || 0) - (me.ipcFinal || 0));
           gapText = `faltam ${fmtPtNum(diff)} p.p. p/ o ${pos - 1}º lugar`;
         }
+
         const payload = {
+          panel: targetPanel,
+          sectorLabel: targetPanel === 'teleoperadores' ? 'Teleoperadores' : 'Helpdesk',
           pos,
           total: rows.length,
           ipcFinal: me.ipcFinal || 0,
           patente: getPatente(me.ipcFinal || 0),
-          gapText
+          gapText,
+          diasCount: me.diasCount || 0,
+          nota: me.nota || 0,
+          notaC: me.notaC || 0,
+          pctAval: me.pctAval || 0,
+          pctHub: me.pctHub || 0,
+          hub: me.hub || 0,
+          // Helpdesk
+          liq: me.liq || 0,
+          tr: me.tr || 0,
+          metaVol: me.metaVol || 0,
+          tmr: me.tmr || 0,
+          tma: me.tma || 0,
+          // Teleoperadores
+          rec: me.rec || 0,
+          efe: me.efe || 0,
+          metaRec: me.metaRec || 0,
+          metaEfe: me.metaEfe || 0,
+          tab: me.tab || 0,
+          pctTab: me.pctTab || 0
         };
-        state.rankStatus = 'agent';
-        state.rankData = payload;
+
+        state.perfStatus = 'agent';
+        state.perfData = payload;
         writeCache(cacheKey, { status: 'agent', data: payload });
+        if (isCurrentMonth) {
+          state.rankStatus = 'agent';
+          state.rankData = payload;
+        }
       } else {
+        const totalVolume = rows.reduce((acc, r) => acc + (targetPanel === 'teleoperadores' ? (r.tot || 0) : (r.liq || 0)), 0);
+        if (totalVolume === 0 && rows.every(r => (r.ipcFinal || 0) <= 0)) {
+          state.perfStatus = 'empty';
+          state.perfData = null;
+          writeCache(cacheKey, { status: 'empty', data: null });
+          if (isCurrentMonth) {
+            state.rankStatus = 'unavailable';
+            updateHeroAndBadges();
+          } else {
+            updatePerfOnly();
+          }
+          return;
+        }
+
         const top1 = rows[0];
         const avgIpc = rows.reduce((acc, r) => acc + (r.ipcFinal || 0), 0) / rows.length;
+        const onMetaCount = rows.filter(r => (r.ipcFinal || 0) >= IPC_RULES.globalMeta).length;
         const payload = {
+          panel: targetPanel,
           sectorLabel: targetPanel === 'teleoperadores' ? 'Teleoperadores' : 'Helpdesk',
           top1Name: formatFirstLastName(top1.nome),
           top1Ipc: top1.ipcFinal || 0,
-          avgIpc
+          top1Patente: getPatente(top1.ipcFinal || 0),
+          avgIpc,
+          onMetaCount,
+          totalAgents: rows.length,
+          totalVolume
         };
-        state.rankStatus = 'team';
-        state.rankData = payload;
+
+        state.perfStatus = 'team';
+        state.perfData = payload;
         writeCache(cacheKey, { status: 'team', data: payload });
+        if (isCurrentMonth) {
+          state.rankStatus = 'team';
+          state.rankData = payload;
+        }
       }
 
-      if (!disposed) updateHeroAndBadges();
+      if (!disposed && myReq === perfReqId) {
+        if (isCurrentMonth) updateHeroAndBadges();
+        else updatePerfOnly();
+      }
     } catch (err) {
-      if (disposed) return;
-      console.warn('Início: ranking Gameficação indisponível no momento:', err?.message || err);
-      state.rankStatus = 'unavailable';
-      updateHeroAndBadges();
+      if (disposed || myReq !== perfReqId) return;
+      console.warn('Início: desempenho mensal indisponível no momento:', err?.message || err);
+      state.perfStatus = 'unavailable';
+      state.perfData = null;
+      if (isCurrentMonth) {
+        state.rankStatus = 'unavailable';
+        updateHeroAndBadges();
+      } else {
+        updatePerfOnly();
+      }
     }
   }
 
-  loadGamificationPosition();
+  loadPerformanceForMonth(state.perfMonth, false);
 
   // Atualiza arco de progresso do turno + contagem regressiva a cada 60s
   clockTimer = setInterval(() => {
@@ -1963,6 +2320,7 @@ export function initInicio({
 
   activeStopper = () => {
     disposed = true;
+    perfReqId += 1;
     if (clockTimer) {
       clearInterval(clockTimer);
       clockTimer = null;
@@ -1972,6 +2330,7 @@ export function initInicio({
       try { if (typeof fn === 'function') fn(); } catch (_) { /* noop */ }
     }
     container.removeEventListener('input', onInput);
+    container.removeEventListener('change', onChange);
     container.removeEventListener('click', onClick);
   };
 }
