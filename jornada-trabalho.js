@@ -580,12 +580,13 @@ export function initJornadaTrabalho({
       }
     }
 
-    const q = norm(state.search);
+    const qTokens = norm(state.search).split(/\s+/).filter(Boolean);
     const filteredRows = state.resolvedRows.filter(r => {
       if (state.filterFuncao !== 'todas' && norm(r.funcao) !== norm(state.filterFuncao)) return false;
       if (state.filterTurno !== 'todos' && norm(r.turno) !== norm(state.filterTurno)) return false;
-      if (!q) return true;
-      return norm(`${r.name} ${r.funcao} ${r.turno} ${r.entrada} ${r.saida} ${r.intervalo} ${r.scheduleMeta?.scheduleCode || ''}`).includes(q);
+      if (!qTokens.length) return true;
+      const hay = norm(`${r.name} ${r.funcao} ${r.turno} ${r.entrada} ${r.saida} ${r.intervalo} ${r.scheduleMeta?.scheduleCode || ''}`);
+      return qTokens.every(tok => hay.includes(tok));
     });
 
     const nowMin = getNowMin();

@@ -55,6 +55,7 @@ import {
   isOffCode,
   formatFirstLastName,
   formatCompactHours,
+  matchesPersonSearch,
   getSlimCellBadgeClasses,
   getCoverageToneClass,
   computeSectorDayStats,
@@ -2786,6 +2787,7 @@ export function initEscalaHelpdesk({
     html += '</tr></thead><tbody>';
 
     const mobileCards = [];
+    let matchedSectorRows = 0;
 
     sectorCfg.staff.forEach((person) => {
       const pSched = blockedOp ? {} : (activeGrid[person.id] || {});
@@ -2801,13 +2803,11 @@ export function initEscalaHelpdesk({
         });
       }
 
-      const matchSearch = !state.search ||
-        norm(person.name).includes(norm(state.search)) ||
-        norm(person.turno).includes(norm(state.search)) ||
-        norm(compactHours).includes(norm(state.search));
+      const matchSearch = matchesPersonSearch(person, state.search);
       const matchShift = !state.shiftFilter || person.turno.includes(state.shiftFilter);
       const isVisible = matchSearch && matchShift;
-      const dimmed = isVisible ? '' : 'dimmed-row';
+      if (!isVisible) return;
+      matchedSectorRows++;
 
       const hasViolation = personViolations.length > 0;
       const violTooltip = hasViolation
@@ -2820,7 +2820,7 @@ export function initEscalaHelpdesk({
         ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-600/40 border border-rose-400/70 text-[9px] font-extrabold text-rose-100 uppercase">Regra Violada</span>`
         : '';
 
-      html += `<tr class="${dimmed} hover:bg-slate-800/35 transition-opacity">`;
+      html += `<tr class="hover:bg-slate-800/35 transition-opacity">`;
       if (sectorCfg.hasTeam) {
         html += `<td class="border border-slate-800 bg-slate-900 text-center font-bold text-slate-400 text-[10px] truncate px-0.5">${esc(person.team)}</td>`;
       }
@@ -2884,8 +2884,7 @@ export function initEscalaHelpdesk({
       });
       html += '</tr>';
 
-      if (isVisible) {
-        mobileCards.push(`
+      mobileCards.push(`
           <div class="rounded-xl border ${hasViolation ? 'border-rose-500/80 shadow-lg shadow-rose-950/40' : 'border-slate-800'} bg-slate-950/70 p-2.5 space-y-2">
             <div class="flex items-center justify-between gap-2 ${hasViolation ? 'esc-staff-violated rounded-lg px-2 py-1 -mx-1' : ''}">
               <button type="button" data-staffid="${person.id}" class="esc-staff-cell text-left min-w-0" title="${esc(violTooltip)}">
@@ -2928,9 +2927,65 @@ export function initEscalaHelpdesk({
               }).join('')}
             </div>
           </div>
+      `);
+    });
+
+    const totalCols = visibleDays.length + (sectorCfg.hasTeam ? 3 : 2);
+    const otherSectorHits = state.search
+      ? SECTOR_STAFF_KEYS.filter(k => k !== state.sector && SECTORS[k]).map(k => {
+          const hits = (SECTORS[k].staff || []).filter(p => matchesPersonSearch(p, state.search));
+          return hits.length ? { secKey: k, label: SECTORS[k].label, names: hits.map(p => formatFirstLastName(p.name)) } : null;
+        }).filter(Boolean)
+      : [];
+
+    if (matchedSectorRows === 0) {
+      const otherHtml = otherSectorHits.length
+        ? `<div class="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+            <span class="text-[11px] text-slate-400">Encontrado em outro setor:</span>
+            ${otherSectorHits.map(m => `
+              <button type="button" data-jump-sector="${esc(m.secKey)}"
+                class="esc-jump-sector-btn px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-[11px] font-bold text-sky-200 transition">
+                Abrir ${esc(m.label)} (${esc(m.names.slice(0, 3).join(', '))}${m.names.length > 3 ? ` +${m.names.length - 3}` : ''}) →
+              </button>
+            `).join('')}
+          </div>`
+        : '';
+      html += `<tr><td colspan="${totalCols}" class="py-8 text-center text-xs text-slate-400">
+        <div>Nenhum colaborador encontrado em <strong class="text-slate-200">${esc(sectorCfg.label)}</strong>${state.search ? ` para "<strong class="text-white">${esc(state.search)}</strong>"` : ''}.</div>
+        ${otherHtml}
+      </td></tr>`;
+      if (otherSectorHits.length) {
+        mobileCards.push(`
+          <div class="rounded-xl border border-sky-500/35 bg-sky-950/25 p-3 text-center space-y-2">
+            <p class="text-xs text-slate-300">Encontrado em outro setor:</p>
+            <div class="flex flex-wrap justify-center gap-1.5">
+              ${otherSectorHits.map(m => `
+                <button type="button" data-jump-sector="${esc(m.secKey)}"
+                  class="esc-jump-sector-btn px-2.5 py-1 rounded-lg bg-sky-600/25 border border-sky-500/40 text-[11px] font-bold text-sky-200">
+                  Abrir ${esc(m.label)} (${esc(m.names.slice(0, 2).join(', '))}) →
+                </button>
+              `).join('')}
+            </div>
+          </div>
         `);
       }
-    });
+    } else if (otherSectorHits.length) {
+      html += `
+        <tr class="bg-sky-950/25 border-t border-sky-500/30">
+          <td colspan="${totalCols}" class="px-3 py-2 text-left text-[11px] text-sky-200">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-slate-300">Também encontrado em:</span>
+              ${otherSectorHits.map(m => `
+                <button type="button" data-jump-sector="${esc(m.secKey)}"
+                  class="esc-jump-sector-btn px-2 py-0.5 rounded bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-[11px] font-bold text-sky-200 transition">
+                  ${esc(m.label)} (${esc(m.names.slice(0, 3).join(', '))}) →
+                </button>
+              `).join('')}
+            </div>
+          </td>
+        </tr>
+      `;
+    }
 
     html += '</tbody>';
 

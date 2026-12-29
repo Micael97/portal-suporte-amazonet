@@ -187,18 +187,35 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
           </div>
         </div>
 
+        <!-- Filtro Principal: Ativos (com setor) vs Inativos (ex-funcionários) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+          <div id="imp-agents-status-tabs" class="inline-flex items-center gap-1 rounded-lg bg-slate-950/90 border border-slate-800 p-1">
+            <button type="button" data-status-filter="ativos" class="imp-ag-status-btn px-3 py-1 rounded-md text-xs font-bold transition">
+              Ativos <span id="imp-cnt-ativos" class="ml-1 text-[10px] opacity-80">0</span>
+            </button>
+            <button type="button" data-status-filter="inativos" class="imp-ag-status-btn px-3 py-1 rounded-md text-xs font-semibold transition">
+              Inativos (Ex-funcionários) <span id="imp-cnt-inativos" class="ml-1 text-[10px] opacity-80">0</span>
+            </button>
+            <button type="button" data-status-filter="todos" class="imp-ag-status-btn px-3 py-1 rounded-md text-xs font-semibold transition">
+              Todos <span id="imp-cnt-todos" class="ml-1 text-[10px] opacity-80">0</span>
+            </button>
+          </div>
+          <span id="imp-agents-count" class="text-[11px] text-slate-400 font-semibold px-1"></span>
+        </div>
+
         <div class="flex flex-wrap items-center gap-2">
-          <input id="imp-agents-search" type="text" placeholder="Buscar agente, líder ou alias..."
+          <input id="imp-agents-search" type="text" placeholder="Buscar agente, setor, líder ou alias..."
             class="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
           <select id="imp-agents-sector-filter" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
             <option value="all">Todos os setores</option>
             <option value="helpdesk">Helpdesk</option>
             <option value="teleoperadores">Teleoperadores</option>
             <option value="sucesso_cliente">Sucesso do Cliente</option>
-            <option value="lideranca">Liderança</option>
+            <option value="madrugada">Madrugada</option>
+            <option value="analista">Analista</option>
+            <option value="lideranca">Liderança / Supervisor</option>
             <option value="outros">Outros</option>
           </select>
-          <span id="imp-agents-count" class="text-[11px] text-slate-400 font-semibold px-1"></span>
         </div>
 
         <div id="imp-agents-feedback" class="hidden rounded-lg p-2.5 text-xs"></div>
@@ -227,19 +244,26 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label for="imp-ag-funcao" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Setor / Operação *</label>
-                <input id="imp-ag-funcao" type="text" list="imp-ag-funcao-list" required placeholder="Helpdesk ou Teleoperadores"
+                <div class="flex items-center justify-between mb-1">
+                  <label for="imp-ag-funcao" class="block text-[11px] font-bold uppercase text-slate-300">Setor / Status *</label>
+                  <button id="imp-ag-mark-inactive" type="button" class="text-[10px] font-bold text-rose-300 hover:text-rose-200 underline">Marcar Ex-funcionário</button>
+                </div>
+                <input id="imp-ag-funcao" type="text" list="imp-ag-funcao-list" required placeholder="HELPDESK, TELEOPERADOR ou EX-FUNCIONÁRIO"
                   class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500" />
                 <datalist id="imp-ag-funcao-list">
-                  <option value="Helpdesk"></option>
-                  <option value="Teleoperadores"></option>
-                  <option value="Sucesso do Cliente"></option>
-                  <option value="Liderança"></option>
+                  <option value="HELPDESK"></option>
+                  <option value="TELEOPERADOR"></option>
+                  <option value="SUCESSO DO CLIENTE"></option>
+                  <option value="MADRUGADA"></option>
+                  <option value="ANALISTA"></option>
+                  <option value="LÍDER DE ATENDIMENTO"></option>
+                  <option value="SUPERVISOR"></option>
+                  <option value="EX-FUNCIONÁRIO"></option>
                 </datalist>
               </div>
               <div>
                 <label for="imp-ag-lider" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Liderança / Equipe</label>
-                <input id="imp-ag-lider" type="text" list="imp-ag-lider-list" placeholder="Ex.: Equipe Micael"
+                <input id="imp-ag-lider" type="text" list="imp-ag-lider-list" placeholder="Ex.: MICAEL ou LEONARDO"
                   class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500" />
                 <datalist id="imp-ag-lider-list"></datalist>
               </div>
@@ -287,6 +311,10 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
   const previewWrap = container.querySelector('#imp-preview-wrap');
   const monthsListEl = container.querySelector('#imp-months-list');
   const agentsListEl = container.querySelector('#imp-agents-list');
+  const agentsStatusTabsEl = container.querySelector('#imp-agents-status-tabs');
+  const cntAtivosEl = container.querySelector('#imp-cnt-ativos');
+  const cntInativosEl = container.querySelector('#imp-cnt-inativos');
+  const cntTodosEl = container.querySelector('#imp-cnt-todos');
   const agentsSearchEl = container.querySelector('#imp-agents-search');
   const agentsSectorFilterEl = container.querySelector('#imp-agents-sector-filter');
   const agentsCountEl = container.querySelector('#imp-agents-count');
@@ -306,6 +334,8 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
   const agPhotoPreviewEl = container.querySelector('#imp-ag-photo-preview');
   const agModalErrEl = container.querySelector('#imp-ag-modal-err');
   const agSaveBtn = container.querySelector('#imp-agent-save-btn');
+  const agMarkInactiveBtn = container.querySelector('#imp-ag-mark-inactive');
+  let agentsStatusFilter = 'ativos';
   let pendingDeleteAgentNorm = '';
 
   function setProgress(visible, text = '', pct = 0) {
@@ -333,9 +363,23 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     feedbackEl.classList.add('hidden');
   }
 
+  function isInactiveAgent(ag) {
+    const f = norm(ag?.funcao || '');
+    if (!f || f === '-') return true;
+    return (
+      f.includes('ex-funcion') ||
+      f.includes('ex funcion') ||
+      f.includes('exfuncion') ||
+      f.includes('inativ') ||
+      f.includes('desligad')
+    );
+  }
+
   function renderTopStats() {
     const months = Object.values(currentManifest?.months || {});
-    const totalAgents = currentConfig?.agentsBase?.length || 0;
+    const allAgents = Array.isArray(currentConfig?.agentsBase) ? currentConfig.agentsBase : [];
+    const activeAgents = allAgents.filter(a => !isInactiveAgent(a)).length;
+    const inactiveAgents = allAgents.length - activeAgents;
     const totalAliases = Object.keys(currentConfig?.aliases || {}).length;
     const totalKb = months.reduce((acc, m) => acc + (Number(m.kb) || 0), 0);
     const lastUpd = currentManifest?.updatedAt || currentConfig?.updatedAt || '';
@@ -348,8 +392,8 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       </div>
       <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
         <p class="text-[10px] font-bold uppercase text-slate-400">Base de Agentes</p>
-        <p class="text-lg font-extrabold text-emerald-300 mt-0.5">${totalAgents}</p>
-        <p class="text-[10px] text-slate-500">${totalAliases} aliases mapeados</p>
+        <p class="text-lg font-extrabold text-emerald-300 mt-0.5">${activeAgents} <span class="text-xs font-semibold text-slate-400">ativos</span></p>
+        <p class="text-[10px] text-slate-500">${inactiveAgents} inativo(s) • ${totalAliases} aliases</p>
       </div>
       <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
         <p class="text-[10px] font-bold uppercase text-slate-400">Armazenamento BI</p>
@@ -799,10 +843,13 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
   }
 
   function classifyAgentSector(funcao) {
+    if (isInactiveAgent({ funcao })) return 'inativo';
     const f = norm(funcao || '');
     if (f.includes('help') || f.includes('suporte')) return 'helpdesk';
     if (f.includes('tele') || f.includes('call') || f.includes('fone') || f.includes('ligac')) return 'teleoperadores';
     if (f.includes('sucesso') || f === 'cs') return 'sucesso_cliente';
+    if (f.includes('madrug')) return 'madrugada';
+    if (f.includes('analist')) return 'analista';
     if (f.includes('lider') || f.includes('superv') || f.includes('gest')) return 'lideranca';
     return 'outros';
   }
@@ -862,18 +909,51 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     agentsSyncSheetsBtn.classList.toggle('hidden', allAgents.length > 0);
     refreshLeaderDatalist();
 
-    const q = norm(agentsSearchEl.value || '');
-    const secFilter = agentsSectorFilterEl.value || 'all';
+    const activeCount = allAgents.filter(a => !isInactiveAgent(a)).length;
+    const inactiveCount = allAgents.length - activeCount;
+    if (cntAtivosEl) cntAtivosEl.textContent = String(activeCount);
+    if (cntInativosEl) cntInativosEl.textContent = String(inactiveCount);
+    if (cntTodosEl) cntTodosEl.textContent = String(allAgents.length);
 
-    const filtered = allAgents.filter(ag => {
-      if (secFilter !== 'all' && classifyAgentSector(ag.funcao) !== secFilter) return false;
-      if (!q) return true;
-      const aliases = getAliasesForAgent(ag.nome);
-      const hay = norm(`${ag.nome} ${ag.funcao || ''} ${ag.lider || ''} ${aliases.join(' ')}`);
-      return hay.includes(q);
+    agentsStatusTabsEl?.querySelectorAll('.imp-ag-status-btn').forEach(btn => {
+      const fKey = btn.dataset.statusFilter;
+      const isAct = fKey === agentsStatusFilter;
+      if (isAct) {
+        btn.className = fKey === 'inativos'
+          ? 'imp-ag-status-btn px-3 py-1 rounded-md text-xs font-bold transition bg-rose-500/20 text-rose-200 border border-rose-500/40'
+          : 'imp-ag-status-btn px-3 py-1 rounded-md text-xs font-bold transition bg-emerald-500/20 text-emerald-200 border border-emerald-500/40';
+      } else {
+        btn.className = 'imp-ag-status-btn px-3 py-1 rounded-md text-xs font-semibold transition text-slate-400 hover:text-slate-200 border border-transparent';
+      }
     });
 
-    agentsCountEl.textContent = `${filtered.length} de ${allAgents.length} agente(s)`;
+    const isViewingInactive = agentsStatusFilter === 'inativos';
+    agentsSectorFilterEl.classList.toggle('hidden', isViewingInactive);
+
+    const qTokens = norm(agentsSearchEl.value || '').split(/\s+/).filter(Boolean);
+    const secFilter = isViewingInactive ? 'all' : (agentsSectorFilterEl.value || 'all');
+
+    const statusPool = allAgents.filter(ag => {
+      const inactive = isInactiveAgent(ag);
+      if (agentsStatusFilter === 'ativos') return !inactive;
+      if (agentsStatusFilter === 'inativos') return inactive;
+      return true;
+    });
+
+    const filtered = statusPool.filter(ag => {
+      if (secFilter !== 'all' && classifyAgentSector(ag.funcao) !== secFilter) return false;
+      if (!qTokens.length) return true;
+      const aliases = getAliasesForAgent(ag.nome);
+      const hay = norm(`${ag.nome} ${ag.funcao || ''} ${ag.lider || ''} ${aliases.join(' ')}`);
+      return qTokens.every(tok => hay.includes(tok));
+    });
+
+    const scopeLabel = agentsStatusFilter === 'ativos'
+      ? 'ativo(s)'
+      : agentsStatusFilter === 'inativos'
+        ? 'inativo(s)'
+        : 'agente(s)';
+    agentsCountEl.textContent = `${filtered.length} de ${statusPool.length} ${scopeLabel}`;
 
     if (!allAgents.length) {
       agentsListEl.innerHTML = `
@@ -885,22 +965,29 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     }
 
     if (!filtered.length) {
-      agentsListEl.innerHTML = `<div class="rounded-lg border border-slate-800/80 bg-slate-950/60 p-4 text-center text-xs text-slate-400">Nenhum agente encontrado para esse filtro.</div>`;
+      agentsListEl.innerHTML = `<div class="rounded-lg border border-slate-800/80 bg-slate-950/60 p-4 text-center text-xs text-slate-400">Nenhum agente ${agentsStatusFilter === 'ativos' ? 'ativo ' : (agentsStatusFilter === 'inativos' ? 'inativo ' : '')}encontrado para esse filtro.</div>`;
       return;
     }
 
     const sectorBadge = (funcao) => {
       const cat = classifyAgentSector(funcao);
-      const cls = cat === 'helpdesk'
-        ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-        : cat === 'teleoperadores'
-          ? 'bg-violet-500/15 text-violet-300 border-violet-500/30'
-          : cat === 'sucesso_cliente'
-            ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-            : cat === 'lideranca'
-              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-              : 'bg-slate-800 text-slate-300 border-slate-700';
-      return `<span class="inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold ${cls}">${esc(funcao || 'Sem setor')}</span>`;
+      const cls = cat === 'inativo'
+        ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+        : cat === 'helpdesk'
+          ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+          : cat === 'teleoperadores'
+            ? 'bg-violet-500/15 text-violet-300 border-violet-500/30'
+            : cat === 'sucesso_cliente'
+              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              : cat === 'madrugada'
+                ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+                : cat === 'analista'
+                  ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+                  : cat === 'lideranca'
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                    : 'bg-slate-800 text-slate-300 border-slate-700';
+      const label = cat === 'inativo' ? (funcao || 'EX-FUNCIONÁRIO') : (funcao || 'Sem setor');
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold ${cls}">${esc(label)}</span>`;
     };
 
     agentsListEl.innerHTML = `
@@ -986,7 +1073,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       agentModalTitle.textContent = 'Novo Agente (Base BI)';
       agOriginalNameEl.value = '';
       agNameEl.value = '';
-      agFuncaoEl.value = 'Helpdesk';
+      agFuncaoEl.value = 'HELPDESK';
       agLiderEl.value = '';
       agAliasesEl.value = '';
       agPhotoEl.value = '';
@@ -1005,6 +1092,22 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
   container.querySelector('#imp-agent-cancel-btn')?.addEventListener('click', closeAgentModal);
   agentModal.addEventListener('click', e => {
     if (e.target === agentModal) closeAgentModal();
+  });
+
+  agMarkInactiveBtn?.addEventListener('click', () => {
+    agFuncaoEl.value = 'EX-FUNCIONÁRIO';
+    agLiderEl.value = '';
+  });
+
+  agentsStatusTabsEl?.addEventListener('click', e => {
+    const btn = e.target.closest('.imp-ag-status-btn');
+    if (!btn) return;
+    const next = btn.dataset.statusFilter;
+    if (next && next !== agentsStatusFilter) {
+      agentsStatusFilter = next;
+      pendingDeleteAgentNorm = '';
+      renderAgentsManager();
+    }
   });
 
   agPhotoEl.addEventListener('input', () => updatePhotoPreview(agPhotoEl.value, agNameEl.value));

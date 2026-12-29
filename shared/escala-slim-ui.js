@@ -49,6 +49,24 @@ export function formatCompactHours(turno) {
   return raw.replace(/\s+às\s+/i, '–');
 }
 
+export function matchesPersonSearch(person, query, extraText = '') {
+  const q = norm(query);
+  if (!q) return true;
+  const tokens = q.split(/\s+/).filter(Boolean);
+  if (!tokens.length) return true;
+  const name = person?.name || '';
+  const shortName = formatFirstLastName(name);
+  const aliases = Array.isArray(person?.aliases) ? person.aliases.join(' ') : '';
+  const turno = person?.turno || '';
+  const compactHrs = formatCompactHours(turno);
+  const fullHrs = SHIFT_HOURS[turno] || '';
+  const hrsNorm = `${compactHrs} ${fullHrs}`.replace(/[–—]/g, '-');
+  const shortHrs = hrsNorm.replace(/:(\d{2})/g, '');
+  const team = person?.team ? `equipe ${person.team} eq ${person.team}` : '';
+  const hay = norm(`${name} ${shortName} ${aliases} ${turno} ${compactHrs} ${fullHrs} ${hrsNorm} ${shortHrs} ${team} ${extraText}`);
+  return tokens.every(tok => hay.includes(tok));
+}
+
 export function getSlimCellBadgeClasses(code, softE = false) {
   if (code === 'E') {
     return softE
@@ -550,12 +568,7 @@ export function buildGeneralOffViews({
 
     const matchedPeople = secCfg.staff.filter(person => {
       const pSched = grid[person.id] || {};
-      const hrs = formatCompactHours(person.turno);
-      const matchSearch = !normalizedSearch ||
-        norm(person.name).includes(normalizedSearch) ||
-        norm(person.turno).includes(normalizedSearch) ||
-        norm(hrs).includes(normalizedSearch) ||
-        norm(secMeta.label).includes(normalizedSearch);
+      const matchSearch = matchesPersonSearch(person, normalizedSearch, `${secMeta.label} ${secMeta.short}`);
       if (!matchSearch) return false;
       if (onlyWithOff) {
         return visibleDays.some(d => {
@@ -706,8 +719,70 @@ export function buildGeneralOffViews({
     });
   });
 
+  // Se há busca ativa, verifica também setores fora do filtro atual (ex.: Sucesso do Cliente)
+  const extraMatches = [];
+  if (normalizedSearch) {
+    const otherSectors = Object.keys(SECTORS).filter(k => !sectorsToInclude.includes(k));
+    otherSectors.forEach(secKey => {
+      const secCfg = SECTORS[secKey];
+      const hits = (secCfg?.staff || []).filter(p => matchesPersonSearch(p, normalizedSearch, secCfg.label));
+      if (hits.length) {
+        extraMatches.push({
+          secKey,
+          label: secCfg.label,
+          names: hits.map(p => formatFirstLastName(p.name))
+        });
+      }
+    });
+  }
+
   if (visibleRowCount === 0) {
-    html += `<tr><td colspan="${visibleDays.length + 3}" class="py-8 text-center text-xs text-slate-500">Nenhum colaborador encontrado para este filtro.</td></tr>`;
+    const hintsHtml = extraMatches.length
+      ? `<div class="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+          <span class="text-[11px] text-slate-400">Encontrado em outro setor:</span>
+          ${extraMatches.map(m => `
+            <button type="button" data-jump-sector="${esc(m.secKey)}"
+              class="esc-jump-sector-btn px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-[11px] font-bold text-sky-200 transition">
+              Abrir ${esc(m.label)} (${esc(m.names.slice(0, 3).join(', '))}${m.names.length > 3 ? ` +${m.names.length - 3}` : ''}) →
+            </button>
+          `).join('')}
+        </div>`
+      : '';
+    html += `<tr><td colspan="${visibleDays.length + 3}" class="py-8 text-center text-xs text-slate-400">
+      <div>Nenhum colaborador encontrado para este filtro${search ? ` (<strong class="text-slate-200">${esc(search)}</strong>)` : ''}.</div>
+      ${hintsHtml}
+    </td></tr>`;
+    if (extraMatches.length) {
+      mobileCards.push(`
+        <div class="rounded-xl border border-sky-500/35 bg-sky-950/25 p-3 text-center space-y-2">
+          <p class="text-xs text-slate-300">Encontrado em outro setor:</p>
+          <div class="flex flex-wrap justify-center gap-1.5">
+            ${extraMatches.map(m => `
+              <button type="button" data-jump-sector="${esc(m.secKey)}"
+                class="esc-jump-sector-btn px-2.5 py-1 rounded-lg bg-sky-600/25 border border-sky-500/40 text-[11px] font-bold text-sky-200">
+                Abrir ${esc(m.label)} (${esc(m.names.slice(0, 2).join(', '))}) →
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `);
+    }
+  } else if (extraMatches.length) {
+    html += `
+      <tr class="bg-sky-950/25 border-t border-sky-500/30">
+        <td colspan="${visibleDays.length + 3}" class="px-3 py-2 text-left text-[11px] text-sky-200">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-slate-300">Também encontrado em:</span>
+            ${extraMatches.map(m => `
+              <button type="button" data-jump-sector="${esc(m.secKey)}"
+                class="esc-jump-sector-btn px-2 py-0.5 rounded bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-[11px] font-bold text-sky-200 transition">
+                ${esc(m.label)} (${esc(m.names.slice(0, 3).join(', '))}) →
+              </button>
+            `).join('')}
+          </div>
+        </td>
+      </tr>
+    `;
   }
 
   html += '</tbody>';
