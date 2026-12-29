@@ -30,7 +30,8 @@ import { ensureChartJS, amzDataLabelsPlugin, destroyCharts } from './shared/char
 import {
   loadBiDocsForRange,
   extractBiLastDates,
-  computeBotVsHumanFromDocs
+  computeBotVsHumanFromDocs,
+  getLastBiError
 } from './shared/bi-firebase.js';
 
 const CACHE_PREFIX = 'amz_relatorio_v9_';
@@ -905,8 +906,8 @@ export function initRelatorio(container) {
 
       const jobs = isTele
         ? [
-            { k: 'ligRecebida', label: 'Lig. Recebida', s: SHEETS.ligRecebida, cols: 'A, B, C, E, G, J', d: 'A', di: 0, fullLocal: true },
-            { k: 'ligEfetuada', label: 'Lig. Efetuada', s: SHEETS.ligEfetuada, cols: 'A, B, C, E', d: 'A', di: 0, fullLocal: true },
+            { k: 'ligRecebida', label: 'Lig. Recebida', s: SHEETS.ligRecebida, cols: 'A, B, C, E, G, J', d: 'A', di: 0, fullLocal: false },
+            { k: 'ligEfetuada', label: 'Lig. Efetuada', s: SHEETS.ligEfetuada, cols: 'A, B, C, E', d: 'A', di: 0, fullLocal: false },
             { k: 'ligNota', label: 'Lig. Nota', s: SHEETS.ligNota, cols: 'A, B, C, E', d: 'A', di: 0, fullLocal: false },
             { k: 'ligTabulacao', label: 'Tabulação', s: SHEETS.ligTabulacao, cols: '*', d: 'A', di: 0, fullLocal: false },
             { k: 'hubsoft', label: 'Hubsoft', s: SHEETS.hubsoft, cols: '*', d: 'H', di: 7, fullLocal: false }
@@ -919,7 +920,11 @@ export function initRelatorio(container) {
 
       const tables = {};
       const lastDates = [];
-      const diagLines = [`<div><strong class="text-emerald-300">AGENTES BASE:</strong> ${agentsBase.length} agentes</div>`];
+      const biErr = getLastBiError();
+      const biNote = biErr && String(biErr).includes('permission')
+        ? '<div class="text-amber-300"><strong>Firebase BI:</strong> Regras do Firestore pendentes para <code>bi_config</code>/<code>bi_mensal</code> (usando Google Sheets).</div>'
+        : '<div class="text-slate-400"><strong>Fonte:</strong> Google Sheets (importe este mês em <em>Importar Dados (.xlsx)</em> para leitura instantânea via Firebase).</div>';
+      const diagLines = [biNote, `<div><strong class="text-emerald-300">AGENTES BASE:</strong> ${agentsBase.length} agentes</div>`];
       let jobFailCount = 0;
 
       await Promise.all(jobs.map(async job => {

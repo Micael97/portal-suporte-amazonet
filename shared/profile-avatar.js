@@ -7,6 +7,7 @@
 import { doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { esc, norm, getInitials, readCache, writeCache, showPortalToast } from './utils.js';
 import { SHEET_ID, SHEETS, fetchGvizTable, matchAgentName } from './sheets-api.js';
+import { getBiConfig } from './bi-firebase.js';
 
 const PHOTOS_CACHE_KEY = 'amz_gamef_photos_v5';
 const PHOTOS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -68,6 +69,22 @@ async function loadGamificationPhotosMap() {
     return memoryGamefPhotos;
   }
   const map = {};
+  try {
+    const biCfg = await getBiConfig(false);
+    if (biCfg?.fotosAgentes?.length) {
+      biCfg.fotosAgentes.forEach(item => {
+        const key = norm(item.agente);
+        const imgUrl = normalizeImageUrl(item.imagem);
+        if (key.length >= 3 && imgUrl) map[key] = imgUrl;
+      });
+      if (Object.keys(map).length) {
+        memoryGamefPhotos = map;
+        writeCache(PHOTOS_CACHE_KEY, map);
+        return map;
+      }
+    }
+  } catch { /* fallback para Sheets */ }
+
   try {
     const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.fotosAgentes)}`;
     const table = await fetchGvizTable(url);

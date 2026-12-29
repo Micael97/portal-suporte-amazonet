@@ -27,6 +27,33 @@ export const BI_LEADERS = [
 ];
 
 const dTypeCache = new Map();
+const agentsBaseMemCache = { ts: 0, data: null, inflight: null };
+const sheetSmartCache = new Map();
+const sheetSmartInflight = new Map();
+const AGENTS_MEM_TTL_MS = 10 * 60 * 1000;
+const SHEET_MEM_TTL_MS = 5 * 60 * 1000;
+const DTYPE_STORAGE_KEY = 'amz_gviz_dtypes_v1';
+
+try {
+  const savedDTypes = JSON.parse(sessionStorage.getItem(DTYPE_STORAGE_KEY) || '{}');
+  Object.entries(savedDTypes).forEach(([k, v]) => { if (v) dTypeCache.set(k, v); });
+} catch { /* noop */ }
+
+function persistDType(cacheKey, dType) {
+  dTypeCache.set(cacheKey, dType);
+  try {
+    const obj = Object.fromEntries(dTypeCache.entries());
+    sessionStorage.setItem(DTYPE_STORAGE_KEY, JSON.stringify(obj));
+  } catch { /* noop */ }
+}
+
+export function clearSheetsMemoryCache() {
+  agentsBaseMemCache.ts = 0;
+  agentsBaseMemCache.data = null;
+  agentsBaseMemCache.inflight = null;
+  sheetSmartCache.clear();
+  sheetSmartInflight.clear();
+}
 
 export function parseGviz(text) {
   const a = text.indexOf('{');
@@ -160,53 +187,78 @@ export function scanDatesInfo(rows, colIndex) {
 }
 
 export async function fetchAgentsBase(force = false) {
-  try {
-    const biCfg = await getBiConfig(force);
-    if (biCfg?.agentsBase?.length) {
-      const seenBi = new Set();
-      const biList = [];
-      biCfg.agentsBase.forEach(a => {
-        const nome = String(a?.nome || '').trim();
-        const lider = String(a?.lider || '').trim();
-        const funcao = String(a?.funcao || '').trim();
-        const n = norm(nome);
-        if (!n || n === 'nome' || n === 'agente' || n === 'bot service account' || seenBi.has(n)) return;
-        seenBi.add(n);
-        biList.push({
-          nome,
-          normNome: n,
-          lider,
-          normLider: norm(lider),
-          funcao,
-          normFuncao: norm(funcao)
-        });
-      });
-      if (biList.length) return biList.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-    }
-  } catch { /* fallback silencioso para Google Sheets */ }
+  const now = Date.now();
+  if (!force && agentsBaseMemCache.data && (now - agentsBaseMemCache.ts) < AGENTS_MEM_TTL_MS) {
+    return agentsBaseMemCache.data;
+  }
+  if (!force && agentsBaseMemCache.inflight) {
+    return agentsBaseMemCache.inflight;
+  }
 
-  const bust = force ? `&_=${Date.now()}` : '';
-  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.agentesBase)}&tq=${encodeURIComponent('select B, C, D')}${bust}`;
-  const table = await fetchGvizTable(url);
-  const seen = new Set();
-  const list = [];
-  (table.rows || []).forEach(r => {
-    const nome = cTxt(r, 0);
-    const lider = cTxt(r, 1);
-    const funcao = cTxt(r, 2);
-    const n = norm(nome);
-    if (!n || n === 'nome' || n === 'agente' || n === 'bot service account' || seen.has(n)) return;
-    seen.add(n);
-    list.push({
-      nome,
-      normNome: n,
-      lider,
-      normLider: norm(lider),
-      funcao,
-      normFuncao: norm(funcao)
+  const runner = (async () => {
+    try {
+      const biCfg = await getBiConfig(force);
+      if (biCfg?.agentsBase?.length) {
+        const seenBi = new Set();
+        const biList = [];
+        biCfg.agentsBase.forEach(a => {
+          const nome = String(a?.nome || '').trim();
+          const lider = String(a?.lider || '').trim();
+          const funcao = String(a?.funcao || '').trim();
+          const n = norm(nome);
+          if (!n || n === 'nome' || n === 'agente' || n === 'bot service account' || seenBi.has(n)) return;
+          seenBi.add(n);
+          biList.push({
+            nome,
+            normNome: n,
+            lider,
+            normLider: norm(lider),
+            funcao,
+            normFuncao: norm(funcao)
+          });
+        });
+        if (biList.length) {
+          const sorted = biList.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+          agentsBaseMemCache.data = sorted;
+          agentsBaseMemCache.ts = Date.now();
+          return sorted;
+        }
+      }
+    } catch { /* fallback silencioso para Google Sheets */ }
+
+    const bust = force ? `&_=${Date.now()}` : '';
+    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.agentesBase)}&tq=${encodeURIComponent('select B, C, D')}${bust}`;
+    const table = await fetchGvizTable(url);
+    const seen = new Set();
+    const list = [];
+    (table.rows || []).forEach(r => {
+      const nome = cTxt(r, 0);
+      const lider = cTxt(r, 1);
+      const funcao = cTxt(r, 2);
+      const n = norm(nome);
+      if (!n || n === 'nome' || n === 'agente' || n === 'bot service account' || seen.has(n)) return;
+      seen.add(n);
+      list.push({
+        nome,
+        normNome: n,
+        lider,
+        normLider: norm(lider),
+        funcao,
+        normFuncao: norm(funcao)
+      });
     });
-  });
-  return list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const sorted = list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    agentsBaseMemCache.data = sorted;
+    agentsBaseMemCache.ts = Date.now();
+    return sorted;
+  })();
+
+  agentsBaseMemCache.inflight = runner;
+  try {
+    return await runner;
+  } finally {
+    if (agentsBaseMemCache.inflight === runner) agentsBaseMemCache.inflight = null;
+  }
 }
 
 export async function fetchSheetSmart(
@@ -218,80 +270,105 @@ export async function fetchSheetSmart(
   endISO,
   { fullLocal = false, force = false } = {}
 ) {
-  const bust = force ? `&_=${Date.now()}` : '';
-  const base = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
+  const reqKey = `${sheetName}|${selectCols}|${dateCol}|${fullLocal ? 'FULL' : `${startISO}..${endISO}`}`;
+  const now = Date.now();
+  if (!force) {
+    const cached = sheetSmartCache.get(reqKey);
+    if (cached && (now - cached.ts) < SHEET_MEM_TTL_MS) {
+      return cached.value;
+    }
+    if (sheetSmartInflight.has(reqKey)) {
+      return sheetSmartInflight.get(reqKey);
+    }
+  }
 
-  if (fullLocal) {
-    const table = await fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${selectCols}`)}${bust}`);
+  const runner = (async () => {
+    const bust = force ? `&_=${Date.now()}` : '';
+    const base = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
+
+    if (fullLocal) {
+      const table = await fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${selectCols}`)}${bust}`);
+      const info = scanDatesInfo(table.rows, dateIdxInSelect);
+      const out = {
+        table,
+        meta: {
+          sheetName,
+          rows: table.rows.length,
+          dateCol: `${dateCol} (local)`,
+          filteredServer: false,
+          lastDateISO: info.maxISO,
+          invalidDates: info.invalidCount
+        }
+      };
+      sheetSmartCache.set(reqKey, { ts: Date.now(), value: out });
+      return out;
+    }
+
+    const cacheKey = `${sheetName}::${dateCol}`;
+    let dType = !force ? dTypeCache.get(cacheKey) : null;
+
+    const [metaTable, maxTable] = await Promise.all([
+      dType
+        ? Promise.resolve(null)
+        : fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${dateCol} limit 1`)}${bust}`),
+      fetchGvizTable(`${base}&tq=${encodeURIComponent(`select max(${dateCol})`)}${bust}`).catch(() => null)
+    ]);
+
+    if (!dType) {
+      dType = metaTable?.cols?.[0]?.type || 'string';
+      persistDType(cacheKey, dType);
+    }
+
+    let serverMaxISO = '';
+    if (maxTable) {
+      const dt = parseDate(maxTable.rows?.[0]?.c?.[0]);
+      if (isValidSheetYear(dt)) serverMaxISO = toISO(dt);
+    }
+
+    const endNextISO = addDaysISO(endISO, 1);
+    let q = `select ${selectCols}`;
+    let filteredServer = false;
+    if (dType === 'date' && startISO && endISO) {
+      q = `select ${selectCols} where ${dateCol} >= date '${startISO}' and ${dateCol} <= date '${endISO}'`;
+      filteredServer = true;
+    } else if (dType === 'datetime' && startISO && endNextISO) {
+      q = `select ${selectCols} where ${dateCol} >= datetime '${startISO} 00:00:00' and ${dateCol} < datetime '${endNextISO} 00:00:00'`;
+      filteredServer = true;
+    }
+
+    let table = await fetchGvizTable(`${base}&tq=${encodeURIComponent(q)}${bust}`);
+
+    // Fallback somente se a consulta filtrada retornou 0 linhas e o servidor não confirmou datas recentes (planilha mista texto/data)
+    if (filteredServer && !table.rows.length && (!serverMaxISO || serverMaxISO < startISO)) {
+      const fb = await fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${selectCols}`)}${bust}`);
+      if (fb.rows.length) {
+        table = fb;
+        filteredServer = false;
+      }
+    }
+
     const info = scanDatesInfo(table.rows, dateIdxInSelect);
-    return {
+    const out = {
       table,
       meta: {
         sheetName,
         rows: table.rows.length,
-        dateCol: `${dateCol} (local)`,
-        filteredServer: false,
-        lastDateISO: info.maxISO,
+        dateCol,
+        filteredServer,
+        lastDateISO: info.maxISO > serverMaxISO ? info.maxISO : serverMaxISO,
         invalidDates: info.invalidCount
       }
     };
+    sheetSmartCache.set(reqKey, { ts: Date.now(), value: out });
+    return out;
+  })();
+
+  sheetSmartInflight.set(reqKey, runner);
+  try {
+    return await runner;
+  } finally {
+    if (sheetSmartInflight.get(reqKey) === runner) sheetSmartInflight.delete(reqKey);
   }
-
-  const cacheKey = `${sheetName}::${dateCol}`;
-  let dType = !force ? dTypeCache.get(cacheKey) : null;
-
-  const [metaTable, maxTable] = await Promise.all([
-    dType
-      ? Promise.resolve(null)
-      : fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${dateCol} limit 1`)}${bust}`),
-    fetchGvizTable(`${base}&tq=${encodeURIComponent(`select max(${dateCol})`)}${bust}`).catch(() => null)
-  ]);
-
-  if (!dType) {
-    dType = metaTable?.cols?.[0]?.type || 'string';
-    dTypeCache.set(cacheKey, dType);
-  }
-
-  let serverMaxISO = '';
-  if (maxTable) {
-    const dt = parseDate(maxTable.rows?.[0]?.c?.[0]);
-    if (isValidSheetYear(dt)) serverMaxISO = toISO(dt);
-  }
-
-  const endNextISO = addDaysISO(endISO, 1);
-  let q = `select ${selectCols}`;
-  let filteredServer = false;
-  if (dType === 'date' && startISO && endISO) {
-    q = `select ${selectCols} where ${dateCol} >= date '${startISO}' and ${dateCol} <= date '${endISO}'`;
-    filteredServer = true;
-  } else if (dType === 'datetime' && startISO && endNextISO) {
-    q = `select ${selectCols} where ${dateCol} >= datetime '${startISO} 00:00:00' and ${dateCol} < datetime '${endNextISO} 00:00:00'`;
-    filteredServer = true;
-  }
-
-  let table = await fetchGvizTable(`${base}&tq=${encodeURIComponent(q)}${bust}`);
-
-  // Fallback somente se a consulta filtrada retornou 0 linhas e o servidor não confirmou datas recentes (planilha mista texto/data)
-  if (filteredServer && !table.rows.length && (!serverMaxISO || serverMaxISO < startISO)) {
-    const fb = await fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${selectCols}`)}${bust}`);
-    if (fb.rows.length) {
-      table = fb;
-      filteredServer = false;
-    }
-  }
-
-  const info = scanDatesInfo(table.rows, dateIdxInSelect);
-  return {
-    table,
-    meta: {
-      sheetName,
-      rows: table.rows.length,
-      dateCol,
-      filteredServer,
-      lastDateISO: info.maxISO > serverMaxISO ? info.maxISO : serverMaxISO,
-      invalidDates: info.invalidCount
-    }
-  };
 }
 
 const STOP_WORDS = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);

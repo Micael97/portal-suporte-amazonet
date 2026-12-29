@@ -1131,10 +1131,10 @@ export function initRelatorioLideranca(arg) {
         );
       } else if (!ds) {
         const [recRes, efeRes, tabRes, notaRes, hubRes] = await Promise.all([
-          fetchSheetSmart(SHEETS.ligRecebida, 'A, B, E, G, J', 'A', 0, reqStart, reqEnd, { fullLocal: true, force }),
-          fetchSheetSmart(SHEETS.ligEfetuada, 'A, B, E', 'A', 0, reqStart, reqEnd, { fullLocal: true, force }),
-          fetchSheetSmart(SHEETS.ligTabulacao, '*', 'A', 0, reqStart, reqEnd, { fullLocal: true, force }),
-          fetchSheetSmart(SHEETS.ligNota, 'A, B, E', 'A', 0, reqStart, reqEnd, { fullLocal: true, force }),
+          fetchSheetSmart(SHEETS.ligRecebida, 'A, B, E, G, J', 'A', 0, reqStart, reqEnd, { force }),
+          fetchSheetSmart(SHEETS.ligEfetuada, 'A, B, E', 'A', 0, reqStart, reqEnd, { force }),
+          fetchSheetSmart(SHEETS.ligTabulacao, '*', 'A', 0, reqStart, reqEnd, { force }),
+          fetchSheetSmart(SHEETS.ligNota, 'A, B, E', 'A', 0, reqStart, reqEnd, { force }),
           fetchSheetSmart(SHEETS.hubsoft, '*', 'H', 7, reqStart, reqEnd, { force })
         ]);
         if (disposed || myReq !== requestId) return;

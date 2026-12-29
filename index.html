@@ -9,6 +9,8 @@
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -841,11 +843,19 @@
       signOut,
       onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import {
+      getFirestore,
+      initializeFirestore,
+      persistentLocalCache,
+      persistentMultipleTabManager,
+      doc,
+      getDoc
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
     import { esc } from "./shared/utils.js";
     import { initProfileAvatar, stopProfileAvatar } from "./shared/profile-avatar.js";
     import { initFoxIndie, stopFoxIndie } from "./fox-indie.js";
     import { initBiFirebaseDb, clearBiMemoryCache } from "./shared/bi-firebase.js";
+    import { clearSheetsMemoryCache } from "./shared/sheets-api.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC9yj3seIf9WPbBxfH15IYVcmbid8XIG74",
@@ -858,7 +868,14 @@
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    const db = getFirestore(app);
+    let db;
+    try {
+      db = initializeFirestore(app, {
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+      });
+    } catch {
+      db = getFirestore(app);
+    }
     const googleProvider = new GoogleAuthProvider();
     googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -1384,6 +1401,7 @@
         });
         clearPortalCaches();
         clearBiMemoryCache();
+        clearSheetsMemoryCache();
         initBiFirebaseDb(null);
         navGroupLideranca?.classList.add('hidden');
         document.getElementById('nav-relatorio-lideranca')?.classList.add('hidden');

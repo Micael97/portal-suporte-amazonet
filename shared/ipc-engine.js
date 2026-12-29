@@ -51,7 +51,7 @@ export async function fetchIpcHelpdeskTables(startISO, endISO, force = false) {
   const [rChat, rChatNota, rHub] = await Promise.all([
     fetchSheetSmart(SHEETS.chat, 'A, C, J, R, S', 'C', 1, startISO, endISO, { force }),
     fetchSheetSmart(SHEETS.chatNota, 'A, C, U', 'C', 1, startISO, endISO, { force }),
-    fetchSheetSmart(SHEETS.hubsoft, 'A, H', 'H', 1, startISO, endISO, { fullLocal: true, force })
+    fetchSheetSmart(SHEETS.hubsoft, 'A, H', 'H', 1, startISO, endISO, { force })
   ]);
 
   return {
@@ -88,11 +88,11 @@ export async function fetchIpcTeleTables(startISO, endISO, force = false) {
   } catch { /* fallback para Google Sheets */ }
 
   const [rRec, rEfe, rNota, rTab, rHub] = await Promise.all([
-    fetchSheetSmart(SHEETS.ligRecebida, 'A, B, E, G, J', 'A', 0, startISO, endISO, { fullLocal: true, force }),
-    fetchSheetSmart(SHEETS.ligEfetuada, 'A, B, E', 'A', 0, startISO, endISO, { fullLocal: true, force }),
-    fetchSheetSmart(SHEETS.ligNota, 'A, B, E', 'A', 0, startISO, endISO, { fullLocal: true, force }),
-    fetchSheetSmart(SHEETS.ligTabulacao, '*', 'A', 0, startISO, endISO, { fullLocal: true, force }),
-    fetchSheetSmart(SHEETS.hubsoft, 'A, H', 'H', 1, startISO, endISO, { fullLocal: true, force })
+    fetchSheetSmart(SHEETS.ligRecebida, 'A, B, E, G, J', 'A', 0, startISO, endISO, { force }),
+    fetchSheetSmart(SHEETS.ligEfetuada, 'A, B, E', 'A', 0, startISO, endISO, { force }),
+    fetchSheetSmart(SHEETS.ligNota, 'A, B, E', 'A', 0, startISO, endISO, { force }),
+    fetchSheetSmart(SHEETS.ligTabulacao, '*', 'A', 0, startISO, endISO, { force }),
+    fetchSheetSmart(SHEETS.hubsoft, 'A, H', 'H', 1, startISO, endISO, { force })
   ]);
 
   return {

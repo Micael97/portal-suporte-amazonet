@@ -2,6 +2,7 @@
 import { esc, dayBR } from './shared/utils.js';
 import { ensureXLSX } from './shared/escala-io.js';
 import { logLeaderAction } from './shared/audit-log.js';
+import { clearSheetsMemoryCache } from './shared/sheets-api.js';
 import {
   BI_BLOCKS,
   getBiConfig,
@@ -29,6 +30,7 @@ function fmtIsoBR(iso) {
 }
 
 function clearReportCaches() {
+  clearSheetsMemoryCache();
   try {
     const prefixes = ['amz_relatorio_', 'amz_rel_lid_', 'amz_gamef_', 'amz_ipc_'];
     for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -484,6 +486,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
         });
 
         for (const sheetName of wb.SheetNames) {
+          if (/formula/i.test(sheetName)) continue;
           const ws = wb.Sheets[sheetName];
           if (!ws) continue;
           const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });

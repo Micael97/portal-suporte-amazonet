@@ -40,11 +40,16 @@ const TICKET_CHUNK_TARGET = 2200;
 let biDb = null;
 let configCache = null;
 let manifestCache = null;
+let configInflight = null;
+let manifestInflight = null;
+let lastBiError = '';
 const monthDocCache = new Map();
+const monthDocInflight = new Map();
 const ticketsCache = new Map();
 
 export function initBiFirebaseDb(dbInstance) {
   biDb = dbInstance || null;
+  lastBiError = '';
   clearBiMemoryCache();
 }
 
@@ -52,10 +57,17 @@ export function getBiFirebaseDb() {
   return biDb;
 }
 
+export function getLastBiError() {
+  return lastBiError;
+}
+
 export function clearBiMemoryCache() {
   configCache = null;
   manifestCache = null;
+  configInflight = null;
+  manifestInflight = null;
   monthDocCache.clear();
+  monthDocInflight.clear();
   ticketsCache.clear();
 }
 
@@ -1320,41 +1332,61 @@ function mergeBuckets(existingDoc, incomingBucket, mode = 'merge', replaceBlockK
 export async function getBiConfig(force = false) {
   if (!biDb) return null;
   if (configCache && !force) return configCache;
-  try {
-    const snap = await getDoc(doc(biDb, BI_COLLECTIONS.config, 'base'));
-    configCache = snap.exists() ? snap.data() : null;
-    return configCache;
-  } catch (err) {
-    console.warn('[BI-Firebase] Erro ao ler bi_config/base:', err?.message || err);
-    return null;
-  }
+  if (!force && configInflight) return configInflight;
+  const run = (async () => {
+    try {
+      const snap = await getDoc(doc(biDb, BI_COLLECTIONS.config, 'base'));
+      configCache = snap.exists() ? snap.data() : null;
+      lastBiError = '';
+      return configCache;
+    } catch (err) {
+      lastBiError = err?.code || err?.message || 'error';
+      console.warn('[BI-Firebase] Erro ao ler bi_config/base:', err?.message || err);
+      return null;
+    }
+  })();
+  configInflight = run;
+  try { return await run; } finally { if (configInflight === run) configInflight = null; }
 }
 
 export async function getBiManifest(force = false) {
   if (!biDb) return null;
   if (manifestCache && !force) return manifestCache;
-  try {
-    const snap = await getDoc(doc(biDb, BI_COLLECTIONS.config, 'manifest'));
-    manifestCache = snap.exists() ? snap.data() : { months: {} };
-    return manifestCache;
-  } catch (err) {
-    console.warn('[BI-Firebase] Erro ao ler bi_config/manifest:', err?.message || err);
-    return null;
-  }
+  if (!force && manifestInflight) return manifestInflight;
+  const run = (async () => {
+    try {
+      const snap = await getDoc(doc(biDb, BI_COLLECTIONS.config, 'manifest'));
+      manifestCache = snap.exists() ? snap.data() : { months: {} };
+      lastBiError = '';
+      return manifestCache;
+    } catch (err) {
+      lastBiError = err?.code || err?.message || 'error';
+      console.warn('[BI-Firebase] Erro ao ler bi_config/manifest:', err?.message || err);
+      return null;
+    }
+  })();
+  manifestInflight = run;
+  try { return await run; } finally { if (manifestInflight === run) manifestInflight = null; }
 }
 
 export async function getBiMonthDoc(ym, force = false) {
   if (!biDb || !ym) return null;
   if (monthDocCache.has(ym) && !force) return monthDocCache.get(ym);
-  try {
-    const snap = await getDoc(doc(biDb, BI_COLLECTIONS.mensal, ym));
-    const data = snap.exists() ? normalizeLoadedMonthDoc(snap.data()) : null;
-    monthDocCache.set(ym, data);
-    return data;
-  } catch (err) {
-    console.warn(`[BI-Firebase] Erro ao ler bi_mensal/${ym}:`, err?.message || err);
-    return null;
-  }
+  if (!force && monthDocInflight.has(ym)) return monthDocInflight.get(ym);
+  const run = (async () => {
+    try {
+      const snap = await getDoc(doc(biDb, BI_COLLECTIONS.mensal, ym));
+      const data = snap.exists() ? normalizeLoadedMonthDoc(snap.data()) : null;
+      monthDocCache.set(ym, data);
+      return data;
+    } catch (err) {
+      lastBiError = err?.code || err?.message || 'error';
+      console.warn(`[BI-Firebase] Erro ao ler bi_mensal/${ym}:`, err?.message || err);
+      return null;
+    }
+  })();
+  monthDocInflight.set(ym, run);
+  try { return await run; } finally { if (monthDocInflight.get(ym) === run) monthDocInflight.delete(ym); }
 }
 
 // Verifica se TODOS os meses do intervalo possuem os blocos necessários no Firebase
