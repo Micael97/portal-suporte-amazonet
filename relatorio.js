@@ -844,7 +844,7 @@ export function initRelatorio(container) {
       if (disposed || myReq !== requestId) return;
     } else {
       clearCharts();
-      bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Consultando Relatório Oficial © (${dayBR(reqStart)} a ${dayBR(reqEnd)})...</div>`;
+      bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando indicadores (${dayBR(reqStart)} a ${dayBR(reqEnd)})...</div>`;
     }
 
     try {

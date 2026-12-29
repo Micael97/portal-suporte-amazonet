@@ -550,8 +550,8 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
         mode,
         replaceGroup,
         actor,
-        onProgress: (msg) => {
-          if (!disposed) setProgress(true, msg, 75);
+        onProgress: (msg, ratio = 0.5) => {
+          if (!disposed) setProgress(true, msg, Math.round(ratio * 100));
         }
       });
 
