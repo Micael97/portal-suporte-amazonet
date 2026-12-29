@@ -185,7 +185,144 @@ const ALL_SECTORS = [
   'Lojas AM'
 ];
 
+export const DEFAULT_NATIVE_FEATURE_CODES = [
+  {
+    id: 'fc_ext',
+    title: 'Dígitos para ligações externas',
+    code: '0',
+    category: 'Chamadas',
+    description: 'Um ou mais dígitos utilizados para "puxar linha" em ligações externas, caso a regra também esteja habilitada nas rotas de saída.',
+    example: '0 (puxa a linha) + DDD + número → Exemplo: 0 019 99999-9999'
+  },
+  {
+    id: 'fc_perf_transbordo',
+    title: 'Perfil para transbordos',
+    code: '',
+    category: 'Configuração / Perfil',
+    description: 'Perfil criado no submenu Perfis (encontrado no menu Ramais), utilizado para ligações de saída em transbordos de feriados, horários de expediente, etc.',
+    example: ''
+  },
+  {
+    id: 'fc_perf_transf',
+    title: 'Perfil para transferência',
+    code: '',
+    category: 'Configuração / Perfil',
+    description: 'Perfil utilizado para gerenciar e autorizar transferências de ligações nos ramais.',
+    example: ''
+  },
+  {
+    id: 'fc_transf_direta',
+    title: 'Transferência direta',
+    code: '##',
+    category: 'Transferência',
+    description: 'Transfere a ligação diretamente para o destino, sem que o ramal que transfere fale antes com o ramal atendente para concluir a transferência.',
+    example: '## + ramal (ex.: ##1016)'
+  },
+  {
+    id: 'fc_transf_assistida',
+    title: 'Transferência assistida',
+    code: '**',
+    category: 'Transferência',
+    description: 'Transfere após consultar o destino, possibilitando que o ramal que recebe a transferência fale antes com o ramal que transferiu. É necessário o desligamento por parte de um dos ramais para efetivar ou cancelar a transferência.',
+    example: '** + ramal (ex.: **1016)'
+  },
+  {
+    id: 'fc_cancelar_transf',
+    title: 'Cancelar transferência',
+    code: '',
+    category: 'Transferência',
+    description: 'Cancela a transferência assistida em andamento, trazendo a ligação transferida de volta ao ramal de origem.',
+    example: ''
+  },
+  {
+    id: 'fc_timeout_transf',
+    title: 'Timeout da transferência assistida',
+    code: '',
+    category: 'Transferência',
+    description: 'Tempo em segundos para atendimento de uma transferência assistida antes que a chamada retorne.',
+    example: ''
+  },
+  {
+    id: 'fc_captura_grupo',
+    title: 'Puxar/Capturar ligação do grupo',
+    code: '',
+    category: 'Captura',
+    description: 'Captura a ligação de um ramal pertencente ao mesmo grupo que está tocando.',
+    example: ''
+  },
+  {
+    id: 'fc_captura_ramal',
+    title: 'Puxar/Capturar ligação de um ramal',
+    code: '',
+    category: 'Captura',
+    description: 'Captura a ligação de um ramal qualquer que está tocando, sendo necessário digitar o número do ramal que deseja puxar/capturar.',
+    example: ''
+  },
+  {
+    id: 'fc_estacionamento',
+    title: 'Estacionamento de ligações',
+    code: '#72',
+    category: 'Chamadas',
+    description: 'Coloca a ligação em espera para ser capturada de outro ramal. Ao digitar #72, o ramal é direcionado para uma sala de estacionamento e outra pessoa poderá ligar para essa sala e dar continuidade ao atendimento. Caso ninguém disque para a sala, a ligação retornará à origem após o tempo estipulado em tempo de estacionamento.',
+    example: 'Em linha, digite #72 para estacionar a chamada na sala informada.'
+  },
+  {
+    id: 'fc_sala_conf',
+    title: 'Sala de conferência',
+    code: '',
+    category: 'Conferência',
+    description: 'Ramal utilizado para acessar a sala de conferência agendada.',
+    example: ''
+  },
+  {
+    id: 'fc_conf_ramal',
+    title: 'Conferência no Ramal',
+    code: '*2',
+    category: 'Conferência',
+    description: 'Estando em linha com um ramal ou número externo, realize uma transferência assistida (** + destino) para a pessoa que deseja adicionar. Quando a outra pessoa atender, disque *2 para colocar todos em conferência.\n\nPara adicionar um novo participante já dentro da sala de conferência, digite o código de transferência assistida (** + número destino) e, quando o destino atender, digite o código de ativação da conferência (*2) novamente para incluí-lo na conferência existente.',
+    example: 'Ramal 1000 em chamada com 30139018 → ative transferência assistida **1001 → quando 1001 atender, digite *2 → cria conferência com os 3 canais (1000, 30139018 e 1001).'
+  },
+  {
+    id: 'fc_rechamada',
+    title: 'Rechamada',
+    code: '',
+    category: 'Chamadas',
+    description: 'Permite que o ramal que discou para um número que não atendeu receba uma ligação automática que discará novamente para esse número assim que ele estiver disponível.',
+    example: ''
+  }
+];
+
+const FEATURE_CATEGORIES = [
+  'Todas',
+  'Transferência',
+  'Chamadas',
+  'Captura',
+  'Conferência',
+  'Configuração / Perfil',
+  'Outros'
+];
+
+const NATIVE_CODES_DOC_COLLECTION = 'pops';
+const NATIVE_CODES_DOC_ID = 'native_codigos_funcionalidades';
+
+import {
+  doc,
+  onSnapshot,
+  setDoc
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { esc, norm, copyText } from './shared/utils.js';
+import { logLeaderAction } from './shared/audit-log.js';
+
+function cloneFeatureCodes(list) {
+  return (Array.isArray(list) ? list : DEFAULT_NATIVE_FEATURE_CODES).map((item, idx) => ({
+    id: String(item?.id || `fc_${idx + 1}`).trim(),
+    title: String(item?.title || '').trim(),
+    code: String(item?.code || '').trim(),
+    category: String(item?.category || 'Outros').trim() || 'Outros',
+    description: String(item?.description || '').trim(),
+    example: String(item?.example || '').trim()
+  })).filter(item => item.title);
+}
 
 let activeStopper = null;
 
@@ -196,36 +333,57 @@ export function stopNative() {
   }
 }
 
-export function initNative(container) {
+export function initNative(arg) {
   stopNative();
+  const isElement = arg instanceof HTMLElement;
+  const container = isElement ? arg : arg?.container;
+  const db = isElement ? null : (arg?.db || null);
+  const isLeader = isElement ? false : Boolean(arg?.isLeader);
+  const actor = {
+    uid: isElement ? '' : (arg?.userUid || ''),
+    name: isElement ? '' : (arg?.userName || 'Liderança'),
+    email: isElement ? '' : (arg?.userEmail || ''),
+    role: isElement ? '' : (arg?.userRole || '')
+  };
   if (!container) return;
 
   const state = {
+    activeTab: 'ramais',
     sector: 'Todos',
     search: '',
-    onlyWithRamal: false
+    onlyWithRamal: false,
+    fcSearch: '',
+    fcCategory: 'Todas',
+    featureCodes: cloneFeatureCodes(DEFAULT_NATIVE_FEATURE_CODES),
+    fcUpdatedAt: '',
+    fcUpdatedBy: '',
+    pendingDeleteFcId: '',
+    fcBusy: false
   };
 
   let toastTimer = null;
+  let unsubFeatureCodes = null;
+  let disposed = false;
 
   container.innerHTML = `
     <div id="nat-root" class="space-y-4 w-full max-w-full">
-      <!-- Cabeçalho -->
+      <!-- Cabeçalho + Abas Minimalistas (Estilo GitHub) -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div class="flex items-center gap-2">
               <span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
                 Telefonia NATIVE
               </span>
-              <span class="text-xs text-slate-400">Transferência Rápida &amp; Diretório de Ramais</span>
+              <span class="text-xs text-slate-400">Diretório de Ramais &amp; Códigos de Funcionalidades</span>
             </div>
             <h2 class="text-base sm:text-lg font-extrabold text-white mt-1">
-              Ramais de Setores e Agentes — Plataforma NATIVE
+              Plataforma NATIVE — Ramais e Códigos
             </h2>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
+          <!-- Busca de Ramais (visível na aba Ramais) -->
+          <div id="nat-ramais-controls" class="flex flex-wrap items-center gap-2">
             <div class="relative">
               <input id="nat-search" type="text" placeholder="Buscar nome, ramal, setor ou cidade..."
                 class="w-64 sm:w-72 pl-3 pr-7 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400" />
@@ -237,10 +395,37 @@ export function initNative(container) {
               <span>Só com ramal</span>
             </label>
           </div>
+
+          <!-- Ações da aba Código de Funcionalidades -->
+          <div id="nat-fc-controls" class="hidden flex flex-wrap items-center gap-2">
+            <div class="relative">
+              <input id="nat-fc-search" type="text" placeholder="Buscar código, transferência, #72, *2..."
+                class="w-60 sm:w-72 pl-3 pr-7 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+              <button id="nat-fc-clear-search" type="button" title="Limpar busca"
+                class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs font-bold">✕</button>
+            </div>
+            ${isLeader ? `
+              <button id="nat-fc-add-btn" type="button"
+                class="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition">
+                + Novo Código
+              </button>
+            ` : ''}
+          </div>
         </div>
 
-        <!-- Ramais Gerais de Transferência por Setor (300 a 309) -->
-        <div class="pt-3 border-t border-slate-800 space-y-2">
+        <!-- Faixa de Sub-abas Minimalista -->
+        <div id="nat-main-tabs" class="flex items-center gap-2 border-b border-slate-800 -mx-4 px-4 pt-1 overflow-x-auto whitespace-nowrap">
+          <button type="button" data-nat-tab="ramais" class="nat-main-tab-btn px-3 py-2 text-xs transition shrink-0">
+            Ramais &amp; Setores
+          </button>
+          <button type="button" data-nat-tab="codigos" class="nat-main-tab-btn px-3 py-2 text-xs transition shrink-0 inline-flex items-center gap-1.5">
+            <span>Código de Funcionalidades</span>
+            <span id="nat-fc-tab-badge" class="px-1.5 py-0.2 rounded-full bg-slate-800 text-[10px] font-bold text-sky-300">${DEFAULT_NATIVE_FEATURE_CODES.length}</span>
+          </button>
+        </div>
+
+        <!-- Ramais Gerais de Transferência por Setor (visível na aba Ramais) -->
+        <div id="nat-sector-queues-wrap" class="pt-1 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
               Ramais Gerais dos Setores (Clique para copiar e transferir)
@@ -264,32 +449,112 @@ export function initNative(container) {
         </div>
       </div>
 
-      <!-- Filtros por Setor -->
-      <div id="nat-sector-tabs" class="flex flex-wrap items-center gap-1.5"></div>
+      <!-- ===== PAINEL 1: RAMAIS & SETORES ===== -->
+      <div id="nat-panel-ramais" class="space-y-4">
+        <div id="nat-sector-tabs" class="flex flex-wrap items-center gap-1.5"></div>
 
-      <!-- Tabela de Agentes e Ramais -->
-      <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
-        <div class="px-4 py-2.5 bg-slate-800/80 border-b border-slate-800 flex items-center justify-between gap-2 text-xs">
-          <span id="nat-count-lbl" class="font-bold text-slate-200">0 registros</span>
-          <span class="text-[11px] text-slate-400">Clique em qualquer ramal para copiar</span>
-        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
+          <div class="px-4 py-2.5 bg-slate-800/80 border-b border-slate-800 flex items-center justify-between gap-2 text-xs">
+            <span id="nat-count-lbl" class="font-bold text-slate-200">0 registros</span>
+            <span class="text-[11px] text-slate-400">Clique em qualquer ramal para copiar</span>
+          </div>
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="bg-slate-950/70 text-slate-400 uppercase text-[10px] border-b border-slate-800">
-                <th class="py-2.5 px-3">Colaborador</th>
-                <th class="py-2.5 px-3">Setor / Unidade</th>
-                <th class="py-2.5 px-3">Usuário Native</th>
-                <th class="py-2.5 px-3 text-center">Perfil</th>
-                <th class="py-2.5 px-3 text-center">Fila</th>
-                <th class="py-2.5 px-3 text-right">Ramal</th>
-              </tr>
-            </thead>
-            <tbody id="nat-tbody" class="divide-y divide-slate-800/70"></tbody>
-          </table>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-950/70 text-slate-400 uppercase text-[10px] border-b border-slate-800">
+                  <th class="py-2.5 px-3">Colaborador</th>
+                  <th class="py-2.5 px-3">Setor / Unidade</th>
+                  <th class="py-2.5 px-3">Usuário Native</th>
+                  <th class="py-2.5 px-3 text-center">Perfil</th>
+                  <th class="py-2.5 px-3 text-center">Fila</th>
+                  <th class="py-2.5 px-3 text-right">Ramal</th>
+                </tr>
+              </thead>
+              <tbody id="nat-tbody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
         </div>
       </div>
+
+      <!-- ===== PAINEL 2: CÓDIGO DE FUNCIONALIDADES ===== -->
+      <div id="nat-panel-codigos" class="hidden space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="nat-fc-cat-tabs" class="flex flex-wrap items-center gap-1.5"></div>
+          <div class="flex items-center gap-2 text-[11px] text-slate-400">
+            <span id="nat-fc-count-lbl" class="font-semibold text-slate-300"></span>
+            ${isLeader ? `
+              <button id="nat-fc-reset-ask" type="button" class="px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-semibold text-slate-400 hover:text-slate-200 transition">
+                Restaurar padrão
+              </button>
+              <span id="nat-fc-reset-confirm" class="hidden inline-flex items-center gap-1">
+                <span class="text-amber-300 text-[10px] font-bold">Restaurar?</span>
+                <button id="nat-fc-reset-yes" type="button" class="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white text-[10px] font-bold">Sim</button>
+                <button id="nat-fc-reset-no" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-semibold">Não</button>
+              </span>
+            ` : ''}
+          </div>
+        </div>
+
+        <div id="nat-fc-feedback" class="hidden rounded-lg p-2.5 text-xs"></div>
+        <div id="nat-fc-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
+      </div>
+
+      <!-- Modal Adicionar / Editar Código de Funcionalidade (Liderança) -->
+      ${isLeader ? `
+        <div id="nat-fc-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div class="w-full max-w-xl rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/60">
+              <div>
+                <h4 id="nat-fc-modal-title" class="text-sm font-extrabold text-white">Novo Código de Funcionalidade</h4>
+                <p class="text-[11px] text-slate-400">Sincronizado em tempo real para toda a equipe no Firebase</p>
+              </div>
+              <button id="nat-fc-modal-close" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">✕</button>
+            </div>
+            <form id="nat-fc-form" class="p-4 space-y-3 text-xs">
+              <input type="hidden" id="nat-fc-id" value="" />
+              <div>
+                <label for="nat-fc-title" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Nome da Funcionalidade *</label>
+                <input id="nat-fc-title" type="text" required placeholder="Ex.: Transferência direta"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500" />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="nat-fc-code" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Código / Atalho (opcional)</label>
+                  <input id="nat-fc-code" type="text" placeholder="Ex.: ##, **, #72, *2"
+                    class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-sky-300 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+                </div>
+                <div>
+                  <label for="nat-fc-category" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Categoria *</label>
+                  <select id="nat-fc-category" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500">
+                    ${FEATURE_CATEGORIES.filter(c => c !== 'Todas').map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label for="nat-fc-desc" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Descrição / Como funciona *</label>
+                <textarea id="nat-fc-desc" rows="4" required placeholder="Explique como utilizar esta funcionalidade no NATIVE..."
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></textarea>
+              </div>
+
+              <div>
+                <label for="nat-fc-example" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Exemplo prático (opcional)</label>
+                <textarea id="nat-fc-example" rows="2" placeholder="Ex.: Ramal 1000 em chamada → digite **1001 → quando atender, digite *2"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"></textarea>
+              </div>
+
+              <div id="nat-fc-modal-err" class="hidden rounded-lg border border-rose-700 bg-rose-950/50 px-3 py-2 text-xs text-rose-200"></div>
+
+              <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                <button id="nat-fc-cancel-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300">Cancelar</button>
+                <button id="nat-fc-save-btn" type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white transition">Salvar no Firebase</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ` : ''}
 
       <!-- Toast -->
       <div id="nat-toast" class="hidden fixed bottom-4 right-4 z-50 px-4 py-2 rounded-lg bg-slate-900 border border-emerald-500/60 text-emerald-300 text-xs font-bold shadow-2xl"></div>
@@ -297,23 +562,110 @@ export function initNative(container) {
   `;
 
   const rootEl = container.querySelector('#nat-root');
+  const mainTabsEl = container.querySelector('#nat-main-tabs');
+  const fcTabBadgeEl = container.querySelector('#nat-fc-tab-badge');
+  const ramaisControlsEl = container.querySelector('#nat-ramais-controls');
+  const fcControlsEl = container.querySelector('#nat-fc-controls');
+  const sectorQueuesWrap = container.querySelector('#nat-sector-queues-wrap');
+  const panelRamaisEl = container.querySelector('#nat-panel-ramais');
+  const panelCodigosEl = container.querySelector('#nat-panel-codigos');
   const searchInput = container.querySelector('#nat-search');
   const clearBtn = container.querySelector('#nat-clear-search');
   const onlyRamalChk = container.querySelector('#nat-only-ramal');
   const sectorTabsEl = container.querySelector('#nat-sector-tabs');
   const countLbl = container.querySelector('#nat-count-lbl');
   const tbody = container.querySelector('#nat-tbody');
+  const fcSearchInput = container.querySelector('#nat-fc-search');
+  const fcClearBtn = container.querySelector('#nat-fc-clear-search');
+  const fcCatTabsEl = container.querySelector('#nat-fc-cat-tabs');
+  const fcCountLbl = container.querySelector('#nat-fc-count-lbl');
+  const fcFeedbackEl = container.querySelector('#nat-fc-feedback');
+  const fcGridEl = container.querySelector('#nat-fc-grid');
+  const fcAddBtn = container.querySelector('#nat-fc-add-btn');
+  const fcResetAskBtn = container.querySelector('#nat-fc-reset-ask');
+  const fcResetConfirmEl = container.querySelector('#nat-fc-reset-confirm');
+  const fcResetYesBtn = container.querySelector('#nat-fc-reset-yes');
+  const fcResetNoBtn = container.querySelector('#nat-fc-reset-no');
+  const fcModalEl = container.querySelector('#nat-fc-modal');
+  const fcModalTitleEl = container.querySelector('#nat-fc-modal-title');
+  const fcFormEl = container.querySelector('#nat-fc-form');
+  const fcIdEl = container.querySelector('#nat-fc-id');
+  const fcTitleEl = container.querySelector('#nat-fc-title');
+  const fcCodeEl = container.querySelector('#nat-fc-code');
+  const fcCategoryEl = container.querySelector('#nat-fc-category');
+  const fcDescEl = container.querySelector('#nat-fc-desc');
+  const fcExampleEl = container.querySelector('#nat-fc-example');
+  const fcModalErrEl = container.querySelector('#nat-fc-modal-err');
+  const fcSaveBtn = container.querySelector('#nat-fc-save-btn');
   const toastEl = container.querySelector('#nat-toast');
 
   function showToast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.remove('hidden');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2000);
+    toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2200);
   }
 
-  function render() {
-    const q = norm(state.search);
+  function showFcFeedback(type, msg) {
+    const styles = {
+      ok: 'border border-emerald-700/70 bg-emerald-950/40 text-emerald-200',
+      warn: 'border border-amber-700/70 bg-amber-950/40 text-amber-200',
+      err: 'border border-rose-700/70 bg-rose-950/40 text-rose-200'
+    };
+    fcFeedbackEl.className = `rounded-lg p-2.5 text-xs ${styles[type] || styles.warn}`;
+    fcFeedbackEl.innerHTML = msg;
+    fcFeedbackEl.classList.remove('hidden');
+  }
+
+  function hideFcFeedback() {
+    fcFeedbackEl.classList.add('hidden');
+  }
+
+  async function persistFeatureCodes(nextList, auditSummary, auditAction = 'update') {
+    const clean = cloneFeatureCodes(nextList);
+    if (!db) {
+      state.featureCodes = clean;
+      renderFeatureCodes();
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    await setDoc(doc(db, NATIVE_CODES_DOC_COLLECTION, NATIVE_CODES_DOC_ID), {
+      items: clean,
+      updatedAt: nowIso,
+      updatedBy: actor.name || actor.email || 'Liderança',
+      updatedByEmail: actor.email || ''
+    });
+    state.featureCodes = clean;
+    state.fcUpdatedAt = nowIso;
+    state.fcUpdatedBy = actor.name || actor.email || 'Liderança';
+    logLeaderAction({
+      db,
+      module: 'native',
+      action: auditAction,
+      summary: auditSummary,
+      target: 'Código de Funcionalidades',
+      actor
+    });
+  }
+
+  function renderMainTabs() {
+    const isCodigos = state.activeTab === 'codigos';
+    mainTabsEl.querySelectorAll('.nat-main-tab-btn').forEach(btn => {
+      const act = btn.dataset.natTab === state.activeTab;
+      btn.className = act
+        ? 'nat-main-tab-btn px-3 py-2 text-xs transition shrink-0 inline-flex items-center gap-1.5 border-b-2 border-sky-400 text-white font-bold'
+        : 'nat-main-tab-btn px-3 py-2 text-xs transition shrink-0 inline-flex items-center gap-1.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium';
+    });
+    if (fcTabBadgeEl) fcTabBadgeEl.textContent = String(state.featureCodes.length);
+    ramaisControlsEl.classList.toggle('hidden', isCodigos);
+    sectorQueuesWrap.classList.toggle('hidden', isCodigos);
+    panelRamaisEl.classList.toggle('hidden', isCodigos);
+    fcControlsEl.classList.toggle('hidden', !isCodigos);
+    panelCodigosEl.classList.toggle('hidden', !isCodigos);
+  }
+
+  function renderRamais() {
+    const qTokens = norm(state.search).split(/\s+/).filter(Boolean);
 
     sectorTabsEl.innerHTML = ALL_SECTORS.map(sec => {
       const act = state.sector === sec;
@@ -332,9 +684,9 @@ export function initNative(container) {
     const filtered = NATIVE_CONTACTS.filter(item => {
       if (state.sector !== 'Todos' && item.sector !== state.sector) return false;
       if (state.onlyWithRamal && !item.ramal) return false;
-      if (!q) return true;
+      if (!qTokens.length) return true;
       const hay = norm(`${item.name} ${item.user} ${item.sector} ${item.sub} ${item.ramal} ${item.queue} ${item.role}`);
-      return hay.includes(q);
+      return qTokens.every(tok => hay.includes(tok));
     });
 
     clearBtn.classList.toggle('hidden', !state.search);
@@ -391,42 +743,413 @@ export function initNative(container) {
     }).join('');
   }
 
+  function categoryTone(cat) {
+    const c = norm(cat);
+    if (c.includes('transfer')) return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+    if (c.includes('confer')) return 'bg-violet-500/15 text-violet-300 border-violet-500/30';
+    if (c.includes('captur')) return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+    if (c.includes('chamad')) return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+    if (c.includes('config') || c.includes('perfil')) return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
+    return 'bg-slate-800 text-slate-300 border-slate-700';
+  }
+
+  function renderFeatureCodes() {
+    if (fcTabBadgeEl) fcTabBadgeEl.textContent = String(state.featureCodes.length);
+
+    fcCatTabsEl.innerHTML = FEATURE_CATEGORIES.map(cat => {
+      const act = state.fcCategory === cat;
+      return `
+        <button type="button" data-fc-cat="${esc(cat)}"
+          class="nat-fc-cat-btn px-2.5 py-1 rounded-lg text-xs transition ${
+            act
+              ? 'bg-sky-600 text-white font-bold'
+              : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 font-medium'
+          }">
+          ${esc(cat)}
+        </button>
+      `;
+    }).join('');
+
+    const qTokens = norm(state.fcSearch).split(/\s+/).filter(Boolean);
+    const filtered = state.featureCodes.filter(item => {
+      if (state.fcCategory !== 'Todas' && norm(item.category) !== norm(state.fcCategory)) return false;
+      if (!qTokens.length) return true;
+      const hay = norm(`${item.title} ${item.code} ${item.category} ${item.description} ${item.example}`);
+      return qTokens.every(tok => hay.includes(tok));
+    });
+
+    fcClearBtn.classList.toggle('hidden', !state.fcSearch);
+    fcCountLbl.textContent = `${filtered.length} de ${state.featureCodes.length} funcionalidade(s)`;
+
+    if (!filtered.length) {
+      fcGridEl.innerHTML = `
+        <div class="lg:col-span-2 rounded-xl border border-slate-800 bg-slate-900 p-8 text-center space-y-2">
+          <p class="text-xs font-semibold text-slate-300">Nenhum código de funcionalidade encontrado para este filtro.</p>
+          ${isLeader ? '<p class="text-[11px] text-slate-500">Clique em <strong>+ Novo Código</strong> para cadastrar uma funcionalidade.</p>' : ''}
+        </div>`;
+      return;
+    }
+
+    const canReorder = isLeader && state.fcCategory === 'Todas' && !state.fcSearch.trim();
+
+    fcGridEl.innerHTML = filtered.map((item) => {
+      const fullIdx = state.featureCodes.findIndex(x => x.id === item.id);
+      const isConfirming = state.pendingDeleteFcId === item.id;
+      const descParagraphs = String(item.description || '')
+        .split(/\n{2,}/)
+        .map(p => `<p class="text-xs text-slate-300 leading-relaxed">${esc(p).replace(/\n/g, '<br>')}</p>`)
+        .join('');
+
+      const codeBadge = item.code
+        ? `<button type="button" data-copy-code="${esc(item.code)}" data-copy-label="${esc(item.title)}"
+             class="nat-copy-code-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500 border border-sky-400/40 text-sky-300 hover:text-slate-950 font-mono text-xs font-extrabold transition shrink-0"
+             title="Clique para copiar o código ${esc(item.code)}">
+             <span>${esc(item.code)}</span>
+           </button>`
+        : `<span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-semibold text-slate-500 shrink-0">Configuração</span>`;
+
+      const exampleHtml = item.example
+        ? `<div class="rounded-lg border border-slate-800 bg-slate-950/80 px-3 py-2 text-[11px] text-sky-200/90 leading-relaxed">
+             <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 mr-1.5">Exemplo:</span>
+             <span class="font-mono">${esc(item.example)}</span>
+           </div>`
+        : '';
+
+      const leaderActions = isLeader
+        ? `<div class="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-slate-800/80">
+             <div class="flex items-center gap-1">
+               ${canReorder ? `
+                 <button type="button" data-fc-move-up="${fullIdx}" ${fullIdx <= 0 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-[10px] text-slate-300" title="Mover para cima">▲</button>
+                 <button type="button" data-fc-move-dn="${fullIdx}" ${fullIdx >= state.featureCodes.length - 1 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-[10px] text-slate-300" title="Mover para baixo">▼</button>
+               ` : ''}
+             </div>
+             <div class="flex items-center gap-1.5">
+               ${isConfirming ? `
+                 <span class="text-[10px] text-rose-300 font-bold">Excluir?</span>
+                 <button type="button" data-fc-confirm-del="${esc(item.id)}" class="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-[10px] font-bold text-white">Sim</button>
+                 <button type="button" data-fc-cancel-del="1" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-slate-300">Não</button>
+               ` : `
+                 <button type="button" data-fc-edit="${esc(item.id)}" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">Editar</button>
+                 <button type="button" data-fc-ask-del="${esc(item.id)}" class="px-2 py-1 rounded-md bg-rose-950/60 hover:bg-rose-900/70 border border-rose-800/60 text-[11px] font-semibold text-rose-200 transition">Excluir</button>
+               `}
+             </div>
+           </div>`
+        : '';
+
+      return `
+        <article class="rounded-xl border border-slate-800 bg-slate-900 p-4 flex flex-col justify-between gap-3 hover:border-slate-700 transition">
+          <div class="space-y-2.5">
+            <div class="flex items-start justify-between gap-2.5">
+              <div class="min-w-0 space-y-1">
+                <span class="inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold ${categoryTone(item.category)}">${esc(item.category)}</span>
+                <h3 class="text-sm font-extrabold text-white leading-snug">${esc(item.title)}</h3>
+              </div>
+              ${codeBadge}
+            </div>
+            <div class="space-y-2">${descParagraphs}</div>
+            ${exampleHtml}
+          </div>
+          ${leaderActions}
+        </article>
+      `;
+    }).join('');
+  }
+
+  function render() {
+    renderMainTabs();
+    if (state.activeTab === 'codigos') renderFeatureCodes();
+    else renderRamais();
+  }
+
+  function openFcModal(item = null) {
+    if (!fcModalEl) return;
+    fcModalErrEl.classList.add('hidden');
+    if (item) {
+      fcModalTitleEl.textContent = `Editar — ${item.title}`;
+      fcIdEl.value = item.id;
+      fcTitleEl.value = item.title;
+      fcCodeEl.value = item.code || '';
+      fcCategoryEl.value = FEATURE_CATEGORIES.includes(item.category) ? item.category : 'Outros';
+      fcDescEl.value = item.description || '';
+      fcExampleEl.value = item.example || '';
+    } else {
+      fcModalTitleEl.textContent = 'Novo Código de Funcionalidade';
+      fcIdEl.value = '';
+      fcTitleEl.value = '';
+      fcCodeEl.value = '';
+      fcCategoryEl.value = 'Transferência';
+      fcDescEl.value = '';
+      fcExampleEl.value = '';
+    }
+    fcModalEl.classList.remove('hidden');
+    fcTitleEl.focus();
+  }
+
+  function closeFcModal() {
+    if (fcModalEl) fcModalEl.classList.add('hidden');
+  }
+
+  // Eventos das abas principais
+  mainTabsEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.nat-main-tab-btn');
+    if (!btn) return;
+    const nextTab = btn.dataset.natTab;
+    if (nextTab && nextTab !== state.activeTab) {
+      state.activeTab = nextTab;
+      render();
+    }
+  });
+
+  // Eventos da aba Ramais
   searchInput.addEventListener('input', (e) => {
     state.search = e.target.value;
-    render();
+    renderRamais();
   });
 
   clearBtn.addEventListener('click', () => {
     state.search = '';
     searchInput.value = '';
-    render();
+    renderRamais();
     searchInput.focus();
   });
 
   onlyRamalChk.addEventListener('change', (e) => {
     state.onlyWithRamal = e.target.checked;
-    render();
+    renderRamais();
   });
 
   sectorTabsEl.addEventListener('click', (e) => {
     const btn = e.target.closest('.nat-sec-btn');
     if (btn) {
       state.sector = btn.dataset.sec;
-      render();
+      renderRamais();
     }
   });
 
-  rootEl.addEventListener('click', (e) => {
-    const btn = e.target.closest('.nat-copy-btn');
-    if (!btn) return;
-    const ramal = btn.dataset.copyRamal;
-    const label = btn.dataset.copyLabel;
-    copyText(ramal, () => showToast(`✓ Ramal ${ramal} (${label}) copiado!`));
+  // Eventos da aba Código de Funcionalidades
+  fcSearchInput.addEventListener('input', (e) => {
+    state.fcSearch = e.target.value;
+    renderFeatureCodes();
   });
 
+  fcClearBtn.addEventListener('click', () => {
+    state.fcSearch = '';
+    fcSearchInput.value = '';
+    renderFeatureCodes();
+    fcSearchInput.focus();
+  });
+
+  fcCatTabsEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.nat-fc-cat-btn');
+    if (!btn) return;
+    state.fcCategory = btn.dataset.fcCat;
+    renderFeatureCodes();
+  });
+
+  if (isLeader) {
+    fcAddBtn?.addEventListener('click', () => openFcModal(null));
+    container.querySelector('#nat-fc-modal-close')?.addEventListener('click', closeFcModal);
+    container.querySelector('#nat-fc-cancel-btn')?.addEventListener('click', closeFcModal);
+    fcModalEl?.addEventListener('click', (e) => {
+      if (e.target === fcModalEl) closeFcModal();
+    });
+
+    fcFormEl?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (state.fcBusy) return;
+      fcModalErrEl.classList.add('hidden');
+      const title = fcTitleEl.value.trim();
+      const description = fcDescEl.value.trim();
+      const code = fcCodeEl.value.trim();
+      const category = fcCategoryEl.value.trim() || 'Outros';
+      const example = fcExampleEl.value.trim();
+      const editId = fcIdEl.value.trim();
+
+      if (!title || !description) {
+        fcModalErrEl.textContent = 'Preencha o nome e a descrição da funcionalidade.';
+        fcModalErrEl.classList.remove('hidden');
+        return;
+      }
+
+      state.fcBusy = true;
+      fcSaveBtn.disabled = true;
+      fcSaveBtn.textContent = 'Salvando...';
+      try {
+        const nextList = [...state.featureCodes];
+        const entry = {
+          id: editId || `fc_${Date.now().toString(36)}`,
+          title,
+          code,
+          category,
+          description,
+          example
+        };
+        if (editId) {
+          const idx = nextList.findIndex(x => x.id === editId);
+          if (idx >= 0) nextList[idx] = entry;
+          else nextList.push(entry);
+        } else {
+          nextList.push(entry);
+        }
+
+        await persistFeatureCodes(
+          nextList,
+          editId ? `Editou código NATIVE: ${title}` : `Adicionou código NATIVE: ${title}`,
+          editId ? 'edit_code' : 'add_code'
+        );
+        if (disposed) return;
+        closeFcModal();
+        renderFeatureCodes();
+        showFcFeedback('ok', editId
+          ? `Funcionalidade <strong>${esc(title)}</strong> atualizada.`
+          : `Funcionalidade <strong>${esc(title)}</strong> adicionada.`);
+        showToast(editId ? `✓ "${title}" atualizado!` : `✓ "${title}" adicionado!`);
+      } catch (err) {
+        if (!disposed) {
+          fcModalErrEl.textContent = `Erro ao salvar no Firebase: ${err.message || String(err)}`;
+          fcModalErrEl.classList.remove('hidden');
+        }
+      } finally {
+        state.fcBusy = false;
+        if (!disposed) {
+          fcSaveBtn.disabled = false;
+          fcSaveBtn.textContent = 'Salvar no Firebase';
+        }
+      }
+    });
+
+    fcGridEl.addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-fc-edit]');
+      if (editBtn) {
+        const item = state.featureCodes.find(x => x.id === editBtn.dataset.fcEdit);
+        if (item) openFcModal(item);
+        return;
+      }
+      const askDelBtn = e.target.closest('[data-fc-ask-del]');
+      if (askDelBtn) {
+        state.pendingDeleteFcId = askDelBtn.dataset.fcAskDel;
+        renderFeatureCodes();
+        return;
+      }
+      if (e.target.closest('[data-fc-cancel-del]')) {
+        state.pendingDeleteFcId = '';
+        renderFeatureCodes();
+        return;
+      }
+      const confirmDelBtn = e.target.closest('[data-fc-confirm-del]');
+      if (confirmDelBtn && !state.fcBusy) {
+        const delId = confirmDelBtn.dataset.fcConfirmDel;
+        const target = state.featureCodes.find(x => x.id === delId);
+        const nextList = state.featureCodes.filter(x => x.id !== delId);
+        state.fcBusy = true;
+        hideFcFeedback();
+        try {
+          await persistFeatureCodes(nextList, `Excluiu código NATIVE: ${target?.title || delId}`, 'delete_code');
+          if (disposed) return;
+          state.pendingDeleteFcId = '';
+          renderFeatureCodes();
+          showFcFeedback('ok', `Funcionalidade <strong>${esc(target?.title || '')}</strong> excluída.`);
+          showToast('✓ Funcionalidade excluída!');
+        } catch (err) {
+          if (!disposed) showFcFeedback('err', `Erro ao excluir: ${esc(err.message || String(err))}`);
+        } finally {
+          state.fcBusy = false;
+        }
+        return;
+      }
+
+      const upBtn = e.target.closest('[data-fc-move-up]');
+      const dnBtn = e.target.closest('[data-fc-move-dn]');
+      if ((upBtn || dnBtn) && !state.fcBusy) {
+        const idx = Number(upBtn ? upBtn.dataset.fcMoveUp : dnBtn.dataset.fcMoveDn);
+        const targetIdx = upBtn ? idx - 1 : idx + 1;
+        if (targetIdx < 0 || targetIdx >= state.featureCodes.length) return;
+        const nextList = [...state.featureCodes];
+        [nextList[idx], nextList[targetIdx]] = [nextList[targetIdx], nextList[idx]];
+        state.fcBusy = true;
+        try {
+          await persistFeatureCodes(nextList, `Reordenou códigos NATIVE`, 'reorder_code');
+          if (!disposed) renderFeatureCodes();
+        } catch (err) {
+          if (!disposed) showFcFeedback('err', `Erro ao reordenar: ${esc(err.message || String(err))}`);
+        } finally {
+          state.fcBusy = false;
+        }
+      }
+    });
+
+    fcResetAskBtn?.addEventListener('click', () => {
+      fcResetAskBtn.classList.add('hidden');
+      fcResetConfirmEl.classList.remove('hidden');
+    });
+    fcResetNoBtn?.addEventListener('click', () => {
+      fcResetConfirmEl.classList.add('hidden');
+      fcResetAskBtn.classList.remove('hidden');
+    });
+    fcResetYesBtn?.addEventListener('click', async () => {
+      if (state.fcBusy) return;
+      state.fcBusy = true;
+      fcResetYesBtn.disabled = true;
+      try {
+        await persistFeatureCodes(DEFAULT_NATIVE_FEATURE_CODES, 'Restaurou lista padrão de Códigos de Funcionalidades NATIVE', 'reset_codes');
+        if (disposed) return;
+        fcResetConfirmEl.classList.add('hidden');
+        fcResetAskBtn.classList.remove('hidden');
+        renderFeatureCodes();
+        showFcFeedback('ok', 'Lista padrão de <strong>Códigos de Funcionalidades</strong> restaurada.');
+        showToast('✓ Códigos padrão restaurados!');
+      } catch (err) {
+        if (!disposed) showFcFeedback('err', `Erro ao restaurar padrão: ${esc(err.message || String(err))}`);
+      } finally {
+        state.fcBusy = false;
+        fcResetYesBtn.disabled = false;
+      }
+    });
+  }
+
+  // Copiar ramais e códigos
+  rootEl.addEventListener('click', (e) => {
+    const copyRamalBtn = e.target.closest('.nat-copy-btn');
+    if (copyRamalBtn) {
+      const ramal = copyRamalBtn.dataset.copyRamal;
+      const label = copyRamalBtn.dataset.copyLabel;
+      copyText(ramal, () => showToast(`✓ Ramal ${ramal} (${label}) copiado!`));
+      return;
+    }
+    const copyCodeBtn = e.target.closest('.nat-copy-code-btn');
+    if (copyCodeBtn) {
+      const code = copyCodeBtn.dataset.copyCode;
+      const label = copyCodeBtn.dataset.copyLabel;
+      copyText(code, () => showToast(`✓ Código ${code} (${label}) copiado!`));
+    }
+  });
+
+  if (db) {
+    unsubFeatureCodes = onSnapshot(doc(db, NATIVE_CODES_DOC_COLLECTION, NATIVE_CODES_DOC_ID), (snap) => {
+      if (disposed) return;
+      if (snap.exists() && Array.isArray(snap.data()?.items)) {
+        const d = snap.data();
+        state.featureCodes = cloneFeatureCodes(d.items);
+        state.fcUpdatedAt = d.updatedAt || '';
+        state.fcUpdatedBy = d.updatedBy || '';
+      } else {
+        state.featureCodes = cloneFeatureCodes(DEFAULT_NATIVE_FEATURE_CODES);
+      }
+      renderMainTabs();
+      if (state.activeTab === 'codigos') renderFeatureCodes();
+    }, (err) => {
+      console.warn('[NATIVE] Aviso ao ouvir códigos de funcionalidades:', err?.message || err);
+    });
+  }
+
   activeStopper = () => {
+    disposed = true;
     clearTimeout(toastTimer);
     toastTimer = null;
+    if (typeof unsubFeatureCodes === 'function') {
+      unsubFeatureCodes();
+      unsubFeatureCodes = null;
+    }
   };
 
   render();

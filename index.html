@@ -1193,7 +1193,15 @@
         case 'ferramentas':
           return ['ferramentas.js', container, 'initFerramentas', null, container];
         case 'native':
-          return ['native.js', container, 'initNative', 'stopNative', container];
+          return ['native.js', container, 'initNative', 'stopNative', {
+            db,
+            container,
+            isLeader: session.isLeader,
+            userUid: session.uid,
+            userName: session.name,
+            userEmail: session.email,
+            userRole: session.role
+          }];
         case 'valor-equipamentos':
           return ['valor-equipamentos.js', container, 'initValorEquipamentos', 'stopValorEquipamentos', {
             container, isLeader: session.isLeader
