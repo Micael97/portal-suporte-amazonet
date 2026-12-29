@@ -254,6 +254,18 @@ const MODULES = [
     icon: '<path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/>',
     leaderOnly: true,
     keywords: 'logs log historico auditoria alteracoes'
+  },
+  {
+    id: 'importar-dados',
+    cat: 'gestao',
+    group: 'Gestão (Liderança)',
+    title: 'Importar Dados (.xlsx)',
+    desc: 'Subir planilhas .xlsx/.csv direto para o Firebase BI (Humano × BOT)',
+    defaultMeta: 'BI Firebase',
+    tone: 'text-sky-300 bg-sky-500/15 border-sky-500/30',
+    icon: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+    leaderOnly: true,
+    keywords: 'importar importacao dados xlsx csv excel firebase bi planilha bot native'
   }
 ];
 

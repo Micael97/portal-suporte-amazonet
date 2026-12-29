@@ -11,6 +11,7 @@ import {
   findAgentInfo,
   fetchSheetSmart
 } from './sheets-api.js';
+import { loadBiDocsForRange, extractBiLastDates } from './bi-firebase.js';
 
 export const IPC_RULES = {
   globalMeta: 80.0,
@@ -32,6 +33,21 @@ export const IPC_RULES = {
 };
 
 export async function fetchIpcHelpdeskTables(startISO, endISO, force = false) {
+  try {
+    const bi = await loadBiDocsForRange(startISO, endISO, ['chat', 'chatNota', 'hubsoft'], force);
+    if (bi.available && bi.docs.length) {
+      return {
+        tables: { _biDocs: bi.docs, _source: 'firebase' },
+        source: 'firebase',
+        lastDates: extractBiLastDates(bi.docs, [
+          { key: 'chat', label: 'CHAT ⚡' },
+          { key: 'chatNota', label: 'CHAT NOTA ⚡' },
+          { key: 'hubsoft', label: 'HUBSOFT ⚡' }
+        ])
+      };
+    }
+  } catch { /* fallback para Google Sheets */ }
+
   const [rChat, rChatNota, rHub] = await Promise.all([
     fetchSheetSmart(SHEETS.chat, 'A, C, J, R, S', 'C', 1, startISO, endISO, { force }),
     fetchSheetSmart(SHEETS.chatNota, 'A, C, U', 'C', 1, startISO, endISO, { force }),
@@ -44,6 +60,7 @@ export async function fetchIpcHelpdeskTables(startISO, endISO, force = false) {
       chatNota: rChatNota.table,
       hubsoft: rHub.table
     },
+    source: 'sheets',
     lastDates: [
       { label: 'CHAT', lastDateISO: rChat.meta.lastDateISO, invalidDates: rChat.meta.invalidDates },
       { label: 'CHAT NOTA', lastDateISO: rChatNota.meta.lastDateISO, invalidDates: rChatNota.meta.invalidDates },
@@ -53,6 +70,23 @@ export async function fetchIpcHelpdeskTables(startISO, endISO, force = false) {
 }
 
 export async function fetchIpcTeleTables(startISO, endISO, force = false) {
+  try {
+    const bi = await loadBiDocsForRange(startISO, endISO, ['ligRecebida', 'ligEfetuada'], force);
+    if (bi.available && bi.docs.length) {
+      return {
+        tables: { _biDocs: bi.docs, _source: 'firebase' },
+        source: 'firebase',
+        lastDates: extractBiLastDates(bi.docs, [
+          { key: 'ligRecebida', label: 'LIG. RECEBIDA ⚡' },
+          { key: 'ligEfetuada', label: 'LIG. EFETUADA ⚡' },
+          { key: 'ligNota', label: 'LIG. NOTA ⚡' },
+          { key: 'ligTabulacao', label: 'TABULAÇÃO ⚡' },
+          { key: 'hubsoft', label: 'HUBSOFT ⚡' }
+        ])
+      };
+    }
+  } catch { /* fallback para Google Sheets */ }
+
   const [rRec, rEfe, rNota, rTab, rHub] = await Promise.all([
     fetchSheetSmart(SHEETS.ligRecebida, 'A, B, E, G, J', 'A', 0, startISO, endISO, { fullLocal: true, force }),
     fetchSheetSmart(SHEETS.ligEfetuada, 'A, B, E', 'A', 0, startISO, endISO, { fullLocal: true, force }),
@@ -69,6 +103,7 @@ export async function fetchIpcTeleTables(startISO, endISO, force = false) {
       ligTabulacao: rTab.table,
       hubsoft: rHub.table
     },
+    source: 'sheets',
     lastDates: [
       { label: 'LIG. RECEBIDA', lastDateISO: rRec.meta.lastDateISO, invalidDates: rRec.meta.invalidDates },
       { label: 'LIG. EFETUADA', lastDateISO: rEfe.meta.lastDateISO, invalidDates: rEfe.meta.invalidDates },
@@ -109,44 +144,90 @@ export function computeIpcHelpdesk(tables, agents, rangeKeys, dayMode = 'periodo
     return info ? stats[info.normNome] : null;
   };
 
-  // CHAT: A(0), C(1), J(2), R(3), S(4)
-  (tables.chat?.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[1]));
-    if (!keySet.has(dk)) return;
-    const st = findStat(cTxt(r, 0));
-    if (!st) return;
+  if (Array.isArray(tables?._biDocs)) {
+    tables._biDocs.forEach(doc => {
+      const dictAgents = doc?.dict?.agents || [];
+      const agentStatByIdx = dictAgents.map(name => findStat(name));
 
-    const tab = norm(cTxt(r, 2));
-    const isTr = tab === 'transferencia' || tab.includes('transfer');
-    const tmr = parseMins(r.c?.[3]);
-    const tma = parseMins(r.c?.[4]);
+      const chatDays = doc?.blocks?.chat?.days || {};
+      Object.entries(chatDays).forEach(([dk, dayObj]) => {
+        if (!keySet.has(dk)) return;
+        Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+          const st = agentStatByIdx[Number(ai)];
+          if (!st) return;
+          const liq = arr[0] || 0;
+          const tr = arr[1] || 0;
+          if (liq > 0 || tr > 0) {
+            st.activeDays.add(dk);
+            st.liq += liq;
+            st.tr += tr;
+            st.bruto += liq + tr;
+          }
+          if (arr[3] > 0) { st.tmrS += arr[2] || 0; st.tmrC += arr[3]; }
+          if (arr[5] > 0) { st.tmaS += arr[4] || 0; st.tmaC += arr[5]; }
+        });
+      });
 
-    st.activeDays.add(dk);
-    st.bruto++;
-    if (isTr) st.tr++; else st.liq++;
-    if (tmr > 0) { st.tmrS += tmr; st.tmrC++; }
-    if (tma > 0) { st.tmaS += tma; st.tmaC++; }
-  });
+      const notaDays = doc?.blocks?.chatNota?.days || {};
+      Object.entries(notaDays).forEach(([dk, dayObj]) => {
+        if (!keySet.has(dk)) return;
+        Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+          const st = agentStatByIdx[Number(ai)];
+          if (!st || !(arr[1] > 0)) return;
+          st.notaS += arr[0] || 0;
+          st.notaC += arr[1];
+        });
+      });
 
-  // CHAT NOTA: A(0), C(1), U(2)
-  (tables.chatNota?.rows || []).forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
-    const st = findStat(cTxt(r, 0));
-    if (!st) return;
-    let v = cNum(r, 2);
-    if (v === null) {
-      const m = cTxt(r, 2).match(/[1-5]/);
-      if (m) v = +m[0];
-    }
-    if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
-  });
+      const hubDays = doc?.blocks?.hubsoft?.days || {};
+      Object.entries(hubDays).forEach(([dk, dayObj]) => {
+        if (!keySet.has(dk)) return;
+        Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+          const st = agentStatByIdx[Number(ai)];
+          if (st && arr[0] > 0) st.hub += arr[0];
+        });
+      });
+    });
+  } else {
+    // CHAT: A(0), C(1), J(2), R(3), S(4)
+    (tables.chat?.rows || []).forEach(r => {
+      const dk = toISO(parseDate(r.c?.[1]));
+      if (!keySet.has(dk)) return;
+      const st = findStat(cTxt(r, 0));
+      if (!st) return;
 
-  // HUBSOFT: A(0), H(1)
-  (tables.hubsoft?.rows || []).forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
-    const st = findStat(cTxt(r, 0));
-    if (st) st.hub++;
-  });
+      const tab = norm(cTxt(r, 2));
+      const isTr = tab === 'transferencia' || tab.includes('transfer');
+      const tmr = parseMins(r.c?.[3]);
+      const tma = parseMins(r.c?.[4]);
+
+      st.activeDays.add(dk);
+      st.bruto++;
+      if (isTr) st.tr++; else st.liq++;
+      if (tmr > 0) { st.tmrS += tmr; st.tmrC++; }
+      if (tma > 0) { st.tmaS += tma; st.tmaC++; }
+    });
+
+    // CHAT NOTA: A(0), C(1), U(2)
+    (tables.chatNota?.rows || []).forEach(r => {
+      if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
+      const st = findStat(cTxt(r, 0));
+      if (!st) return;
+      let v = cNum(r, 2);
+      if (v === null) {
+        const m = cTxt(r, 2).match(/[1-5]/);
+        if (m) v = +m[0];
+      }
+      if (v > 0 && v <= 5) { st.notaS += v; st.notaC++; }
+    });
+
+    // HUBSOFT: A(0), H(1)
+    (tables.hubsoft?.rows || []).forEach(r => {
+      if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
+      const st = findStat(cTxt(r, 0));
+      if (st) st.hub++;
+    });
+  }
 
   const cfg = IPC_RULES.helpdesk;
   return Object.values(stats).map(s => {
@@ -225,64 +306,125 @@ export function computeIpcTele(tables, agents, rangeKeys, dayMode = 'periodo') {
     return info ? stats[info.normNome] : null;
   };
 
-  // LIG. RECEBIDA: A(0), B(1), E(2), G(3), J(4)
-  (tables.ligRecebida?.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[0]));
-    if (!keySet.has(dk)) return;
-    const st = findStat(cTxt(r, 1));
-    if (!st) return;
-    const qty = cNum(r, 2) ?? 0;
-    if (qty > 0) { st.rec += qty; st.tot += qty; st.activeDays.add(dk); }
-    const tTot = parseMins(r.c?.[3]) || 0;
-    const tEsp = parseMins(r.c?.[4]) || 0;
-    if (tTot > 0) st.tRecM += tTot;
-    if (tEsp > 0) st.tEspM += tEsp;
-  });
+  if (Array.isArray(tables?._biDocs)) {
+    tables._biDocs.forEach(doc => {
+      const dictAgents = doc?.dict?.agents || [];
+      const agentStatByIdx = dictAgents.map(name => findStat(name));
 
-  // LIG. EFETUADA: A(0), B(1), E(2)
-  (tables.ligEfetuada?.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[0]));
-    if (!keySet.has(dk)) return;
-    const st = findStat(cTxt(r, 1));
-    if (!st) return;
-    const qty = cNum(r, 2) ?? 0;
-    if (qty > 0) { st.efe += qty; st.tot += qty; st.activeDays.add(dk); }
-  });
+      const recDays = doc?.blocks?.ligRecebida?.days || {};
+      Object.entries(recDays).forEach(([dk, dayObj]) => {
+        if (!keySet.has(dk)) return;
+        Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+          const st = agentStatByIdx[Number(ai)];
+          if (!st) return;
+          const qty = arr[0] || 0;
+          if (qty > 0) { st.rec += qty; st.tot += qty; st.activeDays.add(dk); }
+          if (arr[1] > 0) st.tRecM += arr[1];
+          if (arr[2] > 0) st.tEspM += arr[2];
+        });
+      });
 
-  // LIG. NOTA: A(0), B(1), E(2)
-  (tables.ligNota?.rows || []).forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[0])))) return;
-    const st = findStat(cTxt(r, 1));
-    if (!st) return;
-    let v = cNum(r, 2);
-    if (v === null) {
-      const m = cTxt(r, 2).match(/(?:^|[^\d])([1-5])(?:[.,]\d+)?(?:[^\d]|$)/);
-      if (m) v = parseFloat(m[1]);
-    }
-    if (v !== null && v >= 1 && v <= 5) {
-      st.avalTotal++;
-      st.notaS += v;
-      st.notaC++;
-    }
-  });
+      const efeDays = doc?.blocks?.ligEfetuada?.days || {};
+      Object.entries(efeDays).forEach(([dk, dayObj]) => {
+        if (!keySet.has(dk)) return;
+        Object.entries(dayObj.a || {}).forEach(([ai, qty]) => {
+          const st = agentStatByIdx[Number(ai)];
+          if (!st) return;
+          const q = Number(qty) || 0;
+          if (q > 0) { st.efe += q; st.tot += q; st.activeDays.add(dk); }
+        });
+      });
 
-  // LIG. TABULAÇÃO
-  const tabTbl = tables.ligTabulacao || { cols: [], rows: [] };
-  const tDateIdx = findHeaderIdx(tabTbl.cols, ['data', 'dia', 'inicio'], 0);
-  const tAgIdx = findHeaderIdx(tabTbl.cols, ['agente', 'operador', 'atendente', 'usuario', 'nome'], 1);
-  (tabTbl.rows || []).forEach(r => {
-    const dk = toISO(parseDate(r.c?.[tDateIdx]));
-    if (!keySet.has(dk)) return;
-    const st = findStat(cTxt(r, tAgIdx));
-    if (st) st.tab++;
-  });
+      const notaDays = doc?.blocks?.ligNota?.days || {};
+      Object.entries(notaDays).forEach(([dk, dayObj]) => {
+        if (!keySet.has(dk)) return;
+        Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+          const st = agentStatByIdx[Number(ai)];
+          if (!st || !(arr[1] > 0)) return;
+          st.avalTotal += arr[1];
+          st.notaS += arr[0] || 0;
+          st.notaC += arr[1];
+        });
+      });
 
-  // HUBSOFT: A(0), H(1)
-  (tables.hubsoft?.rows || []).forEach(r => {
-    if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
-    const st = findStat(cTxt(r, 0));
-    if (st) st.hub++;
-  });
+      const tabDays = doc?.blocks?.ligTabulacao?.days || {};
+      Object.entries(tabDays).forEach(([dk, dayObj]) => {
+        if (!keySet.has(dk)) return;
+        Object.entries(dayObj.a || {}).forEach(([ai, qty]) => {
+          const st = agentStatByIdx[Number(ai)];
+          if (st && qty > 0) st.tab += Number(qty) || 0;
+        });
+      });
+
+      const hubDays = doc?.blocks?.hubsoft?.days || {};
+      Object.entries(hubDays).forEach(([dk, dayObj]) => {
+        if (!keySet.has(dk)) return;
+        Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+          const st = agentStatByIdx[Number(ai)];
+          if (st && arr[0] > 0) st.hub += arr[0];
+        });
+      });
+    });
+  } else {
+    // LIG. RECEBIDA: A(0), B(1), E(2), G(3), J(4)
+    (tables.ligRecebida?.rows || []).forEach(r => {
+      const dk = toISO(parseDate(r.c?.[0]));
+      if (!keySet.has(dk)) return;
+      const st = findStat(cTxt(r, 1));
+      if (!st) return;
+      const qty = cNum(r, 2) ?? 0;
+      if (qty > 0) { st.rec += qty; st.tot += qty; st.activeDays.add(dk); }
+      const tTot = parseMins(r.c?.[3]) || 0;
+      const tEsp = parseMins(r.c?.[4]) || 0;
+      if (tTot > 0) st.tRecM += tTot;
+      if (tEsp > 0) st.tEspM += tEsp;
+    });
+
+    // LIG. EFETUADA: A(0), B(1), E(2)
+    (tables.ligEfetuada?.rows || []).forEach(r => {
+      const dk = toISO(parseDate(r.c?.[0]));
+      if (!keySet.has(dk)) return;
+      const st = findStat(cTxt(r, 1));
+      if (!st) return;
+      const qty = cNum(r, 2) ?? 0;
+      if (qty > 0) { st.efe += qty; st.tot += qty; st.activeDays.add(dk); }
+    });
+
+    // LIG. NOTA: A(0), B(1), E(2)
+    (tables.ligNota?.rows || []).forEach(r => {
+      if (!keySet.has(toISO(parseDate(r.c?.[0])))) return;
+      const st = findStat(cTxt(r, 1));
+      if (!st) return;
+      let v = cNum(r, 2);
+      if (v === null) {
+        const m = cTxt(r, 2).match(/(?:^|[^\d])([1-5])(?:[.,]\d+)?(?:[^\d]|$)/);
+        if (m) v = parseFloat(m[1]);
+      }
+      if (v !== null && v >= 1 && v <= 5) {
+        st.avalTotal++;
+        st.notaS += v;
+        st.notaC++;
+      }
+    });
+
+    // LIG. TABULAÇÃO
+    const tabTbl = tables.ligTabulacao || { cols: [], rows: [] };
+    const tDateIdx = findHeaderIdx(tabTbl.cols, ['data', 'dia', 'inicio'], 0);
+    const tAgIdx = findHeaderIdx(tabTbl.cols, ['agente', 'operador', 'atendente', 'usuario', 'nome'], 1);
+    (tabTbl.rows || []).forEach(r => {
+      const dk = toISO(parseDate(r.c?.[tDateIdx]));
+      if (!keySet.has(dk)) return;
+      const st = findStat(cTxt(r, tAgIdx));
+      if (st) st.tab++;
+    });
+
+    // HUBSOFT: A(0), H(1)
+    (tables.hubsoft?.rows || []).forEach(r => {
+      if (!keySet.has(toISO(parseDate(r.c?.[1])))) return;
+      const st = findStat(cTxt(r, 0));
+      if (st) st.hub++;
+    });
+  }
 
   const cfg = IPC_RULES.tele;
   return Object.values(stats).map(s => {

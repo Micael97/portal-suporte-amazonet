@@ -1,6 +1,7 @@
 // Cliente compartilhado de Google Sheets (GViz) e matching de agentes
 
 import { esc, norm, toISO, dayBR, addDaysISO } from './utils.js';
+import { getBiConfig } from './bi-firebase.js';
 
 export const SHEET_ID = '18_IbqsgdguStBp39QOHUjRzH2kc3iPfXv0GueAQDtl0';
 
@@ -159,6 +160,31 @@ export function scanDatesInfo(rows, colIndex) {
 }
 
 export async function fetchAgentsBase(force = false) {
+  try {
+    const biCfg = await getBiConfig(force);
+    if (biCfg?.agentsBase?.length) {
+      const seenBi = new Set();
+      const biList = [];
+      biCfg.agentsBase.forEach(a => {
+        const nome = String(a?.nome || '').trim();
+        const lider = String(a?.lider || '').trim();
+        const funcao = String(a?.funcao || '').trim();
+        const n = norm(nome);
+        if (!n || n === 'nome' || n === 'agente' || n === 'bot service account' || seenBi.has(n)) return;
+        seenBi.add(n);
+        biList.push({
+          nome,
+          normNome: n,
+          lider,
+          normLider: norm(lider),
+          funcao,
+          normFuncao: norm(funcao)
+        });
+      });
+      if (biList.length) return biList.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    }
+  } catch { /* fallback silencioso para Google Sheets */ }
+
   const bust = force ? `&_=${Date.now()}` : '';
   const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.agentesBase)}&tq=${encodeURIComponent('select B, C, D')}${bust}`;
   const table = await fetchGvizTable(url);

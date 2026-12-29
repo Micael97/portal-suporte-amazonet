@@ -739,6 +739,16 @@
             </svg>
             <span class="nav-label truncate">Logs Liderança</span>
           </button>
+
+          <button id="nav-importar-dados" data-tab="importar-dados" title="Importar Dados (.xlsx)"
+            class="hidden nav-btn w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-transparent text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <span class="nav-label truncate">Importar Dados (.xlsx)</span>
+          </button>
         </div>
 
         <!-- GRUPO 4: EQUIPE -->
@@ -791,6 +801,7 @@
         <div id="tab-tickets-avaliados" class="tab-content hidden"></div>
         <div id="tab-reuniao-semanal" class="tab-content hidden"></div>
         <div id="tab-logs-lideranca" class="tab-content hidden"></div>
+        <div id="tab-importar-dados" class="tab-content hidden"></div>
         <div id="tab-aniversario" class="tab-content hidden"></div>
       </main>
     </div>
@@ -834,6 +845,7 @@
     import { esc } from "./shared/utils.js";
     import { initProfileAvatar, stopProfileAvatar } from "./shared/profile-avatar.js";
     import { initFoxIndie, stopFoxIndie } from "./fox-indie.js";
+    import { initBiFirebaseDb, clearBiMemoryCache } from "./shared/bi-firebase.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC9yj3seIf9WPbBxfH15IYVcmbid8XIG74",
@@ -876,6 +888,7 @@
       'tickets-avaliados': 'Tickets Avaliados',
       'reuniao-semanal': 'Reunião Semanal',
       'logs-lideranca': 'Logs Liderança',
+      'importar-dados': 'Importar Dados (.xlsx)',
       aniversario: 'Aniversários'
     };
 
@@ -886,12 +899,12 @@
       jornada: 'Jornada de Trabalho'
     };
 
-    const LEADER_ONLY_TABS = new Set(['relatorio-lideranca', 'tickets-avaliados', 'reuniao-semanal', 'logs-lideranca']);
+    const LEADER_ONLY_TABS = new Set(['relatorio-lideranca', 'tickets-avaliados', 'reuniao-semanal', 'logs-lideranca', 'importar-dados']);
     const ESCALA_SUBTABS = ['helpdesk', 'atividades', 'especiais', 'jornada'];
     const ALL_CONTAINERS = [
       'tab-inicio', 'tab-avisos', 'subtab-helpdesk', 'subtab-atividades', 'subtab-especiais', 'subtab-jornada',
       'tab-pops', 'tab-ferramentas', 'tab-native', 'tab-valor-equipamentos', 'tab-gameficacao', 'tab-ipc',
-      'tab-relatorio', 'tab-relatorio-lideranca', 'tab-tickets-avaliados', 'tab-reuniao-semanal', 'tab-logs-lideranca', 'tab-aniversario'
+      'tab-relatorio', 'tab-relatorio-lideranca', 'tab-tickets-avaliados', 'tab-reuniao-semanal', 'tab-logs-lideranca', 'tab-importar-dados', 'tab-aniversario'
     ];
 
     const loginView = document.getElementById('login-view');
@@ -1194,6 +1207,16 @@
             container,
             isLeader: session.isLeader
           }];
+        case 'importar-dados':
+          return ['importar-dados.js', container, 'initImportarDados', 'stopImportarDados', {
+            db,
+            container,
+            isLeader: session.isLeader,
+            userUid: session.uid,
+            userRole: session.role,
+            userName: session.name,
+            userEmail: session.email
+          }];
         default:
           return null;
       }
@@ -1360,11 +1383,14 @@
           sector: ''
         });
         clearPortalCaches();
+        clearBiMemoryCache();
+        initBiFirebaseDb(null);
         navGroupLideranca?.classList.add('hidden');
         document.getElementById('nav-relatorio-lideranca')?.classList.add('hidden');
         document.getElementById('nav-tickets-avaliados')?.classList.add('hidden');
         document.getElementById('nav-reuniao-semanal')?.classList.add('hidden');
         document.getElementById('nav-logs-lideranca')?.classList.add('hidden');
+        document.getElementById('nav-importar-dados')?.classList.add('hidden');
         if (userAvatarEl) userAvatarEl.textContent = 'U';
         ALL_CONTAINERS.forEach(id => {
           const el = document.getElementById(id);
@@ -1463,11 +1489,14 @@
         onNavigate: (targetTab) => switchTab(targetTab)
       });
 
+      initBiFirebaseDb(db);
+
       navGroupLideranca?.classList.toggle('hidden', !isLeader);
       document.getElementById('nav-relatorio-lideranca')?.classList.toggle('hidden', !isLeader);
       document.getElementById('nav-tickets-avaliados')?.classList.toggle('hidden', !isLeader);
       document.getElementById('nav-reuniao-semanal')?.classList.toggle('hidden', !isLeader);
       document.getElementById('nav-logs-lideranca')?.classList.toggle('hidden', !isLeader);
+      document.getElementById('nav-importar-dados')?.classList.toggle('hidden', !isLeader);
 
       startIdleMonitor();
       setEscalaSubtab('helpdesk', false);

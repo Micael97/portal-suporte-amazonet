@@ -1,5 +1,6 @@
 import { esc, norm, toISO, dayBR, addDaysISO, validateDateRange } from './shared/utils.js';
 import { SHEETS, fetchSheetSmart, parseDate, cTxt, findHeaderIdx } from './shared/sheets-api.js';
+import { loadBiTicketsForRange } from './shared/bi-firebase.js';
 
 function parseNota(cell) {
   if (!cell) return null;
@@ -204,46 +205,55 @@ export function initTicketsAvaliados({ container }) {
     bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando tickets avaliados (${dayBR(startISO)} a ${dayBR(endISO)})...</div>`;
 
     try {
-      const { table } = await fetchSheetSmart(SHEETS.chatNota, '*', 'C', 2, startISO, endISO, { force });
+      const biRes = await loadBiTicketsForRange(startISO, endISO, force).catch(() => ({ available: false, records: [] }));
       if (disposed || myReq !== requestId) return;
 
-      const cols = table.cols || [];
-      const idxAgente = findHeaderIdx(cols, ['agente', 'atendente', 'analista', 'usuario', 'operador'], 0);
-      const idxData = findHeaderIdx(cols, ['data', 'inicio', 'criacao', 'abertura'], 2);
-      const idxNota = findHeaderIdx(cols, ['nota', 'avaliacao', 'estrela', 'csat'], 20);
-      let idxTicket = findHeaderIdx(cols, ['protocolo', 'ticket', 'chamado', 'codigo'], -1);
-      if (idxTicket < 0) {
-        idxTicket = cols.findIndex(c => /\bid\b/.test(norm(c.label)));
-        if (idxTicket < 0) idxTicket = 1;
-      }
-      const idxComent = findHeaderIdx(cols, ['comentario', 'observacao', 'feedback', 'justificativa', 'mensagem'], -1);
-
-      const records = [];
+      let records = [];
       const agentsSet = new Set();
 
-      (table.rows || []).forEach(r => {
-        const dt = parseDate(r.c?.[idxData]);
-        const iso = toISO(dt);
-        if (!iso || iso < startISO || iso > endISO) return;
+      if (biRes.available) {
+        records = biRes.records;
+        records.forEach(r => { if (r.agente) agentsSet.add(r.agente); });
+      } else {
+        const { table } = await fetchSheetSmart(SHEETS.chatNota, '*', 'C', 2, startISO, endISO, { force });
+        if (disposed || myReq !== requestId) return;
 
-        const agente = cTxt(r, idxAgente);
-        if (!agente || norm(agente) === 'bot service account') return;
+        const cols = table.cols || [];
+        const idxAgente = findHeaderIdx(cols, ['agente', 'atendente', 'analista', 'usuario', 'operador'], 0);
+        const idxData = findHeaderIdx(cols, ['data', 'inicio', 'criacao', 'abertura'], 2);
+        const idxNota = findHeaderIdx(cols, ['nota', 'avaliacao', 'estrela', 'csat'], 20);
+        let idxTicket = findHeaderIdx(cols, ['protocolo', 'ticket', 'chamado', 'codigo'], -1);
+        if (idxTicket < 0) {
+          idxTicket = cols.findIndex(c => /\bid\b/.test(norm(c.label)));
+          if (idxTicket < 0) idxTicket = 1;
+        }
+        const idxComent = findHeaderIdx(cols, ['comentario', 'observacao', 'feedback', 'justificativa', 'mensagem'], -1);
 
-        const nota = parseNota(r.c?.[idxNota]);
-        if (nota === null) return;
+        (table.rows || []).forEach(r => {
+          const dt = parseDate(r.c?.[idxData]);
+          const iso = toISO(dt);
+          if (!iso || iso < startISO || iso > endISO) return;
 
-        agentsSet.add(agente);
-        records.push({
-          iso,
-          dataBR: dayBR(iso),
-          agente,
-          ticket: idxTicket >= 0 ? cTxt(r, idxTicket) : '',
-          nota,
-          comentario: idxComent >= 0 ? cTxt(r, idxComent) : ''
+          const agente = cTxt(r, idxAgente);
+          if (!agente || norm(agente) === 'bot service account') return;
+
+          const nota = parseNota(r.c?.[idxNota]);
+          if (nota === null) return;
+
+          agentsSet.add(agente);
+          records.push({
+            iso,
+            dataBR: dayBR(iso),
+            agente,
+            ticket: idxTicket >= 0 ? cTxt(r, idxTicket) : '',
+            nota,
+            comentario: idxComent >= 0 ? cTxt(r, idxComent) : ''
+          });
         });
-      });
 
-      records.sort((a, b) => b.iso.localeCompare(a.iso) || a.agente.localeCompare(b.agente, 'pt-BR'));
+        records.sort((a, b) => b.iso.localeCompare(a.iso) || a.agente.localeCompare(b.agente, 'pt-BR'));
+      }
+
       state.records = records;
 
       const prevAgent = selAgent.value;

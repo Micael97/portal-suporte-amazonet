@@ -26,6 +26,7 @@ import {
   computeIpcHelpdesk,
   computeIpcTele
 } from './shared/ipc-engine.js';
+import { getBiConfig } from './shared/bi-firebase.js';
 
 const PHOTOS_CACHE_KEY = 'amz_gamef_photos_v5';
 const PHOTOS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -81,6 +82,22 @@ async function loadPhotosMap(force = false) {
   if (memoryPhotos && !force) return memoryPhotos;
   const map = {};
   try {
+    const biCfg = await getBiConfig(force);
+    if (biCfg?.fotosAgentes?.length) {
+      biCfg.fotosAgentes.forEach(item => {
+        const key = norm(item.agente);
+        const imgUrl = normalizeImageUrl(item.imagem);
+        if (key.length >= 3 && imgUrl) map[key] = imgUrl;
+      });
+      if (Object.keys(map).length) {
+        memoryPhotos = map;
+        writeCache(PHOTOS_CACHE_KEY, map);
+        return map;
+      }
+    }
+  } catch { /* fallback para Sheets */ }
+
+  try {
     const bust = force ? `&_=${Date.now()}` : '';
     const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEETS.fotosAgentes)}${bust}`;
     const table = await fetchGvizTable(url);
@@ -107,6 +124,21 @@ let memoryPodiumHistory = null;
 
 async function fetchPodiumHistory(force = false) {
   if (memoryPodiumHistory && !force) return memoryPodiumHistory;
+  try {
+    const biCfg = await getBiConfig(force);
+    if (biCfg?.historicoPodio?.length) {
+      memoryPodiumHistory = biCfg.historicoPodio.map(it => ({
+        mes: it.mes || '',
+        year: it.year || extractYearFromMonthLabel(it.mes),
+        sector: it.sector || '',
+        first: it.first || '',
+        second: it.second || '',
+        third: it.third || ''
+      })).filter(it => it.mes && it.sector);
+      if (memoryPodiumHistory.length) return memoryPodiumHistory;
+    }
+  } catch { /* fallback para Sheets */ }
+
   const list = [];
   try {
     const bust = force ? `&_=${Date.now()}` : '';

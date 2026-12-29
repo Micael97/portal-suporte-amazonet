@@ -27,8 +27,13 @@ import {
   renderLastDatesBar
 } from './shared/sheets-api.js';
 import { ensureChartJS, amzDataLabelsPlugin, destroyCharts } from './shared/chart-utils.js';
+import {
+  loadBiDocsForRange,
+  extractBiLastDates,
+  computeBotVsHumanFromDocs
+} from './shared/bi-firebase.js';
 
-const CACHE_PREFIX = 'amz_relatorio_v8_';
+const CACHE_PREFIX = 'amz_relatorio_v9_';
 const CACHE_TTL_MS = 30 * 60 * 1000;
 
 const SECTORS = [
@@ -261,6 +266,278 @@ function buildTeleDataset(tables, startISO, endISO, leaderFilter, agentsBase, la
   };
 }
 
+function aggHubsoftFromBi(docs, keySet, sector, leaderFilter, agentsBase) {
+  const agent = {}, status = {}, tipo = {}, motivo = {}, cidade = {};
+  let total = 0;
+
+  docs.forEach(doc => {
+    const dictAgents = doc?.dict?.agents || [];
+    const dictMeta = doc?.dict?.agentMeta || [];
+    const allowed = dictAgents.map((name, idx) => {
+      const m = dictMeta[idx] || ['', ''];
+      return resolveAllowedAgent(name, m[0], sector, leaderFilter, agentsBase);
+    });
+
+    const dStatus = doc?.dict?.hubStatus || [];
+    const dTipo = doc?.dict?.hubTipo || [];
+    const dMotivo = doc?.dict?.hubMotivo || [];
+    const dCidade = doc?.dict?.hubCidade || [];
+
+    const hubDays = doc?.blocks?.hubsoft?.days || {};
+    Object.entries(hubDays).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+        const canonAg = allowed[Number(ai)];
+        if (canonAg === null || canonAg === undefined) return;
+        const cnt = arr[0] || 0;
+        if (cnt > 0) {
+          total += cnt;
+          if (canonAg) agent[canonAg] = (agent[canonAg] || 0) + cnt;
+        }
+      });
+      const mergeDict = (srcMap, dictArr, targetObj) => {
+        Object.entries(srcMap || {}).forEach(([ai, counts]) => {
+          const canonAg = allowed[Number(ai)];
+          if (canonAg === null || canonAg === undefined) return;
+          Object.entries(counts || {}).forEach(([di, c]) => {
+            const lbl = dictArr[Number(di)];
+            if (lbl && c > 0) targetObj[lbl] = (targetObj[lbl] || 0) + c;
+          });
+        });
+      };
+      mergeDict(dayObj.st, dStatus, status);
+      mergeDict(dayObj.tp, dTipo, tipo);
+      mergeDict(dayObj.mt, dMotivo, motivo);
+      mergeDict(dayObj.cd, dCidade, cidade);
+    });
+  });
+
+  return {
+    total,
+    agent: topN(agent, 12),
+    status: topN(status, 8),
+    tipo: topN(tipo, 10),
+    motivo: topN(motivo, 10),
+    cidade: topN(cidade, 10)
+  };
+}
+
+function buildChatDatasetFromBi(docs, startISO, endISO, sector, leaderFilter, agentsBase, lastDates) {
+  const keys = buildDateKeys(startISO, endISO);
+  const keySet = new Set(keys);
+  const byDay = Object.fromEntries(keys.map(k => [k, { liq: 0, tr: 0, tmaS: 0, tmaC: 0, tmrS: 0, tmrC: 0 }]));
+  const byHour = {};
+  for (let h = 7; h <= 22; h++) byHour[`${String(h).padStart(2, '0')}h`] = 0;
+
+  const byAgent = {}, byTab = {};
+  let liq = 0, tr = 0, slaOk = 0, slaTot = 0, tmaS = 0, tmaC = 0, tmrS = 0, tmrC = 0;
+  const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
+  let notaSum = 0, notaCnt = 0;
+
+  docs.forEach(doc => {
+    const dictAgents = doc?.dict?.agents || [];
+    const dictMeta = doc?.dict?.agentMeta || [];
+    const allowed = dictAgents.map((name, idx) => {
+      const m = dictMeta[idx] || ['', ''];
+      return resolveAllowedAgent(name, m[0], sector, leaderFilter, agentsBase);
+    });
+    const dTabs = doc?.dict?.chatTabs || [];
+
+    const chatDays = doc?.blocks?.chat?.days || {};
+    Object.entries(chatDays).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+        const ag = allowed[Number(ai)];
+        if (ag === null || ag === undefined) return;
+        const aLiq = arr[0] || 0;
+        const aTr = arr[1] || 0;
+        byDay[dk].liq += aLiq; liq += aLiq;
+        byDay[dk].tr += aTr; tr += aTr;
+        if (arr[3] > 0) { byDay[dk].tmrS += arr[2] || 0; byDay[dk].tmrC += arr[3]; tmrS += arr[2] || 0; tmrC += arr[3]; }
+        if (arr[5] > 0) { byDay[dk].tmaS += arr[4] || 0; byDay[dk].tmaC += arr[5]; tmaS += arr[4] || 0; tmaC += arr[5]; }
+        slaOk += arr[6] || 0;
+        slaTot += arr[7] || 0;
+        if (ag && (aLiq > 0 || aTr > 0)) {
+          if (!byAgent[ag]) byAgent[ag] = { liq: 0, tr: 0 };
+          byAgent[ag].liq += aLiq;
+          byAgent[ag].tr += aTr;
+        }
+      });
+      Object.entries(dayObj.h || {}).forEach(([ai, hArr]) => {
+        const ag = allowed[Number(ai)];
+        if (ag === null || ag === undefined) return;
+        for (let idx = 0; idx < 16; idx++) {
+          const c = hArr[idx] || 0;
+          if (c > 0) byHour[`${String(idx + 7).padStart(2, '0')}h`] += c;
+        }
+      });
+      Object.entries(dayObj.t || {}).forEach(([ai, tabCounts]) => {
+        const ag = allowed[Number(ai)];
+        if (ag === null || ag === undefined) return;
+        Object.entries(tabCounts || {}).forEach(([ti, c]) => {
+          const lbl = dTabs[Number(ti)];
+          if (lbl && c > 0) byTab[lbl] = (byTab[lbl] || 0) + c;
+        });
+      });
+    });
+
+    const notaDays = doc?.blocks?.chatNota?.days || {};
+    Object.entries(notaDays).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+        const ag = allowed[Number(ai)];
+        if (ag === null || ag === undefined) return;
+        if (arr[1] > 0) {
+          notaSum += arr[0] || 0;
+          notaCnt += arr[1];
+          stars['1 Estrela'] += arr[2] || 0;
+          stars['2 Estrelas'] += arr[3] || 0;
+          stars['3 Estrelas'] += arr[4] || 0;
+          stars['4 Estrelas'] += arr[5] || 0;
+          stars['5 Estrelas'] += arr[6] || 0;
+        }
+      });
+    });
+  });
+
+  const hub = aggHubsoftFromBi(docs, keySet, sector, leaderFilter, agentsBase);
+  const bruto = liq + tr;
+  const botSummary = computeBotVsHumanFromDocs(docs, startISO, endISO);
+
+  return {
+    mode: 'chat',
+    source: 'firebase',
+    sector,
+    startISO,
+    endISO,
+    lastDates,
+    botSummary,
+    kpis: [
+      { label: 'Atendimento Líquido', value: liq.toLocaleString('pt-BR'), sub: bruto ? `${((liq / bruto) * 100).toFixed(1)}% do bruto` : 'Sem registros', accent: 'text-cyan-300' },
+      { label: 'Transferências', value: tr.toLocaleString('pt-BR'), sub: bruto ? `${((tr / bruto) * 100).toFixed(1)}% do bruto` : 'Sem registros', accent: 'text-amber-300' },
+      { label: 'Total Bruto Chat', value: bruto.toLocaleString('pt-BR'), sub: `Hubsoft: ${hub.total.toLocaleString('pt-BR')}`, accent: 'text-white' },
+      { label: 'TMA Médio', value: fmtHMS(tmaC ? tmaS / tmaC : 0), sub: slaTot ? `SLA ≤30m: ${((slaOk / slaTot) * 100).toFixed(1)}%` : '—', accent: 'text-blue-300' },
+      { label: '1º TMR / Nota', value: notaCnt ? `${(notaSum / notaCnt).toFixed(2)} ★` : '—', sub: `1º TMR: ${fmtHMS(tmrC ? tmrS / tmrC : 0)} • ${notaCnt} notas`, accent: 'text-emerald-300' }
+    ],
+    daily: keys.map(k => ({
+      label: dayBR(k).slice(0, 5),
+      liq: byDay[k].liq,
+      tr: byDay[k].tr,
+      tma: byDay[k].tmaC ? +(byDay[k].tmaS / byDay[k].tmaC).toFixed(2) : 0,
+      tmr: byDay[k].tmrC ? +(byDay[k].tmrS / byDay[k].tmrC).toFixed(2) : 0
+    })),
+    byHour,
+    agentList: Object.entries(byAgent).sort((a, b) => (b[1].liq + b[1].tr) - (a[1].liq + a[1].tr)),
+    stars,
+    starsTotal: notaCnt,
+    byTab: topN(byTab, 10),
+    hub
+  };
+}
+
+function buildTeleDatasetFromBi(docs, startISO, endISO, leaderFilter, agentsBase, lastDates) {
+  const keys = buildDateKeys(startISO, endISO);
+  const keySet = new Set(keys);
+  const byDay = Object.fromEntries(keys.map(k => [k, { rec: 0, efe: 0, recMin: 0 }]));
+  const byAgent = {}, byTab = {};
+  let totRec = 0, totEfe = 0, tempoRecMin = 0, tempoEspMin = 0;
+  const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
+  let notaSum = 0, notaCnt = 0;
+
+  docs.forEach(doc => {
+    const dictAgents = doc?.dict?.agents || [];
+    const dictMeta = doc?.dict?.agentMeta || [];
+    const allowed = dictAgents.map((name, idx) => {
+      const m = dictMeta[idx] || ['', ''];
+      return resolveAllowedAgent(name, m[0], 'todos', leaderFilter, agentsBase);
+    });
+    const dLigTabs = doc?.dict?.ligTabs || [];
+
+    Object.entries(doc?.blocks?.ligRecebida?.days || {}).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+        const ag = allowed[Number(ai)];
+        if (ag === null || ag === undefined) return;
+        const qty = arr[0] || 0;
+        if (qty > 0) { byDay[dk].rec += qty; totRec += qty; if (ag) byAgent[ag] = (byAgent[ag] || 0) + qty; }
+        if (arr[1] > 0) { tempoRecMin += arr[1]; byDay[dk].recMin += arr[1]; }
+        if (arr[2] > 0) tempoEspMin += arr[2];
+      });
+    });
+
+    Object.entries(doc?.blocks?.ligEfetuada?.days || {}).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, qty]) => {
+        const ag = allowed[Number(ai)];
+        if (ag === null || ag === undefined) return;
+        const q = Number(qty) || 0;
+        if (q > 0) { byDay[dk].efe += q; totEfe += q; if (ag) byAgent[ag] = (byAgent[ag] || 0) + q; }
+      });
+    });
+
+    Object.entries(doc?.blocks?.ligNota?.days || {}).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+        const ag = allowed[Number(ai)];
+        if (ag === null || ag === undefined) return;
+        if (arr[1] > 0) {
+          notaSum += arr[0] || 0;
+          notaCnt += arr[1];
+          stars['1 Estrela'] += arr[2] || 0;
+          stars['2 Estrelas'] += arr[3] || 0;
+          stars['3 Estrelas'] += arr[4] || 0;
+          stars['4 Estrelas'] += arr[5] || 0;
+          stars['5 Estrelas'] += arr[6] || 0;
+        }
+      });
+    });
+
+    Object.entries(doc?.blocks?.ligTabulacao?.days || {}).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.t || {}).forEach(([ai, tabCounts]) => {
+        const ag = allowed[Number(ai)];
+        if (ag === null || ag === undefined) return;
+        Object.entries(tabCounts || {}).forEach(([ti, c]) => {
+          const lbl = dLigTabs[Number(ti)];
+          if (lbl && c > 0) byTab[lbl] = (byTab[lbl] || 0) + c;
+        });
+      });
+    });
+  });
+
+  const hub = aggHubsoftFromBi(docs, keySet, 'teleoperadores', leaderFilter, agentsBase);
+  const totLig = totRec + totEfe;
+  const tmaMedioMin = totRec > 0 ? tempoRecMin / totRec : 0;
+  const tmeMedioMin = totRec > 0 ? tempoEspMin / totRec : 0;
+
+  return {
+    mode: 'tele',
+    source: 'firebase',
+    sector: 'teleoperadores',
+    startISO,
+    endISO,
+    lastDates,
+    kpis: [
+      { label: 'Lig. Recebidas', value: totRec.toLocaleString('pt-BR'), sub: `TME Médio: ${fmtHMS(tmeMedioMin)}`, accent: 'text-orange-300' },
+      { label: 'Lig. Efetuadas', value: totEfe.toLocaleString('pt-BR'), sub: 'Contatos ativos', accent: 'text-blue-300' },
+      { label: 'Total Ligações', value: totLig.toLocaleString('pt-BR'), sub: `Hubsoft: ${hub.total.toLocaleString('pt-BR')}`, accent: 'text-white' },
+      { label: 'TMA Médio (Rec.)', value: fmtHMS(tmaMedioMin), sub: 'Padrão PABX (Recebidas)', accent: 'text-rose-300' },
+      { label: 'Avaliação Média', value: notaCnt ? `${(notaSum / notaCnt).toFixed(2)} ★` : '—', sub: `${notaCnt} avaliações`, accent: 'text-emerald-300' }
+    ],
+    daily: keys.map(k => ({
+      label: dayBR(k).slice(0, 5),
+      rec: byDay[k].rec,
+      efe: byDay[k].efe,
+      tma: byDay[k].rec > 0 ? +(byDay[k].recMin / byDay[k].rec).toFixed(2) : 0
+    })),
+    byAgent: topN(byAgent, 12),
+    stars,
+    starsTotal: notaCnt,
+    byTab: topN(byTab, 10),
+    hub
+  };
+}
+
 let activeStopper = null;
 
 export function stopRelatorio() {
@@ -407,8 +684,23 @@ export function initRelatorio(container) {
       const hasDaily = ds.daily.some(d => d.liq > 0 || d.tr > 0);
       const hasHour = Object.values(ds.byHour).some(v => v > 0);
       const sectorLabel = SECTORS.find(s => s.id === (ds.sector || activeSector))?.label || 'Helpdesk';
+      const bs = ds.botSummary;
+      const botStrip = (bs && bs.grandTotal > 0) ? `
+        <div class="rounded-xl border border-violet-500/30 bg-slate-900 p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <span class="px-2 py-0.5 rounded-md bg-violet-500/15 border border-violet-500/35 text-violet-300 font-bold text-[10px] uppercase tracking-wider">Humano × BOT</span>
+            <span class="text-slate-200"><strong class="text-cyan-300">${bs.humanTotal.toLocaleString('pt-BR')}</strong> Humanos (${bs.humanPct.toFixed(1)}%)</span>
+            <span class="text-slate-500">•</span>
+            <span class="text-slate-200"><strong class="text-violet-300">${bs.botTotal.toLocaleString('pt-BR')}</strong> BOT SERVICE ACCOUNT (${bs.botPct.toFixed(1)}%)</span>
+            ${bs.botRated > 0 ? `<span class="text-slate-500">•</span><span class="text-slate-300">Nota BOT: <strong class="text-emerald-300">${bs.botAvg.toFixed(2)} ★</strong> (${bs.botRated.toLocaleString('pt-BR')})</span>` : ''}
+          </div>
+          <div class="w-full sm:w-56 h-2 rounded-full bg-slate-800 overflow-hidden flex shrink-0">
+            <div class="bg-cyan-400 h-full" style="width:${bs.humanPct.toFixed(1)}%" title="Humano"></div>
+            <div class="bg-violet-400 h-full" style="width:${bs.botPct.toFixed(1)}%" title="BOT"></div>
+          </div>
+        </div>` : '';
 
-      bodyEl.innerHTML = `${kpis}<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      bodyEl.innerHTML = `${kpis}${botStrip}<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         ${card('ch-main', `Atendimento Líquido × Transferência + TMA / 1º TMR (${sectorLabel})`, `Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)} • Tempos em duração (HH:MM:SS)`, true, !hasDaily)}
         ${card('ch-hour', 'Distribuição por Hora (07h às 22h)', 'Volume por faixa horária', false, !hasHour)}
         ${card('ch-stars', 'Avaliação (Estrelas)', 'Scores > 0 na aba CHAT NOTA', false, !ds.starsTotal)}
@@ -581,6 +873,36 @@ export function initRelatorio(container) {
       }
 
       const isTele = reqSector === 'teleoperadores';
+
+      // 1) Tenta leitura instantânea direto do Firebase BI (bi_mensal)
+      try {
+        const reqBlocks = isTele ? ['ligRecebida', 'ligEfetuada'] : ['chat', 'chatNota', 'hubsoft'];
+        const bi = await loadBiDocsForRange(reqStart, reqEnd, reqBlocks, force);
+        if (disposed || myReq !== requestId) return;
+        if (bi.available && bi.docs.length) {
+          const lastDates = extractBiLastDates(bi.docs, isTele
+            ? [
+                { key: 'ligRecebida', label: 'Lig. Recebida ⚡' },
+                { key: 'ligEfetuada', label: 'Lig. Efetuada ⚡' },
+                { key: 'ligNota', label: 'Lig. Nota ⚡' },
+                { key: 'ligTabulacao', label: 'Tabulação ⚡' },
+                { key: 'hubsoft', label: 'Hubsoft ⚡' }
+              ]
+            : [
+                { key: 'chat', label: 'Chat ⚡' },
+                { key: 'chatNota', label: 'Chat Nota ⚡' },
+                { key: 'hubsoft', label: 'Hubsoft ⚡' }
+              ]);
+          diagEl.innerHTML = `<p class="font-bold text-emerald-300 mb-1">⚡ Fonte: Firebase BI (${dayBR(reqStart)} a ${dayBR(reqEnd)})</p><div><strong class="text-emerald-300">AGENTES BASE:</strong> ${agentsBase.length} agentes • Meses lidos: ${esc(bi.months.join(', '))} (leitura instantânea sem Google Sheets)</div>`;
+          const ds = isTele
+            ? buildTeleDatasetFromBi(bi.docs, reqStart, reqEnd, reqLeader, agentsBase, lastDates)
+            : buildChatDatasetFromBi(bi.docs, reqStart, reqEnd, reqSector, reqLeader, agentsBase, lastDates);
+          if (agentsBase.length) writeCache(cKey, ds, { prefix: CACHE_PREFIX, maxEntries: 12 });
+          await render(ds, myReq);
+          return;
+        }
+      } catch { /* fallback silencioso para Google Sheets */ }
+
       const jobs = isTele
         ? [
             { k: 'ligRecebida', label: 'Lig. Recebida', s: SHEETS.ligRecebida, cols: 'A, B, C, E, G, J', d: 'A', di: 0, fullLocal: true },

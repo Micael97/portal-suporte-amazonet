@@ -8,8 +8,9 @@ import {
   findAgentInfo, matchesLeader, matchesSector
 } from './shared/sheets-api.js';
 import { ensureChartJS, amzDataLabelsPlugin, destroyCharts } from './shared/chart-utils.js';
+import { loadBiDocsForRange, computeBotVsHumanFromDocs } from './shared/bi-firebase.js';
 
-const CACHE_PREFIX = 'amz_rel_lid_v7_';
+const CACHE_PREFIX = 'amz_rel_lid_v8_';
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
 const SECTORS = [
@@ -273,6 +274,278 @@ function buildTeleDataset(tables, agents, startISO, endISO, modeLabel) {
 
   return {
     sector: 'teleoperadores',
+    startISO,
+    endISO,
+    modeLabel,
+    kpis: [
+      { label: 'Lig. Recebidas', value: totRec.toLocaleString('pt-BR'), sub: `TME Médio: ${fmtHMS(tmeMedio)}`, accent: 'text-orange-300' },
+      { label: 'Lig. Efetuadas', value: totEfe.toLocaleString('pt-BR'), sub: `Total Ligações: ${totLig.toLocaleString('pt-BR')}`, accent: 'text-blue-300' },
+      { label: 'TMA Médio (PABX)', value: fmtHMS(tmaPabx), sub: 'Apenas Ligações Recebidas', accent: 'text-rose-300' },
+      { label: 'Nota / Tabulação', value: notaC ? `${(notaS / notaC).toFixed(2)} ★` : '—', sub: `${notaC} notas • ${totTab} tabul.`, accent: 'text-emerald-300' },
+      { label: 'Hubsoft Total', value: hub.total.toLocaleString('pt-BR'), sub: `Res: ${hub.res} • Pen: ${hub.pen} • Agu: ${hub.agu}`, accent: 'text-sky-300' }
+    ],
+    daily: keys.map(k => ({
+      label: dayBR(k).slice(0, 5),
+      bar1: byDay[k].rec,
+      bar2: byDay[k].efe,
+      tma: byDay[k].rec > 0 ? +(byDay[k].tRecM / byDay[k].rec).toFixed(2) : 0
+    })),
+    byHour: null,
+    stars,
+    starsTotal: notaC,
+    byTab: topN(tabMap, 10),
+    hubTipo: hub.tipo,
+    hubMotivo: hub.motivo,
+    hubAgents,
+    rows
+  };
+}
+
+function processHubsoftFromBi(docs, keySet, findAgent) {
+  const tipoMap = {};
+  const motivoMap = {};
+  let res = 0, pen = 0, agu = 0;
+
+  docs.forEach(doc => {
+    const dictAgents = doc?.dict?.agents || [];
+    const agentStatByIdx = dictAgents.map(name => findAgent(name));
+    const dTipo = doc?.dict?.hubTipo || [];
+    const dMotivo = doc?.dict?.hubMotivo || [];
+
+    Object.entries(doc?.blocks?.hubsoft?.days || {}).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+        const st = agentStatByIdx[Number(ai)];
+        if (!st) return;
+        const r = arr[1] || 0;
+        const p = arr[2] || 0;
+        const a = arr[3] || 0;
+        st.resolvido += r; res += r;
+        st.pendente += p; pen += p;
+        st.aguardando += a; agu += a;
+      });
+      Object.entries(dayObj.tp || {}).forEach(([ai, counts]) => {
+        if (!agentStatByIdx[Number(ai)]) return;
+        Object.entries(counts || {}).forEach(([ti, c]) => {
+          const lbl = dTipo[Number(ti)];
+          if (lbl && c > 0) tipoMap[lbl] = (tipoMap[lbl] || 0) + c;
+        });
+      });
+      Object.entries(dayObj.mt || {}).forEach(([ai, counts]) => {
+        if (!agentStatByIdx[Number(ai)]) return;
+        Object.entries(counts || {}).forEach(([mi, c]) => {
+          const lbl = dMotivo[Number(mi)];
+          if (lbl && c > 0) motivoMap[lbl] = (motivoMap[lbl] || 0) + c;
+        });
+      });
+    });
+  });
+
+  return {
+    res, pen, agu,
+    total: res + pen + agu,
+    tipo: topN(tipoMap, 10),
+    motivo: topN(motivoMap, 10)
+  };
+}
+
+function buildHelpdeskDatasetFromBi(docs, agents, startISO, endISO, modeLabel) {
+  const keys = buildDateKeys(startISO, endISO);
+  const keySet = new Set(keys);
+  const byDay = Object.fromEntries(keys.map(k => [k, { liq: 0, tr: 0, tmaS: 0, tmaC: 0 }]));
+  const byHour = {};
+  for (let h = 7; h <= 22; h++) byHour[`${String(h).padStart(2, '0')}h`] = 0;
+
+  const { statsMap, resolve: findAgent } = makeAgentLookup(agents, a => ({
+    nome: a.nome, lider: a.lider || '—',
+    liq: 0, tr: 0, tmrS: 0, tmrC: 0, tmaS: 0, tmaC: 0,
+    notaS: 0, notaC: 0, resolvido: 0, pendente: 0, aguardando: 0
+  }));
+
+  const tabMap = {};
+  let totLiq = 0, totTr = 0, tmrS = 0, tmrC = 0, tmaS = 0, tmaC = 0;
+  const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
+  let notaS = 0, notaC = 0;
+
+  docs.forEach(doc => {
+    const dictAgents = doc?.dict?.agents || [];
+    const agentStatByIdx = dictAgents.map(name => findAgent(name));
+    const dTabs = doc?.dict?.chatTabs || [];
+
+    Object.entries(doc?.blocks?.chat?.days || {}).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+        const st = agentStatByIdx[Number(ai)];
+        if (!st) return;
+        const aLiq = arr[0] || 0;
+        const aTr = arr[1] || 0;
+        byDay[dk].liq += aLiq; st.liq += aLiq; totLiq += aLiq;
+        byDay[dk].tr += aTr; st.tr += aTr; totTr += aTr;
+        if (arr[3] > 0) { st.tmrS += arr[2] || 0; st.tmrC += arr[3]; tmrS += arr[2] || 0; tmrC += arr[3]; }
+        if (arr[5] > 0) { byDay[dk].tmaS += arr[4] || 0; byDay[dk].tmaC += arr[5]; st.tmaS += arr[4] || 0; st.tmaC += arr[5]; tmaS += arr[4] || 0; tmaC += arr[5]; }
+      });
+      Object.entries(dayObj.h || {}).forEach(([ai, hArr]) => {
+        if (!agentStatByIdx[Number(ai)]) return;
+        for (let idx = 0; idx < 16; idx++) {
+          const c = hArr[idx] || 0;
+          if (c > 0) byHour[`${String(idx + 7).padStart(2, '0')}h`] += c;
+        }
+      });
+      Object.entries(dayObj.t || {}).forEach(([ai, tabCounts]) => {
+        if (!agentStatByIdx[Number(ai)]) return;
+        Object.entries(tabCounts || {}).forEach(([ti, c]) => {
+          const lbl = dTabs[Number(ti)];
+          if (lbl && c > 0) tabMap[lbl] = (tabMap[lbl] || 0) + c;
+        });
+      });
+    });
+
+    Object.entries(doc?.blocks?.chatNota?.days || {}).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+        const st = agentStatByIdx[Number(ai)];
+        if (!st || !(arr[1] > 0)) return;
+        st.notaS += arr[0] || 0; st.notaC += arr[1];
+        notaS += arr[0] || 0; notaC += arr[1];
+        stars['1 Estrela'] += arr[2] || 0;
+        stars['2 Estrelas'] += arr[3] || 0;
+        stars['3 Estrelas'] += arr[4] || 0;
+        stars['4 Estrelas'] += arr[5] || 0;
+        stars['5 Estrelas'] += arr[6] || 0;
+      });
+    });
+  });
+
+  const hub = processHubsoftFromBi(docs, keySet, findAgent);
+  const rows = Object.values(statsMap).sort((a, b) => (b.liq + b.tr) - (a.liq + a.tr));
+  const hubAgents = [...rows]
+    .filter(r => (r.resolvido + r.pendente + r.aguardando) > 0)
+    .sort((a, b) => (b.resolvido + b.pendente + b.aguardando) - (a.resolvido + a.pendente + a.aguardando));
+  const bruto = totLiq + totTr;
+
+  return {
+    sector: 'helpdesk',
+    source: 'firebase',
+    startISO,
+    endISO,
+    modeLabel,
+    botSummary: computeBotVsHumanFromDocs(docs, startISO, endISO),
+    kpis: [
+      { label: 'Atendimento Líquido', value: totLiq.toLocaleString('pt-BR'), sub: `Bruto: ${bruto.toLocaleString('pt-BR')}`, accent: 'text-cyan-300' },
+      { label: 'Transferências', value: totTr.toLocaleString('pt-BR'), sub: bruto ? `${((totTr / bruto) * 100).toFixed(1)}% do bruto` : '—', accent: 'text-amber-300' },
+      { label: 'TMA Médio', value: fmtHMS(tmaC ? tmaS / tmaC : 0), sub: `1º TMR: ${fmtHMS(tmrC ? tmrS / tmrC : 0)}`, accent: 'text-blue-300' },
+      { label: 'Nota Média (CSAT)', value: notaC ? `${(notaS / notaC).toFixed(2)} ★` : '—', sub: `${notaC} avaliações`, accent: 'text-emerald-300' },
+      { label: 'Hubsoft Total', value: hub.total.toLocaleString('pt-BR'), sub: `Res: ${hub.res} • Pen: ${hub.pen} • Agu: ${hub.agu}`, accent: 'text-sky-300' }
+    ],
+    daily: keys.map(k => ({
+      label: dayBR(k).slice(0, 5),
+      bar1: byDay[k].liq,
+      bar2: byDay[k].tr,
+      tma: byDay[k].tmaC ? +(byDay[k].tmaS / byDay[k].tmaC).toFixed(2) : 0
+    })),
+    byHour,
+    stars,
+    starsTotal: notaC,
+    byTab: topN(tabMap, 10),
+    hubTipo: hub.tipo,
+    hubMotivo: hub.motivo,
+    hubAgents,
+    rows
+  };
+}
+
+function buildTeleDatasetFromBi(docs, agents, startISO, endISO, modeLabel) {
+  const keys = buildDateKeys(startISO, endISO);
+  const keySet = new Set(keys);
+  const byDay = Object.fromEntries(keys.map(k => [k, { rec: 0, efe: 0, tRecM: 0 }]));
+
+  const { statsMap, resolve: findAgent } = makeAgentLookup(agents, a => ({
+    nome: a.nome, lider: a.lider || '—',
+    rec: 0, efe: 0, tRecM: 0, tEspM: 0,
+    notaS: 0, notaC: 0, tab: 0,
+    resolvido: 0, pendente: 0, aguardando: 0
+  }));
+
+  let totRec = 0, totEfe = 0, totRecM = 0, totEspM = 0, totTab = 0;
+  const stars = { '5 Estrelas': 0, '4 Estrelas': 0, '3 Estrelas': 0, '2 Estrelas': 0, '1 Estrela': 0 };
+  let notaS = 0, notaC = 0;
+  const tabMap = {};
+
+  docs.forEach(doc => {
+    const dictAgents = doc?.dict?.agents || [];
+    const agentStatByIdx = dictAgents.map(name => findAgent(name));
+    const dLigTabs = doc?.dict?.ligTabs || [];
+
+    Object.entries(doc?.blocks?.ligRecebida?.days || {}).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+        const st = agentStatByIdx[Number(ai)];
+        if (!st) return;
+        const qty = arr[0] || 0;
+        const tTot = arr[1] || 0;
+        const tEsp = arr[2] || 0;
+        if (qty > 0) { byDay[dk].rec += qty; st.rec += qty; totRec += qty; }
+        if (tTot > 0) { byDay[dk].tRecM += tTot; st.tRecM += tTot; totRecM += tTot; }
+        if (tEsp > 0) { st.tEspM += tEsp; totEspM += tEsp; }
+      });
+    });
+
+    Object.entries(doc?.blocks?.ligEfetuada?.days || {}).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, qty]) => {
+        const st = agentStatByIdx[Number(ai)];
+        if (!st) return;
+        const q = Number(qty) || 0;
+        if (q > 0) { byDay[dk].efe += q; st.efe += q; totEfe += q; }
+      });
+    });
+
+    Object.entries(doc?.blocks?.ligNota?.days || {}).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+        const st = agentStatByIdx[Number(ai)];
+        if (!st || !(arr[1] > 0)) return;
+        st.notaS += arr[0] || 0; st.notaC += arr[1];
+        notaS += arr[0] || 0; notaC += arr[1];
+        stars['1 Estrela'] += arr[2] || 0;
+        stars['2 Estrelas'] += arr[3] || 0;
+        stars['3 Estrelas'] += arr[4] || 0;
+        stars['4 Estrelas'] += arr[5] || 0;
+        stars['5 Estrelas'] += arr[6] || 0;
+      });
+    });
+
+    Object.entries(doc?.blocks?.ligTabulacao?.days || {}).forEach(([dk, dayObj]) => {
+      if (!keySet.has(dk)) return;
+      Object.entries(dayObj.a || {}).forEach(([ai, qty]) => {
+        const st = agentStatByIdx[Number(ai)];
+        if (!st) return;
+        const q = Number(qty) || 0;
+        if (q > 0) { st.tab += q; totTab += q; }
+      });
+      Object.entries(dayObj.t || {}).forEach(([ai, counts]) => {
+        if (!agentStatByIdx[Number(ai)]) return;
+        Object.entries(counts || {}).forEach(([ti, c]) => {
+          const lbl = dLigTabs[Number(ti)];
+          if (lbl && c > 0) tabMap[lbl] = (tabMap[lbl] || 0) + c;
+        });
+      });
+    });
+  });
+
+  const hub = processHubsoftFromBi(docs, keySet, findAgent);
+  const rows = Object.values(statsMap).sort((a, b) => (b.rec + b.efe) - (a.rec + a.efe));
+  const hubAgents = [...rows]
+    .filter(r => (r.resolvido + r.pendente + r.aguardando) > 0)
+    .sort((a, b) => (b.resolvido + b.pendente + b.aguardando) - (a.resolvido + a.pendente + a.aguardando));
+
+  const totLig = totRec + totEfe;
+  const tmaPabx = totRec > 0 ? totRecM / totRec : 0;
+  const tmeMedio = totRec > 0 ? totEspM / totRec : 0;
+
+  return {
+    sector: 'teleoperadores',
+    source: 'firebase',
     startISO,
     endISO,
     modeLabel,
@@ -570,14 +843,31 @@ export function initRelatorioLideranca(arg) {
           </tbody>
         </table>`;
 
+    const bs = ds.botSummary;
+    const botStrip = (isHd && bs && bs.grandTotal > 0) ? `
+      <div class="rounded-xl border border-violet-500/30 bg-slate-900 p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3 text-xs">
+          <span class="px-2 py-0.5 rounded-md bg-violet-500/15 border border-violet-500/35 text-violet-300 font-bold text-[10px] uppercase tracking-wider">Humano × BOT</span>
+          <span class="text-slate-200"><strong class="text-cyan-300">${bs.humanTotal.toLocaleString('pt-BR')}</strong> Humanos (${bs.humanPct.toFixed(1)}%)</span>
+          <span class="text-slate-500">•</span>
+          <span class="text-slate-200"><strong class="text-violet-300">${bs.botTotal.toLocaleString('pt-BR')}</strong> BOT SERVICE ACCOUNT (${bs.botPct.toFixed(1)}%)</span>
+          ${bs.botRated > 0 ? `<span class="text-slate-500">•</span><span class="text-slate-300">Nota BOT: <strong class="text-emerald-300">${bs.botAvg.toFixed(2)} ★</strong> (${bs.botRated.toLocaleString('pt-BR')})</span>` : ''}
+        </div>
+        <div class="w-full sm:w-56 h-2 rounded-full bg-slate-800 overflow-hidden flex shrink-0">
+          <div class="bg-cyan-400 h-full" style="width:${bs.humanPct.toFixed(1)}%" title="Humano"></div>
+          <div class="bg-violet-400 h-full" style="width:${bs.botPct.toFixed(1)}%" title="BOT"></div>
+        </div>
+      </div>` : '';
+
     bodyEl.innerHTML = `
       ${kpiHtml}
+      ${botStrip}
 
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2">
         <div>
           <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">Atendimentos vs TMA</h3>
           <p class="text-[11px] text-slate-400">
-            Modo: ${esc(ds.modeLabel)} • Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)} • ${isHd ? 'Helpdesk (Seg–Dom)' : 'Teleoperadores (TMA padrão PABX — Recebidas)'}
+            Modo: ${esc(ds.modeLabel)} • Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)} • ${isHd ? 'Helpdesk (Seg–Dom)' : 'Teleoperadores (TMA padrão PABX — Recebidas)'}${ds.source === 'firebase' ? ' • ⚡ Firebase BI' : ''}
           </p>
         </div>
         ${hasDaily
@@ -813,8 +1103,19 @@ export function initRelatorioLideranca(arg) {
         ? `INDIVIDUAL • ${targetAgents[0]?.nome || 'SEM OPERADOR'}`
         : (reqLeader !== 'TODOS' ? `EQUIPE ${reqLeader}` : 'EQUIPE');
 
-      let ds;
-      if (reqSector === 'helpdesk') {
+      let ds = null;
+      try {
+        const reqBlocks = reqSector === 'helpdesk' ? ['chat', 'chatNota', 'hubsoft'] : ['ligRecebida', 'ligEfetuada'];
+        const bi = await loadBiDocsForRange(reqStart, reqEnd, reqBlocks, force);
+        if (disposed || myReq !== requestId) return;
+        if (bi.available && bi.docs.length) {
+          ds = reqSector === 'helpdesk'
+            ? buildHelpdeskDatasetFromBi(bi.docs, targetAgents, reqStart, reqEnd, modeLabel)
+            : buildTeleDatasetFromBi(bi.docs, targetAgents, reqStart, reqEnd, modeLabel);
+        }
+      } catch { /* fallback silencioso para Google Sheets */ }
+
+      if (!ds && reqSector === 'helpdesk') {
         const [chatRes, chatNotaRes, hubRes] = await Promise.all([
           fetchSheetSmart(SHEETS.chat, 'A, C, J, R, S', 'C', 1, reqStart, reqEnd, { force }),
           fetchSheetSmart(SHEETS.chatNota, 'A, C, U', 'C', 1, reqStart, reqEnd, { force }),
@@ -828,7 +1129,7 @@ export function initRelatorioLideranca(arg) {
           reqEnd,
           modeLabel
         );
-      } else {
+      } else if (!ds) {
         const [recRes, efeRes, tabRes, notaRes, hubRes] = await Promise.all([
           fetchSheetSmart(SHEETS.ligRecebida, 'A, B, E, G, J', 'A', 0, reqStart, reqEnd, { fullLocal: true, force }),
           fetchSheetSmart(SHEETS.ligEfetuada, 'A, B, E', 'A', 0, reqStart, reqEnd, { fullLocal: true, force }),

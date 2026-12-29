@@ -32,6 +32,10 @@ export const AUDIT_MODULES = {
   reuniao: {
     label: 'Reunião Semanal',
     badgeCls: 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+  },
+  importacao_bi: {
+    label: 'Importação BI',
+    badgeCls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
   }
 };
 
