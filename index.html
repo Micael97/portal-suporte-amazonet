@@ -1187,7 +1187,15 @@
             userRole: session.role
           }];
         case 'aniversario':
-          return ['aniversarios.js', container, 'initAniversarios', 'stopAniversarios', container];
+          return ['aniversarios.js', container, 'initAniversarios', 'stopAniversarios', {
+            db,
+            container,
+            isLeader: session.isLeader,
+            userUid: session.uid,
+            userName: session.name,
+            userEmail: session.email,
+            userRole: session.role
+          }];
         case 'pops':
           return ['pops.js', container, 'initPops', 'stopPops', { container }];
         case 'ferramentas':
@@ -1204,7 +1212,13 @@
           }];
         case 'valor-equipamentos':
           return ['valor-equipamentos.js', container, 'initValorEquipamentos', 'stopValorEquipamentos', {
-            container, isLeader: session.isLeader
+            db,
+            container,
+            isLeader: session.isLeader,
+            userUid: session.uid,
+            userName: session.name,
+            userEmail: session.email,
+            userRole: session.role
           }];
         case 'gameficacao':
           return ['gameficacao.js', container, 'initGameficacao', 'stopGameficacao', {

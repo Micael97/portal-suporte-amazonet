@@ -1,6 +1,7 @@
 import {
   collection,
   addDoc,
+  updateDoc,
   deleteDoc,
   doc,
   onSnapshot,
@@ -165,7 +166,7 @@ export function initAvisos({
       <section id="aviso-composer" class="hidden bg-slate-900 border border-sky-500/35 rounded-xl p-4 sm:p-5 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <div>
-            <h2 class="text-xs font-bold text-sky-300 uppercase tracking-wider">Publicar Novo Aviso (Liderança)</h2>
+            <h2 id="aviso-composer-title" class="text-xs font-bold text-sky-300 uppercase tracking-wider">Publicar Novo Aviso (Liderança)</h2>
             <p class="text-[11px] text-slate-400">O comunicado aparece imediatamente para toda a operação.</p>
           </div>
           <button id="aviso-close-composer" type="button" class="text-xs text-slate-400 hover:text-white px-2 py-1 rounded hover:bg-slate-800 transition">Fechar</button>
@@ -222,6 +223,7 @@ export function initAvisos({
   const catTabsEl = container.querySelector('#avisos-cat-tabs');
   const listEl = container.querySelector('#avisos-list');
   const composerEl = container.querySelector('#aviso-composer');
+  const composerTitleEl = container.querySelector('#aviso-composer-title');
   const toggleComposerBtn = container.querySelector('#aviso-toggle-composer');
   const closeComposerBtn = container.querySelector('#aviso-close-composer');
   const formEl = container.querySelector('#aviso-form');
@@ -234,9 +236,25 @@ export function initAvisos({
   const modalImgEl = container.querySelector('#aviso-img-modal-src');
   const modalCloseBtn = container.querySelector('#aviso-img-modal-close');
 
-  const setComposerOpen = (open) => {
+  let editingAvisoId = null;
+  let existingEditImage = '';
+  let removeExistingImage = false;
+  let pendingDeleteId = '';
+
+  const resetComposerMode = () => {
+    editingAvisoId = null;
+    existingEditImage = '';
+    removeExistingImage = false;
+    formEl?.reset();
+    if (composerTitleEl) composerTitleEl.textContent = 'Publicar Novo Aviso (Liderança)';
+    if (submitBtn) submitBtn.textContent = 'Publicar Aviso';
+    resetImageSelection();
+  };
+
+  const setComposerOpen = (open, keepEditState = false) => {
     if (!isLeader || !composerEl) return;
     composerOpen = Boolean(open);
+    if (!composerOpen || !keepEditState) resetComposerMode();
     composerEl.classList.toggle('hidden', !composerOpen);
     if (toggleComposerBtn) {
       toggleComposerBtn.innerHTML = composerOpen ? '<span>✕ Fechar</span>' : '<span>+ Novo Aviso</span>';
@@ -343,7 +361,9 @@ export function initAvisos({
       const imgSrc = sanitizeAvisoImageSrc(item.imagemBase64 || item.imagemUrl || '');
       const dateStr = formatAvisoDate(item.createdAt);
       const authorStr = String(item.authorName || '').trim();
-      const metaLine = [dateStr, authorStr ? `Por ${authorStr}` : ''].filter(Boolean).join(' • ');
+      const editedTag = item.updatedAt ? ' • Editado' : '';
+      const metaLine = [dateStr, authorStr ? `Por ${authorStr}` : ''].filter(Boolean).join(' • ') + editedTag;
+      const isConfirmingDel = pendingDeleteId === id;
 
       return `
         <article class="rounded-xl bg-slate-900 border border-slate-800 border-l-[3px] ${meta.borderCls} p-4 space-y-2.5 transition hover:border-slate-700">
@@ -356,10 +376,22 @@ export function initAvisos({
               ${metaLine ? `<span class="text-[11px] text-slate-400">${esc(metaLine)}</span>` : ''}
             </div>
             ${isLeader ? `
-              <button type="button" data-id="${esc(id)}"
-                class="btn-del-aviso text-[11px] px-2.5 py-1 rounded-md bg-rose-950/60 hover:bg-rose-700 border border-rose-800/80 text-rose-200 font-semibold transition shrink-0">
-                Excluir
-              </button>` : ''}
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${isConfirmingDel ? `
+                  <span class="text-[10px] text-rose-300 font-bold">Excluir?</span>
+                  <button type="button" data-id="${esc(id)}" class="btn-confirm-del-aviso text-[10px] px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold transition">Sim</button>
+                  <button type="button" class="btn-cancel-del-aviso text-[10px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">Não</button>
+                ` : `
+                  <button type="button" data-id="${esc(id)}"
+                    class="btn-edit-aviso text-[11px] px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold transition">
+                    Editar
+                  </button>
+                  <button type="button" data-id="${esc(id)}"
+                    class="btn-del-aviso text-[11px] px-2.5 py-1 rounded-md bg-rose-950/60 hover:bg-rose-700 border border-rose-800/80 text-rose-200 font-semibold transition">
+                    Excluir
+                  </button>
+                `}
+              </div>` : ''}
           </div>
           <h3 class="text-sm sm:text-[15px] font-bold text-white leading-snug">${esc(item.titulo)}</h3>
           <p class="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">${esc(item.mensagem)}</p>
@@ -391,11 +423,17 @@ export function initAvisos({
         resetImageSelection();
         return;
       }
+      removeExistingImage = false;
       imgNameEl.textContent = `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
       imgClearBtn.classList.remove('hidden');
     });
 
-    imgClearBtn.addEventListener('click', resetImageSelection);
+    imgClearBtn.addEventListener('click', () => {
+      if (editingAvisoId && existingEditImage) {
+        removeExistingImage = true;
+      }
+      resetImageSelection();
+    });
   }
 
   if (isLeader && formEl) {
@@ -409,46 +447,71 @@ export function initAvisos({
         return;
       }
 
+      const isEditing = Boolean(editingAvisoId);
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Publicando...';
+      submitBtn.textContent = isEditing ? 'Salvando...' : 'Publicando...';
 
       try {
-        let imagemBase64 = '';
+        let imagemBase64 = isEditing
+          ? (removeExistingImage ? '' : existingEditImage)
+          : '';
         const file = imgInput?.files?.[0];
 
         if (file) {
           imagemBase64 = await compressImageToBase64(file);
         }
 
-        await addDoc(collection(db, 'avisos'), {
-          titulo,
-          categoria,
-          mensagem,
-          imagemBase64,
-          authorName: actor.name,
-          ativo: true,
-          createdAt: serverTimestamp()
-        });
+        if (isEditing) {
+          await updateDoc(doc(db, 'avisos', editingAvisoId), {
+            titulo,
+            categoria,
+            mensagem,
+            imagemBase64,
+            updatedAt: serverTimestamp(),
+            updatedBy: actor.name
+          });
 
-        logLeaderAction({
-          db,
-          module: 'avisos',
-          action: 'create',
-          summary: `Publicou aviso "${titulo}"`,
-          target: `Categoria: ${categoria}`,
-          details: `${mensagem}${imagemBase64 ? ' • (com imagem anexada)' : ''}`,
-          actor
-        });
+          logLeaderAction({
+            db,
+            module: 'avisos',
+            action: 'update',
+            summary: `Editou aviso "${titulo}"`,
+            target: `Categoria: ${categoria}`,
+            details: `${mensagem}${imagemBase64 ? ' • (com imagem anexada)' : ''}`,
+            actor
+          });
 
-        e.target.reset();
-        resetImageSelection();
-        setComposerOpen(false);
-        showPortalToast('Aviso publicado com sucesso!', 'success');
+          setComposerOpen(false);
+          showPortalToast('Aviso atualizado com sucesso!', 'success');
+        } else {
+          await addDoc(collection(db, 'avisos'), {
+            titulo,
+            categoria,
+            mensagem,
+            imagemBase64,
+            authorName: actor.name,
+            ativo: true,
+            createdAt: serverTimestamp()
+          });
+
+          logLeaderAction({
+            db,
+            module: 'avisos',
+            action: 'create',
+            summary: `Publicou aviso "${titulo}"`,
+            target: `Categoria: ${categoria}`,
+            details: `${mensagem}${imagemBase64 ? ' • (com imagem anexada)' : ''}`,
+            actor
+          });
+
+          setComposerOpen(false);
+          showPortalToast('Aviso publicado com sucesso!', 'success');
+        }
       } catch (err) {
-        showPortalToast('Erro ao publicar aviso: ' + err.message, 'error');
+        showPortalToast(`Erro ao ${isEditing ? 'atualizar' : 'publicar'} aviso: ${err.message}`, 'error');
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Publicar Aviso';
+        submitBtn.textContent = editingAvisoId ? 'Salvar Alterações' : 'Publicar Aviso';
       }
     });
   }
@@ -468,17 +531,57 @@ export function initAvisos({
     }
 
     if (!isLeader) return;
-    const btn = e.target.closest('.btn-del-aviso');
-    if (!btn) return;
-    if (!confirm('Deseja realmente excluir este aviso?')) return;
 
-    const docId = btn.dataset.id;
+    const editBtn = e.target.closest('.btn-edit-aviso');
+    if (editBtn) {
+      const docId = editBtn.dataset.id;
+      const item = noticesById.get(docId);
+      if (!item) return;
+      editingAvisoId = docId;
+      existingEditImage = String(item.imagemBase64 || '');
+      removeExistingImage = false;
+      container.querySelector('#aviso-titulo').value = item.titulo || '';
+      container.querySelector('#aviso-categoria').value = getCategoryKey(item.categoria);
+      container.querySelector('#aviso-msg').value = item.mensagem || '';
+      if (composerTitleEl) composerTitleEl.textContent = 'Editando Aviso (Liderança)';
+      if (submitBtn) submitBtn.textContent = 'Salvar Alterações';
+      if (imgInput) imgInput.value = '';
+      if (existingEditImage) {
+        if (imgNameEl) imgNameEl.textContent = 'Imagem atual mantida (anexe outra para substituir)';
+        if (imgClearBtn) imgClearBtn.classList.remove('hidden');
+      } else {
+        resetImageSelection();
+      }
+      setComposerOpen(true, true);
+      composerEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+
+    const askDelBtn = e.target.closest('.btn-del-aviso');
+    if (askDelBtn) {
+      pendingDeleteId = askDelBtn.dataset.id;
+      renderNoticesList();
+      return;
+    }
+
+    if (e.target.closest('.btn-cancel-del-aviso')) {
+      pendingDeleteId = '';
+      renderNoticesList();
+      return;
+    }
+
+    const confirmBtn = e.target.closest('.btn-confirm-del-aviso');
+    if (!confirmBtn) return;
+
+    const docId = confirmBtn.dataset.id;
     const prevNotice = noticesById.get(docId);
-    btn.disabled = true;
-    btn.textContent = 'Excluindo...';
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = '...';
 
     try {
       await deleteDoc(doc(db, 'avisos', docId));
+      if (editingAvisoId === docId) setComposerOpen(false);
+      pendingDeleteId = '';
       logLeaderAction({
         db,
         module: 'avisos',
@@ -491,8 +594,8 @@ export function initAvisos({
       showPortalToast('Aviso excluído.', 'info');
     } catch (err) {
       showPortalToast('Erro ao excluir aviso: ' + err.message, 'error');
-      btn.disabled = false;
-      btn.textContent = 'Excluir';
+      pendingDeleteId = '';
+      renderNoticesList();
     }
   });
 

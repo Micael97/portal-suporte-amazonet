@@ -304,6 +304,7 @@ const FEATURE_CATEGORIES = [
 
 const NATIVE_CODES_DOC_COLLECTION = 'pops';
 const NATIVE_CODES_DOC_ID = 'native_codigos_funcionalidades';
+const NATIVE_RAMAIS_DOC_ID = 'native_ramais';
 
 import {
   doc,
@@ -322,6 +323,30 @@ function cloneFeatureCodes(list) {
     description: String(item?.description || '').trim(),
     example: String(item?.example || '').trim()
   })).filter(item => item.title);
+}
+
+function cloneQueues(list) {
+  return (Array.isArray(list) ? list : SECTOR_QUEUES).map(q => ({
+    ramal: String(q?.ramal || '').trim(),
+    sector: String(q?.sector || '').trim(),
+    region: String(q?.region || 'Geral').trim() || 'Geral'
+  })).filter(q => q.ramal && q.sector);
+}
+
+function cloneContacts(list) {
+  return (Array.isArray(list) ? list : NATIVE_CONTACTS).map(c => {
+    const out = {
+      sector: String(c?.sector || '').trim(),
+      sub: String(c?.sub || '').trim(),
+      queue: String(c?.queue || '').trim(),
+      name: String(c?.name || '').trim(),
+      user: String(c?.user || '').trim(),
+      ramal: String(c?.ramal || '').trim(),
+      role: String(c?.role || 'Usuário').trim() || 'Usuário'
+    };
+    if (c?.obs) out.obs = String(c.obs).trim();
+    return out;
+  }).filter(c => c.name);
 }
 
 let activeStopper = null;
@@ -352,6 +377,11 @@ export function initNative(arg) {
     sector: 'Todos',
     search: '',
     onlyWithRamal: false,
+    queues: cloneQueues(SECTOR_QUEUES),
+    contacts: cloneContacts(NATIVE_CONTACTS),
+    pendingDelQueueIdx: -1,
+    pendingDelContactIdx: -1,
+    ramaisBusy: false,
     fcSearch: '',
     fcCategory: 'Todas',
     featureCodes: cloneFeatureCodes(DEFAULT_NATIVE_FEATURE_CODES),
@@ -363,6 +393,7 @@ export function initNative(arg) {
 
   let toastTimer = null;
   let unsubFeatureCodes = null;
+  let unsubRamais = null;
   let disposed = false;
 
   container.innerHTML = `
@@ -394,6 +425,12 @@ export function initNative(arg) {
               <input id="nat-only-ramal" type="checkbox" class="accent-sky-500 rounded" />
               <span>Só com ramal</span>
             </label>
+            ${isLeader ? `
+              <button id="nat-add-contact-btn" type="button"
+                class="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition">
+                + Novo Ramal
+              </button>
+            ` : ''}
           </div>
 
           <!-- Ações da aba Código de Funcionalidades -->
@@ -426,26 +463,21 @@ export function initNative(arg) {
 
         <!-- Ramais Gerais de Transferência por Setor (visível na aba Ramais) -->
         <div id="nat-sector-queues-wrap" class="pt-1 space-y-2">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
               Ramais Gerais dos Setores (Clique para copiar e transferir)
             </span>
-            <span class="text-[10px] text-slate-400">Clique no número para copiar</span>
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] text-slate-400">Clique no número para copiar</span>
+              ${isLeader ? `
+                <button id="nat-add-queue-btn" type="button"
+                  class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-sky-300 transition">
+                  + Nova Fila
+                </button>
+              ` : ''}
+            </div>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-            ${SECTOR_QUEUES.map(q => `
-              <button type="button" data-copy-ramal="${esc(q.ramal)}" data-copy-label="${esc(q.sector)}"
-                class="nat-copy-btn group flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/85 hover:bg-sky-950/50 border border-slate-800 hover:border-sky-500/50 text-left transition">
-                <div class="min-w-0">
-                  <div class="text-[11px] font-bold text-slate-100 truncate">${esc(q.sector)}</div>
-                  <div class="text-[10px] text-slate-400">Fila do setor</div>
-                </div>
-                <span class="px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400/40 font-mono text-xs font-extrabold text-sky-300 group-hover:bg-sky-500 group-hover:text-slate-950 transition shrink-0">
-                  ${esc(q.ramal)}
-                </span>
-              </button>
-            `).join('')}
-          </div>
+          <div id="nat-queues-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2"></div>
         </div>
       </div>
 
@@ -469,6 +501,7 @@ export function initNative(arg) {
                   <th class="py-2.5 px-3 text-center">Perfil</th>
                   <th class="py-2.5 px-3 text-center">Fila</th>
                   <th class="py-2.5 px-3 text-right">Ramal</th>
+                  ${isLeader ? '<th class="py-2.5 px-3 text-right">Ações</th>' : ''}
                 </tr>
               </thead>
               <tbody id="nat-tbody" class="divide-y divide-slate-800/70"></tbody>
@@ -500,8 +533,117 @@ export function initNative(arg) {
         <div id="nat-fc-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
       </div>
 
-      <!-- Modal Adicionar / Editar Código de Funcionalidade (Liderança) -->
+      <!-- Modais da Liderança -->
       ${isLeader ? `
+        <!-- Modal Adicionar / Editar Fila de Setor -->
+        <div id="nat-queue-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/60">
+              <h4 id="nat-q-modal-title" class="text-sm font-extrabold text-white">Nova Fila de Setor</h4>
+              <button id="nat-q-modal-close" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">✕</button>
+            </div>
+            <form id="nat-q-form" class="p-4 space-y-3 text-xs">
+              <input type="hidden" id="nat-q-idx" value="" />
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="nat-q-ramal" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Ramal da Fila *</label>
+                  <input id="nat-q-ramal" type="text" required placeholder="Ex.: 301"
+                    class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-sky-300 focus:outline-none focus:border-sky-500" />
+                </div>
+                <div>
+                  <label for="nat-q-region" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Região</label>
+                  <input id="nat-q-region" type="text" placeholder="PA, AM ou Geral"
+                    class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
+                </div>
+              </div>
+              <div>
+                <label for="nat-q-sector" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Nome do Setor *</label>
+                <input id="nat-q-sector" type="text" required placeholder="Ex.: Relacionamento PA"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
+              </div>
+              <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                <button id="nat-q-cancel" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Cancelar</button>
+                <button id="nat-q-save" type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">Salvar</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Modal Adicionar / Editar Ramal de Colaborador -->
+        <div id="nat-contact-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div class="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/60">
+              <h4 id="nat-c-modal-title" class="text-sm font-extrabold text-white">Novo Ramal</h4>
+              <button id="nat-c-modal-close" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">✕</button>
+            </div>
+            <form id="nat-c-form" class="p-4 space-y-3 text-xs">
+              <input type="hidden" id="nat-c-idx" value="" />
+              <div>
+                <label for="nat-c-name" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Nome do Colaborador *</label>
+                <input id="nat-c-name" type="text" required placeholder="Ex.: Lucas Mota Bentes"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="nat-c-sector" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Setor *</label>
+                  <input id="nat-c-sector" type="text" list="nat-c-sector-list" required placeholder="Ex.: Relacionamento PA"
+                    class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
+                  <datalist id="nat-c-sector-list">
+                    ${ALL_SECTORS.filter(s => s !== 'Todos').map(s => `<option value="${esc(s)}"></option>`).join('')}
+                  </datalist>
+                </div>
+                <div>
+                  <label for="nat-c-sub" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Unidade / Loja / Subsetor</label>
+                  <input id="nat-c-sub" type="text" placeholder="Ex.: Itaituba, Financeiro AMZ"
+                    class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="nat-c-user" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Usuário Native</label>
+                  <input id="nat-c-user" type="text" placeholder="ex.: lucas.bentes"
+                    class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-slate-200 focus:outline-none focus:border-sky-500" />
+                </div>
+                <div>
+                  <label for="nat-c-queue" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Fila</label>
+                  <input id="nat-c-queue" type="text" placeholder="Ex.: 301"
+                    class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-sky-300 focus:outline-none focus:border-sky-500" />
+                </div>
+                <div>
+                  <label for="nat-c-ramal" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Ramal</label>
+                  <input id="nat-c-ramal" type="text" placeholder="Ex.: 1016"
+                    class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-emerald-300 focus:outline-none focus:border-sky-500" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="nat-c-role" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Perfil / Função</label>
+                  <input id="nat-c-role" type="text" list="nat-c-role-list" placeholder="Call Center, Supervisor..."
+                    class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
+                  <datalist id="nat-c-role-list">
+                    <option value="Call Center"></option>
+                    <option value="Usuário"></option>
+                    <option value="Recepção"></option>
+                    <option value="Supervisão"></option>
+                    <option value="Supervisor"></option>
+                    <option value="Coordenação"></option>
+                  </datalist>
+                </div>
+                <div>
+                  <label for="nat-c-obs" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Observação (opcional)</label>
+                  <input id="nat-c-obs" type="text" placeholder="Ex.: Verificar ramal"
+                    class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                <button id="nat-c-cancel" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Cancelar</button>
+                <button id="nat-c-save" type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">Salvar</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Modal Adicionar / Editar Código de Funcionalidade -->
         <div id="nat-fc-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
           <div class="w-full max-w-xl rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden">
             <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/60">
@@ -567,6 +709,7 @@ export function initNative(arg) {
   const ramaisControlsEl = container.querySelector('#nat-ramais-controls');
   const fcControlsEl = container.querySelector('#nat-fc-controls');
   const sectorQueuesWrap = container.querySelector('#nat-sector-queues-wrap');
+  const queuesGridEl = container.querySelector('#nat-queues-grid');
   const panelRamaisEl = container.querySelector('#nat-panel-ramais');
   const panelCodigosEl = container.querySelector('#nat-panel-codigos');
   const searchInput = container.querySelector('#nat-search');
@@ -575,6 +718,27 @@ export function initNative(arg) {
   const sectorTabsEl = container.querySelector('#nat-sector-tabs');
   const countLbl = container.querySelector('#nat-count-lbl');
   const tbody = container.querySelector('#nat-tbody');
+  const queueModalEl = container.querySelector('#nat-queue-modal');
+  const qModalTitleEl = container.querySelector('#nat-q-modal-title');
+  const qFormEl = container.querySelector('#nat-q-form');
+  const qIdxEl = container.querySelector('#nat-q-idx');
+  const qRamalEl = container.querySelector('#nat-q-ramal');
+  const qRegionEl = container.querySelector('#nat-q-region');
+  const qSectorEl = container.querySelector('#nat-q-sector');
+  const qSaveBtn = container.querySelector('#nat-q-save');
+  const contactModalEl = container.querySelector('#nat-contact-modal');
+  const cModalTitleEl = container.querySelector('#nat-c-modal-title');
+  const cFormEl = container.querySelector('#nat-c-form');
+  const cIdxEl = container.querySelector('#nat-c-idx');
+  const cNameEl = container.querySelector('#nat-c-name');
+  const cSectorEl = container.querySelector('#nat-c-sector');
+  const cSubEl = container.querySelector('#nat-c-sub');
+  const cUserEl = container.querySelector('#nat-c-user');
+  const cQueueEl = container.querySelector('#nat-c-queue');
+  const cRamalEl = container.querySelector('#nat-c-ramal');
+  const cRoleEl = container.querySelector('#nat-c-role');
+  const cObsEl = container.querySelector('#nat-c-obs');
+  const cSaveBtn = container.querySelector('#nat-c-save');
   const fcSearchInput = container.querySelector('#nat-fc-search');
   const fcClearBtn = container.querySelector('#nat-fc-clear-search');
   const fcCatTabsEl = container.querySelector('#nat-fc-cat-tabs');
@@ -664,10 +828,78 @@ export function initNative(arg) {
     panelCodigosEl.classList.toggle('hidden', !isCodigos);
   }
 
+  async function persistRamais(nextQueues, nextContacts, auditSummary, auditAction = 'update_ramais') {
+    const cleanQ = cloneQueues(nextQueues);
+    const cleanC = cloneContacts(nextContacts);
+    SECTOR_QUEUES.splice(0, SECTOR_QUEUES.length, ...cleanQ);
+    NATIVE_CONTACTS.splice(0, NATIVE_CONTACTS.length, ...cleanC);
+    state.queues = cleanQ;
+    state.contacts = cleanC;
+    if (!db) {
+      renderRamais();
+      return;
+    }
+    await setDoc(doc(db, NATIVE_CODES_DOC_COLLECTION, NATIVE_RAMAIS_DOC_ID), {
+      queues: cleanQ,
+      contacts: cleanC,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor.name || actor.email || 'Liderança',
+      updatedByEmail: actor.email || ''
+    });
+    logLeaderAction({
+      db,
+      module: 'native',
+      action: auditAction,
+      summary: auditSummary,
+      target: 'Ramais & Setores',
+      actor
+    });
+  }
+
+  function renderQueues() {
+    if (!queuesGridEl) return;
+    queuesGridEl.innerHTML = state.queues.map((q, idx) => {
+      const confirming = state.pendingDelQueueIdx === idx;
+      return `
+        <div class="group rounded-xl bg-slate-950/85 hover:bg-sky-950/40 border border-slate-800 hover:border-sky-500/45 px-3 py-2 flex flex-col justify-between gap-1.5 transition">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[11px] font-bold text-slate-100 truncate">${esc(q.sector)}</div>
+              <div class="text-[10px] text-slate-400">Fila do setor${q.region && q.region !== 'Geral' ? ` • ${esc(q.region)}` : ''}</div>
+            </div>
+            <button type="button" data-copy-ramal="${esc(q.ramal)}" data-copy-label="${esc(q.sector)}"
+              class="nat-copy-btn px-2 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500 border border-sky-400/40 font-mono text-xs font-extrabold text-sky-300 hover:text-slate-950 transition shrink-0"
+              title="Copiar fila ${esc(q.ramal)}">
+              ${esc(q.ramal)}
+            </button>
+          </div>
+          ${isLeader ? `
+            <div class="flex items-center justify-end gap-1 pt-1 border-t border-slate-800/70">
+              ${confirming ? `
+                <span class="text-[9px] text-rose-300 font-bold">Excluir?</span>
+                <button type="button" data-nat-q-confirm-del="${idx}" class="px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-[9px] font-bold text-white">Sim</button>
+                <button type="button" data-nat-q-cancel-del="1" class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] text-slate-300">Não</button>
+              ` : `
+                <button type="button" data-nat-q-edit="${idx}" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[9px] font-semibold text-slate-300">Editar</button>
+                <button type="button" data-nat-q-ask-del="${idx}" class="px-1.5 py-0.5 rounded bg-rose-950/50 hover:bg-rose-900/70 border border-rose-900/60 text-[9px] font-semibold text-rose-300">Excluir</button>
+              `}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
   function renderRamais() {
+    renderQueues();
     const qTokens = norm(state.search).split(/\s+/).filter(Boolean);
 
-    sectorTabsEl.innerHTML = ALL_SECTORS.map(sec => {
+    const dynamicSectors = ['Todos', ...new Set([
+      ...ALL_SECTORS.filter(s => s !== 'Todos'),
+      ...state.contacts.map(c => c.sector).filter(Boolean)
+    ])];
+
+    sectorTabsEl.innerHTML = dynamicSectors.map(sec => {
       const act = state.sector === sec;
       return `
         <button type="button" data-sec="${esc(sec)}"
@@ -681,11 +913,12 @@ export function initNative(arg) {
       `;
     }).join('');
 
-    const filtered = NATIVE_CONTACTS.filter(item => {
+    const indexed = state.contacts.map((item, idx) => ({ item, idx }));
+    const filtered = indexed.filter(({ item }) => {
       if (state.sector !== 'Todos' && item.sector !== state.sector) return false;
       if (state.onlyWithRamal && !item.ramal) return false;
       if (!qTokens.length) return true;
-      const hay = norm(`${item.name} ${item.user} ${item.sector} ${item.sub} ${item.ramal} ${item.queue} ${item.role}`);
+      const hay = norm(`${item.name} ${item.user} ${item.sector} ${item.sub} ${item.ramal} ${item.queue} ${item.role} ${item.obs || ''}`);
       return qTokens.every(tok => hay.includes(tok));
     });
 
@@ -695,14 +928,14 @@ export function initNative(arg) {
     if (!filtered.length) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="6" class="py-8 text-center text-slate-500">
+          <td colspan="${isLeader ? 7 : 6}" class="py-8 text-center text-slate-500">
             Nenhum agente ou ramal encontrado para este filtro.
           </td>
         </tr>`;
       return;
     }
 
-    tbody.innerHTML = filtered.map(item => {
+    tbody.innerHTML = filtered.map(({ item, idx }) => {
       const unitTxt = item.sub ? `${item.sector} • ${item.sub}` : item.sector;
       const roleCls = /supervis|coord|adm/i.test(item.role)
         ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
@@ -726,6 +959,24 @@ export function initNative(arg) {
            </button>`
         : '<span class="text-[11px] text-slate-500 italic">Sem ramal</span>';
 
+      const confirming = state.pendingDelContactIdx === idx;
+      const actionsHtml = isLeader ? `
+        <td class="py-2.5 px-3 text-right whitespace-nowrap">
+          ${confirming ? `
+            <div class="inline-flex items-center gap-1">
+              <span class="text-[10px] text-rose-300 font-bold">Excluir?</span>
+              <button type="button" data-nat-c-confirm-del="${idx}" class="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-[10px] font-bold text-white">Sim</button>
+              <button type="button" data-nat-c-cancel-del="1" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-slate-300">Não</button>
+            </div>
+          ` : `
+            <div class="inline-flex items-center gap-1.5">
+              <button type="button" data-nat-c-edit="${idx}" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">Editar</button>
+              <button type="button" data-nat-c-ask-del="${idx}" class="px-2 py-1 rounded-md bg-rose-950/60 hover:bg-rose-900/70 border border-rose-800/60 text-[11px] font-semibold text-rose-200 transition">Excluir</button>
+            </div>
+          `}
+        </td>
+      ` : '';
+
       return `
         <tr class="hover:bg-slate-800/40 transition">
           <td class="py-2.5 px-3 font-semibold text-slate-100">
@@ -738,6 +989,7 @@ export function initNative(arg) {
           </td>
           <td class="py-2.5 px-3 text-center">${queueHtml}</td>
           <td class="py-2.5 px-3 text-right">${ramalHtml}</td>
+          ${actionsHtml}
         </tr>
       `;
     }).join('');
@@ -1105,6 +1357,203 @@ export function initNative(arg) {
         fcResetYesBtn.disabled = false;
       }
     });
+    // CRUD Ramais & Filas de Setor (Liderança)
+    container.querySelector('#nat-add-queue-btn')?.addEventListener('click', () => {
+      qModalTitleEl.textContent = 'Nova Fila de Setor';
+      qIdxEl.value = '';
+      qRamalEl.value = '';
+      qRegionEl.value = 'PA';
+      qSectorEl.value = '';
+      queueModalEl.classList.remove('hidden');
+      qRamalEl.focus();
+    });
+    container.querySelector('#nat-q-modal-close')?.addEventListener('click', () => queueModalEl.classList.add('hidden'));
+    container.querySelector('#nat-q-cancel')?.addEventListener('click', () => queueModalEl.classList.add('hidden'));
+    queueModalEl?.addEventListener('click', (e) => { if (e.target === queueModalEl) queueModalEl.classList.add('hidden'); });
+
+    queuesGridEl?.addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-nat-q-edit]');
+      if (editBtn) {
+        const idx = Number(editBtn.dataset.natQEdit);
+        const q = state.queues[idx];
+        if (!q) return;
+        qModalTitleEl.textContent = `Editar Fila — ${q.sector}`;
+        qIdxEl.value = String(idx);
+        qRamalEl.value = q.ramal;
+        qRegionEl.value = q.region || 'Geral';
+        qSectorEl.value = q.sector;
+        queueModalEl.classList.remove('hidden');
+        qSectorEl.focus();
+        return;
+      }
+      const askDel = e.target.closest('[data-nat-q-ask-del]');
+      if (askDel) {
+        state.pendingDelQueueIdx = Number(askDel.dataset.natQAskDel);
+        renderQueues();
+        return;
+      }
+      if (e.target.closest('[data-nat-q-cancel-del]')) {
+        state.pendingDelQueueIdx = -1;
+        renderQueues();
+        return;
+      }
+      const confirmDel = e.target.closest('[data-nat-q-confirm-del]');
+      if (confirmDel && !state.ramaisBusy) {
+        const idx = Number(confirmDel.dataset.natQConfirmDel);
+        const removed = state.queues[idx];
+        const nextQ = state.queues.filter((_, i) => i !== idx);
+        state.ramaisBusy = true;
+        try {
+          await persistRamais(nextQ, state.contacts, `Excluiu fila "${removed?.sector || ''}" (${removed?.ramal || ''})`, 'delete_queue');
+          if (disposed) return;
+          state.pendingDelQueueIdx = -1;
+          renderRamais();
+          showToast('✓ Fila excluída!');
+        } catch (err) {
+          if (!disposed) showToast(`Erro: ${err.message}`);
+        } finally {
+          state.ramaisBusy = false;
+        }
+      }
+    });
+
+    qFormEl?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (state.ramaisBusy) return;
+      const ramal = qRamalEl.value.trim();
+      const sector = qSectorEl.value.trim();
+      const region = qRegionEl.value.trim() || 'Geral';
+      if (!ramal || !sector) return;
+      const idxStr = qIdxEl.value.trim();
+      const isEdit = idxStr !== '';
+      const nextQ = [...state.queues];
+      if (isEdit) nextQ[Number(idxStr)] = { ramal, sector, region };
+      else nextQ.push({ ramal, sector, region });
+      state.ramaisBusy = true;
+      qSaveBtn.disabled = true;
+      qSaveBtn.textContent = 'Salvando...';
+      try {
+        await persistRamais(nextQ, state.contacts, `${isEdit ? 'Editou' : 'Adicionou'} fila ${ramal} (${sector})`, isEdit ? 'edit_queue' : 'add_queue');
+        if (disposed) return;
+        queueModalEl.classList.add('hidden');
+        renderRamais();
+        showToast(isEdit ? '✓ Fila atualizada!' : '✓ Fila adicionada!');
+      } catch (err) {
+        if (!disposed) showToast(`Erro ao salvar fila: ${err.message}`);
+      } finally {
+        state.ramaisBusy = false;
+        if (!disposed) { qSaveBtn.disabled = false; qSaveBtn.textContent = 'Salvar'; }
+      }
+    });
+
+    container.querySelector('#nat-add-contact-btn')?.addEventListener('click', () => {
+      cModalTitleEl.textContent = 'Novo Ramal de Colaborador';
+      cIdxEl.value = '';
+      cNameEl.value = '';
+      cSectorEl.value = state.sector !== 'Todos' ? state.sector : 'Relacionamento PA';
+      cSubEl.value = '';
+      cUserEl.value = '';
+      cQueueEl.value = '';
+      cRamalEl.value = '';
+      cRoleEl.value = 'Call Center';
+      cObsEl.value = '';
+      contactModalEl.classList.remove('hidden');
+      cNameEl.focus();
+    });
+    container.querySelector('#nat-c-modal-close')?.addEventListener('click', () => contactModalEl.classList.add('hidden'));
+    container.querySelector('#nat-c-cancel')?.addEventListener('click', () => contactModalEl.classList.add('hidden'));
+    contactModalEl?.addEventListener('click', (e) => { if (e.target === contactModalEl) contactModalEl.classList.add('hidden'); });
+
+    tbody.addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-nat-c-edit]');
+      if (editBtn) {
+        const idx = Number(editBtn.dataset.natCEdit);
+        const c = state.contacts[idx];
+        if (!c) return;
+        cModalTitleEl.textContent = `Editar Ramal — ${c.name}`;
+        cIdxEl.value = String(idx);
+        cNameEl.value = c.name || '';
+        cSectorEl.value = c.sector || '';
+        cSubEl.value = c.sub || '';
+        cUserEl.value = c.user || '';
+        cQueueEl.value = c.queue || '';
+        cRamalEl.value = c.ramal || '';
+        cRoleEl.value = c.role || 'Usuário';
+        cObsEl.value = c.obs || '';
+        contactModalEl.classList.remove('hidden');
+        cNameEl.focus();
+        return;
+      }
+      const askDel = e.target.closest('[data-nat-c-ask-del]');
+      if (askDel) {
+        state.pendingDelContactIdx = Number(askDel.dataset.natCAskDel);
+        renderRamais();
+        return;
+      }
+      if (e.target.closest('[data-nat-c-cancel-del]')) {
+        state.pendingDelContactIdx = -1;
+        renderRamais();
+        return;
+      }
+      const confirmDel = e.target.closest('[data-nat-c-confirm-del]');
+      if (confirmDel && !state.ramaisBusy) {
+        const idx = Number(confirmDel.dataset.natCConfirmDel);
+        const removed = state.contacts[idx];
+        const nextC = state.contacts.filter((_, i) => i !== idx);
+        state.ramaisBusy = true;
+        try {
+          await persistRamais(state.queues, nextC, `Excluiu ramal de "${removed?.name || ''}" (${removed?.ramal || 'sem ramal'})`, 'delete_contact');
+          if (disposed) return;
+          state.pendingDelContactIdx = -1;
+          renderRamais();
+          showToast('✓ Ramal excluído!');
+        } catch (err) {
+          if (!disposed) showToast(`Erro: ${err.message}`);
+        } finally {
+          state.ramaisBusy = false;
+        }
+      }
+    });
+
+    cFormEl?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (state.ramaisBusy) return;
+      const name = cNameEl.value.trim();
+      const sector = cSectorEl.value.trim();
+      if (!name || !sector) return;
+      const entry = {
+        sector,
+        sub: cSubEl.value.trim(),
+        queue: cQueueEl.value.trim(),
+        name,
+        user: cUserEl.value.trim(),
+        ramal: cRamalEl.value.trim(),
+        role: cRoleEl.value.trim() || 'Usuário'
+      };
+      const obs = cObsEl.value.trim();
+      if (obs) entry.obs = obs;
+
+      const idxStr = cIdxEl.value.trim();
+      const isEdit = idxStr !== '';
+      const nextC = [...state.contacts];
+      if (isEdit) nextC[Number(idxStr)] = entry;
+      else nextC.unshift(entry);
+      state.ramaisBusy = true;
+      cSaveBtn.disabled = true;
+      cSaveBtn.textContent = 'Salvando...';
+      try {
+        await persistRamais(state.queues, nextC, `${isEdit ? 'Editou' : 'Adicionou'} ramal de "${name}" (${entry.ramal || 'sem ramal'})`, isEdit ? 'edit_contact' : 'add_contact');
+        if (disposed) return;
+        contactModalEl.classList.add('hidden');
+        renderRamais();
+        showToast(isEdit ? '✓ Ramal atualizado!' : '✓ Ramal adicionado!');
+      } catch (err) {
+        if (!disposed) showToast(`Erro ao salvar ramal: ${err.message}`);
+      } finally {
+        state.ramaisBusy = false;
+        if (!disposed) { cSaveBtn.disabled = false; cSaveBtn.textContent = 'Salvar'; }
+      }
+    });
   }
 
   // Copiar ramais e códigos
@@ -1140,6 +1589,24 @@ export function initNative(arg) {
     }, (err) => {
       console.warn('[NATIVE] Aviso ao ouvir códigos de funcionalidades:', err?.message || err);
     });
+
+    unsubRamais = onSnapshot(doc(db, NATIVE_CODES_DOC_COLLECTION, NATIVE_RAMAIS_DOC_ID), (snap) => {
+      if (disposed) return;
+      if (snap.exists()) {
+        const d = snap.data() || {};
+        if (Array.isArray(d.queues)) {
+          state.queues = cloneQueues(d.queues);
+          SECTOR_QUEUES.splice(0, SECTOR_QUEUES.length, ...state.queues);
+        }
+        if (Array.isArray(d.contacts)) {
+          state.contacts = cloneContacts(d.contacts);
+          NATIVE_CONTACTS.splice(0, NATIVE_CONTACTS.length, ...state.contacts);
+        }
+        if (state.activeTab === 'ramais') renderRamais();
+      }
+    }, (err) => {
+      console.warn('[NATIVE] Aviso ao ouvir ramais:', err?.message || err);
+    });
   }
 
   activeStopper = () => {
@@ -1149,6 +1616,10 @@ export function initNative(arg) {
     if (typeof unsubFeatureCodes === 'function') {
       unsubFeatureCodes();
       unsubFeatureCodes = null;
+    }
+    if (typeof unsubRamais === 'function') {
+      unsubRamais();
+      unsubRamais = null;
     }
   };
 

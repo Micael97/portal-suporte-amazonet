@@ -106,7 +106,16 @@ const CAT_LABELS = {
   pj: 'Corporativo (PJ)'
 };
 
-import { esc, norm } from './shared/utils.js';
+import {
+  doc,
+  onSnapshot,
+  setDoc
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { esc, norm, showPortalToast } from './shared/utils.js';
+import { logLeaderAction } from './shared/audit-log.js';
+
+const VE_DOC_COLLECTION = 'pops';
+const VE_DOC_ID = 'valor_equipamentos';
 
 // Mapeia imagens de equipamentos para as fotos existentes em img/roteadores/ (evita requisições 404)
 const EXISTING_PHOTOS = {
@@ -131,6 +140,50 @@ const EXISTING_PHOTOS = {
   'cianet-eb01.png': './img/roteadores/dev-21.png',
   'intelbras-w5-1200g.png': './img/roteadores/dev-23.png'
 };
+
+function cloneTables(src) {
+  const out = {};
+  Object.keys(TABLES).forEach(k => {
+    const base = TABLES[k];
+    const incoming = src && src[k] ? src[k] : base;
+    out[k] = {
+      label: String(incoming.label || base.label),
+      updatedAt: String(incoming.updatedAt || base.updatedAt),
+      regionNote: String(incoming.regionNote || base.regionNote),
+      fees: Array.isArray(incoming.fees) ? incoming.fees.map(f => ({
+        title: String(f?.title || '').trim(),
+        value: String(f?.value || '').trim(),
+        notes: String(f?.notes || '').trim()
+      })).filter(f => f.title) : base.fees.map(f => ({ ...f })),
+      items: Array.isArray(incoming.items) ? incoming.items.map(it => ({
+        name: String(it?.name || '').trim(),
+        type: String(it?.type || 'UN').trim() || 'UN',
+        cat: String(it?.cat || 'roteador').trim() || 'roteador',
+        buy: String(it?.buy || '').trim(),
+        price: String(it?.price || '').trim(),
+        img: String(it?.img || '').trim()
+      })).filter(it => it.name) : base.items.map(it => ({ ...it }))
+    };
+  });
+  return out;
+}
+
+function resolvePhotoUrl(rawImg) {
+  const s = String(rawImg || '').trim();
+  if (!s) return '';
+  if (EXISTING_PHOTOS[s]) return EXISTING_PHOTOS[s];
+  if (/^https:\/\//i.test(s)) {
+    const m = s.match(/drive\.google\.com\/file\/d\/([^/]+)/i) || s.match(/[?&]id=([^&]+)/i);
+    if (m && s.includes('drive.google.com')) return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w600`;
+    return s;
+  }
+  return '';
+}
+
+function todayBR() {
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
 
 let activeStopper = null;
 
@@ -157,15 +210,22 @@ function getFallbackSVG(cat) {
   return `<svg class="w-7 h-7 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v6"/><path d="M9 8h6v5a3 3 0 0 1-6 0V8z"/><path d="M12 16v6"/></svg>`;
 }
 
-export function initValorEquipamentos({ container, isLeader = false }) {
+export function initValorEquipamentos({ db = null, container, isLeader = false, userUid = '', userName = '', userEmail = '', userRole = '' }) {
   stopValorEquipamentos();
   if (!container) return;
 
+  const actor = { uid: userUid, name: userName || userEmail || 'Liderança', email: userEmail, role: userRole };
   const state = {
     tab: 'santarem',
     search: '',
-    cat: 'todas'
+    cat: 'todas',
+    tables: cloneTables(TABLES),
+    pendingDelFeeIdx: -1,
+    pendingDelItemIdx: -1,
+    busy: false
   };
+  let disposed = false;
+  let unsub = null;
 
   container.innerHTML = `
     <div class="space-y-4 w-full max-w-full">
@@ -187,10 +247,18 @@ export function initValorEquipamentos({ container, isLeader = false }) {
 
         <div class="flex flex-wrap items-center gap-2 text-xs">
           <input id="ve-search" type="text" placeholder="Buscar modelo ou equipamento..."
-            class="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 placeholder-slate-500" />
+            class="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
           <select id="ve-cat" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200">
             ${Object.entries(CAT_LABELS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}
           </select>
+          ${isLeader ? `
+            <button id="ve-add-fee-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-200 transition">
+              + Nova Taxa
+            </button>
+            <button id="ve-add-item-btn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition">
+              + Novo Equipamento
+            </button>
+          ` : ''}
         </div>
       </div>
 
@@ -212,6 +280,7 @@ export function initValorEquipamentos({ container, isLeader = false }) {
                 <th class="py-2.5 px-3 w-16 text-center">Tipo</th>
                 ${isLeader ? '<th class="py-2.5 px-3 w-32 text-right">Valor Compra</th>' : ''}
                 <th class="py-2.5 px-3 w-36 text-right">Valor Cobrança</th>
+                ${isLeader ? '<th class="py-2.5 px-3 w-32 text-right">Ações</th>' : ''}
               </tr>
             </thead>
             <tbody id="ve-tbody" class="divide-y divide-slate-800/70"></tbody>
@@ -232,6 +301,99 @@ export function initValorEquipamentos({ container, isLeader = false }) {
         </div>
       </div>
     </div>
+
+    ${isLeader ? `
+      <!-- Modal Adicionar / Editar Taxa -->
+      <div id="ve-fee-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+        <div class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/60">
+            <h4 id="ve-fee-modal-title" class="text-sm font-extrabold text-white">Nova Taxa</h4>
+            <button id="ve-fee-modal-close" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">✕</button>
+          </div>
+          <form id="ve-fee-form" class="p-4 space-y-3 text-xs">
+            <input type="hidden" id="ve-fee-idx" value="" />
+            <div>
+              <label for="ve-fee-title" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Nome da Taxa *</label>
+              <input id="ve-fee-title" type="text" required placeholder="Ex.: Taxa de Mudança de Endereço"
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
+            </div>
+            <div>
+              <label for="ve-fee-value" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Valor *</label>
+              <input id="ve-fee-value" type="text" required placeholder="Ex.: R$ 50,00 ou Confirmar"
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-emerald-300 font-mono focus:outline-none focus:border-sky-500" />
+            </div>
+            <div>
+              <label for="ve-fee-notes" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Observações / Regra</label>
+              <textarea id="ve-fee-notes" rows="3" placeholder="Ex.: Empresa fornece 100m de fibra..."
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500"></textarea>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button id="ve-fee-cancel" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Cancelar</button>
+              <button id="ve-fee-save" type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">Salvar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Modal Adicionar / Editar Equipamento -->
+      <div id="ve-item-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+        <div class="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/60">
+            <h4 id="ve-item-modal-title" class="text-sm font-extrabold text-white">Novo Equipamento</h4>
+            <button id="ve-item-modal-close" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">✕</button>
+          </div>
+          <form id="ve-item-form" class="p-4 space-y-3 text-xs">
+            <input type="hidden" id="ve-item-idx" value="" />
+            <div>
+              <label for="ve-item-name" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Nome / Modelo do Equipamento *</label>
+              <input id="ve-item-name" type="text" required placeholder="Ex.: ONU ZTE GPON WIFI6 AX3000-F6600"
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="ve-item-cat" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Categoria *</label>
+                <select id="ve-item-cat" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500">
+                  <option value="roteador">Roteadores</option>
+                  <option value="onu">ONU / ONT</option>
+                  <option value="radio">Rádio</option>
+                  <option value="acessorio">Cabos e Fontes</option>
+                  <option value="pj">Corporativo (PJ)</option>
+                </select>
+              </div>
+              <div>
+                <label for="ve-item-type" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Unidade</label>
+                <input id="ve-item-type" type="text" value="UN" placeholder="UN ou M"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="ve-item-buy" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Valor Compra (opcional)</label>
+                <input id="ve-item-buy" type="text" placeholder="Ex.: R$ 175,00"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 font-mono focus:outline-none focus:border-sky-500" />
+              </div>
+              <div>
+                <label for="ve-item-price" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Valor Cobrança *</label>
+                <input id="ve-item-price" type="text" required placeholder="Ex.: R$ 236,25"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-emerald-300 font-mono focus:outline-none focus:border-sky-500" />
+              </div>
+            </div>
+            <div>
+              <label for="ve-item-img" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Foto (URL HTTPS ou arquivo do catálogo — opcional)</label>
+              <input id="ve-item-img" type="text" list="ve-img-catalog" placeholder="https://... ou zte-f6600.png"
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 focus:outline-none focus:border-sky-500" />
+              <datalist id="ve-img-catalog">
+                ${Object.keys(EXISTING_PHOTOS).map(k => `<option value="${esc(k)}"></option>`).join('')}
+              </datalist>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button id="ve-item-cancel" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Cancelar</button>
+              <button id="ve-item-save" type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">Salvar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    ` : ''}
   `;
 
   const subtitleEl = container.querySelector('#ve-subtitle');
@@ -244,14 +406,57 @@ export function initValorEquipamentos({ container, isLeader = false }) {
   const modalEl = container.querySelector('#ve-img-modal');
   const modalTitleEl = container.querySelector('#ve-modal-title');
   const modalImgEl = container.querySelector('#ve-modal-img');
+  const feeModalEl = container.querySelector('#ve-fee-modal');
+  const feeModalTitleEl = container.querySelector('#ve-fee-modal-title');
+  const feeFormEl = container.querySelector('#ve-fee-form');
+  const feeIdxEl = container.querySelector('#ve-fee-idx');
+  const feeTitleEl = container.querySelector('#ve-fee-title');
+  const feeValueEl = container.querySelector('#ve-fee-value');
+  const feeNotesEl = container.querySelector('#ve-fee-notes');
+  const feeSaveBtn = container.querySelector('#ve-fee-save');
+  const itemModalEl = container.querySelector('#ve-item-modal');
+  const itemModalTitleEl = container.querySelector('#ve-item-modal-title');
+  const itemFormEl = container.querySelector('#ve-item-form');
+  const itemIdxEl = container.querySelector('#ve-item-idx');
+  const itemNameEl = container.querySelector('#ve-item-name');
+  const itemCatEl = container.querySelector('#ve-item-cat');
+  const itemTypeEl = container.querySelector('#ve-item-type');
+  const itemBuyEl = container.querySelector('#ve-item-buy');
+  const itemPriceEl = container.querySelector('#ve-item-price');
+  const itemImgEl = container.querySelector('#ve-item-img');
+  const itemSaveBtn = container.querySelector('#ve-item-save');
 
   const closeModal = () => {
     modalEl.classList.add('hidden');
     modalImgEl.removeAttribute('src');
   };
 
+  async function persistTables(nextTables, auditSummary, action = 'update') {
+    const clean = cloneTables(nextTables);
+    Object.keys(clean).forEach(k => { TABLES[k] = clean[k]; });
+    state.tables = clean;
+    if (!db) {
+      render();
+      return;
+    }
+    await setDoc(doc(db, VE_DOC_COLLECTION, VE_DOC_ID), {
+      tables: clean,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor.name,
+      updatedByEmail: actor.email
+    });
+    logLeaderAction({
+      db,
+      module: 'valor_equipamentos',
+      action,
+      summary: auditSummary,
+      target: clean[state.tab]?.label || state.tab,
+      actor
+    });
+  }
+
   function render() {
-    const cfg = TABLES[state.tab];
+    const cfg = state.tables[state.tab];
     subtitleEl.textContent = `${cfg.regionNote} • Atualizado em ${cfg.updatedAt}`;
 
     tabsEl.querySelectorAll('.ve-tab-btn').forEach(btn => {
@@ -261,29 +466,49 @@ export function initValorEquipamentos({ container, isLeader = false }) {
         : 've-tab-btn px-3 py-2 text-xs transition border-b-2 border-transparent text-slate-400 hover:text-slate-200 font-medium shrink-0';
     });
 
-    feesEl.innerHTML = cfg.fees.map(f => `
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-1">
-        <div class="text-[11px] font-bold text-sky-300 uppercase">${esc(f.title)}</div>
-        <div class="text-lg font-extrabold ${f.value === 'Confirmar' ? 'text-amber-300' : 'text-emerald-300'}">${esc(f.value)}</div>
-        <p class="text-[11px] text-slate-400 leading-snug">${esc(f.notes)}</p>
-      </div>
-    `).join('');
+    feesEl.innerHTML = cfg.fees.map((f, idx) => {
+      const confirming = state.pendingDelFeeIdx === idx;
+      return `
+        <div class="rounded-xl border border-slate-800 bg-slate-900 p-3.5 flex flex-col justify-between gap-2">
+          <div class="space-y-1">
+            <div class="text-[11px] font-bold text-sky-300 uppercase">${esc(f.title)}</div>
+            <div class="text-lg font-extrabold ${f.value === 'Confirmar' ? 'text-amber-300' : 'text-emerald-300'}">${esc(f.value)}</div>
+            <p class="text-[11px] text-slate-400 leading-snug">${esc(f.notes)}</p>
+          </div>
+          ${isLeader ? `
+            <div class="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-800/80">
+              ${confirming ? `
+                <span class="text-[10px] text-rose-300 font-bold">Excluir?</span>
+                <button type="button" data-ve-fee-confirm-del="${idx}" class="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-[10px] font-bold text-white">Sim</button>
+                <button type="button" data-ve-fee-cancel-del="1" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-slate-300">Não</button>
+              ` : `
+                <button type="button" data-ve-fee-edit="${idx}" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-slate-200 transition">Editar</button>
+                <button type="button" data-ve-fee-ask-del="${idx}" class="px-2 py-0.5 rounded bg-rose-950/60 hover:bg-rose-900/70 border border-rose-800/60 text-[10px] font-semibold text-rose-200 transition">Excluir</button>
+              `}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
 
-    const q = norm(state.search);
-    const filtered = cfg.items.filter(it => {
+    const qTokens = norm(state.search).split(/\s+/).filter(Boolean);
+    const indexedItems = cfg.items.map((it, idx) => ({ it, idx }));
+    const filtered = indexedItems.filter(({ it }) => {
       if (state.cat !== 'todas' && it.cat !== state.cat) return false;
-      if (!q) return true;
-      return norm(`${it.name} ${it.price} ${CAT_LABELS[it.cat] || ''}`).includes(q);
+      if (!qTokens.length) return true;
+      const hay = norm(`${it.name} ${it.price} ${it.buy || ''} ${CAT_LABELS[it.cat] || ''}`);
+      return qTokens.every(tok => hay.includes(tok));
     });
 
     countEl.textContent = `${filtered.length} equipamento(s)`;
 
-    tbodyEl.innerHTML = filtered.length ? filtered.map(it => {
-      const imgPath = EXISTING_PHOTOS[it.img] || '';
+    tbodyEl.innerHTML = filtered.length ? filtered.map(({ it, idx }) => {
+      const imgPath = resolvePhotoUrl(it.img);
       const thumbHtml = imgPath
         ? `<img src="${esc(imgPath)}" alt="${esc(it.name)}" data-zoom-title="${esc(it.name)}" loading="lazy"
              class="ve-photo w-full h-full object-contain bg-white p-0.5 cursor-zoom-in" />`
         : `<div class="w-full h-full flex items-center justify-center">${getFallbackSVG(it.cat)}</div>`;
+      const confirming = state.pendingDelItemIdx === idx;
 
       return `
         <tr class="hover:bg-slate-800/40 transition">
@@ -301,9 +526,25 @@ export function initValorEquipamentos({ container, isLeader = false }) {
           </td>
           ${isLeader ? `<td class="py-2.5 px-3 text-right font-mono text-slate-400">${esc(it.buy || '—')}</td>` : ''}
           <td class="py-2.5 px-3 text-right font-mono font-extrabold text-emerald-300 text-sm">${esc(it.price)}</td>
+          ${isLeader ? `
+            <td class="py-2.5 px-3 text-right whitespace-nowrap">
+              ${confirming ? `
+                <div class="inline-flex items-center gap-1">
+                  <span class="text-[10px] text-rose-300 font-bold">Excluir?</span>
+                  <button type="button" data-ve-item-confirm-del="${idx}" class="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-[10px] font-bold text-white">Sim</button>
+                  <button type="button" data-ve-item-cancel-del="1" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-slate-300">Não</button>
+                </div>
+              ` : `
+                <div class="inline-flex items-center gap-1.5">
+                  <button type="button" data-ve-item-edit="${idx}" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">Editar</button>
+                  <button type="button" data-ve-item-ask-del="${idx}" class="px-2 py-1 rounded-md bg-rose-950/60 hover:bg-rose-900/70 border border-rose-800/60 text-[11px] font-semibold text-rose-200 transition">Excluir</button>
+                </div>
+              `}
+            </td>
+          ` : ''}
         </tr>`;
     }).join('') : `
-      <tr><td colspan="${isLeader ? 5 : 4}" class="py-6 text-center text-slate-500">Nenhum equipamento encontrado para este filtro.</td></tr>
+      <tr><td colspan="${isLeader ? 6 : 4}" class="py-6 text-center text-slate-500">Nenhum equipamento encontrado para este filtro.</td></tr>
     `;
   }
 
@@ -311,6 +552,8 @@ export function initValorEquipamentos({ container, isLeader = false }) {
     const btn = e.target.closest('.ve-tab-btn');
     if (btn && btn.dataset.veTab !== state.tab) {
       state.tab = btn.dataset.veTab;
+      state.pendingDelFeeIdx = -1;
+      state.pendingDelItemIdx = -1;
       render();
     }
   });
@@ -318,24 +561,253 @@ export function initValorEquipamentos({ container, isLeader = false }) {
   searchEl.addEventListener('input', (e) => { state.search = e.target.value; render(); });
   catEl.addEventListener('change', (e) => { state.cat = e.target.value; render(); });
 
-  tbodyEl.addEventListener('click', (e) => {
+  tbodyEl.addEventListener('click', async (e) => {
     const img = e.target.closest('.ve-photo');
-    if (!img) return;
-    modalTitleEl.textContent = img.dataset.zoomTitle || '';
-    modalImgEl.src = img.src;
-    modalEl.classList.remove('hidden');
+    if (img) {
+      modalTitleEl.textContent = img.dataset.zoomTitle || '';
+      modalImgEl.src = img.src;
+      modalEl.classList.remove('hidden');
+      return;
+    }
+    if (!isLeader) return;
+
+    const editBtn = e.target.closest('[data-ve-item-edit]');
+    if (editBtn) {
+      const idx = Number(editBtn.dataset.veItemEdit);
+      const it = state.tables[state.tab]?.items?.[idx];
+      if (!it || !itemModalEl) return;
+      itemModalTitleEl.textContent = `Editar Equipamento (${state.tables[state.tab].label})`;
+      itemIdxEl.value = String(idx);
+      itemNameEl.value = it.name;
+      itemCatEl.value = it.cat || 'roteador';
+      itemTypeEl.value = it.type || 'UN';
+      itemBuyEl.value = it.buy || '';
+      itemPriceEl.value = it.price || '';
+      itemImgEl.value = it.img || '';
+      itemModalEl.classList.remove('hidden');
+      itemNameEl.focus();
+      return;
+    }
+    const askDelBtn = e.target.closest('[data-ve-item-ask-del]');
+    if (askDelBtn) {
+      state.pendingDelItemIdx = Number(askDelBtn.dataset.veItemAskDel);
+      render();
+      return;
+    }
+    if (e.target.closest('[data-ve-item-cancel-del]')) {
+      state.pendingDelItemIdx = -1;
+      render();
+      return;
+    }
+    const confirmDelBtn = e.target.closest('[data-ve-item-confirm-del]');
+    if (confirmDelBtn && !state.busy) {
+      const idx = Number(confirmDelBtn.dataset.veItemConfirmDel);
+      const next = cloneTables(state.tables);
+      const removed = next[state.tab].items[idx];
+      next[state.tab].items.splice(idx, 1);
+      next[state.tab].updatedAt = todayBR();
+      state.busy = true;
+      try {
+        await persistTables(next, `Excluiu equipamento "${removed?.name || ''}" (${next[state.tab].label})`, 'delete_item');
+        if (disposed) return;
+        state.pendingDelItemIdx = -1;
+        render();
+        showPortalToast('Equipamento excluído.', 'info');
+      } catch (err) {
+        if (!disposed) showPortalToast(`Erro ao excluir: ${err.message}`, 'error');
+      } finally {
+        state.busy = false;
+      }
+    }
   });
+
+  if (isLeader) {
+    const openNewFee = () => {
+      feeModalTitleEl.textContent = `Nova Taxa (${state.tables[state.tab].label})`;
+      feeIdxEl.value = '';
+      feeTitleEl.value = '';
+      feeValueEl.value = '';
+      feeNotesEl.value = '';
+      feeModalEl.classList.remove('hidden');
+      feeTitleEl.focus();
+    };
+    const openNewItem = () => {
+      itemModalTitleEl.textContent = `Novo Equipamento (${state.tables[state.tab].label})`;
+      itemIdxEl.value = '';
+      itemNameEl.value = '';
+      itemCatEl.value = state.tab === 'pj' ? 'pj' : 'roteador';
+      itemTypeEl.value = 'UN';
+      itemBuyEl.value = '';
+      itemPriceEl.value = '';
+      itemImgEl.value = '';
+      itemModalEl.classList.remove('hidden');
+      itemNameEl.focus();
+    };
+
+    container.querySelector('#ve-add-fee-btn')?.addEventListener('click', openNewFee);
+    container.querySelector('#ve-add-item-btn')?.addEventListener('click', openNewItem);
+    container.querySelector('#ve-fee-modal-close')?.addEventListener('click', () => feeModalEl.classList.add('hidden'));
+    container.querySelector('#ve-fee-cancel')?.addEventListener('click', () => feeModalEl.classList.add('hidden'));
+    feeModalEl?.addEventListener('click', (e) => { if (e.target === feeModalEl) feeModalEl.classList.add('hidden'); });
+    container.querySelector('#ve-item-modal-close')?.addEventListener('click', () => itemModalEl.classList.add('hidden'));
+    container.querySelector('#ve-item-cancel')?.addEventListener('click', () => itemModalEl.classList.add('hidden'));
+    itemModalEl?.addEventListener('click', (e) => { if (e.target === itemModalEl) itemModalEl.classList.add('hidden'); });
+
+    feesEl.addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-ve-fee-edit]');
+      if (editBtn) {
+        const idx = Number(editBtn.dataset.veFeeEdit);
+        const f = state.tables[state.tab]?.fees?.[idx];
+        if (!f) return;
+        feeModalTitleEl.textContent = `Editar Taxa (${state.tables[state.tab].label})`;
+        feeIdxEl.value = String(idx);
+        feeTitleEl.value = f.title;
+        feeValueEl.value = f.value;
+        feeNotesEl.value = f.notes;
+        feeModalEl.classList.remove('hidden');
+        feeTitleEl.focus();
+        return;
+      }
+      const askDelBtn = e.target.closest('[data-ve-fee-ask-del]');
+      if (askDelBtn) {
+        state.pendingDelFeeIdx = Number(askDelBtn.dataset.veFeeAskDel);
+        render();
+        return;
+      }
+      if (e.target.closest('[data-ve-fee-cancel-del]')) {
+        state.pendingDelFeeIdx = -1;
+        render();
+        return;
+      }
+      const confirmDelBtn = e.target.closest('[data-ve-fee-confirm-del]');
+      if (confirmDelBtn && !state.busy) {
+        const idx = Number(confirmDelBtn.dataset.veFeeConfirmDel);
+        const next = cloneTables(state.tables);
+        const removed = next[state.tab].fees[idx];
+        next[state.tab].fees.splice(idx, 1);
+        next[state.tab].updatedAt = todayBR();
+        state.busy = true;
+        try {
+          await persistTables(next, `Excluiu taxa "${removed?.title || ''}" (${next[state.tab].label})`, 'delete_fee');
+          if (disposed) return;
+          state.pendingDelFeeIdx = -1;
+          render();
+          showPortalToast('Taxa excluída.', 'info');
+        } catch (err) {
+          if (!disposed) showPortalToast(`Erro ao excluir taxa: ${err.message}`, 'error');
+        } finally {
+          state.busy = false;
+        }
+      }
+    });
+
+    feeFormEl?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (state.busy) return;
+      const title = feeTitleEl.value.trim();
+      const value = feeValueEl.value.trim();
+      const notes = feeNotesEl.value.trim();
+      if (!title || !value) return;
+
+      const idxStr = feeIdxEl.value.trim();
+      const isEdit = idxStr !== '';
+      const next = cloneTables(state.tables);
+      if (isEdit) next[state.tab].fees[Number(idxStr)] = { title, value, notes };
+      else next[state.tab].fees.push({ title, value, notes });
+      next[state.tab].updatedAt = todayBR();
+
+      state.busy = true;
+      feeSaveBtn.disabled = true;
+      feeSaveBtn.textContent = 'Salvando...';
+      try {
+        await persistTables(next, `${isEdit ? 'Editou' : 'Adicionou'} taxa "${title}" (${next[state.tab].label})`, isEdit ? 'edit_fee' : 'add_fee');
+        if (disposed) return;
+        feeModalEl.classList.add('hidden');
+        render();
+        showPortalToast(isEdit ? 'Taxa atualizada!' : 'Taxa adicionada!', 'success');
+      } catch (err) {
+        if (!disposed) showPortalToast(`Erro ao salvar taxa: ${err.message}`, 'error');
+      } finally {
+        state.busy = false;
+        if (!disposed) {
+          feeSaveBtn.disabled = false;
+          feeSaveBtn.textContent = 'Salvar';
+        }
+      }
+    });
+
+    itemFormEl?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (state.busy) return;
+      const name = itemNameEl.value.trim();
+      const price = itemPriceEl.value.trim();
+      if (!name || !price) return;
+      const entry = {
+        name,
+        cat: itemCatEl.value || 'roteador',
+        type: itemTypeEl.value.trim() || 'UN',
+        buy: itemBuyEl.value.trim(),
+        price,
+        img: itemImgEl.value.trim()
+      };
+      const idxStr = itemIdxEl.value.trim();
+      const isEdit = idxStr !== '';
+      const next = cloneTables(state.tables);
+      if (isEdit) next[state.tab].items[Number(idxStr)] = entry;
+      else next[state.tab].items.push(entry);
+      next[state.tab].updatedAt = todayBR();
+
+      state.busy = true;
+      itemSaveBtn.disabled = true;
+      itemSaveBtn.textContent = 'Salvando...';
+      try {
+        await persistTables(next, `${isEdit ? 'Editou' : 'Adicionou'} equipamento "${name}" (${next[state.tab].label})`, isEdit ? 'edit_item' : 'add_item');
+        if (disposed) return;
+        itemModalEl.classList.add('hidden');
+        render();
+        showPortalToast(isEdit ? 'Equipamento atualizado!' : 'Equipamento adicionado!', 'success');
+      } catch (err) {
+        if (!disposed) showPortalToast(`Erro ao salvar equipamento: ${err.message}`, 'error');
+      } finally {
+        state.busy = false;
+        if (!disposed) {
+          itemSaveBtn.disabled = false;
+          itemSaveBtn.textContent = 'Salvar';
+        }
+      }
+    });
+  }
 
   container.querySelector('#ve-modal-close')?.addEventListener('click', closeModal);
   modalEl.addEventListener('click', (e) => { if (e.target === modalEl) closeModal(); });
 
   const onKeyDown = (e) => {
-    if (e.key === 'Escape' && !modalEl.classList.contains('hidden')) closeModal();
+    if (e.key === 'Escape') {
+      if (!modalEl.classList.contains('hidden')) closeModal();
+      if (feeModalEl && !feeModalEl.classList.contains('hidden')) feeModalEl.classList.add('hidden');
+      if (itemModalEl && !itemModalEl.classList.contains('hidden')) itemModalEl.classList.add('hidden');
+    }
   };
   document.addEventListener('keydown', onKeyDown);
 
+  if (db) {
+    unsub = onSnapshot(doc(db, VE_DOC_COLLECTION, VE_DOC_ID), (snap) => {
+      if (disposed) return;
+      if (snap.exists() && snap.data()?.tables) {
+        const synced = cloneTables(snap.data().tables);
+        Object.keys(synced).forEach(k => { TABLES[k] = synced[k]; });
+        state.tables = synced;
+        render();
+      }
+    }, (err) => {
+      console.warn('[ValorEquipamentos] Aviso Firestore:', err?.message || err);
+    });
+  }
+
   activeStopper = () => {
+    disposed = true;
     document.removeEventListener('keydown', onKeyDown);
+    if (typeof unsub === 'function') { unsub(); unsub = null; }
   };
 
   render();
