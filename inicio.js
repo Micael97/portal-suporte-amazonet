@@ -750,17 +750,82 @@ function drawHeroArc(rootEl, shift) {
     ? '#6ee7b7'
     : (phase.key === 'day' ? '#fde68a' : (phase.key === 'sunset' ? '#fdba74' : '#c7d2fe'));
 
+  const startLbl = shift.startLbl || '';
+  const endLbl = shift.endLbl || '';
+  const startY = p0.y + 24;
+  const endY = p1.y + 26;
+
+  // Alinhamento horizontal inteligente mantendo o texto dentro das bordas do arco
+  const estCurW = curLabel.length * 6.9 + 10;
+  const halfCurW = estCurW / 2;
+  let curAnchor = 'middle';
+  let curTextX = cur.x;
+  if (cur.x + halfCurW >= p1.x) {
+    curAnchor = 'end';
+    curTextX = p1.x;
+  } else if (cur.x - halfCurW <= p0.x) {
+    curAnchor = 'start';
+    curTextX = p0.x;
+  }
+
+  // Posição vertical sem sobrepor os horários de entrada (p0) ou saída (p1)
+  const curSpanLeft = curAnchor === 'start' ? curTextX : (curAnchor === 'end' ? curTextX - estCurW : curTextX - halfCurW);
+  const curSpanRight = curAnchor === 'start' ? curTextX + estCurW : (curAnchor === 'end' ? curTextX : curTextX + halfCurW);
+  const startSpanRight = p0.x + startLbl.length * 7.6 + 8;
+  const endSpanLeft = p1.x - (endLbl.length * 7.6 + 8);
+
+  let curY = cur.y + 28;
+  const nearEnd = curSpanRight > (endSpanLeft - 10) && curSpanLeft < (p1.x + 6);
+  const nearStart = curSpanLeft < (startSpanRight + 10) && curSpanRight > (p0.x - 6);
+  if (nearEnd && Math.abs(curY - endY) < 20) {
+    curY = Math.max(curY, endY + 20);
+  }
+  if (nearStart && Math.abs(curY - startY) < 20) {
+    curY = Math.max(curY, startY + 19);
+  }
+
   g.innerHTML = `
     ${nightStarsSvg}
     ${breakMarkersSvg}
     <circle cx="${p0.x.toFixed(1)}" cy="${p0.y.toFixed(1)}" r="3.5" fill="#94a3b8"></circle>
-    <text x="${p0.x.toFixed(1)}" y="${(p0.y + 22).toFixed(1)}" fill="#cbd5e1" font-size="12" font-weight="700" text-anchor="start">${esc(shift.startLbl || '')}</text>
+    <text id="inicio-arc-start-lbl" x="${p0.x.toFixed(1)}" y="${startY.toFixed(1)}" fill="#cbd5e1" font-size="12" font-weight="700" text-anchor="start">${esc(startLbl)}</text>
     <circle cx="${p1.x.toFixed(1)}" cy="${p1.y.toFixed(1)}" r="3.5" fill="#94a3b8"></circle>
-    <text x="${p1.x.toFixed(1)}" y="${(p1.y + 22).toFixed(1)}" fill="#cbd5e1" font-size="12" font-weight="700" text-anchor="end">${esc(shift.endLbl || '')}</text>
+    <text id="inicio-arc-end-lbl" x="${p1.x.toFixed(1)}" y="${endY.toFixed(1)}" fill="#cbd5e1" font-size="12" font-weight="700" text-anchor="end">${esc(endLbl)}</text>
     ${celestialIcon}
-    <text x="${Math.max(66, Math.min(374, cur.x)).toFixed(1)}" y="${(cur.y + 27).toFixed(1)}"
-      fill="${curLabelFill}" font-size="11.5" font-weight="800" text-anchor="middle">${esc(curLabel)}</text>
+    <text id="inicio-arc-cur-lbl" x="${curTextX.toFixed(1)}" y="${curY.toFixed(1)}"
+      fill="${curLabelFill}" font-size="11.5" font-weight="800" text-anchor="${curAnchor}">${esc(curLabel)}</text>
   `;
+
+  // Verificação real de colisão via bounding box (garante 0% de sobreposição em qualquer fonte/zoom)
+  try {
+    const curEl = g.querySelector('#inicio-arc-cur-lbl');
+    const endEl = g.querySelector('#inicio-arc-end-lbl');
+    const startEl = g.querySelector('#inicio-arc-start-lbl');
+    if (curEl && typeof curEl.getBBox === 'function') {
+      const boxesOverlap = (a, b, padX = 8, padY = 5) =>
+        a.x < (b.x + b.width + padX) &&
+        (a.x + a.width + padX) > b.x &&
+        a.y < (b.y + b.height + padY) &&
+        (a.y + a.height + padY) > b.y;
+
+      const curBox = curEl.getBBox();
+      if (endEl && typeof endEl.getBBox === 'function') {
+        const endBox = endEl.getBBox();
+        if (boxesOverlap(curBox, endBox)) {
+          const nextY = Math.max(curY, endBox.y + endBox.height + 16);
+          curEl.setAttribute('y', nextY.toFixed(1));
+        }
+      }
+      if (startEl && typeof startEl.getBBox === 'function') {
+        const updatedCurBox = curEl.getBBox();
+        const startBox = startEl.getBBox();
+        if (boxesOverlap(updatedCurBox, startBox)) {
+          const nextY = Math.max(parseFloat(curEl.getAttribute('y')) || curY, startBox.y + startBox.height + 15);
+          curEl.setAttribute('y', nextY.toFixed(1));
+        }
+      }
+    }
+  } catch { /* fallback já aplicado via cálculo estimado */ }
 }
 
 function mapWmoWeather(code, isDay = 1) {
@@ -1285,7 +1350,7 @@ export function initInicio({
     const arcBlock = shift.hasStaff && !shift.blocked && shift.workingToday && shift.validRange
       ? `
         <div class="pt-3 flex justify-center">
-          <svg viewBox="0 0 440 112" class="w-full max-w-[440px] h-auto block overflow-visible" role="img" aria-label="Progresso do turno ${esc(shift.shiftShort)} — ${esc(phase.label)}">
+          <svg viewBox="0 0 440 124" class="w-full max-w-[440px] h-auto block overflow-visible" role="img" aria-label="Progresso do turno ${esc(shift.shiftShort)} — ${esc(phase.label)}">
             <path class="esc-arc-base" d="${arcPath}" fill="none" stroke-width="7.5" stroke-linecap="round"></path>
             <path id="inicio-hero-arc" class="esc-arc-fill"
               d="${arcPath}" pathLength="100" fill="none" stroke="${arcStroke}" stroke-width="7.5" stroke-linecap="round"
