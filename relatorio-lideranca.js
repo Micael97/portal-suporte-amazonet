@@ -8,9 +8,10 @@ import {
   findAgentInfo, matchesLeader, matchesSector
 } from './shared/sheets-api.js';
 import { ensureChartJS, amzDataLabelsPlugin, destroyCharts } from './shared/chart-utils.js';
-import { loadBiDocsForRange, computeBotVsHumanFromDocs } from './shared/bi-firebase.js';
+import { computeBotVsHumanFromDocs } from './shared/bi-firebase.js';
+import { loadHybridBiForRange } from './shared/bi-hybrid.js';
 
-const CACHE_PREFIX = 'amz_rel_lid_v8_';
+const CACHE_PREFIX = 'amz_rel_lid_v9_';
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
 const SECTORS = [
@@ -870,7 +871,7 @@ export function initRelatorioLideranca(arg) {
         <div>
           <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">Atendimentos vs TMA</h3>
           <p class="text-[11px] text-slate-400">
-            Modo: ${esc(ds.modeLabel)} • Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)} • ${isHd ? 'Helpdesk (Seg–Dom)' : 'Teleoperadores (TMA padrão PABX — Recebidas)'}${ds.source === 'firebase' ? ' • ⚡ Firebase BI' : ''}
+            Modo: ${esc(ds.modeLabel)} • Período: ${dayBR(ds.startISO)} a ${dayBR(ds.endISO)} • ${isHd ? 'Helpdesk (Seg–Dom)' : 'Teleoperadores (TMA padrão PABX — Recebidas)'}${ds.source === 'firebase' ? ' • ⚡ Firebase BI' : (ds.source === 'hybrid' ? ' • ⚡ Firebase + Planilha' : '')}
           </p>
         </div>
         ${hasDaily
@@ -1106,57 +1107,20 @@ export function initRelatorioLideranca(arg) {
         ? `INDIVIDUAL • ${targetAgents[0]?.nome || 'SEM OPERADOR'}`
         : (reqLeader !== 'TODOS' ? `EQUIPE ${reqLeader}` : 'EQUIPE');
 
-      let ds = null;
-      try {
-        const reqBlocks = reqSector === 'helpdesk' ? ['chat', 'chatNota', 'hubsoft'] : ['ligRecebida', 'ligEfetuada'];
-        const bi = await loadBiDocsForRange(reqStart, reqEnd, reqBlocks, force);
-        if (disposed || myReq !== requestId) return;
-        if (bi.available && bi.docs.length) {
-          ds = reqSector === 'helpdesk'
-            ? buildHelpdeskDatasetFromBi(bi.docs, targetAgents, reqStart, reqEnd, modeLabel)
-            : buildTeleDatasetFromBi(bi.docs, targetAgents, reqStart, reqEnd, modeLabel);
-        }
-      } catch { /* fallback silencioso para Google Sheets */ }
+      const reqBlocks = reqSector === 'helpdesk'
+        ? ['chat', 'chatNota', 'hubsoft']
+        : ['ligRecebida', 'ligEfetuada', 'ligNota', 'ligTabulacao', 'hubsoft'];
+      const hybrid = await loadHybridBiForRange(reqStart, reqEnd, reqBlocks, { force });
+      if (disposed || myReq !== requestId) return;
 
-      if (!ds && reqSector === 'helpdesk') {
-        const [chatRes, chatNotaRes, hubRes] = await Promise.all([
-          fetchSheetSmart(SHEETS.chat, 'A, C, J, R, S', 'C', 1, reqStart, reqEnd, { force }),
-          fetchSheetSmart(SHEETS.chatNota, 'A, C, U', 'C', 1, reqStart, reqEnd, { force }),
-          fetchSheetSmart(SHEETS.hubsoft, '*', 'H', 7, reqStart, reqEnd, { force })
-        ]);
-        if (disposed || myReq !== requestId) return;
-        ds = buildHelpdeskDataset(
-          { chat: chatRes.table, chatNota: chatNotaRes.table, hubsoft: hubRes.table },
-          targetAgents,
-          reqStart,
-          reqEnd,
-          modeLabel
-        );
-      } else if (!ds) {
-        const [recRes, efeRes, tabRes, notaRes, hubRes] = await Promise.all([
-          fetchSheetSmart(SHEETS.ligRecebida, 'A, B, E, G, J', 'A', 0, reqStart, reqEnd, { force }),
-          fetchSheetSmart(SHEETS.ligEfetuada, 'A, B, E', 'A', 0, reqStart, reqEnd, { force }),
-          fetchSheetSmart(SHEETS.ligTabulacao, '*', 'A', 0, reqStart, reqEnd, { force }),
-          fetchSheetSmart(SHEETS.ligNota, 'A, B, E', 'A', 0, reqStart, reqEnd, { force }),
-          fetchSheetSmart(SHEETS.hubsoft, '*', 'H', 7, reqStart, reqEnd, { force })
-        ]);
-        if (disposed || myReq !== requestId) return;
-        ds = buildTeleDataset(
-          {
-            ligRecebida: recRes.table,
-            ligEfetuada: efeRes.table,
-            ligTabulacao: tabRes.table,
-            ligNota: notaRes.table,
-            hubsoft: hubRes.table
-          },
-          targetAgents,
-          reqStart,
-          reqEnd,
-          modeLabel
-        );
+      const ds = reqSector === 'helpdesk'
+        ? buildHelpdeskDatasetFromBi(hybrid.docs, targetAgents, reqStart, reqEnd, modeLabel)
+        : buildTeleDatasetFromBi(hybrid.docs, targetAgents, reqStart, reqEnd, modeLabel);
+      ds.source = hybrid.source;
+
+      if (!hybrid.warns.length) {
+        writeCache(cKey, ds, { prefix: CACHE_PREFIX, maxEntries: 12 });
       }
-
-      writeCache(cKey, ds, { prefix: CACHE_PREFIX, maxEntries: 12 });
       await renderDashboard(ds, myReq);
     } catch (err) {
       if (disposed || myReq !== requestId) return;

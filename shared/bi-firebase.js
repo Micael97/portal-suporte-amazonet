@@ -1607,6 +1607,40 @@ export async function getBiMonthDoc(ym, force = false, expectedUpdatedAt = '') {
   try { return await run; } finally { if (monthDocInflight.get(ym) === run) monthDocInflight.delete(ym); }
 }
 
+// Carrega todos os meses disponíveis no Firebase dentro do intervalo (mesmo que parciais ou faltando algum mês)
+export async function loadBiDocsPartial(startISO, endISO, force = false) {
+  const months = getMonthsInRange(startISO, endISO);
+  if (!biDb || !months.length) {
+    return { docs: [], presentMonths: [], missingMonths: months, manifest: null };
+  }
+
+  const manifest = await getBiManifest(force);
+  if (!manifest || !manifest.months) {
+    return { docs: [], presentMonths: [], missingMonths: months, manifest: null };
+  }
+
+  const presentMonths = [];
+  const missingMonths = [];
+  months.forEach(ym => {
+    const mInfo = manifest.months[ym];
+    if (mInfo && mInfo.blocks && Object.keys(mInfo.blocks).length > 0) {
+      presentMonths.push(ym);
+    } else {
+      missingMonths.push(ym);
+    }
+  });
+
+  if (!presentMonths.length) {
+    return { docs: [], presentMonths: [], missingMonths: months, manifest };
+  }
+
+  const docs = (await Promise.all(
+    presentMonths.map(ym => getBiMonthDoc(ym, force, manifest.months[ym]?.updatedAt || ''))
+  )).filter(Boolean);
+
+  return { docs, presentMonths, missingMonths, manifest };
+}
+
 // Verifica se TODOS os meses do intervalo possuem os blocos necessários no Firebase
 export async function loadBiDocsForRange(startISO, endISO, requiredBlocks = [], force = false) {
   if (!biDb) return { available: false, docs: [], missingMonths: [] };
@@ -1642,6 +1676,102 @@ export async function loadBiDocsForRange(startISO, endISO, requiredBlocks = [], 
   return { available: true, docs, months, manifest };
 }
 
+async function fetchMonthTicketsFromFirestore(ym, expectedUpdatedAt, force = false) {
+  if (!force && ticketsCache.has(ym)) return ticketsCache.get(ym);
+  const headRef = doc(biDb, BI_COLLECTIONS.tickets, ym);
+  const snap = await getDocCacheFirst(headRef, {
+    force,
+    key: `tickets:${ym}`,
+    isUsableCache: (s) => {
+      const raw = s.data();
+      if (!raw) return false;
+      if (expectedUpdatedAt && raw.updatedAt && raw.updatedAt !== expectedUpdatedAt) return false;
+      return true;
+    },
+    onFresh: () => {
+      ticketsCache.delete(ym);
+    }
+  });
+  if (!snap.exists()) return null;
+  const { agents, items: rawItems, parts } = unpackTicketsHead(snap.data());
+  if (parts > 1) {
+    const extraSnaps = await Promise.all(
+      Array.from({ length: parts - 1 }, (_, i) =>
+        getDocCacheFirst(doc(biDb, BI_COLLECTIONS.tickets, `${ym}_p${i + 2}`), {
+          force,
+          key: `tickets:${ym}_p${i + 2}`
+        })
+      )
+    );
+    extraSnaps.forEach(ps => {
+      if (ps.exists()) rawItems.push(...unpackTicketsPart(ps.data()));
+    });
+  }
+  const monthRecs = rawItems.map(it => {
+    const isArr = Array.isArray(it);
+    const iso = isArr ? it[0] : it.d;
+    const ai = isArr ? it[1] : it.a;
+    return {
+      iso,
+      dataBR: dayBR(iso),
+      agente: agents[ai] || '',
+      ticket: (isArr ? it[2] : it.t) || '',
+      nota: Number(isArr ? it[3] : it.n),
+      comentario: (isArr ? it[4] : it.c) || ''
+    };
+  });
+  ticketsCache.set(ym, monthRecs);
+  return monthRecs;
+}
+
+export async function loadBiTicketsPartial(startISO, endISO, force = false) {
+  const months = getMonthsInRange(startISO, endISO);
+  if (!biDb || !months.length) {
+    return { records: [], coveredDays: new Set(), presentMonths: [], missingMonths: months };
+  }
+
+  const manifest = await getBiManifest(force);
+  if (!manifest || !manifest.months) {
+    return { records: [], coveredDays: new Set(), presentMonths: [], missingMonths: months };
+  }
+
+  const records = [];
+  const coveredDays = new Set();
+  const presentMonths = [];
+  const missingMonths = [];
+
+  for (const ym of months) {
+    const mInfo = manifest.months[ym];
+    if (!mInfo?.blocks?.chatNota) {
+      missingMonths.push(ym);
+      continue;
+    }
+    const expectedUpdatedAt = mInfo.updatedAt || '';
+    const [monthRecs, monthDoc] = await Promise.all([
+      fetchMonthTicketsFromFirestore(ym, expectedUpdatedAt, force).catch(() => null),
+      getBiMonthDoc(ym, force, expectedUpdatedAt).catch(() => null)
+    ]);
+    if (!monthRecs) {
+      missingMonths.push(ym);
+      continue;
+    }
+    presentMonths.push(ym);
+    monthRecs.forEach(r => {
+      if (r.iso >= startISO && r.iso <= endISO) {
+        records.push(r);
+        coveredDays.add(r.iso);
+      }
+    });
+    // Também registra os dias presentes no bloco chatNota do mês (mesmo que algum dia não teve nota)
+    Object.keys(monthDoc?.blocks?.chatNota?.days || {}).forEach(iso => {
+      if (iso >= startISO && iso <= endISO) coveredDays.add(iso);
+    });
+  }
+
+  records.sort((a, b) => b.iso.localeCompare(a.iso) || a.agente.localeCompare(b.agente, 'pt-BR'));
+  return { records, coveredDays, presentMonths, missingMonths };
+}
+
 export async function loadBiTicketsForRange(startISO, endISO, force = false) {
   if (!biDb) return { available: false, records: [] };
   const months = getMonthsInRange(startISO, endISO);
@@ -1658,53 +1788,8 @@ export async function loadBiTicketsForRange(startISO, endISO, force = false) {
 
   const records = [];
   for (const ym of months) {
-    let monthRecs = (!force && ticketsCache.has(ym)) ? ticketsCache.get(ym) : null;
-    if (!monthRecs) {
-      const expectedUpdatedAt = manifest.months[ym]?.updatedAt || '';
-      const headRef = doc(biDb, BI_COLLECTIONS.tickets, ym);
-      const snap = await getDocCacheFirst(headRef, {
-        force,
-        key: `tickets:${ym}`,
-        isUsableCache: (s) => {
-          const raw = s.data();
-          if (!raw) return false;
-          if (expectedUpdatedAt && raw.updatedAt && raw.updatedAt !== expectedUpdatedAt) return false;
-          return true;
-        },
-        onFresh: () => {
-          ticketsCache.delete(ym);
-        }
-      });
-      if (!snap.exists()) return { available: false, records: [] };
-      const { agents, items: rawItems, parts } = unpackTicketsHead(snap.data());
-      if (parts > 1) {
-        const extraSnaps = await Promise.all(
-          Array.from({ length: parts - 1 }, (_, i) =>
-            getDocCacheFirst(doc(biDb, BI_COLLECTIONS.tickets, `${ym}_p${i + 2}`), {
-              force,
-              key: `tickets:${ym}_p${i + 2}`
-            })
-          )
-        );
-        extraSnaps.forEach(ps => {
-          if (ps.exists()) rawItems.push(...unpackTicketsPart(ps.data()));
-        });
-      }
-      monthRecs = rawItems.map(it => {
-        const isArr = Array.isArray(it);
-        const iso = isArr ? it[0] : it.d;
-        const ai = isArr ? it[1] : it.a;
-        return {
-          iso,
-          dataBR: dayBR(iso),
-          agente: agents[ai] || '',
-          ticket: (isArr ? it[2] : it.t) || '',
-          nota: Number(isArr ? it[3] : it.n),
-          comentario: (isArr ? it[4] : it.c) || ''
-        };
-      });
-      ticketsCache.set(ym, monthRecs);
-    }
+    const monthRecs = await fetchMonthTicketsFromFirestore(ym, manifest.months[ym]?.updatedAt || '', force);
+    if (!monthRecs) return { available: false, records: [] };
     monthRecs.forEach(r => {
       if (r.iso >= startISO && r.iso <= endISO) records.push(r);
     });

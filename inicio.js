@@ -2157,7 +2157,7 @@ export function initInicio({
       ? 'teleoperadores'
       : 'helpdesk';
 
-    const cacheKey = `amz_inicio_perf_v2_${mOpt.ym}_${guessedPanel}_${norm(userEmail || userName || 'anon')}`;
+    const cacheKey = `amz_inicio_perf_v3_${mOpt.ym}_${guessedPanel}_${norm(userEmail || userName || 'anon')}`;
     const ttlMs = isCurrentMonth ? RANK_CACHE_TTL_MS : PERF_CLOSED_CACHE_TTL_MS;
     if (!force) {
       const cached = readCache(cacheKey, ttlMs);

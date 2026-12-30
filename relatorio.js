@@ -28,13 +28,11 @@ import {
 } from './shared/sheets-api.js';
 import { ensureChartJS, amzDataLabelsPlugin, destroyCharts } from './shared/chart-utils.js';
 import {
-  loadBiDocsForRange,
-  extractBiLastDates,
-  computeBotVsHumanFromDocs,
-  getLastBiError
+  computeBotVsHumanFromDocs
 } from './shared/bi-firebase.js';
+import { loadHybridBiForRange } from './shared/bi-hybrid.js';
 
-const CACHE_PREFIX = 'amz_relatorio_v9_';
+const CACHE_PREFIX = 'amz_relatorio_v10_';
 const CACHE_TTL_MS = 30 * 60 * 1000;
 
 const SECTORS = [
@@ -875,79 +873,21 @@ export function initRelatorio(container) {
       }
 
       const isTele = reqSector === 'teleoperadores';
+      const reqBlocks = isTele
+        ? ['ligRecebida', 'ligEfetuada', 'ligNota', 'ligTabulacao', 'hubsoft']
+        : ['chat', 'chatNota', 'hubsoft'];
 
-      // 1) Tenta leitura instantânea direto do Firebase BI (bi_mensal)
-      try {
-        const reqBlocks = isTele ? ['ligRecebida', 'ligEfetuada'] : ['chat', 'chatNota', 'hubsoft'];
-        const bi = await loadBiDocsForRange(reqStart, reqEnd, reqBlocks, force);
-        if (disposed || myReq !== requestId) return;
-        if (bi.available && bi.docs.length) {
-          const lastDates = extractBiLastDates(bi.docs, isTele
-            ? [
-                { key: 'ligRecebida', label: 'Lig. Recebida ⚡' },
-                { key: 'ligEfetuada', label: 'Lig. Efetuada ⚡' },
-                { key: 'ligNota', label: 'Lig. Nota ⚡' },
-                { key: 'ligTabulacao', label: 'Tabulação ⚡' },
-                { key: 'hubsoft', label: 'Hubsoft ⚡' }
-              ]
-            : [
-                { key: 'chat', label: 'Chat ⚡' },
-                { key: 'chatNota', label: 'Chat Nota ⚡' },
-                { key: 'hubsoft', label: 'Hubsoft ⚡' }
-              ]);
-          diagEl.innerHTML = `<p class="font-bold text-emerald-300 mb-1">⚡ Fonte: Firebase BI (${dayBR(reqStart)} a ${dayBR(reqEnd)})</p><div><strong class="text-emerald-300">AGENTES BASE:</strong> ${agentsBase.length} agentes • Meses lidos: ${esc(bi.months.join(', '))} (leitura instantânea sem Google Sheets)</div>`;
-          const ds = isTele
-            ? buildTeleDatasetFromBi(bi.docs, reqStart, reqEnd, reqLeader, agentsBase, lastDates)
-            : buildChatDatasetFromBi(bi.docs, reqStart, reqEnd, reqSector, reqLeader, agentsBase, lastDates);
-          if (agentsBase.length) writeCache(cKey, ds, { prefix: CACHE_PREFIX, maxEntries: 12 });
-          await render(ds, myReq);
-          return;
-        }
-      } catch { /* fallback silencioso para Google Sheets */ }
-
-      const jobs = isTele
-        ? [
-            { k: 'ligRecebida', label: 'Lig. Recebida', s: SHEETS.ligRecebida, cols: 'A, B, C, E, G, J', d: 'A', di: 0, fullLocal: false },
-            { k: 'ligEfetuada', label: 'Lig. Efetuada', s: SHEETS.ligEfetuada, cols: 'A, B, C, E', d: 'A', di: 0, fullLocal: false },
-            { k: 'ligNota', label: 'Lig. Nota', s: SHEETS.ligNota, cols: 'A, B, C, E', d: 'A', di: 0, fullLocal: false },
-            { k: 'ligTabulacao', label: 'Tabulação', s: SHEETS.ligTabulacao, cols: '*', d: 'A', di: 0, fullLocal: false },
-            { k: 'hubsoft', label: 'Hubsoft', s: SHEETS.hubsoft, cols: '*', d: 'H', di: 7, fullLocal: false }
-          ]
-        : [
-            { k: 'chat', label: 'Chat', s: SHEETS.chat, cols: 'A, C, F, J, P, R, S', d: 'C', di: 1, fullLocal: false },
-            { k: 'chatNota', label: 'Chat Nota', s: SHEETS.chatNota, cols: 'A, C, U', d: 'C', di: 1, fullLocal: false },
-            { k: 'hubsoft', label: 'Hubsoft', s: SHEETS.hubsoft, cols: '*', d: 'H', di: 7, fullLocal: false }
-          ];
-
-      const tables = {};
-      const lastDates = [];
-      const biErr = getLastBiError();
-      const biNote = biErr && String(biErr).includes('permission')
-        ? '<div class="text-amber-300"><strong>Firebase BI:</strong> Regras do Firestore pendentes para <code>bi_config</code>/<code>bi_mensal</code> (usando Google Sheets).</div>'
-        : '<div class="text-slate-400"><strong>Fonte:</strong> Google Sheets (importe este mês em <em>Importar Dados (.xlsx)</em> para leitura instantânea via Firebase).</div>';
-      const diagLines = [biNote, `<div><strong class="text-emerald-300">AGENTES BASE:</strong> ${agentsBase.length} agentes</div>`];
-      let jobFailCount = 0;
-
-      await Promise.all(jobs.map(async job => {
-        try {
-          const res = await fetchSheetSmart(job.s, job.cols, job.d, job.di, reqStart, reqEnd, { fullLocal: job.fullLocal, force });
-          tables[job.k] = res.table;
-          lastDates.push({ label: job.label, lastDateISO: res.meta.lastDateISO, invalidDates: res.meta.invalidDates });
-          diagLines.push(`<div><strong class="text-blue-300">${esc(res.meta.sheetName)}:</strong> ${res.meta.rows} linhas • Última data: ${dayBR(res.meta.lastDateISO)} • Modo: ${res.meta.filteredServer ? 'Servidor' : 'Local'}</div>`);
-        } catch (e) {
-          jobFailCount++;
-          warns.push(`${job.s}: ${e.message}`);
-          tables[job.k] = { cols: [], rows: [] };
-          lastDates.push({ label: job.label, lastDateISO: '' });
-          diagLines.push(`<div class="text-rose-300"><strong>${esc(job.s)}:</strong> Falha (${esc(e.message)})</div>`);
-        }
-      }));
-
+      const hybrid = await loadHybridBiForRange(reqStart, reqEnd, reqBlocks, { force });
       if (disposed || myReq !== requestId) return;
 
-      diagEl.innerHTML = `<p class="font-bold text-white mb-1">Status da Planilha (${dayBR(reqStart)} a ${dayBR(reqEnd)})</p>${diagLines.join('')}`;
+      if (hybrid.warns.length) warns.push(...hybrid.warns);
 
-      if (cached && jobFailCount === jobs.length) {
+      diagEl.innerHTML = [
+        ...hybrid.diagLines,
+        `<div><strong class="text-emerald-300">AGENTES BASE:</strong> ${agentsBase.length} agentes</div>`
+      ].join('');
+
+      if (cached && hybrid.attemptedSheets > 0 && hybrid.failedBlocks === hybrid.attemptedSheets && !hybrid.docs.length) {
         alertEl.className = 'rounded-xl border border-amber-700 bg-amber-950/40 text-amber-200 px-4 py-3 text-xs';
         alertEl.innerHTML = `<strong>Exibindo dados em cache (falha ao atualizar):</strong> ${esc(warns.join(' | '))}`;
         alertEl.classList.remove('hidden');
@@ -955,8 +895,9 @@ export function initRelatorio(container) {
       }
 
       const ds = isTele
-        ? buildTeleDataset(tables, reqStart, reqEnd, reqLeader, agentsBase, lastDates)
-        : buildChatDataset(tables, reqStart, reqEnd, reqSector, reqLeader, agentsBase, lastDates);
+        ? buildTeleDatasetFromBi(hybrid.docs, reqStart, reqEnd, reqLeader, agentsBase, hybrid.lastDates)
+        : buildChatDatasetFromBi(hybrid.docs, reqStart, reqEnd, reqSector, reqLeader, agentsBase, hybrid.lastDates);
+      ds.source = hybrid.source;
 
       if (!warns.length && agentsBase.length) {
         writeCache(cKey, ds, { prefix: CACHE_PREFIX, maxEntries: 12 });

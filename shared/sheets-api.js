@@ -337,17 +337,45 @@ export async function fetchSheetSmart(
     }
 
     let table = await fetchGvizTable(`${base}&tq=${encodeURIComponent(q)}${bust}`);
+    let info = scanDatesInfo(table.rows, dateIdxInSelect);
 
-    // Fallback somente se a consulta filtrada retornou 0 linhas e o servidor não confirmou datas recentes (planilha mista texto/data)
-    if (filteredServer && !table.rows.length && (!serverMaxISO || serverMaxISO < startISO)) {
-      const fb = await fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${selectCols}`)}${bust}`);
-      if (fb.rows.length) {
-        table = fb;
-        filteredServer = false;
+    // Fallback robusto para planilhas com coluna mista texto/data ou tipo de coluna em cache divergente:
+    // 1) Se a consulta filtrada no servidor retornou 0 linhas, tenta leitura completa com filtro local.
+    // 2) Se pediu >= 7 dias e o filtro do servidor só achou <= 1 dia único, verifica leitura completa (pode haver linhas salvas como texto).
+    const reqSpanDays = (startISO && endISO && startISO <= endISO)
+      ? Math.round((Date.UTC(...endISO.split('-').map((v, i) => i === 1 ? +v - 1 : +v)) - Date.UTC(...startISO.split('-').map((v, i) => i === 1 ? +v - 1 : +v))) / 86400000) + 1
+      : 1;
+    let uniqueDaysCount = 0;
+    if (filteredServer && table.rows.length > 0 && reqSpanDays >= 7) {
+      const seenDays = new Set();
+      for (const r of table.rows) {
+        const dk = toISO(parseDate(r.c?.[dateIdxInSelect]));
+        if (dk && dk >= startISO && dk <= endISO) {
+          seenDays.add(dk);
+          if (seenDays.size >= 2) break;
+        }
       }
+      uniqueDaysCount = seenDays.size;
     }
 
-    const info = scanDatesInfo(table.rows, dateIdxInSelect);
+    const shouldFallbackFull = filteredServer && (
+      !table.rows.length ||
+      (reqSpanDays >= 7 && uniqueDaysCount <= 1)
+    );
+
+    if (shouldFallbackFull) {
+      try {
+        const fb = await fetchGvizTable(`${base}&tq=${encodeURIComponent(`select ${selectCols}`)}${bust}`);
+        if (fb.rows.length > table.rows.length) {
+          table = fb;
+          filteredServer = false;
+          info = scanDatesInfo(table.rows, dateIdxInSelect);
+          // Marca como 'string' para evitar falhas repetidas em colunas mistas nesta sessão
+          persistDType(cacheKey, 'string');
+        }
+      } catch { /* mantém resultado parcial caso o fallback exceda tempo */ }
+    }
+
     const out = {
       table,
       meta: {

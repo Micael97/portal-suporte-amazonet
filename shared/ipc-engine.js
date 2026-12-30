@@ -11,7 +11,7 @@ import {
   findAgentInfo,
   fetchSheetSmart
 } from './sheets-api.js';
-import { loadBiDocsForRange, extractBiLastDates } from './bi-firebase.js';
+import { loadHybridBiForRange } from './bi-hybrid.js';
 
 export const IPC_RULES = {
   globalMeta: 80.0,
@@ -33,84 +33,30 @@ export const IPC_RULES = {
 };
 
 export async function fetchIpcHelpdeskTables(startISO, endISO, force = false) {
-  try {
-    const bi = await loadBiDocsForRange(startISO, endISO, ['chat', 'chatNota', 'hubsoft'], force);
-    if (bi.available && bi.docs.length) {
-      return {
-        tables: { _biDocs: bi.docs, _source: 'firebase' },
-        source: 'firebase',
-        lastDates: extractBiLastDates(bi.docs, [
-          { key: 'chat', label: 'CHAT ⚡' },
-          { key: 'chatNota', label: 'CHAT NOTA ⚡' },
-          { key: 'hubsoft', label: 'HUBSOFT ⚡' }
-        ])
-      };
-    }
-  } catch { /* fallback para Google Sheets */ }
-
-  const [rChat, rChatNota, rHub] = await Promise.all([
-    fetchSheetSmart(SHEETS.chat, 'A, C, J, R, S', 'C', 1, startISO, endISO, { force }),
-    fetchSheetSmart(SHEETS.chatNota, 'A, C, U', 'C', 1, startISO, endISO, { force }),
-    fetchSheetSmart(SHEETS.hubsoft, 'A, H', 'H', 1, startISO, endISO, { force })
-  ]);
-
+  const hybrid = await loadHybridBiForRange(
+    startISO,
+    endISO,
+    ['chat', 'chatNota', 'hubsoft'],
+    { force, lightHubsoft: true }
+  );
   return {
-    tables: {
-      chat: rChat.table,
-      chatNota: rChatNota.table,
-      hubsoft: rHub.table
-    },
-    source: 'sheets',
-    lastDates: [
-      { label: 'CHAT', lastDateISO: rChat.meta.lastDateISO, invalidDates: rChat.meta.invalidDates },
-      { label: 'CHAT NOTA', lastDateISO: rChatNota.meta.lastDateISO, invalidDates: rChatNota.meta.invalidDates },
-      { label: 'HUBSOFT', lastDateISO: rHub.meta.lastDateISO, invalidDates: rHub.meta.invalidDates }
-    ]
+    tables: { _biDocs: hybrid.docs, _source: hybrid.source },
+    source: hybrid.source,
+    lastDates: hybrid.lastDates
   };
 }
 
 export async function fetchIpcTeleTables(startISO, endISO, force = false) {
-  try {
-    const bi = await loadBiDocsForRange(startISO, endISO, ['ligRecebida', 'ligEfetuada'], force);
-    if (bi.available && bi.docs.length) {
-      return {
-        tables: { _biDocs: bi.docs, _source: 'firebase' },
-        source: 'firebase',
-        lastDates: extractBiLastDates(bi.docs, [
-          { key: 'ligRecebida', label: 'LIG. RECEBIDA ⚡' },
-          { key: 'ligEfetuada', label: 'LIG. EFETUADA ⚡' },
-          { key: 'ligNota', label: 'LIG. NOTA ⚡' },
-          { key: 'ligTabulacao', label: 'TABULAÇÃO ⚡' },
-          { key: 'hubsoft', label: 'HUBSOFT ⚡' }
-        ])
-      };
-    }
-  } catch { /* fallback para Google Sheets */ }
-
-  const [rRec, rEfe, rNota, rTab, rHub] = await Promise.all([
-    fetchSheetSmart(SHEETS.ligRecebida, 'A, B, E, G, J', 'A', 0, startISO, endISO, { force }),
-    fetchSheetSmart(SHEETS.ligEfetuada, 'A, B, E', 'A', 0, startISO, endISO, { force }),
-    fetchSheetSmart(SHEETS.ligNota, 'A, B, E', 'A', 0, startISO, endISO, { force }),
-    fetchSheetSmart(SHEETS.ligTabulacao, '*', 'A', 0, startISO, endISO, { force }),
-    fetchSheetSmart(SHEETS.hubsoft, 'A, H', 'H', 1, startISO, endISO, { force })
-  ]);
-
+  const hybrid = await loadHybridBiForRange(
+    startISO,
+    endISO,
+    ['ligRecebida', 'ligEfetuada', 'ligNota', 'ligTabulacao', 'hubsoft'],
+    { force, lightHubsoft: true }
+  );
   return {
-    tables: {
-      ligRecebida: rRec.table,
-      ligEfetuada: rEfe.table,
-      ligNota: rNota.table,
-      ligTabulacao: rTab.table,
-      hubsoft: rHub.table
-    },
-    source: 'sheets',
-    lastDates: [
-      { label: 'LIG. RECEBIDA', lastDateISO: rRec.meta.lastDateISO, invalidDates: rRec.meta.invalidDates },
-      { label: 'LIG. EFETUADA', lastDateISO: rEfe.meta.lastDateISO, invalidDates: rEfe.meta.invalidDates },
-      { label: 'LIG. NOTA', lastDateISO: rNota.meta.lastDateISO, invalidDates: rNota.meta.invalidDates },
-      { label: 'TABULAÇÃO', lastDateISO: rTab.meta.lastDateISO, invalidDates: rTab.meta.invalidDates },
-      { label: 'HUBSOFT', lastDateISO: rHub.meta.lastDateISO, invalidDates: rHub.meta.invalidDates }
-    ]
+    tables: { _biDocs: hybrid.docs, _source: hybrid.source },
+    source: hybrid.source,
+    lastDates: hybrid.lastDates
   };
 }
 
