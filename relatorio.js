@@ -28,7 +28,8 @@ import {
 } from './shared/sheets-api.js';
 import { ensureChartJS, amzDataLabelsPlugin, destroyCharts } from './shared/chart-utils.js';
 import {
-  computeBotVsHumanFromDocs
+  computeBotVsHumanFromDocs,
+  isLikelyDateOrNumber
 } from './shared/bi-firebase.js';
 import { loadHybridBiForRange } from './shared/bi-hybrid.js';
 
@@ -48,7 +49,7 @@ const topN = (obj, n = 10) => Object.entries(obj)
   .slice(0, n);
 
 function resolveAllowedAgent(agentName, rowLeader, sector, leaderFilter, agentsBase) {
-  if (norm(agentName) === 'bot service account') return null;
+  if (!agentName || isLikelyDateOrNumber(agentName) || norm(agentName) === 'bot service account') return null;
   const info = findAgentInfo(agentName, agentsBase);
   if (sector !== 'todos' && (!info || !matchesSector(info.normFuncao || info.funcao, sector))) return null;
   if (leaderFilter !== 'TODOS') {

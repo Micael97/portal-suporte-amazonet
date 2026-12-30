@@ -1,5 +1,6 @@
 import { esc, norm, toISO, dayBR, addDaysISO, validateDateRange } from './shared/utils.js';
 import { loadHybridTicketsForRange } from './shared/bi-hybrid.js';
+import { isLikelyDateOrNumber } from './shared/bi-firebase.js';
 
 function parseNota(cell) {
   if (!cell) return null;
@@ -205,9 +206,10 @@ export function initTicketsAvaliados({ container }) {
     bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando tickets avaliados (${dayBR(startISO)} a ${dayBR(endISO)})...</div>`;
 
     try {
-      const { records } = await loadHybridTicketsForRange(startISO, endISO, { force });
+      const { records: rawRecords } = await loadHybridTicketsForRange(startISO, endISO, { force });
       if (disposed || myReq !== requestId) return;
 
+      const records = (rawRecords || []).filter(r => r.agente && !isLikelyDateOrNumber(r.agente));
       const agentsSet = new Set();
       records.forEach(r => { if (r.agente) agentsSet.add(r.agente); });
 

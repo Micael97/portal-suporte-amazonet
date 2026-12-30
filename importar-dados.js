@@ -15,7 +15,8 @@ import {
   saveBiConfigDirect,
   normalizeBiImageUrl,
   restoreExcludedRowInPayload,
-  restoreRemovedAgentInPayload
+  restoreRemovedAgentInPayload,
+  excelSerialToDate
 } from './shared/bi-firebase.js';
 
 const MONTH_NAMES_PT = {
@@ -33,6 +34,73 @@ function fmtIsoBR(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+function colIndexToLetter(idx) {
+  let n = Number(idx);
+  if (!Number.isInteger(n) || n < 0) return '?';
+  let out = '';
+  while (n >= 0) {
+    out = String.fromCharCode((n % 26) + 65) + out;
+    n = Math.floor(n / 26) - 1;
+  }
+  return out;
+}
+
+function formatRawCellForInspect(val) {
+  if (val === null || val === undefined) return { text: '(vazio)', sub: '', isEmpty: true };
+  const s = String(val).trim();
+  if (!s) return { text: '(vazio)', sub: '', isEmpty: true };
+
+  const num = typeof val === 'number'
+    ? val
+    : (/^\d{5}(?:\.\d+)?$/.test(s) ? parseFloat(s) : NaN);
+  if (Number.isFinite(num) && num >= 40000 && num <= 65000) {
+    const dt = excelSerialToDate(num);
+    if (dt) {
+      const dd = String(dt.getDate()).padStart(2, '0');
+      const mm = String(dt.getMonth() + 1).padStart(2, '0');
+      const yyyy = dt.getFullYear();
+      const hasTime = (num % 1) > 0.00001;
+      const timeStr = hasTime
+        ? ` ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}:${String(dt.getSeconds()).padStart(2, '0')}`
+        : '';
+      return { text: `${dd}/${mm}/${yyyy}${timeStr}`, sub: `serial: ${s}`, isEmpty: false };
+    }
+  }
+  return { text: s, sub: '', isEmpty: false };
+}
+
+function getColRoleLabel(colIdx, colMap) {
+  if (!colMap || typeof colMap !== 'object') return '';
+  const labels = {
+    iDate: 'Data',
+    iAg: 'Agente',
+    iOp: 'Operador',
+    iNome: 'Nome',
+    iAlias: 'Alias',
+    iLid: 'Líder',
+    iLider: 'Líder',
+    iFuncao: 'Setor',
+    iScore: 'Nota',
+    iQty: 'Qtd',
+    iTab: 'Tabulação',
+    iStatus: 'Status',
+    iTipo: 'Tipo',
+    iMotivo: 'Motivo',
+    iCidade: 'Cidade',
+    iProtocolo: 'Protocolo',
+    iId: 'ID',
+    iDur: 'Duração',
+    iTma: 'TMA',
+    iTme: 'TME',
+    iTmo: 'TMO'
+  };
+  const found = [];
+  Object.entries(colMap).forEach(([k, v]) => {
+    if (v === colIdx && labels[k] && !found.includes(labels[k])) found.push(labels[k]);
+  });
+  return found.join(' / ');
 }
 
 function clearReportCaches() {
@@ -80,6 +148,22 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
 
   container.innerHTML = `
     <div class="space-y-4">
+      <!-- Abas Principais (Estilo Minimalista) -->
+      <div id="imp-main-tabs" role="tablist" class="flex items-center gap-6 border-b border-slate-800 px-1 overflow-x-auto">
+        <button type="button" role="tab" data-imp-tab="importar" aria-selected="true"
+          class="imp-main-tab-btn whitespace-nowrap pb-2.5 pt-1 text-xs sm:text-sm font-bold border-b-2 border-sky-400 text-sky-300 transition flex items-center gap-2">
+          <span>Central de Importação (.xlsx / .csv)</span>
+          <span id="imp-tab-months-cnt" class="px-1.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-300">0</span>
+        </button>
+        <button type="button" role="tab" data-imp-tab="agentes" aria-selected="false"
+          class="imp-main-tab-btn whitespace-nowrap pb-2.5 pt-1 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition flex items-center gap-2">
+          <span>Gerenciar Base de Agentes (BI)</span>
+          <span id="imp-tab-agentes-cnt" class="px-1.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300">0</span>
+        </button>
+      </div>
+
+      <!-- ABA 1: Importar Dados, Prévia e Meses Ativos -->
+      <div id="imp-panel-importar" class="space-y-4">
       <!-- Cabeçalho -->
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -173,8 +257,10 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
           <div class="text-xs text-slate-400 py-4 text-center">Carregando histórico do Firebase...</div>
         </div>
       </div>
+      </div>
 
-      <!-- Gerenciador Direto da Base de Agentes (BI) -->
+      <!-- ABA 2: Gerenciador Direto da Base de Agentes (BI) -->
+      <div id="imp-panel-agentes" class="hidden space-y-4">
       <div id="imp-agents-section" class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -235,6 +321,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
         <div id="imp-agents-list" class="space-y-1.5">
           <div class="text-xs text-slate-400 py-4 text-center">Carregando base de agentes...</div>
         </div>
+      </div>
       </div>
 
       <!-- Modal Exportar Dados (.xlsx) -->
@@ -359,6 +446,11 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     </div>
   `;
 
+  const mainTabsEl = container.querySelector('#imp-main-tabs');
+  const panelImportarEl = container.querySelector('#imp-panel-importar');
+  const panelAgentesEl = container.querySelector('#imp-panel-agentes');
+  const tabMonthsCntEl = container.querySelector('#imp-tab-months-cnt');
+  const tabAgentesCntEl = container.querySelector('#imp-tab-agentes-cnt');
   const topStatsEl = container.querySelector('#imp-top-stats');
   const dropzoneEl = container.querySelector('#imp-dropzone');
   const fileInputEl = container.querySelector('#imp-file-input');
@@ -402,6 +494,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
   const agModalErrEl = container.querySelector('#imp-ag-modal-err');
   const agSaveBtn = container.querySelector('#imp-agent-save-btn');
   const agMarkInactiveBtn = container.querySelector('#imp-ag-mark-inactive');
+  let activeMainTab = 'importar';
   let agentsStatusFilter = 'ativos';
   let pendingDeleteAgentNorm = '';
   let recentlyDeletedAgents = [];
@@ -411,8 +504,38 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     reasonFilter: 'all',
     search: '',
     limit: 25,
-    editingId: ''
+    editingId: '',
+    inspectingId: '',
+    showEmptyCols: false
   };
+
+  function setActiveMainTab(tab) {
+    activeMainTab = tab === 'agentes' ? 'agentes' : 'importar';
+    panelImportarEl?.classList.toggle('hidden', activeMainTab !== 'importar');
+    panelAgentesEl?.classList.toggle('hidden', activeMainTab !== 'agentes');
+    mainTabsEl?.querySelectorAll('[data-imp-tab]').forEach(btn => {
+      const isAct = btn.dataset.impTab === activeMainTab;
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      btn.classList.toggle('border-sky-400', isAct);
+      btn.classList.toggle('text-sky-300', isAct);
+      btn.classList.toggle('font-bold', isAct);
+      btn.classList.toggle('border-transparent', !isAct);
+      btn.classList.toggle('text-slate-400', !isAct);
+      btn.classList.toggle('font-semibold', !isAct);
+      const badge = btn.querySelector('span[id$="-cnt"]');
+      if (badge) {
+        badge.className = isAct
+          ? 'px-1.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-300'
+          : 'px-1.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300';
+      }
+    });
+  }
+
+  mainTabsEl?.addEventListener('click', e => {
+    const btn = e.target.closest('[data-imp-tab]');
+    if (!btn) return;
+    setActiveMainTab(btn.dataset.impTab);
+  });
 
   function setProgress(visible, text = '', pct = 0) {
     progressWrap.classList.toggle('hidden', !visible);
@@ -459,6 +582,9 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     const totalAliases = Object.keys(currentConfig?.aliases || {}).length;
     const totalKb = months.reduce((acc, m) => acc + (Number(m.kb) || 0), 0);
     const lastUpd = currentManifest?.updatedAt || currentConfig?.updatedAt || '';
+
+    if (tabMonthsCntEl) tabMonthsCntEl.textContent = String(months.length);
+    if (tabAgentesCntEl) tabAgentesCntEl.textContent = String(activeAgents);
 
     topStatsEl.innerHTML = `
       <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
@@ -1007,7 +1133,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
                 Análise de Linhas Ignoradas / Excluídas (${activeExcludedCount.toLocaleString('pt-BR')} ignorada${activeExcludedCount === 1 ? '' : 's'}${restoredExcludedCount > 0 ? ` • ${restoredExcludedCount} restaurada(s)` : ''})
               </p>
               <p class="text-[11px] text-slate-400 mt-0.5">
-                Veja exatamente qual linha, quem e o motivo pelo qual não entrou na importação. Clique em <strong class="text-emerald-300">Restaurar</strong> para corrigir e incluir antes de publicar.${summary.excludedOverflow > 0 ? ` <span class="text-amber-300">(+${summary.excludedOverflow.toLocaleString('pt-BR')} linhas extras além do limite de exibição de 2.000)</span>` : ''}
+                Veja exatamente qual linha, quem e o motivo pelo qual não entrou na importação. Clique em <strong class="text-sky-300">Ver linha</strong> para inspecionar todas as colunas da planilha ou em <strong class="text-emerald-300">Restaurar</strong> para corrigir e incluir antes de publicar.${summary.excludedOverflow > 0 ? ` <span class="text-amber-300">(+${summary.excludedOverflow.toLocaleString('pt-BR')} linhas extras além do limite de exibição de 2.000)</span>` : ''}
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
@@ -1041,7 +1167,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
             ${!visibleExcluded.length ? `
               <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-4 text-center text-xs text-slate-400">Nenhuma linha excluída corresponde a este filtro.</div>
             ` : `
-              <div class="overflow-x-auto rounded-lg border border-slate-800 max-h-96 overflow-y-auto">
+              <div class="overflow-x-auto rounded-lg border border-slate-800 max-h-[30rem] overflow-y-auto">
                 <table class="w-full text-left border-collapse text-xs">
                   <thead class="sticky top-0 z-10 bg-slate-900 border-b border-slate-800 text-[10px] uppercase text-slate-400">
                     <tr>
@@ -1056,11 +1182,101 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
                   <tbody class="divide-y divide-slate-800/70">
                     ${visibleExcluded.map(it => {
                       const isEditing = excludedUi.editingId === it.id && !it.restored;
+                      const isInspecting = excludedUi.inspectingId === it.id;
                       const needsQty = it.type === 'ligRecebida' || it.type === 'ligEfetuada';
                       const needsScore = it.type === 'ligNota' || it.type === 'chatNota';
+
+                      let inspectRowHtml = '';
+                      if (isInspecting) {
+                        const rawRow = Array.isArray(it.rawRow) ? it.rawRow : [];
+                        const headers = Array.isArray(it.headers) ? it.headers : [];
+                        const totalCols = Math.max(rawRow.length, headers.length);
+                        const cells = [];
+                        for (let cIdx = 0; cIdx < totalCols; cIdx++) {
+                          const letter = colIndexToLetter(cIdx);
+                          const headerText = String(headers[cIdx] ?? '').trim() || `Coluna ${letter}`;
+                          const formatted = formatRawCellForInspect(rawRow[cIdx]);
+                          const role = getColRoleLabel(cIdx, it.colMap);
+                          cells.push({ cIdx, letter, headerText, formatted, role });
+                        }
+                        const filledCount = cells.filter(c => !c.formatted.isEmpty).length;
+                        const hiddenEmptyCount = cells.filter(c => c.formatted.isEmpty && !c.role).length;
+                        const displayedCells = excludedUi.showEmptyCols
+                          ? cells
+                          : cells.filter(c => !c.formatted.isEmpty || Boolean(c.role));
+
+                        inspectRowHtml = `
+                          <tr class="bg-slate-950/95">
+                            <td colspan="6" class="p-3 border-t border-sky-500/40">
+                              <div class="space-y-2.5">
+                                <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                                  <div class="flex flex-wrap items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-[11px] font-bold font-mono text-sky-300">
+                                      Linha ${it.rowNum} • ${esc(it.sheetLabel)}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-bold text-amber-200">
+                                      ${esc(it.reason)}
+                                    </span>
+                                    <span class="text-[11px] text-slate-400">
+                                      ${filledCount} preenchida(s) de ${totalCols} coluna(s)
+                                    </span>
+                                  </div>
+                                  <div class="flex flex-wrap items-center gap-1.5">
+                                    ${hiddenEmptyCount > 0 ? `
+                                      <button type="button" data-toggle-empty-cols="1" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-300 transition">
+                                        ${excludedUi.showEmptyCols ? 'Ocultar colunas vazias' : `Mostrar ${hiddenEmptyCount} coluna(s) vazia(s)`}
+                                      </button>` : ''}
+                                    ${!it.restored && it.recoverable ? `
+                                      <button type="button" data-open-restore-row="${esc(it.id)}" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
+                                        ↺ Restaurar esta linha
+                                      </button>` : ''}
+                                    <button type="button" data-inspect-row="${esc(it.id)}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-300 transition">
+                                      ✕ Fechar
+                                    </button>
+                                  </div>
+                                </div>
+
+                                ${!totalCols ? `
+                                  <p class="text-[11px] text-slate-400 italic">Conteúdo bruto desta linha não está disponível.</p>
+                                ` : `
+                                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                                    ${displayedCells.map(c => {
+                                      const isProblemKey = Boolean(c.role) && c.formatted.isEmpty;
+                                      const cardCls = isProblemKey
+                                        ? 'border-amber-600/60 bg-amber-950/20'
+                                        : c.role
+                                          ? 'border-sky-800/60 bg-sky-950/20'
+                                          : 'border-slate-800 bg-slate-900/70';
+                                      return `
+                                        <div class="rounded-lg border ${cardCls} px-2.5 py-1.5 space-y-0.5">
+                                          <div class="flex items-center justify-between gap-1.5">
+                                            <span class="text-[10px] font-semibold text-slate-400 truncate" title="${esc(c.headerText)}">
+                                              <span class="font-mono text-sky-400 font-bold mr-1">${esc(c.letter)}</span>${esc(c.headerText)}
+                                            </span>
+                                            ${c.role ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase shrink-0 ${isProblemKey ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40' : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'}">${esc(c.role)}</span>` : ''}
+                                          </div>
+                                          <p class="text-[11px] break-words ${c.formatted.isEmpty ? (isProblemKey ? 'text-amber-300 italic font-semibold' : 'text-slate-500 italic') : 'text-slate-100 font-medium'}">
+                                            ${esc(c.formatted.text)}
+                                          </p>
+                                          ${c.formatted.sub ? `<p class="text-[10px] font-mono text-slate-500">${esc(c.formatted.sub)}</p>` : ''}
+                                        </div>`;
+                                    }).join('')}
+                                  </div>
+                                `}
+                              </div>
+                            </td>
+                          </tr>`;
+                      }
+
                       return `
-                        <tr class="${it.restored ? 'bg-emerald-950/15' : 'hover:bg-slate-800/40'}">
-                          <td class="py-2 px-2.5 whitespace-nowrap font-mono text-[11px] text-sky-300">${esc(it.sheetLabel)} <span class="text-slate-500">L${it.rowNum}</span></td>
+                        <tr class="${it.restored ? 'bg-emerald-950/15' : isInspecting ? 'bg-sky-950/25' : 'hover:bg-slate-800/40'}">
+                          <td class="py-2 px-2.5 whitespace-nowrap font-mono text-[11px] text-sky-300">
+                            ${esc(it.sheetLabel)}
+                            <button type="button" data-inspect-row="${esc(it.id)}" title="Clique para ver todas as colunas da linha ${it.rowNum}"
+                              class="ml-1 px-1.5 py-0.5 rounded bg-slate-800 hover:bg-sky-600/30 border border-slate-700 hover:border-sky-500/50 text-[10px] font-bold text-slate-200 transition">
+                              L${it.rowNum}
+                            </button>
+                          </td>
                           <td class="py-2 px-2.5 font-semibold text-white max-w-[180px] truncate" title="${esc(it.rawAgent || '(vazio)')}">${esc(it.rawAgent || '(vazio)')}</td>
                           <td class="py-2 px-2.5 whitespace-nowrap text-slate-300 font-mono text-[11px]">${esc(it.rawDate || '—')}</td>
                           <td class="py-2 px-2.5">
@@ -1068,13 +1284,20 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
                           </td>
                           <td class="py-2 px-2.5 text-[11px] text-slate-400 max-w-[200px] truncate" title="${esc(it.rawExtra || '')}">${esc(it.rawExtra || '—')}</td>
                           <td class="py-2 px-2.5 text-right whitespace-nowrap">
-                            ${it.restored
-                              ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">✓ Restaurado</span>`
-                              : it.recoverable
-                                ? `<button type="button" data-open-restore-row="${esc(it.id)}" class="px-2.5 py-1 rounded bg-emerald-600/90 hover:bg-emerald-500 text-[11px] font-bold text-white transition">↺ Restaurar</button>`
-                                : `<span class="text-[10px] text-slate-500">Sistema</span>`}
+                            <div class="inline-flex items-center justify-end gap-1.5">
+                              <button type="button" data-inspect-row="${esc(it.id)}"
+                                class="px-2 py-1 rounded ${isInspecting ? 'bg-sky-500/25 border-sky-400/60 text-sky-200' : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'} border text-[11px] font-semibold transition">
+                                ${isInspecting ? 'Ocultar' : 'Ver linha'}
+                              </button>
+                              ${it.restored
+                                ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">✓ Restaurado</span>`
+                                : it.recoverable
+                                  ? `<button type="button" data-open-restore-row="${esc(it.id)}" class="px-2.5 py-1 rounded bg-emerald-600/90 hover:bg-emerald-500 text-[11px] font-bold text-white transition">↺ Restaurar</button>`
+                                  : `<span class="text-[10px] text-slate-500 px-1">Sistema</span>`}
+                            </div>
                           </td>
                         </tr>
+                        ${inspectRowHtml}
                         ${isEditing ? `
                           <tr class="bg-slate-900/95">
                             <td colspan="6" class="p-3 border-t border-emerald-700/40">
@@ -1202,6 +1425,8 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       selectedFilesMeta = [];
       fileInputEl.value = '';
       excludedUi.editingId = '';
+      excludedUi.inspectingId = '';
+      excludedUi.showEmptyCols = false;
       excludedUi.sheetFilter = 'all';
       excludedUi.reasonFilter = 'all';
       excludedUi.search = '';
@@ -1269,6 +1494,21 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
           showPortalToast(`Agente ${agName} restaurado na prévia!`, 'ok');
           renderPreview();
         }
+      });
+    });
+
+    previewWrap.querySelectorAll('[data-inspect-row]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.inspectRow || '';
+        excludedUi.inspectingId = excludedUi.inspectingId === id ? '' : id;
+        renderPreview();
+      });
+    });
+
+    previewWrap.querySelectorAll('[data-toggle-empty-cols]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        excludedUi.showEmptyCols = !excludedUi.showEmptyCols;
+        renderPreview();
       });
     });
 
@@ -1402,6 +1642,8 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       excludedUi.search = '';
       excludedUi.limit = 25;
       excludedUi.editingId = '';
+      excludedUi.inspectingId = '';
+      excludedUi.showEmptyCols = false;
       setProgress(false);
       renderPreview();
       const excCnt = (payload.summary?.excludedRows || []).length;

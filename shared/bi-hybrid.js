@@ -20,6 +20,7 @@ import {
   classifyHubStatus,
   isBotName,
   isUnratedMarker,
+  isLikelyDateOrNumber,
   getLastBiError
 } from './bi-firebase.js';
 
@@ -658,32 +659,65 @@ export async function loadHybridTicketsForRange(startISO, endISO, { force = fals
     fbRes = await loadBiTicketsPartial(startISO, endISO, force);
   } catch { /* fallback para Google Sheets */ }
 
-  const coveredDays = fbRes.coveredDays || new Set();
+  const coveredDays = new Set(fbRes.coveredDays || []);
+  const corruptedDays = new Set();
+  const cleanFbRecords = [];
+  (fbRes.records || []).forEach(r => {
+    if (!r.agente || isLikelyDateOrNumber(r.agente)) {
+      if (r.iso) corruptedDays.add(r.iso);
+      return;
+    }
+    cleanFbRecords.push(r);
+  });
+
+  // Se algum dia no Firebase tiver agente corrompido (ex.: serial de data 46385.0002), remove esse dia
+  // de coveredDays para buscar o nome real do agente no Google Sheets automaticamente.
+  corruptedDays.forEach(d => coveredDays.delete(d));
+
   const missing = computeMissingRange(coveredDays, startISO, endISO, { skipSundays: false });
 
   if (!missing) {
-    return { records: fbRes.records || [], source: 'firebase' };
+    return { records: cleanFbRecords, source: 'firebase' };
   }
 
   const { table } = await fetchSheetSmart(SHEETS.chatNota, '*', 'C', 2, missing.start, missing.end, { force });
   const cols = table.cols || [];
-  const idxAgente = findHeaderIdx(cols, ['agente', 'atendente', 'analista', 'usuario', 'operador'], 0);
-  const idxData = findHeaderIdx(cols, ['data', 'inicio', 'criacao', 'abertura'], 2);
-  const idxNota = findHeaderIdx(cols, ['nota', 'avaliacao', 'estrela', 'csat'], 20);
-  let idxTicket = findHeaderIdx(cols, ['protocolo', 'ticket', 'chamado', 'codigo'], -1);
+  const normLabels = cols.map(c => norm(c.label));
+  const nonAgentWords = ['data', 'hora', 'tempo', 'criacao', 'abertura', 'score', 'nota', 'avaliacao', 'ticket', 'protocolo', 'feedback', 'comentario', 'finalizado por'];
+  const findSafeAgentCol = (kws, fallback = -1) => {
+    for (const kw of kws) {
+      const exact = normLabels.findIndex(l => l === kw);
+      if (exact >= 0) return exact;
+    }
+    for (const kw of kws) {
+      const part = normLabels.findIndex(l => l && l.includes(kw) && !nonAgentWords.some(w => l.includes(w)));
+      if (part >= 0) return part;
+    }
+    return fallback;
+  };
+
+  const idxAgente = findSafeAgentCol(['agente', 'atendente', 'analista'], 0);
+  const idxOperador = findSafeAgentCol(['operador', 'usuario'], -1);
+  const idxData = findHeaderIdx(cols, ['data criacao', 'data', 'inicio', 'criacao', 'abertura'], 2);
+  const idxNota = findHeaderIdx(cols, ['score', 'nota', 'avaliacao', 'estrela', 'csat'], 20);
+  let idxTicket = findHeaderIdx(cols, ['id ticket', 'protocolo', 'ticket', 'chamado', 'codigo'], -1);
   if (idxTicket < 0) {
     idxTicket = cols.findIndex(c => /\bid\b/.test(norm(c.label)));
     if (idxTicket < 0) idxTicket = 1;
   }
-  const idxComent = findHeaderIdx(cols, ['comentario', 'observacao', 'feedback', 'justificativa', 'mensagem'], -1);
+  const idxComent = findHeaderIdx(cols, ['feedback score', 'comentario', 'observacao', 'feedback', 'justificativa', 'mensagem', 'motivo score'], -1);
 
-  const records = [...(fbRes.records || [])];
+  const records = cleanFbRecords.filter(r => !corruptedDays.has(r.iso));
   (table.rows || []).forEach(r => {
     const dt = parseDate(r.c?.[idxData]);
     const iso = toISO(dt);
     if (!iso || iso < startISO || iso > endISO || coveredDays.has(iso)) return;
 
-    const agente = cTxt(r, idxAgente);
+    const primaryAg = idxAgente >= 0 ? cTxt(r, idxAgente) : '';
+    const fallbackAg = idxOperador >= 0 ? cTxt(r, idxOperador) : '';
+    const agente = (primaryAg && !isLikelyDateOrNumber(primaryAg))
+      ? primaryAg
+      : ((fallbackAg && !isLikelyDateOrNumber(fallbackAg)) ? fallbackAg : '');
     if (!agente || isBotName(agente)) return;
 
     const nota = parseScoreVal(r, idxNota);

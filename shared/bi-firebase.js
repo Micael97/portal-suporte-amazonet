@@ -288,6 +288,45 @@ function normHeaders(headerRow) {
   return (headerRow || []).map(h => norm(cleanText(h)));
 }
 
+export function isLikelyDateOrNumber(val) {
+  const s = String(val ?? '').trim();
+  if (!s) return false;
+  // Números puros ou seriais de data/hora do Excel (ex.: "46385.00020833333", "46385", "12345")
+  if (/^-?\d+(?:[.,]\d+)?$/.test(s)) return true;
+  // Datas formatadas (dd/mm/yyyy ou yyyy-mm-dd) ou horários (hh:mm[:ss])
+  if (/^\d{1,2}\/\d{1,2}\/\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/.test(s)) return true;
+  if (/^\d{4}-\d{2}-\d{2}(?:[T\s]\d{1,2}:\d{2}(?::\d{2})?)?$/.test(s)) return true;
+  if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(s)) return true;
+  return false;
+}
+
+const NON_AGENT_HEADER_WORDS = [
+  'data', 'hora', 'tempo', 'criacao', 'abertura', 'fechamento', 'inicio', 'fim',
+  'score', 'nota', 'avaliacao', 'csat', 'ticket', 'protocolo', 'id ', 'qtd',
+  'quantidade', 'total', 'duracao', 'resposta', 'espera', 'feedback', 'comentario',
+  'motivo', 'status', 'cidade', 'tabulacao', 'finalizado por'
+];
+
+function isNonAgentHeader(h) {
+  if (!h) return false;
+  return NON_AGENT_HEADER_WORDS.some(w => h.includes(w));
+}
+
+function findAgentCol(headers, candidates, fallback = -1) {
+  for (const cand of candidates) {
+    const exact = headers.findIndex(h => h === cand);
+    if (exact >= 0) return exact;
+  }
+  for (const cand of candidates) {
+    const partial = headers.findIndex(h => h && h.includes(cand) && !isNonAgentHeader(h));
+    if (partial >= 0) return partial;
+  }
+  if (fallback >= 0 && !isNonAgentHeader(headers[fallback] || '')) {
+    return fallback;
+  }
+  return -1;
+}
+
 function findCol(headers, candidates, fallback = -1) {
   for (const cand of candidates) {
     const exact = headers.findIndex(h => h === cand);
@@ -380,7 +419,8 @@ export function buildAliasResolver(configAgentsBase = [], configAliases = {}) {
   return {
     list,
     resolve(rawPrimary, rawFallback = '', rowLeader = '') {
-      const cands = [cleanText(rawPrimary), cleanText(rawFallback)].filter(Boolean);
+      const cands = [cleanText(rawPrimary), cleanText(rawFallback)]
+        .filter(c => c && c !== '-' && !isLikelyDateOrNumber(c));
       for (const cand of cands) {
         if (isBotName(cand)) return { isBot: true, nome: 'BOT SERVICE ACCOUNT', lider: '', funcao: '' };
         const n = norm(cand);
@@ -602,6 +642,7 @@ function isBlankRow(r) {
 
 function parseAgentesBaseRows(rows) {
   if (!rows || rows.length < 2) return { agentsBase: [], aliases: {}, excludedRows: [] };
+  const rawHeaders = (rows[0] || []).map(h => cleanText(h));
   const hdrs = normHeaders(rows[0]);
   const iAlias = findCol(hdrs, ['agente base', 'login', 'usuario', 'operador'], 0);
   const iNome = findCol(hdrs, ['agente', 'nome'], 1);
@@ -640,6 +681,7 @@ function parseAgentesBaseRows(rows) {
         recoverable: nNome !== 'bot service account',
         restored: false,
         rawRow: r,
+        headers: rawHeaders,
         colMap: { iAlias, iNome, iLider, iFuncao }
       });
       continue;
@@ -747,6 +789,7 @@ function addTicketItem(tBucket, iso, agente, ticket, nota, comentario) {
 
 function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summary, excludedBag = null) {
   if (!rows || rows.length < 2) return;
+  const rawHeaders = (rows[0] || []).map(h => cleanText(h));
   const hdrs = normHeaders(rows[0]);
   const stat = {
     type,
@@ -791,13 +834,14 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       recoverable: info.recoverable !== false,
       restored: false,
       rawRow: info.rawRow || null,
+      headers: rawHeaders,
       colMap: info.colMap || null
     });
   };
 
   if (type === 'chat') {
-    const iAg = findCol(hdrs, ['agente'], 0);
-    const iOp = findCol(hdrs, ['operador'], 10);
+    const iAg = findAgentCol(hdrs, ['agente', 'atendente', 'analista'], 0);
+    const iOp = findAgentCol(hdrs, ['operador', 'usuario'], 10);
     const iLid = findCol(hdrs, ['lideranca', 'lider'], 1);
     const iDt = findCol(hdrs, ['data', 'aberto em', 'data criacao'], 2);
     const iTab = findCol(hdrs, ['tabulacao'], 9);
@@ -812,7 +856,7 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       if (!dt) {
         recordSkip(i, 'Data inválida ou vazia', {
           rawDate: cleanText(r[iDt]),
-          rawAgent: cleanText(r[iAg]) || cleanText(r[iOp]),
+          rawAgent: cleanText(iAg >= 0 ? r[iAg] : '') || cleanText(iOp >= 0 ? r[iOp] : ''),
           rawLeader: cleanText(r[iLid]),
           rawExtra: cleanText(r[iTab]),
           rawRow: r,
@@ -822,12 +866,12 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       }
       const iso = toISO(dt);
       const ym = iso.slice(0, 7);
-      const resolved = resolver.resolve(r[iAg], r[iOp], r[iLid]);
+      const resolved = resolver.resolve(iAg >= 0 ? r[iAg] : '', iOp >= 0 ? r[iOp] : '', r[iLid]);
       if (!resolved) {
         recordSkip(i, 'Agente vazio ou não identificado', {
           rawDate: cleanText(r[iDt]) || dayBR(iso),
           parsedIso: iso,
-          rawAgent: cleanText(r[iAg]) || cleanText(r[iOp]) || '(vazio)',
+          rawAgent: cleanText(iAg >= 0 ? r[iAg] : '') || cleanText(iOp >= 0 ? r[iOp] : '') || '(vazio)',
           rawLeader: cleanText(r[iLid]),
           rawExtra: cleanText(r[iTab]),
           rawRow: r,
@@ -884,8 +928,8 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       }
     }
   } else if (type === 'chatNota') {
-    const iAg = findCol(hdrs, ['agente'], 0);
-    const iOp = findCol(hdrs, ['operador'], 9);
+    const iAg = findAgentCol(hdrs, ['agente', 'atendente', 'analista'], 0);
+    const iOp = findAgentCol(hdrs, ['operador', 'usuario'], 9);
     const iLid = findCol(hdrs, ['lideranca', 'lider'], 1);
     const iDt = findCol(hdrs, ['data criacao', 'data', 'inicio', 'abertura'], 2);
     const iTicket = findCol(hdrs, ['id ticket', 'protocolo', 'ticket', 'chamado'], 3);
@@ -902,7 +946,7 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       if (!dt) {
         recordSkip(i, 'Data inválida ou vazia', {
           rawDate: cleanText(r[iDt]),
-          rawAgent: cleanText(r[iAg]) || cleanText(r[iOp]),
+          rawAgent: cleanText(iAg >= 0 ? r[iAg] : '') || cleanText(iOp >= 0 ? r[iOp] : ''),
           rawLeader: cleanText(r[iLid]),
           rawExtra: [cleanText(r[iTicket]) ? `#${cleanText(r[iTicket])}` : '', cleanText(r[iScore]) ? `Nota: ${cleanText(r[iScore])}` : ''].filter(Boolean).join(' • '),
           rawScore: cleanText(r[iScore]),
@@ -914,8 +958,8 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       const iso = toISO(dt);
       const ym = iso.slice(0, 7);
 
-      const rawAg = cleanText(r[iAg]);
-      const rawOp = cleanText(r[iOp]);
+      const rawAg = cleanText(iAg >= 0 ? r[iAg] : '');
+      const rawOp = cleanText(iOp >= 0 ? r[iOp] : '');
       const finPor = cleanText(r[iFinPor]);
       const score = parseScore1to5(r[iScore]);
 
