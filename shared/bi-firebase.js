@@ -169,11 +169,34 @@ export function parseAnyNum(val) {
   return Number.isNaN(n) ? null : n;
 }
 
+export function isUnratedMarker(val) {
+  if (val === null || val === undefined || val === '') return true;
+  if (typeof val === 'number') return val === 0;
+  const raw = String(val).trim();
+  if (!raw) return true;
+  if (/^[-–—_.]+$/.test(raw)) return true;
+  const n = norm(raw);
+  return (
+    n === '0' ||
+    n === 'n/a' ||
+    n === '#n/a' ||
+    n === 'na' ||
+    n === 's/n' ||
+    n === 'sem nota' ||
+    n === 'sem avaliacao' ||
+    n === 'nao avaliado' ||
+    n === 'nao avaliada' ||
+    n === 'null' ||
+    n === 'none'
+  );
+}
+
 export function parseScore1to5(val) {
+  if (isUnratedMarker(val)) return null;
   const n = parseAnyNum(val);
   if (n !== null && n >= 1 && n <= 5) return n;
   const txt = String(val ?? '').trim();
-  if (!txt || txt === '-') return null;
+  if (!txt) return null;
   const m = txt.match(/(?:^|[^\d])([1-5])(?:[.,]\d+)?(?:[^\d]|$)/);
   return m ? parseFloat(m[1]) : null;
 }
@@ -730,6 +753,7 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
     label: BI_BLOCKS[type]?.label || type,
     totalRows: rows.length - 1,
     validHumanRows: 0,
+    unratedRows: 0,
     botRows: 0,
     skippedRows: 0,
     minDate: '',
@@ -953,6 +977,8 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
         const ticketVal = cleanText(r[iTicket]);
         const fb = cleanText(r[iComent]) || cleanText(r[iMotScore]);
         addTicketItem(tBucket, iso, resolved.nome, ticketVal, score, fb);
+      } else {
+        stat.unratedRows++;
       }
     }
   } else if (type === 'hubsoft') {
@@ -1300,8 +1326,9 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       if (!resolved.matched) stat.unmappedAgents.add(resolved.nome);
 
       const score = parseScore1to5(r[iNota]);
-      if (score === null) {
-        recordSkip(i, 'Nota ausente ou fora de 1–5', {
+      const isUnrated = score === null && isUnratedMarker(r[iNota]);
+      if (score === null && !isUnrated) {
+        recordSkip(i, 'Nota inválida (fora de 1–5)', {
           rawDate: cleanText(r[iDt]) || dayBR(iso),
           parsedIso: iso,
           rawAgent: resolved.nome,
@@ -1321,15 +1348,22 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
 
       trackDate(iso);
       stat.validHumanRows++;
-      bucket.blocks.ligNota.rows++;
 
       const ai = String(getOrAddAgent(bucket, resolved));
-      if (!dayObj.a[ai]) dayObj.a[ai] = [0, 0, 0, 0, 0, 0, 0];
+      // a[ai]: [notaSum, notaCnt, s1, s2, s3, s4, s5, totalRows]
+      if (!dayObj.a[ai]) dayObj.a[ai] = [0, 0, 0, 0, 0, 0, 0, 0];
       const rec = dayObj.a[ai];
-      rec[0] = +(rec[0] + score).toFixed(2);
-      rec[1]++;
-      const rd = Math.max(1, Math.min(5, Math.round(score)));
-      rec[1 + rd]++;
+      rec[7] = (rec[7] || rec[1] || 0) + 1;
+
+      if (score !== null) {
+        bucket.blocks.ligNota.rows++;
+        rec[0] = +(rec[0] + score).toFixed(2);
+        rec[1]++;
+        const rd = Math.max(1, Math.min(5, Math.round(score)));
+        rec[1 + rd]++;
+      } else {
+        stat.unratedRows++;
+      }
     }
   }
 

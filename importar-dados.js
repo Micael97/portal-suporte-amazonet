@@ -953,7 +953,10 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
             ${summary.sheets.map(s => `
               <tr>
                 <td class="py-2 px-3 font-bold text-white">${esc(s.label)}</td>
-                <td class="py-2 px-3 text-right text-cyan-300 font-semibold">${(s.validHumanRows || 0).toLocaleString('pt-BR')}</td>
+                <td class="py-2 px-3 text-right text-cyan-300 font-semibold">
+                  ${(s.validHumanRows || 0).toLocaleString('pt-BR')}
+                  ${(s.unratedRows || 0) > 0 ? `<div class="text-[10px] font-normal text-slate-400">(${s.unratedRows.toLocaleString('pt-BR')} sem nota "-")</div>` : ''}
+                </td>
                 <td class="py-2 px-3 text-right text-violet-300 font-semibold">${(s.botRows || 0).toLocaleString('pt-BR')}</td>
                 <td class="py-2 px-3 text-right">
                   ${(s.skippedRows || 0) > 0

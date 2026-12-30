@@ -19,6 +19,7 @@ import {
   loadBiTicketsPartial,
   classifyHubStatus,
   isBotName,
+  isUnratedMarker,
   getLastBiError
 } from './bi-firebase.js';
 
@@ -233,9 +234,10 @@ function incNested(obj, k1, k2, delta = 1) {
 }
 
 function parseScoreVal(r, idx) {
+  const txt = cTxt(r, idx);
+  if (isUnratedMarker(txt)) return null;
   let v = cNum(r, idx);
   if (v !== null && v >= 1 && v <= 5) return v;
-  const txt = cTxt(r, idx);
   if (!txt) return null;
   const m = txt.match(/(?:^|[^\d])([1-5])(?:[.,]\d+)?(?:[^\d]|$)/);
   return m ? parseFloat(m[1]) : null;
