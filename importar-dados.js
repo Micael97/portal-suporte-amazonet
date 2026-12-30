@@ -7,11 +7,15 @@ import {
   BI_BLOCKS,
   getBiConfig,
   getBiManifest,
+  getBiMonthDoc,
+  loadBiTicketsPartial,
   parseWorkbookToBiPayload,
   publishBiPayloadToFirestore,
   deleteBiMonthOrBlock,
   saveBiConfigDirect,
-  normalizeBiImageUrl
+  normalizeBiImageUrl,
+  restoreExcludedRowInPayload,
+  restoreRemovedAgentInPayload
 } from './shared/bi-firebase.js';
 
 const MONTH_NAMES_PT = {
@@ -88,9 +92,14 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
               Suba o <strong class="text-slate-200">Relatório Oficial (.xlsx)</strong> ou arquivos individuais de cada sistema. O portal limpa, mapeia agentes, separa <strong class="text-violet-300">Humano × BOT</strong> e salva direto no Firebase para carregamento instantâneo em todos os gráficos.
             </p>
           </div>
-          <button id="imp-refresh-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
-            Atualizar Status
-          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="imp-open-export-btn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-bold text-emerald-200 transition">
+              ⬇ Exportar Dados (.xlsx)
+            </button>
+            <button id="imp-refresh-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+              Atualizar Status
+            </button>
+          </div>
         </div>
 
         <div id="imp-top-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1"></div>
@@ -178,6 +187,9 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button id="imp-agents-export-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-700/60 text-xs font-semibold text-emerald-200 transition">
+              ⬇ Exportar Base (.xlsx)
+            </button>
             <button id="imp-agents-sync-sheets-btn" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
               Puxar do Google Sheets
             </button>
@@ -218,9 +230,62 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
           </select>
         </div>
 
+        <div id="imp-agents-trash-bar" class="hidden rounded-lg border border-amber-700/60 bg-amber-950/30 p-2.5 text-xs space-y-1.5"></div>
         <div id="imp-agents-feedback" class="hidden rounded-lg p-2.5 text-xs"></div>
         <div id="imp-agents-list" class="space-y-1.5">
           <div class="text-xs text-slate-400 py-4 text-center">Carregando base de agentes...</div>
+        </div>
+      </div>
+
+      <!-- Modal Exportar Dados (.xlsx) -->
+      <div id="imp-export-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div class="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/60">
+            <div>
+              <h4 class="text-sm font-extrabold text-white">Exportar Dados do Portal (.xlsx)</h4>
+              <p class="text-[11px] text-slate-400">Baixe planilhas Excel prontas para análise, backup ou edição externa</p>
+            </div>
+            <button id="imp-export-modal-close" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">✕</button>
+          </div>
+          <div class="p-4 space-y-3">
+            <!-- Opção 1: Base de Agentes -->
+            <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold text-white">Base de Agentes, Aliases, Fotos e Pódio</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">Exporta as abas <code>AGENTES BASE</code>, <code>FOTOS AGENTES</code> e <code>HISTORICO PODIO</code> no padrão oficial de reimportação.</p>
+              </div>
+              <button id="imp-exp-base-btn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition shrink-0">
+                ⬇ Baixar Base
+              </button>
+            </div>
+
+            <!-- Opção 2: Mês do Firebase -->
+            <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5">
+              <div>
+                <p class="text-xs font-bold text-white">Dados Consolidados por Mês (Firebase BI)</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">Exporta resumos diários de <code>CHAT</code>, <code>CHAT NOTA</code> (+ BOT), <code>HUBSOFT</code>, <code>LIGAÇÕES</code> e <code>TICKETS AVALIADOS</code>.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="imp-exp-month-select" class="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500"></select>
+                <button id="imp-exp-month-btn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition shrink-0">
+                  ⬇ Baixar Mês
+                </button>
+              </div>
+            </div>
+
+            <!-- Opção 3: Backup Completo -->
+            <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold text-white">Backup Completo do Firebase BI</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">Um único arquivo <code>.xlsx</code> contendo a Base de Agentes + todos os meses ativos consolidados.</p>
+              </div>
+              <button id="imp-exp-all-btn" type="button" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-bold text-white transition shrink-0">
+                ⬇ Backup Total
+              </button>
+            </div>
+
+            <div id="imp-export-status" class="hidden rounded-lg border border-sky-800/60 bg-sky-950/30 px-3 py-2 text-xs text-sky-200"></div>
+          </div>
         </div>
       </div>
 
@@ -245,27 +310,22 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <div class="flex items-center justify-between mb-1">
-                  <label for="imp-ag-funcao" class="block text-[11px] font-bold uppercase text-slate-300">Setor / Status *</label>
+                  <label for="imp-ag-funcao-select" class="block text-[11px] font-bold uppercase text-slate-300">Setor / Status *</label>
                   <button id="imp-ag-mark-inactive" type="button" class="text-[10px] font-bold text-rose-300 hover:text-rose-200 underline">Marcar Ex-funcionário</button>
                 </div>
-                <input id="imp-ag-funcao" type="text" list="imp-ag-funcao-list" required placeholder="HELPDESK, TELEOPERADOR ou EX-FUNCIONÁRIO"
-                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500" />
-                <datalist id="imp-ag-funcao-list">
-                  <option value="HELPDESK"></option>
-                  <option value="TELEOPERADOR"></option>
-                  <option value="SUCESSO DO CLIENTE"></option>
-                  <option value="MADRUGADA"></option>
-                  <option value="ANALISTA"></option>
-                  <option value="LÍDER DE ATENDIMENTO"></option>
-                  <option value="SUPERVISOR"></option>
-                  <option value="EX-FUNCIONÁRIO"></option>
-                </datalist>
+                <select id="imp-ag-funcao-select" required
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500 cursor-pointer">
+                </select>
+                <input id="imp-ag-funcao-custom" type="text" placeholder="Digite o nome do setor..."
+                  class="hidden mt-1.5 w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-sky-600/70 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
               </div>
               <div>
-                <label for="imp-ag-lider" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Liderança / Equipe</label>
-                <input id="imp-ag-lider" type="text" list="imp-ag-lider-list" placeholder="Ex.: MICAEL ou LEONARDO"
-                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500" />
-                <datalist id="imp-ag-lider-list"></datalist>
+                <label for="imp-ag-lider-select" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Liderança / Equipe</label>
+                <select id="imp-ag-lider-select"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500 cursor-pointer">
+                </select>
+                <input id="imp-ag-lider-custom" type="text" placeholder="Digite o nome da liderança..."
+                  class="hidden mt-1.5 w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-sky-600/70 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
               </div>
             </div>
 
@@ -318,17 +378,24 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
   const agentsSearchEl = container.querySelector('#imp-agents-search');
   const agentsSectorFilterEl = container.querySelector('#imp-agents-sector-filter');
   const agentsCountEl = container.querySelector('#imp-agents-count');
+  const agentsTrashBarEl = container.querySelector('#imp-agents-trash-bar');
   const agentsFeedbackEl = container.querySelector('#imp-agents-feedback');
+  const agentsExportBtn = container.querySelector('#imp-agents-export-btn');
   const agentsSyncSheetsBtn = container.querySelector('#imp-agents-sync-sheets-btn');
   const agentAddBtn = container.querySelector('#imp-agent-add-btn');
+  const openExportBtn = container.querySelector('#imp-open-export-btn');
+  const exportModal = container.querySelector('#imp-export-modal');
+  const expMonthSelectEl = container.querySelector('#imp-exp-month-select');
+  const expStatusEl = container.querySelector('#imp-export-status');
   const agentModal = container.querySelector('#imp-agent-modal');
   const agentModalTitle = container.querySelector('#imp-agent-modal-title');
   const agentForm = container.querySelector('#imp-agent-form');
   const agOriginalNameEl = container.querySelector('#imp-ag-original-name');
   const agNameEl = container.querySelector('#imp-ag-name');
-  const agFuncaoEl = container.querySelector('#imp-ag-funcao');
-  const agLiderEl = container.querySelector('#imp-ag-lider');
-  const agLiderListEl = container.querySelector('#imp-ag-lider-list');
+  const agFuncaoSelectEl = container.querySelector('#imp-ag-funcao-select');
+  const agFuncaoCustomEl = container.querySelector('#imp-ag-funcao-custom');
+  const agLiderSelectEl = container.querySelector('#imp-ag-lider-select');
+  const agLiderCustomEl = container.querySelector('#imp-ag-lider-custom');
   const agAliasesEl = container.querySelector('#imp-ag-aliases');
   const agPhotoEl = container.querySelector('#imp-ag-photo');
   const agPhotoPreviewEl = container.querySelector('#imp-ag-photo-preview');
@@ -337,6 +404,15 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
   const agMarkInactiveBtn = container.querySelector('#imp-ag-mark-inactive');
   let agentsStatusFilter = 'ativos';
   let pendingDeleteAgentNorm = '';
+  let recentlyDeletedAgents = [];
+  const excludedUi = {
+    open: true,
+    sheetFilter: 'all',
+    reasonFilter: 'all',
+    search: '',
+    limit: 25,
+    editingId: ''
+  };
 
   function setProgress(visible, text = '', pct = 0) {
     progressWrap.classList.toggle('hidden', !visible);
@@ -408,7 +484,320 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     `;
   }
 
+  function syncExportModalMonths() {
+    if (!expMonthSelectEl) return;
+    const months = Object.values(currentManifest?.months || {}).sort((a, b) => String(b.ym).localeCompare(String(a.ym)));
+    if (!months.length) {
+      expMonthSelectEl.innerHTML = '<option value="">Nenhum mês salvo no Firebase</option>';
+      return;
+    }
+    expMonthSelectEl.innerHTML = [
+      ...months.map(m => `<option value="${esc(m.ym)}">${esc(fmtYM(m.ym))} (${Number(m.kb || 0).toFixed(1)} KB)</option>`),
+      ...(months.length > 1 ? ['<option value="__ALL__">Todos os meses ativos</option>'] : [])
+    ].join('');
+  }
+
+  function setExportStatus(msg = '', visible = true) {
+    if (!expStatusEl) return;
+    if (!visible || !msg) {
+      expStatusEl.classList.add('hidden');
+      expStatusEl.textContent = '';
+      return;
+    }
+    expStatusEl.textContent = msg;
+    expStatusEl.classList.remove('hidden');
+  }
+
+  function appendSheetWithWidths(XLSX, wb, name, aoa) {
+    const safeName = String(name || 'Dados').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const colWidths = [];
+    aoa.slice(0, 200).forEach(row => {
+      row.forEach((cell, cIdx) => {
+        const len = String(cell ?? '').length;
+        colWidths[cIdx] = Math.min(48, Math.max(colWidths[cIdx] || 10, len + 2));
+      });
+    });
+    ws['!cols'] = colWidths.map(w => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, ws, safeName);
+  }
+
+  function buildConfigSheetsAoa(cfg) {
+    const agents = Array.isArray(cfg?.agentsBase) ? cfg.agentsBase : [];
+    const aliasesMap = cfg?.aliases || {};
+    const fotos = Array.isArray(cfg?.fotosAgentes) ? cfg.fotosAgentes : [];
+    const podio = Array.isArray(cfg?.historicoPodio) ? cfg.historicoPodio : [];
+
+    // 1) AGENTES BASE (1 linha por alias para reimportação 100% compatível)
+    const agRows = [['AGENTE BASE', 'AGENTE', 'LIDERANÇA', 'FUNÇÃO', 'STATUS']];
+    agents.forEach(ag => {
+      const nTarget = norm(ag.nome);
+      const agAliases = Object.entries(aliasesMap)
+        .filter(([k, v]) => norm(v) === nTarget && norm(k) !== nTarget)
+        .map(([k]) => k)
+        .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      const status = isInactiveAgent(ag) ? 'INATIVO' : 'ATIVO';
+      if (!agAliases.length) {
+        agRows.push([ag.nome, ag.nome, ag.lider || '', ag.funcao || '', status]);
+      } else {
+        agAliases.forEach(al => {
+          agRows.push([al, ag.nome, ag.lider || '', ag.funcao || '', status]);
+        });
+      }
+    });
+
+    // 2) FOTOS AGENTES
+    const fotoRows = [['AGENTE', 'IMAGEM', 'OPERAÇÃO', 'LIDERANÇA', 'STATUS']];
+    fotos.forEach(f => {
+      fotoRows.push([f.agente || '', f.imagem || '', f.operacao || '', f.lideranca || '', f.status || 'ATIVO']);
+    });
+
+    // 3) HISTORICO PODIO
+    const podioRows = [['MÊS', 'SETOR', '1º LUGAR', '2º LUGAR', '3º LUGAR']];
+    podio.forEach(p => {
+      podioRows.push([p.mes || '', p.sector || '', p.first || '', p.second || '', p.third || '']);
+    });
+
+    return { agRows, fotoRows, podioRows };
+  }
+
+  async function appendMonthSheetsToWorkbook(XLSX, wb, ymList, onStep = null) {
+    const chatRows = [['MÊS', 'DATA', 'AGENTE', 'LIDERANÇA', 'SETOR', 'ATEND. LÍQUIDO', 'TRANSFERÊNCIAS', 'TOTAL BRUTO', '1º TMR MÉDIO (MIN)', 'TMA MÉDIO (MIN)', 'SLA ≤30M (%)']];
+    const notaRows = [['MÊS', 'DATA', 'AGENTE', 'LIDERANÇA', 'TOTAL ATEND.', 'AVALIAÇÕES', 'NOTA MÉDIA', '5★', '4★', '3★', '2★', '1★']];
+    const hubRows = [['MÊS', 'DATA', 'AGENTE', 'LIDERANÇA', 'TOTAL', 'RESOLVIDO', 'PENDENTE', 'AGUARDANDO']];
+    const ligRows = [['MÊS', 'DATA', 'AGENTE', 'LIDERANÇA', 'LIG. RECEBIDAS', 'LIG. EFETUADAS', 'TMA REC. (MIN)', 'TME REC. (MIN)', 'TABULAÇÕES', 'QTD NOTAS', 'NOTA MÉDIA']];
+    const ticketRows = [['DATA', 'AGENTE', 'TICKET / PROTOCOLO', 'NOTA', 'COMENTÁRIO']];
+
+    for (let idx = 0; idx < ymList.length; idx++) {
+      const ym = ymList[idx];
+      if (onStep) onStep(`Lendo ${fmtYM(ym)} (${idx + 1}/${ymList.length})...`);
+      const mInfo = currentManifest?.months?.[ym];
+      const monthDoc = await getBiMonthDoc(ym, false, mInfo?.updatedAt || '');
+      if (!monthDoc) continue;
+
+      const dAgents = monthDoc.dict?.agents || [];
+      const dMeta = monthDoc.dict?.agentMeta || [];
+      const agentInfo = (ai) => {
+        const i = Number(ai);
+        const meta = dMeta[i] || ['', ''];
+        return { nome: dAgents[i] || `Agente #${i}`, lider: meta[0] || '', setor: meta[1] || '' };
+      };
+
+      // CHAT
+      Object.entries(monthDoc.blocks?.chat?.days || {}).sort((a, b) => a[0].localeCompare(b[0])).forEach(([iso, dayObj]) => {
+        if (dayObj.bot?.[0] > 0) {
+          chatRows.push([ym, dayBR(iso), 'BOT SERVICE ACCOUNT', 'BOT', 'BOT', dayObj.bot[1] || 0, dayObj.bot[2] || 0, dayObj.bot[0] || 0, '', '', '']);
+        }
+        Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+          const info = agentInfo(ai);
+          const liq = arr[0] || 0;
+          const tr = arr[1] || 0;
+          const tmrAvg = arr[3] > 0 ? +((arr[2] || 0) / arr[3]).toFixed(2) : '';
+          const tmaAvg = arr[5] > 0 ? +((arr[4] || 0) / arr[5]).toFixed(2) : '';
+          const slaPct = arr[7] > 0 ? +(((arr[6] || 0) / arr[7]) * 100).toFixed(1) : '';
+          chatRows.push([ym, dayBR(iso), info.nome, info.lider, info.setor, liq, tr, liq + tr, tmrAvg, tmaAvg, slaPct]);
+        });
+      });
+
+      // CHAT NOTA
+      Object.entries(monthDoc.blocks?.chatNota?.days || {}).sort((a, b) => a[0].localeCompare(b[0])).forEach(([iso, dayObj]) => {
+        if (dayObj.bot?.[0] > 0) {
+          const bAvg = dayObj.bot[1] > 0 ? +((dayObj.bot[2] || 0) / dayObj.bot[1]).toFixed(2) : '';
+          notaRows.push([ym, dayBR(iso), 'BOT SERVICE ACCOUNT', 'BOT', dayObj.bot[0] || 0, dayObj.bot[1] || 0, bAvg, dayObj.bot[7] || 0, dayObj.bot[6] || 0, dayObj.bot[5] || 0, dayObj.bot[4] || 0, dayObj.bot[3] || 0]);
+        }
+        Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+          const info = agentInfo(ai);
+          const cnt = arr[1] || 0;
+          const avg = cnt > 0 ? +((arr[0] || 0) / cnt).toFixed(2) : '';
+          notaRows.push([ym, dayBR(iso), info.nome, info.lider, arr[7] || cnt, cnt, avg, arr[6] || 0, arr[5] || 0, arr[4] || 0, arr[3] || 0, arr[2] || 0]);
+        });
+      });
+
+      // HUBSOFT
+      Object.entries(monthDoc.blocks?.hubsoft?.days || {}).sort((a, b) => a[0].localeCompare(b[0])).forEach(([iso, dayObj]) => {
+        Object.entries(dayObj.a || {}).forEach(([ai, arr]) => {
+          const info = agentInfo(ai);
+          hubRows.push([ym, dayBR(iso), info.nome, info.lider, arr[0] || 0, arr[1] || 0, arr[2] || 0, arr[3] || 0]);
+        });
+      });
+
+      // LIGAÇÕES (consolida recebida + efetuada + tabulação + nota por dia/agente)
+      const ligMap = new Map();
+      const ensureLig = (iso, ai) => {
+        const key = `${iso}|${ai}`;
+        if (!ligMap.has(key)) {
+          const info = agentInfo(ai);
+          ligMap.set(key, { iso, nome: info.nome, lider: info.lider, rec: 0, efe: 0, tRec: 0, tEsp: 0, tab: 0, nSum: 0, nCnt: 0 });
+        }
+        return ligMap.get(key);
+      };
+      Object.entries(monthDoc.blocks?.ligRecebida?.days || {}).forEach(([iso, d]) => {
+        Object.entries(d.a || {}).forEach(([ai, arr]) => {
+          const row = ensureLig(iso, ai);
+          row.rec += arr[0] || 0;
+          row.tRec += arr[1] || 0;
+          row.tEsp += arr[2] || 0;
+        });
+      });
+      Object.entries(monthDoc.blocks?.ligEfetuada?.days || {}).forEach(([iso, d]) => {
+        Object.entries(d.a || {}).forEach(([ai, q]) => {
+          ensureLig(iso, ai).efe += Number(q) || 0;
+        });
+      });
+      Object.entries(monthDoc.blocks?.ligTabulacao?.days || {}).forEach(([iso, d]) => {
+        Object.entries(d.a || {}).forEach(([ai, q]) => {
+          ensureLig(iso, ai).tab += Number(q) || 0;
+        });
+      });
+      Object.entries(monthDoc.blocks?.ligNota?.days || {}).forEach(([iso, d]) => {
+        Object.entries(d.a || {}).forEach(([ai, arr]) => {
+          const row = ensureLig(iso, ai);
+          row.nSum += arr[0] || 0;
+          row.nCnt += arr[1] || 0;
+        });
+      });
+      [...ligMap.values()].sort((a, b) => a.iso.localeCompare(b.iso) || a.nome.localeCompare(b.nome, 'pt-BR')).forEach(r => {
+        const tmaRec = r.rec > 0 ? +(r.tRec / r.rec).toFixed(2) : '';
+        const tmeRec = r.rec > 0 ? +(r.tEsp / r.rec).toFixed(2) : '';
+        const nAvg = r.nCnt > 0 ? +(r.nSum / r.nCnt).toFixed(2) : '';
+        ligRows.push([ym, dayBR(r.iso), r.nome, r.lider, r.rec, r.efe, tmaRec, tmeRec, r.tab, r.nCnt, nAvg]);
+      });
+
+      // TICKETS AVALIADOS
+      const [y, m] = ym.split('-').map(Number);
+      const lastDay = new Date(y, m, 0).getDate();
+      const tRes = await loadBiTicketsPartial(`${ym}-01`, `${ym}-${String(lastDay).padStart(2, '0')}`, false).catch(() => ({ records: [] }));
+      (tRes.records || []).forEach(t => {
+        ticketRows.push([t.dataBR || dayBR(t.iso), t.agente || '', t.ticket || '', t.nota ?? '', t.comentario || '']);
+      });
+    }
+
+    if (chatRows.length > 1) appendSheetWithWidths(XLSX, wb, 'CHAT (Diário)', chatRows);
+    if (notaRows.length > 1) appendSheetWithWidths(XLSX, wb, 'CHAT NOTA (Diário)', notaRows);
+    if (hubRows.length > 1) appendSheetWithWidths(XLSX, wb, 'HUBSOFT (Diário)', hubRows);
+    if (ligRows.length > 1) appendSheetWithWidths(XLSX, wb, 'LIGAÇÕES (Diário)', ligRows);
+    if (ticketRows.length > 1) appendSheetWithWidths(XLSX, wb, 'TICKETS AVALIADOS', ticketRows);
+    return (chatRows.length - 1) + (notaRows.length - 1) + (hubRows.length - 1) + (ligRows.length - 1) + (ticketRows.length - 1);
+  }
+
+  async function exportBaseToXlsx() {
+    if (busy) return;
+    busy = true;
+    setExportStatus('Gerando planilha da Base de Agentes...');
+    try {
+      const XLSX = await ensureXLSX();
+      const cfg = currentConfig || (await getBiConfig(false)) || {};
+      const { agRows, fotoRows, podioRows } = buildConfigSheetsAoa(cfg);
+      if (agRows.length <= 1 && fotoRows.length <= 1 && podioRows.length <= 1) {
+        showPortalToast('Nenhum dado na Base de Agentes para exportar.', 'warn');
+        setExportStatus('', false);
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+      appendSheetWithWidths(XLSX, wb, 'AGENTES BASE', agRows);
+      if (fotoRows.length > 1) appendSheetWithWidths(XLSX, wb, 'FOTOS AGENTES', fotoRows);
+      if (podioRows.length > 1) appendSheetWithWidths(XLSX, wb, 'HISTORICO PODIO', podioRows);
+      const stamp = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `amazonet-base-agentes-${stamp}.xlsx`);
+      setExportStatus('Exportação concluída!', true);
+      showPortalToast('Base de Agentes exportada (.xlsx)!', 'ok');
+    } catch (err) {
+      setExportStatus(`Erro ao exportar: ${err.message || err}`, true);
+      showPortalToast(`Erro ao exportar: ${err.message || err}`, 'error');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function exportMonthsToXlsx(ymSelection, includeConfig = false) {
+    if (busy) return;
+    const allYms = Object.keys(currentManifest?.months || {}).sort((a, b) => b.localeCompare(a));
+    const ymList = ymSelection === '__ALL__' ? allYms : (ymSelection ? [ymSelection] : []);
+    if (!ymList.length && !includeConfig) {
+      showPortalToast('Nenhum mês salvo no Firebase para exportar.', 'warn');
+      return;
+    }
+    busy = true;
+    setExportStatus('Carregando leitor Excel e dados do Firebase...');
+    try {
+      const XLSX = await ensureXLSX();
+      const wb = XLSX.utils.book_new();
+      if (includeConfig) {
+        const cfg = currentConfig || (await getBiConfig(false)) || {};
+        const { agRows, fotoRows, podioRows } = buildConfigSheetsAoa(cfg);
+        if (agRows.length > 1) appendSheetWithWidths(XLSX, wb, 'AGENTES BASE', agRows);
+        if (fotoRows.length > 1) appendSheetWithWidths(XLSX, wb, 'FOTOS AGENTES', fotoRows);
+        if (podioRows.length > 1) appendSheetWithWidths(XLSX, wb, 'HISTORICO PODIO', podioRows);
+      }
+      const totalRows = ymList.length
+        ? await appendMonthSheetsToWorkbook(XLSX, wb, ymList, (msg) => setExportStatus(msg))
+        : 0;
+      if (!wb.SheetNames.length) {
+        showPortalToast('Nenhum registro encontrado para exportar.', 'warn');
+        setExportStatus('', false);
+        return;
+      }
+      const stamp = new Date().toISOString().slice(0, 10);
+      const fname = includeConfig
+        ? `amazonet-backup-completo-bi-${stamp}.xlsx`
+        : ymSelection === '__ALL__'
+          ? `amazonet-dados-bi-todos-meses-${stamp}.xlsx`
+          : `amazonet-dados-bi-${ymSelection}.xlsx`;
+      XLSX.writeFile(wb, fname);
+      setExportStatus(`Download iniciado (${totalRows.toLocaleString('pt-BR')} linhas operacionais).`, true);
+      showPortalToast(`Exportação concluída: ${fname}`, 'ok');
+    } catch (err) {
+      setExportStatus(`Erro ao exportar: ${err.message || err}`, true);
+      showPortalToast(`Erro ao exportar: ${err.message || err}`, 'error');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function exportExcludedRowsToXlsx() {
+    if (!pendingPayload) return;
+    const items = pendingPayload.summary?.excludedRows || [];
+    const removedAgs = pendingPayload.summary?.removedAgentsFromBase || [];
+    if (!items.length && !removedAgs.length) {
+      showPortalToast('Nenhuma linha excluída ou ignorada para exportar.', 'warn');
+      return;
+    }
+    try {
+      const XLSX = await ensureXLSX();
+      const wb = XLSX.utils.book_new();
+      if (items.length) {
+        const rows = [['ABA', 'LINHA EXCEL', 'QUEM (AGENTE BRUTO)', 'DATA BRUTA', 'LIDERANÇA', 'MOTIVO DA EXCLUSÃO', 'DETALHES', 'STATUS']];
+        items.forEach(it => {
+          rows.push([
+            it.sheetLabel,
+            it.rowNum,
+            it.rawAgent || '(vazio)',
+            it.rawDate || '—',
+            it.rawLeader || '',
+            it.reason,
+            it.rawExtra || '',
+            it.restored ? `RESTAURADO (${it.restoredMeta?.agentName || ''} ${it.restoredMeta?.iso ? dayBR(it.restoredMeta.iso) : ''})`.trim() : 'IGNORADO'
+          ]);
+        });
+        appendSheetWithWidths(XLSX, wb, 'LINHAS EXCLUÍDAS', rows);
+      }
+      if (removedAgs.length) {
+        const agRows = [['AGENTE REMOVIDO DA BASE', 'SETOR', 'LIDERANÇA', 'ALIASES', 'STATUS']];
+        removedAgs.forEach(a => {
+          agRows.push([a.nome, a.funcao || '', a.lider || '', (a.aliases || []).join(', '), a.restored ? 'RESTAURADO' : 'SERIA REMOVIDO']);
+        });
+        appendSheetWithWidths(XLSX, wb, 'AGENTES REMOVIDOS', agRows);
+      }
+      const stamp = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `amazonet-analise-excluidos-upload-${stamp}.xlsx`);
+      showPortalToast('Planilha de análise de excluídos baixada (.xlsx)!', 'ok');
+    } catch (err) {
+      showPortalToast(`Erro ao exportar excluídos: ${err.message || err}`, 'error');
+    }
+  }
+
   function renderMonthsInventory() {
+    syncExportModalMonths();
     const months = Object.values(currentManifest?.months || {}).sort((a, b) => String(b.ym).localeCompare(String(a.ym)));
     if (!months.length) {
       monthsListEl.innerHTML = `
@@ -441,6 +830,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-[10px] text-slate-500 mr-1">${esc(m.updatedBy || '')} • ${esc(fmtIsoBR(m.updatedAt))}</span>
+              <button type="button" data-exp-ym="${esc(m.ym)}" class="imp-exp-month-card-btn px-2 py-1 rounded bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-700/60 text-[10px] font-semibold text-emerald-200 transition">⬇ Exportar .xlsx</button>
               ${(blocks.ligRecebida || blocks.ligEfetuada || blocks.ligTabulacao || blocks.ligNota)
                 ? `<button type="button" data-del-ym="${esc(m.ym)}" data-del-group="ligacoes" class="imp-del-btn px-2 py-1 rounded bg-amber-950/50 hover:bg-amber-900/60 border border-amber-700/50 text-[10px] font-semibold text-amber-200 transition">Limpar Ligações</button>`
                 : ''}
@@ -482,9 +872,36 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     const { summary, monthEstimates } = pendingPayload;
     const totalHuman = summary.sheets.reduce((a, s) => a + (s.validHumanRows || 0), 0);
     const totalBot = summary.sheets.reduce((a, s) => a + (s.botRows || 0), 0);
+    const excludedRows = Array.isArray(summary.excludedRows) ? summary.excludedRows : [];
+    const removedAgents = Array.isArray(summary.removedAgentsFromBase) ? summary.removedAgentsFromBase : [];
+    const activeExcludedCount = excludedRows.filter(it => !it.restored).length;
+    const restoredExcludedCount = excludedRows.length - activeExcludedCount;
+    const pendingRemovedAgents = removedAgents.filter(a => !a.restored);
     const allUnmapped = [...new Set(summary.sheets.flatMap(s => s.unmappedAgents || []))];
     const hasOverLimit = monthEstimates.some(m => m.overLimit);
     const fileNames = selectedFilesMeta.map(f => `${f.name} (${(f.size / (1024 * 1024)).toFixed(2)} MB)`).join(', ');
+
+    // Opções únicas de filtros da análise de excluídos
+    const sheetOptions = [...new Set(excludedRows.map(it => it.sheetLabel))];
+    const reasonOptions = [...new Set(excludedRows.map(it => it.reason))];
+    const qTokens = norm(excludedUi.search || '').split(/\s+/).filter(Boolean);
+    const filteredExcluded = excludedRows.filter(it => {
+      if (excludedUi.sheetFilter !== 'all' && it.sheetLabel !== excludedUi.sheetFilter) return false;
+      if (excludedUi.reasonFilter !== 'all' && it.reason !== excludedUi.reasonFilter) return false;
+      if (qTokens.length) {
+        const hay = norm(`${it.sheetLabel} linha ${it.rowNum} ${it.rawAgent} ${it.rawDate} ${it.reason} ${it.rawExtra}`);
+        if (!qTokens.every(tok => hay.includes(tok))) return false;
+      }
+      return true;
+    });
+    const visibleExcluded = filteredExcluded.slice(0, excludedUi.limit);
+
+    const knownAgentsForRestore = [
+      ...new Set([
+        ...(currentConfig?.agentsBase || []).map(a => a.nome),
+        ...(summary.configUpdates?.agentsBase || []).map(a => a.nome)
+      ].filter(Boolean))
+    ].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
     previewWrap.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
@@ -495,7 +912,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
         <button id="imp-cancel-preview" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-300 transition">Cancelar</button>
       </div>
 
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
         <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
           <p class="text-[10px] font-bold uppercase text-slate-400">Abas Reconhecidas</p>
           <p class="text-lg font-extrabold text-white mt-0.5">${summary.sheets.length}</p>
@@ -508,6 +925,11 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
           <p class="text-[10px] font-bold uppercase text-slate-400">BOT SERVICE ACCOUNT</p>
           <p class="text-lg font-extrabold text-violet-300 mt-0.5">${totalBot.toLocaleString('pt-BR')}</p>
           <p class="text-[10px] text-slate-500">Preservado p/ Humano × BOT</p>
+        </div>
+        <div class="rounded-lg border ${activeExcludedCount > 0 ? 'border-amber-600/60 bg-amber-950/20' : 'border-slate-800 bg-slate-950/70'} p-3">
+          <p class="text-[10px] font-bold uppercase text-slate-400">Excluídos / Ignorados</p>
+          <p class="text-lg font-extrabold ${activeExcludedCount > 0 ? 'text-amber-300' : 'text-slate-300'} mt-0.5">${activeExcludedCount.toLocaleString('pt-BR')}</p>
+          <p class="text-[10px] text-slate-500">${restoredExcludedCount > 0 ? `${restoredExcludedCount} restaurado(s)` : 'Clique abaixo p/ analisar'}</p>
         </div>
         <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
           <p class="text-[10px] font-bold uppercase text-slate-400">Meses Impactados</p>
@@ -533,12 +955,184 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
                 <td class="py-2 px-3 font-bold text-white">${esc(s.label)}</td>
                 <td class="py-2 px-3 text-right text-cyan-300 font-semibold">${(s.validHumanRows || 0).toLocaleString('pt-BR')}</td>
                 <td class="py-2 px-3 text-right text-violet-300 font-semibold">${(s.botRows || 0).toLocaleString('pt-BR')}</td>
-                <td class="py-2 px-3 text-right text-slate-400">${(s.skippedRows || 0).toLocaleString('pt-BR')}</td>
+                <td class="py-2 px-3 text-right">
+                  ${(s.skippedRows || 0) > 0
+                    ? `<button type="button" data-filter-exc-sheet="${esc(s.label)}" class="text-amber-300 hover:text-amber-200 underline font-bold">${(s.skippedRows || 0).toLocaleString('pt-BR')} (ver)</button>`
+                    : `<span class="text-slate-500">0</span>`}
+                </td>
                 <td class="py-2 px-3 text-slate-300">${s.minDate ? `${dayBR(s.minDate)} a ${dayBR(s.maxDate)}` : 'Configuração'}</td>
               </tr>`).join('')}
           </tbody>
         </table>
       </div>
+
+      <!-- Agentes que seriam excluídos da Base ao importar AGENTES BASE -->
+      ${removedAgents.length ? `
+        <div class="rounded-xl border border-rose-600/50 bg-rose-950/20 p-3.5 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-extrabold text-rose-200">
+                ⚠ Agentes que seriam removidos da Base (${pendingRemovedAgents.length} pendente${pendingRemovedAgents.length === 1 ? '' : 's'} de ${removedAgents.length})
+              </p>
+              <p class="text-[11px] text-rose-200/80 mt-0.5">Estes agentes existem hoje no Firebase, mas não estão na planilha <em>AGENTES BASE</em> enviada. Clique em <strong>Restaurar</strong> para mantê-los antes de publicar.</p>
+            </div>
+            ${pendingRemovedAgents.length > 1 ? `
+              <button id="imp-restore-all-removed-agents" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
+                ↺ Restaurar Todos (${pendingRemovedAgents.length})
+              </button>` : ''}
+          </div>
+          <div class="max-h-52 overflow-y-auto rounded-lg border border-rose-900/60 divide-y divide-rose-900/40 bg-slate-950/60">
+            ${removedAgents.map(a => `
+              <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                <div class="min-w-0">
+                  <span class="font-bold text-white">${esc(a.nome)}</span>
+                  <span class="ml-2 text-[11px] text-slate-400">${esc(a.funcao || 'Sem setor')}${a.lider ? ` • Líder: ${esc(a.lider)}` : ''}</span>
+                </div>
+                ${a.restored
+                  ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">✓ Restaurado</span>`
+                  : `<button type="button" data-restore-removed-agent="${esc(a.nome)}" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white transition">↺ Restaurar</button>`}
+              </div>`).join('')}
+          </div>
+        </div>` : ''}
+
+      <!-- Painel de Análise & Restauração de Linhas Excluídas / Ignoradas -->
+      ${excludedRows.length ? `
+        <div id="imp-excluded-panel" class="rounded-xl border border-amber-700/50 bg-slate-950/70 p-3.5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                Análise de Linhas Ignoradas / Excluídas (${activeExcludedCount.toLocaleString('pt-BR')} ignorada${activeExcludedCount === 1 ? '' : 's'}${restoredExcludedCount > 0 ? ` • ${restoredExcludedCount} restaurada(s)` : ''})
+              </p>
+              <p class="text-[11px] text-slate-400 mt-0.5">
+                Veja exatamente qual linha, quem e o motivo pelo qual não entrou na importação. Clique em <strong class="text-emerald-300">Restaurar</strong> para corrigir e incluir antes de publicar.${summary.excludedOverflow > 0 ? ` <span class="text-amber-300">(+${summary.excludedOverflow.toLocaleString('pt-BR')} linhas extras além do limite de exibição de 2.000)</span>` : ''}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="imp-export-excluded-btn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-700/60 text-[11px] font-semibold text-emerald-200 transition">
+                ⬇ Exportar Excluídos (.xlsx)
+              </button>
+              <button id="imp-toggle-excluded-btn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">
+                ${excludedUi.open ? 'Ocultar lista' : 'Mostrar lista'}
+              </button>
+            </div>
+          </div>
+
+          ${excludedUi.open ? `
+            <datalist id="imp-restore-agents-list">
+              ${knownAgentsForRestore.map(n => `<option value="${esc(n)}"></option>`).join('')}
+            </datalist>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="imp-exc-sheet-filter" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100">
+                <option value="all">Todas as abas (${excludedRows.length})</option>
+                ${sheetOptions.map(sh => `<option value="${esc(sh)}" ${excludedUi.sheetFilter === sh ? 'selected' : ''}>${esc(sh)}</option>`).join('')}
+              </select>
+              <select id="imp-exc-reason-filter" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100">
+                <option value="all">Todos os motivos</option>
+                ${reasonOptions.map(rs => `<option value="${esc(rs)}" ${excludedUi.reasonFilter === rs ? 'selected' : ''}>${esc(rs)}</option>`).join('')}
+              </select>
+              <input id="imp-exc-search" type="text" value="${esc(excludedUi.search)}" placeholder="Filtrar por agente, data ou nº da linha..."
+                class="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+              <span class="text-[11px] text-slate-400 font-semibold">${filteredExcluded.length.toLocaleString('pt-BR')} exibida(s)</span>
+            </div>
+
+            ${!visibleExcluded.length ? `
+              <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-4 text-center text-xs text-slate-400">Nenhuma linha excluída corresponde a este filtro.</div>
+            ` : `
+              <div class="overflow-x-auto rounded-lg border border-slate-800 max-h-96 overflow-y-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="sticky top-0 z-10 bg-slate-900 border-b border-slate-800 text-[10px] uppercase text-slate-400">
+                    <tr>
+                      <th class="py-2 px-2.5">Aba / Linha</th>
+                      <th class="py-2 px-2.5">Quem (Agente)</th>
+                      <th class="py-2 px-2.5">Data</th>
+                      <th class="py-2 px-2.5">Motivo da Exclusão</th>
+                      <th class="py-2 px-2.5">Detalhes</th>
+                      <th class="py-2 px-2.5 text-right">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/70">
+                    ${visibleExcluded.map(it => {
+                      const isEditing = excludedUi.editingId === it.id && !it.restored;
+                      const needsQty = it.type === 'ligRecebida' || it.type === 'ligEfetuada';
+                      const needsScore = it.type === 'ligNota' || it.type === 'chatNota';
+                      return `
+                        <tr class="${it.restored ? 'bg-emerald-950/15' : 'hover:bg-slate-800/40'}">
+                          <td class="py-2 px-2.5 whitespace-nowrap font-mono text-[11px] text-sky-300">${esc(it.sheetLabel)} <span class="text-slate-500">L${it.rowNum}</span></td>
+                          <td class="py-2 px-2.5 font-semibold text-white max-w-[180px] truncate" title="${esc(it.rawAgent || '(vazio)')}">${esc(it.rawAgent || '(vazio)')}</td>
+                          <td class="py-2 px-2.5 whitespace-nowrap text-slate-300 font-mono text-[11px]">${esc(it.rawDate || '—')}</td>
+                          <td class="py-2 px-2.5">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold bg-amber-500/15 text-amber-200 border-amber-500/35">${esc(it.reason)}</span>
+                          </td>
+                          <td class="py-2 px-2.5 text-[11px] text-slate-400 max-w-[200px] truncate" title="${esc(it.rawExtra || '')}">${esc(it.rawExtra || '—')}</td>
+                          <td class="py-2 px-2.5 text-right whitespace-nowrap">
+                            ${it.restored
+                              ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">✓ Restaurado</span>`
+                              : it.recoverable
+                                ? `<button type="button" data-open-restore-row="${esc(it.id)}" class="px-2.5 py-1 rounded bg-emerald-600/90 hover:bg-emerald-500 text-[11px] font-bold text-white transition">↺ Restaurar</button>`
+                                : `<span class="text-[10px] text-slate-500">Sistema</span>`}
+                          </td>
+                        </tr>
+                        ${isEditing ? `
+                          <tr class="bg-slate-900/95">
+                            <td colspan="6" class="p-3 border-t border-emerald-700/40">
+                              <div class="flex flex-wrap items-end gap-2" data-restore-form="${esc(it.id)}">
+                                ${it.type !== 'agentesBase' ? `
+                                  <div>
+                                    <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Data *</label>
+                                    <input type="date" data-rf="iso" value="${esc(it.parsedIso || '')}"
+                                      class="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-white" />
+                                  </div>` : ''}
+                                <div class="flex-1 min-w-[170px]">
+                                  <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Agente *</label>
+                                  <input type="text" list="imp-restore-agents-list" data-rf="agent" value="${esc(it.rawAgent === '(vazio)' ? '' : (it.rawAgent || ''))}" placeholder="Nome oficial do agente..."
+                                    class="w-full px-2.5 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-white" />
+                                </div>
+                                ${it.type === 'agentesBase' ? `
+                                  <div>
+                                    <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Setor / Status</label>
+                                    <select data-rf="funcao" class="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-white">
+                                      <option value="HELPDESK">HELPDESK</option>
+                                      <option value="TELEOPERADOR">TELEOPERADOR</option>
+                                      <option value="SUCESSO DO CLIENTE">SUCESSO DO CLIENTE</option>
+                                      <option value="MADRUGADA">MADRUGADA</option>
+                                      <option value="ANALISTA">ANALISTA</option>
+                                      <option value="LÍDER DE ATENDIMENTO">LÍDER DE ATENDIMENTO</option>
+                                      <option value="SUPERVISOR">SUPERVISOR</option>
+                                      <option value="EX-FUNCIONÁRIO">EX-FUNCIONÁRIO</option>
+                                    </select>
+                                  </div>` : ''}
+                                ${needsQty ? `
+                                  <div class="w-24">
+                                    <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Qtd *</label>
+                                    <input type="number" min="1" step="1" data-rf="qty" value="${esc(Number(it.rawQty) > 0 ? it.rawQty : '1')}"
+                                      class="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-white" />
+                                  </div>` : ''}
+                                ${needsScore ? `
+                                  <div class="w-24">
+                                    <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Nota (1–5)${it.type === 'ligNota' ? ' *' : ''}</label>
+                                    <input type="number" min="1" max="5" step="0.1" data-rf="score" value="${esc(it.rawScore || '')}"
+                                      class="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-white" />
+                                  </div>` : ''}
+                                <div class="flex items-center gap-1.5">
+                                  <button type="button" data-confirm-restore-row="${esc(it.id)}" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">✓ Confirmar</button>
+                                  <button type="button" data-cancel-restore-row="1" class="px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition">Cancelar</button>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>` : ''}`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+              ${filteredExcluded.length > visibleExcluded.length ? `
+                <div class="text-center pt-1">
+                  <button id="imp-exc-load-more" type="button" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">
+                    Mostrar mais (${Math.min(50, filteredExcluded.length - visibleExcluded.length)} de ${filteredExcluded.length - visibleExcluded.length} restantes)
+                  </button>
+                </div>` : ''}
+            `}
+          ` : ''}
+        </div>` : ''}
 
       ${monthEstimates.length ? `
         <div class="space-y-1.5">
@@ -604,11 +1198,113 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       pendingPayload = null;
       selectedFilesMeta = [];
       fileInputEl.value = '';
+      excludedUi.editingId = '';
+      excludedUi.sheetFilter = 'all';
+      excludedUi.reasonFilter = 'all';
+      excludedUi.search = '';
+      excludedUi.limit = 25;
       renderPreview();
       hideFeedback();
     });
 
     previewWrap.querySelector('#imp-publish-btn')?.addEventListener('click', handlePublish);
+    previewWrap.querySelector('#imp-export-excluded-btn')?.addEventListener('click', exportExcludedRowsToXlsx);
+    previewWrap.querySelector('#imp-toggle-excluded-btn')?.addEventListener('click', () => {
+      excludedUi.open = !excludedUi.open;
+      renderPreview();
+    });
+    previewWrap.querySelector('#imp-exc-sheet-filter')?.addEventListener('change', (e) => {
+      excludedUi.sheetFilter = e.target.value;
+      excludedUi.limit = 25;
+      renderPreview();
+    });
+    previewWrap.querySelector('#imp-exc-reason-filter')?.addEventListener('change', (e) => {
+      excludedUi.reasonFilter = e.target.value;
+      excludedUi.limit = 25;
+      renderPreview();
+    });
+    previewWrap.querySelector('#imp-exc-search')?.addEventListener('input', (e) => {
+      excludedUi.search = e.target.value;
+      excludedUi.limit = 25;
+      const pos = e.target.selectionStart;
+      renderPreview();
+      const nextInp = previewWrap.querySelector('#imp-exc-search');
+      if (nextInp) {
+        nextInp.focus();
+        try { nextInp.setSelectionRange(pos, pos); } catch { /* noop */ }
+      }
+    });
+    previewWrap.querySelector('#imp-exc-load-more')?.addEventListener('click', () => {
+      excludedUi.limit += 50;
+      renderPreview();
+    });
+    previewWrap.querySelector('#imp-restore-all-removed-agents')?.addEventListener('click', () => {
+      let count = 0;
+      (pendingPayload.summary?.removedAgentsFromBase || []).forEach(a => {
+        if (!a.restored && restoreRemovedAgentInPayload(pendingPayload, a.nome)) count++;
+      });
+      if (count > 0) {
+        showPortalToast(`${count} agente(s) restaurado(s) na prévia!`, 'ok');
+        renderPreview();
+      }
+    });
+
+    previewWrap.querySelectorAll('[data-filter-exc-sheet]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        excludedUi.open = true;
+        excludedUi.sheetFilter = btn.dataset.filterExcSheet || 'all';
+        excludedUi.limit = 25;
+        renderPreview();
+        previewWrap.querySelector('#imp-excluded-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+
+    previewWrap.querySelectorAll('[data-restore-removed-agent]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const agName = btn.dataset.restoreRemovedAgent;
+        if (restoreRemovedAgentInPayload(pendingPayload, agName)) {
+          showPortalToast(`Agente ${agName} restaurado na prévia!`, 'ok');
+          renderPreview();
+        }
+      });
+    });
+
+    previewWrap.querySelectorAll('[data-open-restore-row]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        excludedUi.editingId = btn.dataset.openRestoreRow || '';
+        renderPreview();
+      });
+    });
+
+    previewWrap.querySelectorAll('[data-cancel-restore-row]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        excludedUi.editingId = '';
+        renderPreview();
+      });
+    });
+
+    previewWrap.querySelectorAll('[data-confirm-restore-row]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.confirmRestoreRow;
+        const formBox = previewWrap.querySelector(`[data-restore-form="${CSS.escape(id)}"]`);
+        if (!formBox) return;
+        const overrides = {
+          iso: formBox.querySelector('[data-rf="iso"]')?.value?.trim() || '',
+          agentName: formBox.querySelector('[data-rf="agent"]')?.value?.trim() || '',
+          funcao: formBox.querySelector('[data-rf="funcao"]')?.value?.trim() || '',
+          qty: formBox.querySelector('[data-rf="qty"]')?.value?.trim() || '',
+          score: formBox.querySelector('[data-rf="score"]')?.value?.trim() || ''
+        };
+        try {
+          restoreExcludedRowInPayload(pendingPayload, id, overrides);
+          excludedUi.editingId = '';
+          showPortalToast('Linha restaurada! Será incluída ao publicar no Firebase.', 'ok');
+          renderPreview();
+        } catch (err) {
+          showPortalToast(err.message || 'Não foi possível restaurar a linha.', 'error');
+        }
+      });
+    });
   }
 
   async function refreshInventory(force = false) {
@@ -697,9 +1393,20 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       }
 
       pendingPayload = payload;
+      excludedUi.open = true;
+      excludedUi.sheetFilter = 'all';
+      excludedUi.reasonFilter = 'all';
+      excludedUi.search = '';
+      excludedUi.limit = 25;
+      excludedUi.editingId = '';
       setProgress(false);
       renderPreview();
-      showFeedback('ok', 'Arquivo lido com sucesso! Confira o resumo abaixo e clique em <strong>⚡ Publicar no Firebase</strong>.');
+      const excCnt = (payload.summary?.excludedRows || []).length;
+      const remAgCnt = (payload.summary?.removedAgentsFromBase || []).length;
+      const extraHint = (excCnt > 0 || remAgCnt > 0)
+        ? ` Foram detectadas <strong>${excCnt} linha(s) ignorada(s)</strong>${remAgCnt > 0 ? ` e <strong>${remAgCnt} agente(s) removido(s) da base</strong>` : ''} — você pode analisar e restaurar abaixo antes de publicar.`
+        : '';
+      showFeedback('ok', `Arquivo lido com sucesso!${extraHint} Confira o resumo abaixo e clique em <strong>⚡ Publicar no Firebase</strong>.`);
     } catch (err) {
       if (!disposed) {
         setProgress(false);
@@ -788,7 +1495,37 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
 
   container.querySelector('#imp-refresh-btn').addEventListener('click', () => refreshInventory(true));
 
+  // Modal e Botões de Exportação (.xlsx)
+  const openExportModal = () => {
+    syncExportModalMonths();
+    setExportStatus('', false);
+    exportModal?.classList.remove('hidden');
+  };
+  const closeExportModal = () => {
+    exportModal?.classList.add('hidden');
+  };
+  openExportBtn?.addEventListener('click', openExportModal);
+  agentsExportBtn?.addEventListener('click', () => exportBaseToXlsx());
+  container.querySelector('#imp-export-modal-close')?.addEventListener('click', closeExportModal);
+  exportModal?.addEventListener('click', e => {
+    if (e.target === exportModal) closeExportModal();
+  });
+  container.querySelector('#imp-exp-base-btn')?.addEventListener('click', () => exportBaseToXlsx());
+  container.querySelector('#imp-exp-month-btn')?.addEventListener('click', () => {
+    const ymVal = expMonthSelectEl?.value || '';
+    exportMonthsToXlsx(ymVal, false);
+  });
+  container.querySelector('#imp-exp-all-btn')?.addEventListener('click', () => {
+    exportMonthsToXlsx('__ALL__', true);
+  });
+
   monthsListEl.addEventListener('click', async e => {
+    const expBtn = e.target.closest('.imp-exp-month-card-btn');
+    if (expBtn && !busy) {
+      exportMonthsToXlsx(expBtn.dataset.expYm, false);
+      return;
+    }
+
     const btn = e.target.closest('.imp-del-btn');
     if (!btn || busy) return;
     const ym = btn.dataset.delYm;
@@ -895,19 +1632,115 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     agPhotoPreviewEl.appendChild(img);
   }
 
-  function refreshLeaderDatalist() {
-    const leaders = [...new Set(
-      (currentConfig?.agentsBase || [])
-        .map(a => String(a.lider || '').trim())
-        .filter(Boolean)
-    )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    agLiderListEl.innerHTML = leaders.map(l => `<option value="${esc(l)}"></option>`).join('');
+  const DEFAULT_SECTORS = [
+    'HELPDESK',
+    'TELEOPERADOR',
+    'SUCESSO DO CLIENTE',
+    'MADRUGADA',
+    'ANALISTA',
+    'LÍDER DE ATENDIMENTO',
+    'SUPERVISOR',
+    'EX-FUNCIONÁRIO'
+  ];
+
+  const DEFAULT_LEADERS = ['MICAEL', 'LEONARDO', 'WILL', 'LUCAS GABRIEL'];
+
+  function populateAgentModalDropdowns(selectedFuncao = '', selectedLider = '') {
+    const allAgents = Array.isArray(currentConfig?.agentsBase) ? currentConfig.agentsBase : [];
+
+    // 1) Setor / Status
+    const sectorMap = new Map();
+    DEFAULT_SECTORS.forEach(s => sectorMap.set(norm(s), s));
+    allAgents.forEach(a => {
+      const f = String(a?.funcao || '').trim();
+      const nf = norm(f);
+      if (f && f !== '-' && !sectorMap.has(nf)) sectorMap.set(nf, f);
+    });
+    const sectorList = [...sectorMap.values()];
+    agFuncaoSelectEl.innerHTML = [
+      ...sectorList.map(s => `<option value="${esc(s)}">${esc(s)}</option>`),
+      '<option value="__CUSTOM__">Outro (digitar manualmente)...</option>'
+    ].join('');
+
+    const targetFunc = String(selectedFuncao || '').trim();
+    const matchedFunc = targetFunc ? sectorMap.get(norm(targetFunc)) : '';
+    if (matchedFunc) {
+      agFuncaoSelectEl.value = matchedFunc;
+      agFuncaoCustomEl.value = '';
+      agFuncaoCustomEl.classList.add('hidden');
+      agFuncaoCustomEl.required = false;
+    } else if (targetFunc) {
+      agFuncaoSelectEl.value = '__CUSTOM__';
+      agFuncaoCustomEl.value = targetFunc;
+      agFuncaoCustomEl.classList.remove('hidden');
+      agFuncaoCustomEl.required = true;
+    } else {
+      agFuncaoSelectEl.value = 'EX-FUNCIONÁRIO';
+      agFuncaoCustomEl.value = '';
+      agFuncaoCustomEl.classList.add('hidden');
+      agFuncaoCustomEl.required = false;
+    }
+
+    // 2) Liderança / Equipe
+    const leaderMap = new Map();
+    DEFAULT_LEADERS.forEach(l => leaderMap.set(norm(l), l));
+    allAgents.forEach(a => {
+      const l = String(a?.lider || '').trim();
+      const nl = norm(l);
+      if (l && l !== '-' && !leaderMap.has(nl)) leaderMap.set(nl, l);
+    });
+    const leaderList = [...leaderMap.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    agLiderSelectEl.innerHTML = [
+      '<option value="">Sem liderança</option>',
+      ...leaderList.map(l => `<option value="${esc(l)}">${esc(l)}</option>`),
+      '<option value="__CUSTOM__">Outro (digitar manualmente)...</option>'
+    ].join('');
+
+    const targetLid = String(selectedLider || '').trim();
+    const matchedLid = targetLid ? leaderMap.get(norm(targetLid)) : '';
+    if (!targetLid) {
+      agLiderSelectEl.value = '';
+      agLiderCustomEl.value = '';
+      agLiderCustomEl.classList.add('hidden');
+    } else if (matchedLid) {
+      agLiderSelectEl.value = matchedLid;
+      agLiderCustomEl.value = '';
+      agLiderCustomEl.classList.add('hidden');
+    } else {
+      agLiderSelectEl.value = '__CUSTOM__';
+      agLiderCustomEl.value = targetLid;
+      agLiderCustomEl.classList.remove('hidden');
+    }
+  }
+
+  function renderDeletedAgentsTrashBar() {
+    if (!agentsTrashBarEl) return;
+    if (!recentlyDeletedAgents.length) {
+      agentsTrashBarEl.classList.add('hidden');
+      agentsTrashBarEl.innerHTML = '';
+      return;
+    }
+    agentsTrashBarEl.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-bold text-amber-200">Excluídos nesta sessão (${recentlyDeletedAgents.length}) — clique para restaurar:</span>
+        <button type="button" id="imp-clear-trash-btn" class="text-[10px] text-slate-400 hover:text-slate-200 underline">Dispensar</button>
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        ${recentlyDeletedAgents.map(a => `
+          <button type="button" data-restore-deleted-ag="${esc(a.nome)}"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-950/70 hover:bg-emerald-900/80 border border-emerald-600/50 text-[11px] font-semibold text-emerald-200 transition">
+            <span>↺ ${esc(a.nome)}</span>
+            <span class="text-[10px] text-emerald-300/70">(${esc(a.funcao || 'Sem setor')})</span>
+          </button>`).join('')}
+      </div>
+    `;
+    agentsTrashBarEl.classList.remove('hidden');
   }
 
   function renderAgentsManager() {
     const allAgents = Array.isArray(currentConfig?.agentsBase) ? currentConfig.agentsBase : [];
     agentsSyncSheetsBtn.classList.toggle('hidden', allAgents.length > 0);
-    refreshLeaderDatalist();
+    renderDeletedAgentsTrashBar();
 
     const activeCount = allAgents.filter(a => !isInactiveAgent(a)).length;
     const inactiveCount = allAgents.length - activeCount;
@@ -1063,8 +1896,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       agentModalTitle.textContent = `Editar Agente — ${agent.nome}`;
       agOriginalNameEl.value = agent.nome;
       agNameEl.value = agent.nome;
-      agFuncaoEl.value = agent.funcao || '';
-      agLiderEl.value = agent.lider || '';
+      populateAgentModalDropdowns(agent.funcao || '', agent.lider || '');
       agAliasesEl.value = getAliasesForAgent(agent.nome).join(', ');
       const photo = getPhotoForAgent(agent.nome);
       agPhotoEl.value = photo;
@@ -1073,8 +1905,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       agentModalTitle.textContent = 'Novo Agente (Base BI)';
       agOriginalNameEl.value = '';
       agNameEl.value = '';
-      agFuncaoEl.value = 'HELPDESK';
-      agLiderEl.value = '';
+      populateAgentModalDropdowns('HELPDESK', '');
       agAliasesEl.value = '';
       agPhotoEl.value = '';
       updatePhotoPreview('', '?');
@@ -1087,6 +1918,19 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     agentModal.classList.add('hidden');
   }
 
+  agFuncaoSelectEl.addEventListener('change', () => {
+    const isCustom = agFuncaoSelectEl.value === '__CUSTOM__';
+    agFuncaoCustomEl.classList.toggle('hidden', !isCustom);
+    agFuncaoCustomEl.required = isCustom;
+    if (isCustom) agFuncaoCustomEl.focus();
+  });
+
+  agLiderSelectEl.addEventListener('change', () => {
+    const isCustom = agLiderSelectEl.value === '__CUSTOM__';
+    agLiderCustomEl.classList.toggle('hidden', !isCustom);
+    if (isCustom) agLiderCustomEl.focus();
+  });
+
   agentAddBtn.addEventListener('click', () => openAgentModal(null));
   container.querySelector('#imp-agent-modal-close')?.addEventListener('click', closeAgentModal);
   container.querySelector('#imp-agent-cancel-btn')?.addEventListener('click', closeAgentModal);
@@ -1095,8 +1939,13 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
   });
 
   agMarkInactiveBtn?.addEventListener('click', () => {
-    agFuncaoEl.value = 'EX-FUNCIONÁRIO';
-    agLiderEl.value = '';
+    agFuncaoSelectEl.value = 'EX-FUNCIONÁRIO';
+    agFuncaoCustomEl.value = '';
+    agFuncaoCustomEl.classList.add('hidden');
+    agFuncaoCustomEl.required = false;
+    agLiderSelectEl.value = '';
+    agLiderCustomEl.value = '';
+    agLiderCustomEl.classList.add('hidden');
   });
 
   agentsStatusTabsEl?.addEventListener('click', e => {
@@ -1117,6 +1966,58 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
 
   agentsSearchEl.addEventListener('input', renderAgentsManager);
   agentsSectorFilterEl.addEventListener('change', renderAgentsManager);
+
+  agentsTrashBarEl?.addEventListener('click', async e => {
+    if (e.target.closest('#imp-clear-trash-btn')) {
+      recentlyDeletedAgents = [];
+      renderDeletedAgentsTrashBar();
+      return;
+    }
+    const btn = e.target.closest('[data-restore-deleted-ag]');
+    if (!btn || busy) return;
+    const targetName = btn.dataset.restoreDeletedAg;
+    const snap = recentlyDeletedAgents.find(a => norm(a.nome) === norm(targetName));
+    if (!snap) return;
+
+    busy = true;
+    hideAgentsFeedback();
+    try {
+      const nNome = norm(snap.nome);
+      const nextAgents = [...(currentConfig?.agentsBase || [])].filter(a => norm(a.nome) !== nNome);
+      nextAgents.push({ nome: snap.nome, lider: snap.lider || '', funcao: snap.funcao || '' });
+      const nextAliases = { ...(currentConfig?.aliases || {}) };
+      nextAliases[nNome] = snap.nome;
+      (snap.aliases || []).forEach(al => {
+        const nal = norm(al);
+        if (nal && nal !== 'bot service account') nextAliases[nal] = snap.nome;
+      });
+      const nextFotos = [...(currentConfig?.fotosAgentes || [])].filter(f => norm(f.agente) !== nNome);
+      if (snap.photo) {
+        nextFotos.push({ agente: snap.nome, imagem: snap.photo, operacao: snap.funcao || '', lideranca: snap.lider || '', status: 'ATIVO' });
+      }
+      const actor = { uid: userUid, name: userName, email: userEmail, role: userRole };
+      currentConfig = await saveBiConfigDirect({ agentsBase: nextAgents, aliases: nextAliases, fotosAgentes: nextFotos }, actor);
+      if (disposed) return;
+      clearReportCaches();
+      recentlyDeletedAgents = recentlyDeletedAgents.filter(a => norm(a.nome) !== nNome);
+      logLeaderAction({
+        db,
+        module: 'importacao_bi',
+        action: 'restore_agent',
+        summary: `Restaurou agente BI: ${snap.nome} (${snap.funcao || 'Sem setor'})`,
+        target: snap.nome,
+        actor
+      });
+      renderTopStats();
+      renderAgentsManager();
+      showAgentsFeedback('ok', `Agente <strong>${esc(snap.nome)}</strong> restaurado no Firebase!`);
+      showPortalToast(`Agente ${snap.nome} restaurado!`, 'ok');
+    } catch (err) {
+      if (!disposed) showAgentsFeedback('err', `Erro ao restaurar agente: ${esc(err.message || String(err))}`);
+    } finally {
+      busy = false;
+    }
+  });
 
   agentsSyncSheetsBtn.addEventListener('click', async () => {
     if (busy) return;
@@ -1169,8 +2070,8 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     const origNorm = norm(origName);
     const nome = agNameEl.value.trim();
     const nNome = norm(nome);
-    const funcao = agFuncaoEl.value.trim();
-    const lider = agLiderEl.value.trim();
+    const funcao = (agFuncaoSelectEl.value === '__CUSTOM__' ? agFuncaoCustomEl.value : agFuncaoSelectEl.value).trim();
+    const lider = (agLiderSelectEl.value === '__CUSTOM__' ? agLiderCustomEl.value : agLiderSelectEl.value).trim();
     const rawAliases = agAliasesEl.value
       .split(/[,\n;]+/)
       .map(s => s.trim())
@@ -1178,7 +2079,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     const photoUrl = normalizeBiImageUrl(agPhotoEl.value.trim());
 
     if (!nome || !funcao) {
-      agModalErrEl.textContent = 'Informe o nome oficial e o setor/operação do agente.';
+      agModalErrEl.textContent = 'Informe o nome oficial e selecione o setor/status do agente.';
       agModalErrEl.classList.remove('hidden');
       return;
     }
@@ -1204,7 +2105,6 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       nextAgents.push({ nome, lider, funcao });
 
       const nextAliases = { ...(currentConfig?.aliases || {}) };
-      // Remove aliases que apontavam para o agente antigo (ou para o nome novo antes desta edição)
       Object.keys(nextAliases).forEach(k => {
         const targetN = norm(nextAliases[k]);
         if ((origNorm && targetN === origNorm) || targetN === nNome) {
@@ -1226,7 +2126,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
           imagem: photoUrl,
           operacao: funcao,
           lideranca: lider,
-          status: 'ATIVO'
+          status: isInactiveAgent({ funcao }) ? 'INATIVO' : 'ATIVO'
         });
       }
 
@@ -1299,6 +2199,17 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     if (confirmDelBtn && !busy) {
       const targetName = confirmDelBtn.dataset.agConfirmDel;
       const targetNorm = norm(targetName);
+      const removedObj = (currentConfig?.agentsBase || []).find(a => norm(a.nome) === targetNorm);
+      const removedSnapshot = removedObj
+        ? {
+            nome: removedObj.nome,
+            lider: removedObj.lider || '',
+            funcao: removedObj.funcao || '',
+            aliases: getAliasesForAgent(removedObj.nome),
+            photo: getPhotoForAgent(removedObj.nome)
+          }
+        : null;
+
       busy = true;
       hideAgentsFeedback();
       try {
@@ -1317,6 +2228,13 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
         }, actor);
         if (disposed) return;
 
+        if (removedSnapshot) {
+          recentlyDeletedAgents = [
+            removedSnapshot,
+            ...recentlyDeletedAgents.filter(a => norm(a.nome) !== targetNorm)
+          ].slice(0, 15);
+        }
+
         clearReportCaches();
         logLeaderAction({
           db,
@@ -1330,7 +2248,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
         pendingDeleteAgentNorm = '';
         renderTopStats();
         renderAgentsManager();
-        showAgentsFeedback('ok', `Agente <strong>${esc(targetName)}</strong> removido da base de BI.`);
+        showAgentsFeedback('ok', `Agente <strong>${esc(targetName)}</strong> removido da base de BI. Caso tenha sido engano, clique em <strong>Restaurar</strong> na barra acima.`);
         showPortalToast(`Agente ${targetName} removido.`, 'ok');
       } catch (err) {
         if (!disposed) showAgentsFeedback('err', `Erro ao excluir agente: ${esc(err.message || String(err))}`);

@@ -567,8 +567,18 @@ function normalizeLoadedMonthDoc(rawDoc) {
 
 // ---------- Parser de Planilhas / Arquivos (.xlsx / .csv) ----------
 
+const MAX_EXCLUDED_ITEMS = 2000;
+
+function isBlankRow(r) {
+  if (!Array.isArray(r) || !r.length) return true;
+  for (let i = 0; i < r.length; i++) {
+    if (cleanText(r[i]) !== '') return false;
+  }
+  return true;
+}
+
 function parseAgentesBaseRows(rows) {
-  if (!rows || rows.length < 2) return { agentsBase: [], aliases: {} };
+  if (!rows || rows.length < 2) return { agentsBase: [], aliases: {}, excludedRows: [] };
   const hdrs = normHeaders(rows[0]);
   const iAlias = findCol(hdrs, ['agente base', 'login', 'usuario', 'operador'], 0);
   const iNome = findCol(hdrs, ['agente', 'nome'], 1);
@@ -578,16 +588,39 @@ function parseAgentesBaseRows(rows) {
   const seen = new Set();
   const agentsBase = [];
   const aliases = {};
+  const excludedRows = [];
 
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
-    if (!r) continue;
+    if (isBlankRow(r)) continue;
     const alias = cleanText(r[iAlias]);
     const nome = cleanText(r[iNome]) || alias;
     const lider = cleanText(r[iLider]);
     const funcao = cleanText(r[iFuncao]);
     const nNome = norm(nome);
-    if (!nNome || nNome === 'agente' || nNome === 'nome' || nNome === 'bot service account') continue;
+
+    if (!nNome || nNome === 'agente' || nNome === 'nome' || nNome === 'bot service account') {
+      const reason = nNome === 'bot service account'
+        ? 'BOT SERVICE ACCOUNT (reservado pelo sistema)'
+        : (!nNome ? 'Nome do agente vazio' : 'Linha de cabeçalho repetida');
+      excludedRows.push({
+        id: `agentesBase_${i + 1}`,
+        type: 'agentesBase',
+        sheetLabel: 'AGENTES BASE',
+        rowNum: i + 1,
+        reason,
+        rawDate: '',
+        rawAgent: nome || alias || '(vazio)',
+        rawLeader: lider,
+        rawExtra: funcao || alias || '',
+        parsedIso: '',
+        recoverable: nNome !== 'bot service account',
+        restored: false,
+        rawRow: r,
+        colMap: { iAlias, iNome, iLider, iFuncao }
+      });
+      continue;
+    }
 
     if (alias) {
       const nAlias = norm(alias);
@@ -601,7 +634,7 @@ function parseAgentesBaseRows(rows) {
     }
   }
   agentsBase.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  return { agentsBase, aliases };
+  return { agentsBase, aliases, excludedRows };
 }
 
 function parseFotosAgentesRows(rows) {
@@ -689,7 +722,7 @@ function addTicketItem(tBucket, iso, agente, ticket, nota, comentario) {
   });
 }
 
-function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summary) {
+function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summary, excludedBag = null) {
   if (!rows || rows.length < 2) return;
   const hdrs = normHeaders(rows[0]);
   const stat = {
@@ -711,6 +744,33 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
     stat.months.add(iso.slice(0, 7));
   };
 
+  const recordSkip = (rowIdx, reason, info = {}, countAsSkipped = true) => {
+    if (countAsSkipped) stat.skippedRows++;
+    if (!excludedBag) return;
+    if (excludedBag.items.length >= MAX_EXCLUDED_ITEMS) {
+      excludedBag.overflow++;
+      return;
+    }
+    excludedBag.items.push({
+      id: `${type}_${rowIdx + 1}_${excludedBag.items.length}`,
+      type,
+      sheetLabel: stat.label,
+      rowNum: rowIdx + 1,
+      reason,
+      rawDate: info.rawDate ?? '',
+      rawAgent: info.rawAgent ?? '',
+      rawLeader: info.rawLeader ?? '',
+      rawExtra: info.rawExtra ?? '',
+      parsedIso: info.parsedIso ?? '',
+      rawScore: info.rawScore ?? '',
+      rawQty: info.rawQty ?? '',
+      recoverable: info.recoverable !== false,
+      restored: false,
+      rawRow: info.rawRow || null,
+      colMap: info.colMap || null
+    });
+  };
+
   if (type === 'chat') {
     const iAg = findCol(hdrs, ['agente'], 0);
     const iOp = findCol(hdrs, ['operador'], 10);
@@ -719,16 +779,38 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
     const iTab = findCol(hdrs, ['tabulacao'], 9);
     const iTmr = findCol(hdrs, ['tempo 1ª resposta', 'tempo 1a resposta', 'tmr'], 17);
     const iTma = findCol(hdrs, ['tempo atendimento', 'tma'], 18);
+    const colMap = { iAg, iOp, iLid, iDt, iTab, iTmr, iTma };
 
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i];
-      if (!r) continue;
+      if (isBlankRow(r)) continue;
       const dt = parseAnyDate(r[iDt]);
-      if (!dt) { stat.skippedRows++; continue; }
+      if (!dt) {
+        recordSkip(i, 'Data inválida ou vazia', {
+          rawDate: cleanText(r[iDt]),
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iOp]),
+          rawLeader: cleanText(r[iLid]),
+          rawExtra: cleanText(r[iTab]),
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       const iso = toISO(dt);
       const ym = iso.slice(0, 7);
       const resolved = resolver.resolve(r[iAg], r[iOp], r[iLid]);
-      if (!resolved) { stat.skippedRows++; continue; }
+      if (!resolved) {
+        recordSkip(i, 'Agente vazio ou não identificado', {
+          rawDate: cleanText(r[iDt]) || dayBR(iso),
+          parsedIso: iso,
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iOp]) || '(vazio)',
+          rawLeader: cleanText(r[iLid]),
+          rawExtra: cleanText(r[iTab]),
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
 
       const bucket = ensureMonth(monthsMap, ym);
       if (!bucket.blocks.chat) bucket.blocks.chat = { days: {}, rows: 0, botRows: 0 };
@@ -787,12 +869,24 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
     const iScore = findCol(hdrs, ['score', 'nota', 'avaliacao', 'csat'], 20);
     const iComent = findCol(hdrs, ['feedback score', 'comentario', 'observacao', 'motivo score'], 23);
     const iMotScore = findCol(hdrs, ['motivo score'], 22);
+    const colMap = { iAg, iOp, iLid, iDt, iTicket, iFinPor, iScore, iComent, iMotScore };
 
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i];
-      if (!r) continue;
+      if (isBlankRow(r)) continue;
       const dt = parseAnyDate(r[iDt]);
-      if (!dt) { stat.skippedRows++; continue; }
+      if (!dt) {
+        recordSkip(i, 'Data inválida ou vazia', {
+          rawDate: cleanText(r[iDt]),
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iOp]),
+          rawLeader: cleanText(r[iLid]),
+          rawExtra: [cleanText(r[iTicket]) ? `#${cleanText(r[iTicket])}` : '', cleanText(r[iScore]) ? `Nota: ${cleanText(r[iScore])}` : ''].filter(Boolean).join(' • '),
+          rawScore: cleanText(r[iScore]),
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       const iso = toISO(dt);
       const ym = iso.slice(0, 7);
 
@@ -812,7 +906,6 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       if (botFlag) {
         stat.botRows++;
         bucket.blocks.chatNota.botRows++;
-        // bot: [totalRows, ratedCnt, scoreSum, s1, s2, s3, s4, s5]
         dayObj.bot[0]++;
         if (score !== null) {
           bucket.blocks.chatNota.botRated++;
@@ -825,7 +918,19 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       }
 
       const resolved = resolver.resolve(rawAg, rawOp, r[iLid]);
-      if (!resolved) { stat.skippedRows++; continue; }
+      if (!resolved) {
+        recordSkip(i, 'Agente vazio ou não identificado', {
+          rawDate: cleanText(r[iDt]) || dayBR(iso),
+          parsedIso: iso,
+          rawAgent: rawAg || rawOp || '(vazio)',
+          rawLeader: cleanText(r[iLid]),
+          rawExtra: [cleanText(r[iTicket]) ? `#${cleanText(r[iTicket])}` : '', score !== null ? `Nota: ${score}` : 'Sem nota'].filter(Boolean).join(' • '),
+          rawScore: score !== null ? String(score) : cleanText(r[iScore]),
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       if (!resolved.matched) stat.unmappedAgents.add(resolved.nome);
 
       stat.validHumanRows++;
@@ -833,7 +938,6 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       bucket.blocks.chatNota.humanTotal++;
 
       const ai = String(getOrAddAgent(bucket, resolved));
-      // a[ai]: [notaSum, notaCnt, s1, s2, s3, s4, s5, totalRows]
       if (!dayObj.a[ai]) dayObj.a[ai] = [0, 0, 0, 0, 0, 0, 0, 0];
       const rec = dayObj.a[ai];
       rec[7]++;
@@ -845,7 +949,6 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
         const rd = Math.max(1, Math.min(5, Math.round(score)));
         rec[1 + rd]++;
 
-        // Armazena ticket avaliado (humano) para a aba Tickets Avaliados
         const tBucket = ensureTicketsMonth(ticketsMap, ym);
         const ticketVal = cleanText(r[iTicket]);
         const fb = cleanText(r[iComent]) || cleanText(r[iMotScore]);
@@ -862,20 +965,51 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
     const iStatus = findCol(hdrs, ['status'], 14);
     const iCidade = findCol(hdrs, ['cidade', 'municipio'], 17);
     const iTipo = findCol(hdrs, ['tipo_atendimento', 'tipo', 'assunto'], 19);
+    const colMap = { iAg, iAgF, iRespRaw, iLid, iDt, iMotivo, iStatus, iCidade, iTipo };
 
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i];
-      if (!r) continue;
+      if (isBlankRow(r)) continue;
       const dt = parseAnyDate(r[iDt]);
-      if (!dt) { stat.skippedRows++; continue; }
+      if (!dt) {
+        recordSkip(i, 'Data inválida ou vazia', {
+          rawDate: cleanText(r[iDt]),
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iAgF]) || cleanText(r[iRespRaw]),
+          rawLeader: cleanText(r[iLid]),
+          rawExtra: [cleanText(r[iStatus]), cleanText(r[iTipo])].filter(Boolean).join(' • '),
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       const iso = toISO(dt);
       const ym = iso.slice(0, 7);
 
       const primaryAg = cleanText(r[iAg]) || cleanText(r[iAgF]);
       const resolved = resolver.resolve(primaryAg, r[iRespRaw], r[iLid]);
       if (!resolved || resolved.isBot) {
-        if (resolved?.isBot) stat.botRows++;
-        else stat.skippedRows++;
+        if (resolved?.isBot) {
+          stat.botRows++;
+          recordSkip(i, 'BOT SERVICE ACCOUNT (filtrado no Hubsoft)', {
+            rawDate: cleanText(r[iDt]) || dayBR(iso),
+            parsedIso: iso,
+            rawAgent: primaryAg || cleanText(r[iRespRaw]) || 'BOT SERVICE ACCOUNT',
+            rawLeader: cleanText(r[iLid]),
+            rawExtra: [cleanText(r[iStatus]), cleanText(r[iTipo])].filter(Boolean).join(' • '),
+            rawRow: r,
+            colMap
+          }, false);
+        } else {
+          recordSkip(i, 'Agente vazio ou não identificado', {
+            rawDate: cleanText(r[iDt]) || dayBR(iso),
+            parsedIso: iso,
+            rawAgent: primaryAg || cleanText(r[iRespRaw]) || '(vazio)',
+            rawLeader: cleanText(r[iLid]),
+            rawExtra: [cleanText(r[iStatus]), cleanText(r[iTipo])].filter(Boolean).join(' • '),
+            rawRow: r,
+            colMap
+          });
+        }
         continue;
       }
       if (!resolved.matched) stat.unmappedAgents.add(resolved.nome);
@@ -890,7 +1024,6 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       bucket.blocks.hubsoft.rows++;
 
       const ai = String(getOrAddAgent(bucket, resolved));
-      // a[ai]: [total, resolvido, pendente, aguardando]
       if (!dayObj.a[ai]) dayObj.a[ai] = [0, 0, 0, 0];
       const rec = dayObj.a[ai];
       rec[0]++;
@@ -929,22 +1062,58 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
     const iQty = findCol(hdrs, ['ligacao recebida', 'recebidas', 'atendidas'], 4);
     const iTa = findCol(hdrs, ['t.a ligacao recebida', 'tempo atendimento', 't.a'], 6);
     const iTe = findCol(hdrs, ['t.e ligacao recebida', 'tempo espera', 't.e'], 9);
+    const colMap = { iDt, iAg, iLid, iAgBase, iQty, iTa, iTe };
 
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i];
-      if (!r) continue;
+      if (isBlankRow(r)) continue;
       const dt = parseAnyDate(r[iDt]);
-      if (!dt) { stat.skippedRows++; continue; }
+      if (!dt) {
+        recordSkip(i, 'Data inválida ou vazia', {
+          rawDate: cleanText(r[iDt]),
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iAgBase]),
+          rawLeader: cleanText(r[iLid]),
+          rawQty: cleanText(r[iQty]),
+          rawExtra: cleanText(r[iQty]) ? `Qtd: ${cleanText(r[iQty])}` : '',
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       const iso = toISO(dt);
       const ym = iso.slice(0, 7);
       const resolved = resolver.resolve(r[iAg], r[iAgBase], r[iLid]);
-      if (!resolved || resolved.isBot) { stat.skippedRows++; continue; }
+      if (!resolved || resolved.isBot) {
+        recordSkip(i, resolved?.isBot ? 'BOT SERVICE ACCOUNT (ignorado)' : 'Agente vazio ou não identificado', {
+          rawDate: cleanText(r[iDt]) || dayBR(iso),
+          parsedIso: iso,
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iAgBase]) || '(vazio)',
+          rawLeader: cleanText(r[iLid]),
+          rawQty: cleanText(r[iQty]),
+          rawExtra: cleanText(r[iQty]) ? `Qtd: ${cleanText(r[iQty])}` : '',
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       if (!resolved.matched) stat.unmappedAgents.add(resolved.nome);
 
       const qty = parseAnyNum(r[iQty]) ?? 0;
       const tTot = parseAnyMins(r[iTa]) || 0;
       const tEsp = parseAnyMins(r[iTe]) || 0;
-      if (qty <= 0 && tTot <= 0 && tEsp <= 0) { stat.skippedRows++; continue; }
+      if (qty <= 0 && tTot <= 0 && tEsp <= 0) {
+        recordSkip(i, 'Quantidade e tempos zerados', {
+          rawDate: cleanText(r[iDt]) || dayBR(iso),
+          parsedIso: iso,
+          rawAgent: resolved.nome,
+          rawLeader: resolved.lider || cleanText(r[iLid]),
+          rawQty: String(qty),
+          rawExtra: 'Qtd: 0 • T.A: 0',
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
 
       const bucket = ensureMonth(monthsMap, ym);
       if (!bucket.blocks.ligRecebida) bucket.blocks.ligRecebida = { days: {}, rows: 0 };
@@ -967,20 +1136,56 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
     const iLid = findCol(hdrs, ['lideranca', 'lider'], 2);
     const iAgBase = findCol(hdrs, ['agente base', 'ramal', 'operador'], 3);
     const iQty = findCol(hdrs, ['ligacao efetuada', 'efetuadas', 'realizadas'], 4);
+    const colMap = { iDt, iAg, iLid, iAgBase, iQty };
 
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i];
-      if (!r) continue;
+      if (isBlankRow(r)) continue;
       const dt = parseAnyDate(r[iDt]);
-      if (!dt) { stat.skippedRows++; continue; }
+      if (!dt) {
+        recordSkip(i, 'Data inválida ou vazia', {
+          rawDate: cleanText(r[iDt]),
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iAgBase]),
+          rawLeader: cleanText(r[iLid]),
+          rawQty: cleanText(r[iQty]),
+          rawExtra: cleanText(r[iQty]) ? `Qtd: ${cleanText(r[iQty])}` : '',
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       const iso = toISO(dt);
       const ym = iso.slice(0, 7);
       const resolved = resolver.resolve(r[iAg], r[iAgBase], r[iLid]);
-      if (!resolved || resolved.isBot) { stat.skippedRows++; continue; }
+      if (!resolved || resolved.isBot) {
+        recordSkip(i, resolved?.isBot ? 'BOT SERVICE ACCOUNT (ignorado)' : 'Agente vazio ou não identificado', {
+          rawDate: cleanText(r[iDt]) || dayBR(iso),
+          parsedIso: iso,
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iAgBase]) || '(vazio)',
+          rawLeader: cleanText(r[iLid]),
+          rawQty: cleanText(r[iQty]),
+          rawExtra: cleanText(r[iQty]) ? `Qtd: ${cleanText(r[iQty])}` : '',
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       if (!resolved.matched) stat.unmappedAgents.add(resolved.nome);
 
       const qty = parseAnyNum(r[iQty]) ?? 0;
-      if (qty <= 0) { stat.skippedRows++; continue; }
+      if (qty <= 0) {
+        recordSkip(i, 'Quantidade zerada ou vazia', {
+          rawDate: cleanText(r[iDt]) || dayBR(iso),
+          parsedIso: iso,
+          rawAgent: resolved.nome,
+          rawLeader: resolved.lider || cleanText(r[iLid]),
+          rawQty: String(qty),
+          rawExtra: 'Qtd: 0',
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
 
       const bucket = ensureMonth(monthsMap, ym);
       if (!bucket.blocks.ligEfetuada) bucket.blocks.ligEfetuada = { days: {}, rows: 0 };
@@ -1000,16 +1205,38 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
     const iLid = findCol(hdrs, ['lideranca', 'lider'], 2);
     const iAgBase = findCol(hdrs, ['agente base', 'operador', 'atendente', 'usuario'], 3);
     const iTab = findCol(hdrs, ['tabulacao', 'motivo', 'assunto', 'categoria'], 4);
+    const colMap = { iDt, iAg, iLid, iAgBase, iTab };
 
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i];
-      if (!r) continue;
+      if (isBlankRow(r)) continue;
       const dt = parseAnyDate(r[iDt]);
-      if (!dt) { stat.skippedRows++; continue; }
+      if (!dt) {
+        recordSkip(i, 'Data inválida ou vazia', {
+          rawDate: cleanText(r[iDt]),
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iAgBase]),
+          rawLeader: cleanText(r[iLid]),
+          rawExtra: cleanText(r[iTab]),
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       const iso = toISO(dt);
       const ym = iso.slice(0, 7);
       const resolved = resolver.resolve(r[iAg], r[iAgBase], r[iLid]);
-      if (!resolved || resolved.isBot) { stat.skippedRows++; continue; }
+      if (!resolved || resolved.isBot) {
+        recordSkip(i, resolved?.isBot ? 'BOT SERVICE ACCOUNT (ignorado)' : 'Agente vazio ou não identificado', {
+          rawDate: cleanText(r[iDt]) || dayBR(iso),
+          parsedIso: iso,
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iAgBase]) || '(vazio)',
+          rawLeader: cleanText(r[iLid]),
+          rawExtra: cleanText(r[iTab]),
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       if (!resolved.matched) stat.unmappedAgents.add(resolved.nome);
 
       const bucket = ensureMonth(monthsMap, ym);
@@ -1036,20 +1263,56 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
     const iLid = findCol(hdrs, ['lideranca', 'lider'], 2);
     const iAgBase = findCol(hdrs, ['agente base', 'operador', 'ramal'], 3);
     const iNota = findCol(hdrs, ['avaliacao', 'nota', 'score'], 4);
+    const colMap = { iDt, iAg, iLid, iAgBase, iNota };
 
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i];
-      if (!r) continue;
+      if (isBlankRow(r)) continue;
       const dt = parseAnyDate(r[iDt]);
-      if (!dt) { stat.skippedRows++; continue; }
+      if (!dt) {
+        recordSkip(i, 'Data inválida ou vazia', {
+          rawDate: cleanText(r[iDt]),
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iAgBase]),
+          rawLeader: cleanText(r[iLid]),
+          rawScore: cleanText(r[iNota]),
+          rawExtra: cleanText(r[iNota]) ? `Nota: ${cleanText(r[iNota])}` : '',
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       const iso = toISO(dt);
       const ym = iso.slice(0, 7);
       const resolved = resolver.resolve(r[iAg], r[iAgBase], r[iLid]);
-      if (!resolved || resolved.isBot) { stat.skippedRows++; continue; }
+      if (!resolved || resolved.isBot) {
+        recordSkip(i, resolved?.isBot ? 'BOT SERVICE ACCOUNT (ignorado)' : 'Agente vazio ou não identificado', {
+          rawDate: cleanText(r[iDt]) || dayBR(iso),
+          parsedIso: iso,
+          rawAgent: cleanText(r[iAg]) || cleanText(r[iAgBase]) || '(vazio)',
+          rawLeader: cleanText(r[iLid]),
+          rawScore: cleanText(r[iNota]),
+          rawExtra: cleanText(r[iNota]) ? `Nota: ${cleanText(r[iNota])}` : '',
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
       if (!resolved.matched) stat.unmappedAgents.add(resolved.nome);
 
       const score = parseScore1to5(r[iNota]);
-      if (score === null) { stat.skippedRows++; continue; }
+      if (score === null) {
+        recordSkip(i, 'Nota ausente ou fora de 1–5', {
+          rawDate: cleanText(r[iDt]) || dayBR(iso),
+          parsedIso: iso,
+          rawAgent: resolved.nome,
+          rawLeader: resolved.lider || cleanText(r[iLid]),
+          rawScore: cleanText(r[iNota]),
+          rawExtra: `Valor bruto: ${cleanText(r[iNota]) || '(vazio)'}`,
+          rawRow: r,
+          colMap
+        });
+        continue;
+      }
 
       const bucket = ensureMonth(monthsMap, ym);
       if (!bucket.blocks.ligNota) bucket.blocks.ligNota = { days: {}, rows: 0 };
@@ -1061,7 +1324,6 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       bucket.blocks.ligNota.rows++;
 
       const ai = String(getOrAddAgent(bucket, resolved));
-      // a[ai]: [notaSum, notaCnt, s1, s2, s3, s4, s5]
       if (!dayObj.a[ai]) dayObj.a[ai] = [0, 0, 0, 0, 0, 0, 0];
       const rec = dayObj.a[ai];
       rec[0] = +(rec[0] + score).toFixed(2);
@@ -1078,6 +1340,241 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
   });
 }
 
+export function recomputePayloadEstimates(payload) {
+  const monthEstimates = [];
+  for (const [ym, bucket] of [...payload.monthsMap.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const serialized = serializeMonthBucket(bucket);
+    const bytes = estimateJsonBytes(serialized);
+    const blockNames = Object.keys(serialized.blocks);
+    const botRows = (serialized.blocks.chatNota?.botRows || 0) + (serialized.blocks.chat?.botRows || 0);
+    const humanRows = Object.values(serialized.blocks).reduce((acc, blk) => acc + (blk.rows || 0), 0);
+    monthEstimates.push({
+      ym,
+      bytes,
+      kb: +(bytes / 1024).toFixed(1),
+      overLimit: bytes > MAX_DOC_BYTES,
+      blocks: blockNames,
+      botRows,
+      humanRows,
+      ticketsCount: payload.ticketsMap.get(ym)?.items?.length || 0
+    });
+  }
+  payload.monthEstimates = monthEstimates;
+  return monthEstimates;
+}
+
+// Restaura um agente que seria removido da Base ao publicar uma aba AGENTES BASE
+export function restoreRemovedAgentInPayload(payload, agentName) {
+  const list = payload?.summary?.removedAgentsFromBase || [];
+  const targetN = norm(agentName);
+  const item = list.find(a => norm(a.nome) === targetN);
+  if (!item || item.restored) return false;
+
+  const cfgUpd = payload.summary.configUpdates;
+  if (!Array.isArray(cfgUpd.agentsBase)) cfgUpd.agentsBase = [];
+  if (!cfgUpd.aliases || typeof cfgUpd.aliases !== 'object') cfgUpd.aliases = {};
+
+  if (!cfgUpd.agentsBase.some(a => norm(a.nome) === targetN)) {
+    cfgUpd.agentsBase.push({ nome: item.nome, lider: item.lider || '', funcao: item.funcao || '' });
+    cfgUpd.agentsBase.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  cfgUpd.aliases[targetN] = item.nome;
+  (item.aliases || []).forEach(al => {
+    const nal = norm(al);
+    if (nal && nal !== 'bot service account') cfgUpd.aliases[nal] = item.nome;
+  });
+
+  item.restored = true;
+  const agSheet = payload.summary.sheets.find(s => s.type === 'agentesBase');
+  if (agSheet) agSheet.validHumanRows = cfgUpd.agentsBase.length;
+  return true;
+}
+
+// Restaura uma linha ignorada/excluída durante o upload diretamente no payload pendente (antes de publicar)
+export function restoreExcludedRowInPayload(payload, itemId, overrides = {}) {
+  const items = payload?.summary?.excludedRows || [];
+  const item = items.find(it => it.id === itemId);
+  if (!item || item.restored) throw new Error('Linha não encontrada ou já restaurada.');
+
+  const r = item.rawRow || [];
+  const cm = item.colMap || {};
+  const ctx = payload._resolverContext || { agentsBase: [], aliases: {} };
+  const resolver = buildAliasResolver(ctx.agentsBase || [], ctx.aliases || {});
+
+  if (item.type === 'agentesBase') {
+    const nome = cleanText(overrides.agentName || item.rawAgent);
+    const nNome = norm(nome);
+    if (!nNome || nNome === 'bot service account') throw new Error('Informe um nome válido para restaurar o agente.');
+    const funcao = cleanText(overrides.funcao || r[cm.iFuncao] || 'HELPDESK');
+    const lider = cleanText(overrides.leader ?? r[cm.iLider] ?? '');
+    const cfgUpd = payload.summary.configUpdates;
+    if (!Array.isArray(cfgUpd.agentsBase)) cfgUpd.agentsBase = [...(ctx.agentsBase || [])];
+    if (!cfgUpd.aliases) cfgUpd.aliases = { ...(ctx.aliases || {}) };
+    if (!cfgUpd.agentsBase.some(a => norm(a.nome) === nNome)) {
+      cfgUpd.agentsBase.push({ nome, lider: lider === '-' ? '' : lider, funcao });
+      cfgUpd.agentsBase.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    }
+    cfgUpd.aliases[nNome] = nome;
+    const rawAl = cleanText(r[cm.iAlias]);
+    if (rawAl && norm(rawAl) !== 'bot service account') cfgUpd.aliases[norm(rawAl)] = nome;
+
+    item.restored = true;
+    item.restoredMeta = { agentName: nome, funcao };
+    const st = payload.summary.sheets.find(s => s.type === 'agentesBase');
+    if (st) {
+      st.validHumanRows = cfgUpd.agentsBase.length;
+      st.skippedRows = Math.max(0, (st.skippedRows || 0) - 1);
+    }
+    return item;
+  }
+
+  const isoInput = cleanText(overrides.iso || item.parsedIso);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoInput)) {
+    throw new Error('Informe uma data válida (AAAA-MM-DD) para restaurar a linha.');
+  }
+  const ym = isoInput.slice(0, 7);
+
+  const agentInput = cleanText(overrides.agentName || (item.rawAgent === '(vazio)' ? '' : item.rawAgent));
+  if (!agentInput || isBotName(agentInput)) {
+    throw new Error('Informe um nome de agente humano válido para restaurar a linha.');
+  }
+  const resolved = resolver.resolve(agentInput, '', overrides.leader ?? item.rawLeader) || {
+    nome: agentInput,
+    lider: cleanText(overrides.leader ?? item.rawLeader),
+    funcao: '',
+    isBot: false,
+    matched: false
+  };
+
+  const bucket = ensureMonth(payload.monthsMap, ym);
+
+  if (item.type === 'chat') {
+    if (!bucket.blocks.chat) bucket.blocks.chat = { days: {}, rows: 0, botRows: 0 };
+    if (!bucket.blocks.chat.days[isoInput]) bucket.blocks.chat.days[isoInput] = { a: {}, h: {}, t: {}, bot: [0, 0, 0] };
+    const dayObj = bucket.blocks.chat.days[isoInput];
+    const tab = cleanText(r[cm.iTab]);
+    const isTr = norm(tab) === 'transferencia' || norm(tab).includes('transfer');
+    const ai = String(getOrAddAgent(bucket, resolved));
+    if (!dayObj.a[ai]) dayObj.a[ai] = [0, 0, 0, 0, 0, 0, 0, 0];
+    const rec = dayObj.a[ai];
+    if (isTr) rec[1]++; else rec[0]++;
+    const tmr = parseAnyMins(r[cm.iTmr]);
+    const tma = parseAnyMins(r[cm.iTma]);
+    if (tmr > 0) { rec[2] = +(rec[2] + tmr).toFixed(4); rec[3]++; }
+    if (tma > 0) { rec[4] = +(rec[4] + tma).toFixed(4); rec[5]++; rec[7]++; if (tma <= 30) rec[6]++; }
+    if (tab) {
+      const ti = getOrAddDict(bucket, 'chatTabs', tab);
+      if (ti >= 0) incNested(dayObj.t, ai, ti, 1);
+    }
+    bucket.blocks.chat.rows++;
+  } else if (item.type === 'chatNota') {
+    if (!bucket.blocks.chatNota) bucket.blocks.chatNota = { days: {}, rows: 0, botRows: 0, humanTotal: 0, botRated: 0, humanRated: 0 };
+    if (!bucket.blocks.chatNota.days[isoInput]) bucket.blocks.chatNota.days[isoInput] = { a: {}, bot: [0, 0, 0, 0, 0, 0, 0, 0] };
+    const dayObj = bucket.blocks.chatNota.days[isoInput];
+    const score = overrides.score !== undefined && overrides.score !== '' ? parseScore1to5(overrides.score) : parseScore1to5(r[cm.iScore]);
+    const ai = String(getOrAddAgent(bucket, resolved));
+    if (!dayObj.a[ai]) dayObj.a[ai] = [0, 0, 0, 0, 0, 0, 0, 0];
+    const rec = dayObj.a[ai];
+    rec[7]++;
+    bucket.blocks.chatNota.rows++;
+    bucket.blocks.chatNota.humanTotal++;
+    if (score !== null) {
+      bucket.blocks.chatNota.humanRated++;
+      rec[0] = +(rec[0] + score).toFixed(2);
+      rec[1]++;
+      const rd = Math.max(1, Math.min(5, Math.round(score)));
+      rec[1 + rd]++;
+      const tBucket = ensureTicketsMonth(payload.ticketsMap, ym);
+      const ticketVal = cleanText(r[cm.iTicket]);
+      const fb = cleanText(r[cm.iComent]) || cleanText(r[cm.iMotScore]);
+      addTicketItem(tBucket, isoInput, resolved.nome, ticketVal, score, fb);
+    }
+  } else if (item.type === 'hubsoft') {
+    if (!bucket.blocks.hubsoft) bucket.blocks.hubsoft = { days: {}, rows: 0 };
+    if (!bucket.blocks.hubsoft.days[isoInput]) bucket.blocks.hubsoft.days[isoInput] = { a: {}, st: {}, tp: {}, mt: {}, cd: {} };
+    const dayObj = bucket.blocks.hubsoft.days[isoInput];
+    const ai = String(getOrAddAgent(bucket, resolved));
+    if (!dayObj.a[ai]) dayObj.a[ai] = [0, 0, 0, 0];
+    const rec = dayObj.a[ai];
+    rec[0]++;
+    const rawSt = cleanText(r[cm.iStatus]);
+    const stBucket = classifyHubStatus(rawSt);
+    if (stBucket === 'resolvido') rec[1]++;
+    else if (stBucket === 'pendente') rec[2]++;
+    else if (stBucket === 'aguardando') rec[3]++;
+    if (rawSt) { const si = getOrAddDict(bucket, 'hubStatus', rawSt); if (si >= 0) incNested(dayObj.st, ai, si, 1); }
+    const tp = cleanText(r[cm.iTipo]); if (tp) { const ti = getOrAddDict(bucket, 'hubTipo', tp); if (ti >= 0) incNested(dayObj.tp, ai, ti, 1); }
+    const mt = cleanText(r[cm.iMotivo]); if (mt) { const mi = getOrAddDict(bucket, 'hubMotivo', mt); if (mi >= 0) incNested(dayObj.mt, ai, mi, 1); }
+    const cd = cleanText(r[cm.iCidade]); if (cd) { const ci = getOrAddDict(bucket, 'hubCidade', cd); if (ci >= 0) incNested(dayObj.cd, ai, ci, 1); }
+    bucket.blocks.hubsoft.rows++;
+  } else if (item.type === 'ligRecebida') {
+    const qty = parseAnyNum(overrides.qty !== undefined && overrides.qty !== '' ? overrides.qty : r[cm.iQty]) ?? 1;
+    if (qty <= 0) throw new Error('Informe uma quantidade maior que 0.');
+    const tTot = parseAnyMins(r[cm.iTa]) || 0;
+    const tEsp = parseAnyMins(r[cm.iTe]) || 0;
+    if (!bucket.blocks.ligRecebida) bucket.blocks.ligRecebida = { days: {}, rows: 0 };
+    if (!bucket.blocks.ligRecebida.days[isoInput]) bucket.blocks.ligRecebida.days[isoInput] = { a: {} };
+    const dayObj = bucket.blocks.ligRecebida.days[isoInput];
+    const ai = String(getOrAddAgent(bucket, resolved));
+    if (!dayObj.a[ai]) dayObj.a[ai] = [0, 0, 0];
+    dayObj.a[ai][0] += qty;
+    dayObj.a[ai][1] = +(dayObj.a[ai][1] + tTot).toFixed(4);
+    dayObj.a[ai][2] = +(dayObj.a[ai][2] + tEsp).toFixed(4);
+    bucket.blocks.ligRecebida.rows++;
+  } else if (item.type === 'ligEfetuada') {
+    const qty = parseAnyNum(overrides.qty !== undefined && overrides.qty !== '' ? overrides.qty : r[cm.iQty]) ?? 1;
+    if (qty <= 0) throw new Error('Informe uma quantidade maior que 0.');
+    if (!bucket.blocks.ligEfetuada) bucket.blocks.ligEfetuada = { days: {}, rows: 0 };
+    if (!bucket.blocks.ligEfetuada.days[isoInput]) bucket.blocks.ligEfetuada.days[isoInput] = { a: {} };
+    const dayObj = bucket.blocks.ligEfetuada.days[isoInput];
+    const ai = String(getOrAddAgent(bucket, resolved));
+    dayObj.a[ai] = (dayObj.a[ai] || 0) + qty;
+    bucket.blocks.ligEfetuada.rows++;
+  } else if (item.type === 'ligTabulacao') {
+    if (!bucket.blocks.ligTabulacao) bucket.blocks.ligTabulacao = { days: {}, rows: 0 };
+    if (!bucket.blocks.ligTabulacao.days[isoInput]) bucket.blocks.ligTabulacao.days[isoInput] = { a: {}, t: {} };
+    const dayObj = bucket.blocks.ligTabulacao.days[isoInput];
+    const ai = String(getOrAddAgent(bucket, resolved));
+    dayObj.a[ai] = (dayObj.a[ai] || 0) + 1;
+    const lb = cleanText(r[cm.iTab]);
+    if (lb && !/^\d{2}\/\d{2}\/\d{4}/.test(lb)) {
+      const ti = getOrAddDict(bucket, 'ligTabs', lb);
+      if (ti >= 0) incNested(dayObj.t, ai, ti, 1);
+    }
+    bucket.blocks.ligTabulacao.rows++;
+  } else if (item.type === 'ligNota') {
+    const score = parseScore1to5(overrides.score !== undefined && overrides.score !== '' ? overrides.score : r[cm.iNota]);
+    if (score === null) throw new Error('Informe uma nota válida entre 1 e 5 para restaurar.');
+    if (!bucket.blocks.ligNota) bucket.blocks.ligNota = { days: {}, rows: 0 };
+    if (!bucket.blocks.ligNota.days[isoInput]) bucket.blocks.ligNota.days[isoInput] = { a: {} };
+    const dayObj = bucket.blocks.ligNota.days[isoInput];
+    const ai = String(getOrAddAgent(bucket, resolved));
+    if (!dayObj.a[ai]) dayObj.a[ai] = [0, 0, 0, 0, 0, 0, 0];
+    const rec = dayObj.a[ai];
+    rec[0] = +(rec[0] + score).toFixed(2);
+    rec[1]++;
+    const rd = Math.max(1, Math.min(5, Math.round(score)));
+    rec[1 + rd]++;
+    bucket.blocks.ligNota.rows++;
+  }
+
+  item.restored = true;
+  item.restoredMeta = { iso: isoInput, agentName: resolved.nome };
+
+  const st = payload.summary.sheets.find(s => s.type === item.type);
+  if (st) {
+    st.validHumanRows = (st.validHumanRows || 0) + 1;
+    if (!item.reason.includes('BOT SERVICE ACCOUNT')) {
+      st.skippedRows = Math.max(0, (st.skippedRows || 0) - 1);
+    }
+    if (!st.minDate || isoInput < st.minDate) st.minDate = isoInput;
+    if (!st.maxDate || isoInput > st.maxDate) st.maxDate = isoInput;
+  }
+
+  recomputePayloadEstimates(payload);
+  return item;
+}
+
 // Parseia um Workbook SheetJS (ou lista de { sheetName, rows }) de forma assíncrona com callback de progresso
 export async function parseWorkbookToBiPayload(sheetsInput, existingConfig = null, onProgress = null) {
   const yieldUI = () => new Promise(r => setTimeout(r, 0));
@@ -1091,11 +1588,15 @@ export async function parseWorkbookToBiPayload(sheetsInput, existingConfig = nul
     if (type) classified.push({ type, sheetName: item.sheetName, rows });
   }
 
+  const excludedBag = { items: [], overflow: 0 };
   const summary = {
     sheets: [],
     ignoredSheets: sheetsInput
       .filter(s => !classified.some(c => c.sheetName === s.sheetName))
       .map(s => s.sheetName),
+    excludedRows: excludedBag.items,
+    excludedOverflow: 0,
+    removedAgentsFromBase: [],
     configUpdates: {
       agentsBase: null,
       aliases: null,
@@ -1113,6 +1614,32 @@ export async function parseWorkbookToBiPayload(sheetsInput, existingConfig = nul
       if (onProgress) onProgress(`Lendo ${sh.sheetName} (aliases e agentes)...`);
       await yieldUI();
       const parsed = parseAgentesBaseRows(sh.rows);
+
+      // Detecta agentes existentes no Firebase que NÃO estão na nova planilha AGENTES BASE
+      const incomingSet = new Set(parsed.agentsBase.map(a => norm(a.nome)));
+      const prevAgents = Array.isArray(existingConfig?.agentsBase) ? existingConfig.agentsBase : [];
+      const prevAliasesMap = existingConfig?.aliases || {};
+      prevAgents.forEach(prev => {
+        const pn = norm(prev.nome);
+        if (pn && !incomingSet.has(pn)) {
+          const agAliases = Object.entries(prevAliasesMap)
+            .filter(([k, v]) => norm(v) === pn && norm(k) !== pn)
+            .map(([k]) => k);
+          summary.removedAgentsFromBase.push({
+            nome: prev.nome,
+            lider: prev.lider || '',
+            funcao: prev.funcao || '',
+            aliases: agAliases,
+            restored: false
+          });
+        }
+      });
+
+      parsed.excludedRows.forEach(it => {
+        if (excludedBag.items.length < MAX_EXCLUDED_ITEMS) excludedBag.items.push(it);
+        else excludedBag.overflow++;
+      });
+
       summary.configUpdates.agentsBase = parsed.agentsBase;
       summary.configUpdates.aliases = parsed.aliases;
       mergedAgentsBase = parsed.agentsBase;
@@ -1123,7 +1650,7 @@ export async function parseWorkbookToBiPayload(sheetsInput, existingConfig = nul
         totalRows: Math.max(0, sh.rows.length - 1),
         validHumanRows: parsed.agentsBase.length,
         botRows: 0,
-        skippedRows: 0,
+        skippedRows: parsed.excludedRows.length,
         minDate: '',
         maxDate: '',
         months: [],
@@ -1176,35 +1703,20 @@ export async function parseWorkbookToBiPayload(sheetsInput, existingConfig = nul
     const sh = opSheets[i];
     if (onProgress) onProgress(`Processando ${sh.sheetName} (${(sh.rows.length - 1).toLocaleString('pt-BR')} linhas)...`, (i + 1) / Math.max(opSheets.length, 1));
     await yieldUI();
-    parseOperationalSheet(sh.type, sh.rows, resolver, monthsMap, ticketsMap, summary);
+    parseOperationalSheet(sh.type, sh.rows, resolver, monthsMap, ticketsMap, summary, excludedBag);
   }
 
-  // Estima tamanho por mês
-  const monthEstimates = [];
-  for (const [ym, bucket] of [...monthsMap.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-    const serialized = serializeMonthBucket(bucket);
-    const bytes = estimateJsonBytes(serialized);
-    const blockNames = Object.keys(serialized.blocks);
-    const botRows = (serialized.blocks.chatNota?.botRows || 0) + (serialized.blocks.chat?.botRows || 0);
-    const humanRows = Object.values(serialized.blocks).reduce((acc, blk) => acc + (blk.rows || 0), 0);
-    monthEstimates.push({
-      ym,
-      bytes,
-      kb: +(bytes / 1024).toFixed(1),
-      overLimit: bytes > MAX_DOC_BYTES,
-      blocks: blockNames,
-      botRows,
-      humanRows,
-      ticketsCount: ticketsMap.get(ym)?.items?.length || 0
-    });
-  }
+  summary.excludedOverflow = excludedBag.overflow;
 
-  return {
+  const payload = {
     monthsMap,
     ticketsMap,
     summary,
-    monthEstimates
+    monthEstimates: [],
+    _resolverContext: { agentsBase: mergedAgentsBase, aliases: mergedAliases }
   };
+  recomputePayloadEstimates(payload);
+  return payload;
 }
 
 // ---------- Mesclagem Segura entre Buckets (Modo Mesclar vs Substituir Bloco) ----------
