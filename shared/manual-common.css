@@ -118,6 +118,105 @@ details[open] .chev {
   .led-blink { animation: none; }
 }
 
+/* =========================================================
+   LEITOR FOCADO (Ativado automaticamente via pops.js)
+   ========================================================= */
+html.reader-focused,
+html.reader-focused body {
+  background-color: #060b16;
+  background-image: none;
+}
+
+html.reader-focused body {
+  padding: 1.25rem 1rem 3rem !important;
+}
+
+@media (min-width: 640px) {
+  html.reader-focused body {
+    padding: 1.75rem 2rem 3.5rem !important;
+  }
+}
+
+/* Modo 100% focado (padrão): oculta o sumário lateral duplicado e centraliza a leitura */
+html.reader-focused:not(.reader-toc-open) aside {
+  display: none !important;
+}
+
+html.reader-focused:not(.reader-toc-open) body > div {
+  max-width: 54rem !important;
+  display: block !important;
+}
+
+html.reader-focused:not(.reader-toc-open) main {
+  width: 100% !important;
+  max-width: 54rem !important;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Quando o leitor clica em "Sumário": mantém leitura ampla com sumário limpo */
+html.reader-focused.reader-toc-open body > div {
+  max-width: 72rem !important;
+}
+
+/* Superfícies mais calmas e editoriais (menos "caixa dentro de caixa") */
+html.reader-focused .glass-box {
+  background: rgba(11, 18, 32, 0.72);
+  border-color: rgba(148, 163, 184, 0.14);
+  box-shadow: none;
+}
+
+html.reader-focused .sub-box {
+  background: rgba(7, 13, 25, 0.72);
+  border-color: rgba(148, 163, 184, 0.13);
+}
+
+/* Controle de tamanho de fonte (A- / A / A+) para conforto de leitura */
+html.reader-focused.reader-font-sm main p,
+html.reader-focused.reader-font-sm main li,
+html.reader-focused.reader-font-sm main td {
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+html.reader-focused.reader-font-md main p,
+html.reader-focused.reader-font-md main li {
+  font-size: 0.875rem;
+  line-height: 1.72;
+}
+
+html.reader-focused.reader-font-md main td {
+  font-size: 0.8125rem;
+  line-height: 1.58;
+}
+
+html.reader-focused.reader-font-lg main p,
+html.reader-focused.reader-font-lg main li {
+  font-size: 0.975rem;
+  line-height: 1.78;
+}
+
+html.reader-focused.reader-font-lg main td {
+  font-size: 0.875rem;
+  line-height: 1.62;
+}
+
+/* Destaque da busca dentro do texto do manual */
+mark.reader-search-hl {
+  background: rgba(250, 204, 21, 0.28);
+  color: #fef08a;
+  border-bottom: 1.5px solid rgba(250, 204, 21, 0.85);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+mark.reader-search-hl.active {
+  background: rgba(56, 189, 248, 0.38);
+  color: #ffffff;
+  border-bottom-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+}
+
 html {
   scrollbar-width: thin;
   scrollbar-color: rgba(56, 189, 248, 0.28) #02040a;
