@@ -1,6 +1,7 @@
 import {
   collection,
   addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   doc,
@@ -12,7 +13,9 @@ import {
 
 import { esc, showPortalToast } from "./shared/utils.js";
 import { logLeaderAction } from "./shared/audit-log.js";
+import { parseNocBulletinPA } from "./shared/noc-pa-parser.js";
 
+const NOC_PA_DOC_ID = 'noc_status_pa';
 const MAX_INPUT_MB = 8;
 const MAX_BASE64_CHARS = 800000;
 let unsub = null;
@@ -80,6 +83,162 @@ function renderAvisosSkeleton() {
       <div class="h-3 w-4/5 rounded bg-slate-800/70"></div>
     </div>
   `).join('');
+}
+
+function parseStoredNocPa(data) {
+  if (!data) return null;
+  if (typeof data.nocPaJson === 'string' && data.nocPaJson.trim()) {
+    try {
+      const parsed = JSON.parse(data.nocPaJson);
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch { /* fallback to parser */ }
+  }
+  return parseNocBulletinPA(data.mensagem || '');
+}
+
+function renderNocPaCardHtml(parsed, docData, { isLeader = false, confirmingDelete = false } = {}) {
+  if (!parsed) return '';
+  const sev = parsed.overallSeverity || 'normal';
+  const sevCfg = sev === 'critico'
+    ? {
+        border: 'border-rose-500/50 border-l-rose-500',
+        bg: 'bg-rose-950/20',
+        pill: 'bg-rose-500/20 border-rose-500/40 text-rose-200',
+        dot: 'bg-rose-400',
+        label: 'Alerta Crítico (PA)'
+      }
+    : sev === 'atencao'
+      ? {
+          border: 'border-amber-500/45 border-l-amber-400',
+          bg: 'bg-amber-950/15',
+          pill: 'bg-amber-500/20 border-amber-500/40 text-amber-200',
+          dot: 'bg-amber-400',
+          label: `${parsed.activeCount || 1} Manutenção Ativa (PA)`
+        }
+      : {
+          border: 'border-emerald-500/35 border-l-emerald-400',
+          bg: 'bg-emerald-950/10',
+          pill: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-200',
+          dot: 'bg-emerald-400',
+          label: 'Rede PA Normal'
+        };
+
+  const links = parsed.linksPa || {};
+  const eventos = Array.isArray(parsed.eventosPa) ? parsed.eventosPa : [];
+  const updatedLabel = parsed.atualizadoEm || formatAvisoDate(docData?.updatedAt || docData?.createdAt);
+  const sourceLabel = docData?.authorName || 'NOC • WhatsApp (CALL CENTER <-> NOC)';
+
+  return `
+    <section class="rounded-xl bg-slate-900 border ${sevCfg.border} border-l-[4px] overflow-hidden shadow-lg">
+      <!-- Cabeçalho do Status NOC PA -->
+      <div class="px-4 py-3 border-b border-slate-800/90 ${sevCfg.bg} flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+            <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
+            NOC • PA (Ao Vivo)
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider ${sevCfg.pill}">
+            <span class="w-1.5 h-1.5 rounded-full ${sevCfg.dot}"></span>
+            ${esc(sevCfg.label)}
+          </span>
+          ${updatedLabel ? `<span class="text-[11px] text-slate-300 font-medium">Atualizado: <strong class="text-white">${esc(updatedLabel)}</strong></span>` : ''}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button type="button" id="noc-pa-copy-btn"
+            class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">
+            Copiar Resumo PA
+          </button>
+          ${isLeader ? `
+            <button type="button" id="noc-pa-edit-btn"
+              class="px-2.5 py-1 rounded-md bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-[11px] font-bold text-sky-200 transition">
+              Atualizar
+            </button>
+            ${confirmingDelete ? `
+              <span class="text-[10px] text-rose-300 font-bold pl-1">Remover?</span>
+              <button type="button" id="noc-pa-confirm-del" class="text-[10px] px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold transition">Sim</button>
+              <button type="button" id="noc-pa-cancel-del" class="text-[10px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">Não</button>
+            ` : `
+              <button type="button" id="noc-pa-ask-del"
+                class="px-2 py-1 rounded-md bg-rose-950/60 hover:bg-rose-700 border border-rose-800/80 text-[11px] font-semibold text-rose-200 transition">
+                Limpar
+              </button>
+            `}
+          ` : ''}
+        </div>
+      </div>
+
+      <!-- Corpo estruturado (somente PA) -->
+      <div class="p-4 space-y-3">
+        <!-- Faixa LINKS REDE PA -->
+        <div class="rounded-lg border border-slate-800 bg-slate-950/75 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 font-bold text-white">
+            <span>${esc(links.statusEmoji || '🟢')}</span>
+            <span class="uppercase tracking-wide text-[11px]">Links Rede PA</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-300">
+            <span>Operadoras: <strong class="text-white">${esc(links.operadoras || 'Normal')}</strong></span>
+            <span>Impacto: <strong class="text-white">${esc(links.impacto || 'Sem Impacto')}</strong></span>
+            <span>Cidades: <strong class="text-white">${esc(links.cidadesAfetadas || 'N/A')}</strong></span>
+          </div>
+        </div>
+
+        <!-- EVENTOS FTTH - PA -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Eventos FTTH — Pará (PA)</p>
+            <span class="text-[10px] text-slate-500">${esc(sourceLabel)}</span>
+          </div>
+
+          ${!eventos.length ? `
+            <div class="rounded-lg border border-emerald-500/25 bg-emerald-950/15 px-3.5 py-2.5 text-xs text-emerald-200 font-medium">
+              🟢 Nenhum evento FTTH registrado no Pará neste boletim.
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              ${eventos.map(ev => {
+                const isActive = ev.ativo !== false;
+                const cardCls = !isActive
+                  ? 'border-emerald-500/30 bg-emerald-950/10'
+                  : ev.severity === 'critico'
+                    ? 'border-rose-500/45 bg-rose-950/20'
+                    : 'border-amber-500/40 bg-amber-950/15';
+                const statusBadge = !isActive
+                  ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 border border-emerald-500/35 text-emerald-200">Finalizado</span>'
+                  : ev.severity === 'critico'
+                    ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 border border-rose-500/40 text-rose-200">Crítico</span>'
+                    : '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 border border-amber-500/40 text-amber-200">Em andamento</span>';
+
+                return `
+                  <div class="rounded-lg border ${cardCls} p-3 space-y-2 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="font-extrabold text-white flex items-center gap-1.5 min-w-0">
+                        <span>${esc(ev.statusEmoji || (isActive ? '🟡' : '🟢'))}</span>
+                        <span class="truncate">POP: ${esc(ev.pop || '—')}</span>
+                      </div>
+                      ${statusBadge}
+                    </div>
+
+                    ${(ev.slots || []).length ? `
+                      <div class="flex flex-wrap gap-1">
+                        ${ev.slots.map(sl => `<span class="px-2 py-0.5 rounded bg-slate-950/90 border border-slate-700/80 font-mono text-[10px] text-sky-300 font-semibold">${esc(sl)}</span>`).join('')}
+                      </div>
+                    ` : ''}
+
+                    <div class="space-y-1 text-[11px] text-slate-300 leading-relaxed">
+                      ${ev.evento ? `<p><span class="text-slate-400">Evento:</span> <strong class="text-white">${esc(ev.evento)}</strong></p>` : ''}
+                      ${ev.acao ? `<p><span class="text-slate-400">Ação:</span> <span class="text-slate-100">${esc(ev.acao)}</span></p>` : ''}
+                      ${ev.previsao ? `<p><span class="text-slate-400">Previsão:</span> <span class="text-slate-100">${esc(ev.previsao)}</span></p>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      </div>
+    </section>
+  `;
 }
 
 export function stopAvisos() {
@@ -150,11 +309,15 @@ export function initAvisos({
 
   container.innerHTML = `
     <div class="space-y-4">
-      <!-- Barra superior slim com filtros semânticos e botão retrátil da liderança -->
+      <!-- Barra superior slim com filtros semânticos e botões da liderança -->
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-0">
         <div id="avisos-cat-tabs" class="flex items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap amz-no-scrollbar min-w-0"></div>
         ${isLeader ? `
-          <div class="pb-2 shrink-0">
+          <div class="pb-2 flex items-center gap-2 shrink-0">
+            <button id="aviso-open-noc-modal" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-bold text-emerald-200 transition">
+              <span>📡 Boletim NOC (PA)</span>
+            </button>
             <button id="aviso-toggle-composer" type="button"
               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition">
               <span>+ Novo Aviso</span>
@@ -205,8 +368,46 @@ export function initAvisos({
         </form>
       </section>
 
+      <!-- Card Ao Vivo: Status Operacional NOC — Pará (PA) -->
+      <div id="noc-pa-live-card" class="hidden"></div>
+
       <!-- Lista de avisos -->
       <div id="avisos-list" class="space-y-3 text-sm text-slate-400">${renderAvisosSkeleton()}</div>
+    </div>
+
+    <!-- Modal Importar / Testar Boletim NOC (Somente PA) -->
+    <div id="noc-pa-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+      <div class="w-full max-w-2xl rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/70">
+          <div>
+            <h3 class="text-sm font-extrabold text-white">Boletim NOC — Filtro Automático Pará (PA)</h3>
+            <p class="text-[11px] text-slate-400">Cole a mensagem do grupo <strong>CALL CENTER &lt;-&gt; NOC</strong> — o portal ignora AM e publica somente PA ao vivo.</p>
+          </div>
+          <button id="noc-pa-modal-close" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">✕</button>
+        </div>
+
+        <div class="p-4 space-y-3 overflow-y-auto">
+          <div>
+            <label for="noc-pa-raw-input" class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Mensagem do WhatsApp (CALL CENTER &lt;-&gt; NOC)</label>
+            <textarea id="noc-pa-raw-input" rows="7" placeholder="Cole aqui o boletim 📢 STATUS OPERACIONAL DA REDE..."
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 font-mono focus:outline-none focus:border-sky-500"></textarea>
+          </div>
+
+          <div id="noc-pa-preview-box" class="hidden rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-2 text-xs"></div>
+
+          <div class="rounded-lg border border-sky-800/50 bg-sky-950/25 px-3 py-2 text-[11px] text-sky-200/90 leading-relaxed">
+            <strong>Integração automática (Z-API / UAZAPI):</strong> assim que o Webhook em <code>integrations/noc-whatsapp-pa-webhook.gs</code> estiver ativo, este card será atualizado automaticamente em tempo real sempre que o NOC publicar no grupo <strong>CALL CENTER &lt;-&gt; NOC</strong>.
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+            <button id="noc-pa-cancel-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300">Cancelar</button>
+            <button id="noc-pa-publish-btn" type="button" disabled
+              class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-extrabold text-white transition">
+              Publicar Status PA Agora
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Modal de Expansão de Imagem (Lightbox) -->
@@ -221,16 +422,25 @@ export function initAvisos({
   `;
 
   const catTabsEl = container.querySelector('#avisos-cat-tabs');
+  const nocPaLiveEl = container.querySelector('#noc-pa-live-card');
   const listEl = container.querySelector('#avisos-list');
   const composerEl = container.querySelector('#aviso-composer');
   const composerTitleEl = container.querySelector('#aviso-composer-title');
   const toggleComposerBtn = container.querySelector('#aviso-toggle-composer');
+  const openNocModalBtn = container.querySelector('#aviso-open-noc-modal');
   const closeComposerBtn = container.querySelector('#aviso-close-composer');
   const formEl = container.querySelector('#aviso-form');
   const submitBtn = container.querySelector('#aviso-submit-btn');
   const imgInput = container.querySelector('#aviso-img');
   const imgNameEl = container.querySelector('#aviso-img-name');
   const imgClearBtn = container.querySelector('#aviso-img-clear');
+
+  const nocModalEl = container.querySelector('#noc-pa-modal');
+  const nocModalCloseBtn = container.querySelector('#noc-pa-modal-close');
+  const nocCancelBtn = container.querySelector('#noc-pa-cancel-btn');
+  const nocRawInputEl = container.querySelector('#noc-pa-raw-input');
+  const nocPreviewBoxEl = container.querySelector('#noc-pa-preview-box');
+  const nocPublishBtn = container.querySelector('#noc-pa-publish-btn');
 
   const modalEl = container.querySelector('#aviso-img-modal');
   const modalImgEl = container.querySelector('#aviso-img-modal-src');
@@ -240,6 +450,8 @@ export function initAvisos({
   let existingEditImage = '';
   let removeExistingImage = false;
   let pendingDeleteId = '';
+  let confirmingNocDelete = false;
+  let parsedNocPreview = null;
 
   const resetComposerMode = () => {
     editingAvisoId = null;
@@ -270,6 +482,98 @@ export function initAvisos({
   toggleComposerBtn?.addEventListener('click', () => setComposerOpen(!composerOpen));
   closeComposerBtn?.addEventListener('click', () => setComposerOpen(false));
 
+  const closeNocModal = () => {
+    nocModalEl?.classList.add('hidden');
+  };
+
+  const renderNocPreview = () => {
+    if (!nocPreviewBoxEl || !nocPublishBtn) return;
+    const raw = nocRawInputEl?.value || '';
+    if (!raw.trim()) {
+      parsedNocPreview = null;
+      nocPreviewBoxEl.classList.add('hidden');
+      nocPreviewBoxEl.innerHTML = '';
+      nocPublishBtn.disabled = true;
+      return;
+    }
+    const parsed = parseNocBulletinPA(raw);
+    parsedNocPreview = parsed;
+    if (!parsed) {
+      nocPreviewBoxEl.className = 'rounded-xl border border-amber-700/60 bg-amber-950/30 p-3 text-xs text-amber-200';
+      nocPreviewBoxEl.innerHTML = 'Nenhuma seção do <strong>Pará (PA)</strong> foi reconhecida neste texto. Certifique-se de colar o boletim <code>📢 STATUS OPERACIONAL DA REDE</code> contendo <code>LINKS REDE PA</code> ou <code>EVENTOS FTTH - PA</code>.';
+      nocPreviewBoxEl.classList.remove('hidden');
+      nocPublishBtn.disabled = true;
+      return;
+    }
+    nocPreviewBoxEl.className = 'rounded-xl border border-emerald-700/50 bg-slate-950/80 p-3 space-y-2 text-xs';
+    nocPreviewBoxEl.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+        <span class="font-extrabold text-emerald-300">✓ Prévia filtrada (Somente PA — AM ignorado)</span>
+        <span class="text-[11px] text-slate-400">${esc(parsed.atualizadoEm || 'Agora')} • ${parsed.eventosPa.length} evento(s) PA</span>
+      </div>
+      <pre class="text-[11px] text-slate-200 whitespace-pre-wrap font-sans leading-relaxed max-h-52 overflow-y-auto">${esc(parsed.mensagem)}</pre>
+    `;
+    nocPreviewBoxEl.classList.remove('hidden');
+    nocPublishBtn.disabled = false;
+  };
+
+  const openNocModal = () => {
+    if (!isLeader || !nocModalEl) return;
+    if (nocRawInputEl) nocRawInputEl.value = '';
+    renderNocPreview();
+    nocModalEl.classList.remove('hidden');
+    nocRawInputEl?.focus();
+  };
+
+  openNocModalBtn?.addEventListener('click', openNocModal);
+  nocModalCloseBtn?.addEventListener('click', closeNocModal);
+  nocCancelBtn?.addEventListener('click', closeNocModal);
+  nocModalEl?.addEventListener('click', (e) => {
+    if (e.target === nocModalEl) closeNocModal();
+  });
+  nocRawInputEl?.addEventListener('input', renderNocPreview);
+
+  nocPublishBtn?.addEventListener('click', async () => {
+    if (!isLeader || !parsedNocPreview) return;
+    nocPublishBtn.disabled = true;
+    nocPublishBtn.textContent = 'Publicando...';
+    try {
+      const p = parsedNocPreview;
+      await setDoc(doc(db, 'avisos', NOC_PA_DOC_ID), {
+        titulo: p.titulo,
+        categoria: p.categoria,
+        mensagem: p.mensagem,
+        imagemBase64: '',
+        source: 'noc_whatsapp_pa',
+        uf: 'PA',
+        nocPaJson: JSON.stringify(p),
+        authorName: `NOC PA • via ${actor.name}`,
+        ativo: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        updatedBy: actor.name
+      });
+
+      logLeaderAction({
+        db,
+        module: 'avisos',
+        action: 'update',
+        summary: `Atualizou Status NOC (PA) — ${p.atualizadoEm || 'agora'}`,
+        target: `${p.eventosPa.length} evento(s) PA`,
+        details: p.mensagem.slice(0, 600),
+        actor
+      });
+
+      closeNocModal();
+      showPortalToast('Status NOC (PA) publicado ao vivo para toda a operação!', 'success');
+    } catch (err) {
+      showPortalToast(`Erro ao publicar Status NOC (PA): ${err.message}`, 'error');
+    } finally {
+      nocPublishBtn.disabled = false;
+      nocPublishBtn.textContent = 'Publicar Status PA Agora';
+    }
+  });
+
   const closeModal = () => {
     modalEl.classList.add('hidden');
     modalImgEl.removeAttribute('src');
@@ -287,7 +591,10 @@ export function initAvisos({
   });
 
   keydownHandler = (e) => {
-    if (e.key === 'Escape' && !modalEl.classList.contains('hidden')) closeModal();
+    if (e.key === 'Escape') {
+      if (!modalEl.classList.contains('hidden')) closeModal();
+      else if (nocModalEl && !nocModalEl.classList.contains('hidden')) closeNocModal();
+    }
   };
   document.addEventListener('keydown', keydownHandler);
 
@@ -304,6 +611,89 @@ export function initAvisos({
     if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
     return '';
   };
+
+  function getNocPaNotice() {
+    return allNotices.find(n => n.id === NOC_PA_DOC_ID || n.data?.source === 'noc_whatsapp_pa') || null;
+  }
+
+  function renderNocPaLiveCard() {
+    if (!nocPaLiveEl) return;
+    const nocEntry = getNocPaNotice();
+    if (!nocEntry) {
+      nocPaLiveEl.classList.add('hidden');
+      nocPaLiveEl.innerHTML = '';
+      return;
+    }
+    const nocCat = getCategoryKey(nocEntry.data?.categoria);
+    const shouldShow = activeCategory === 'todos' || activeCategory === nocCat || activeCategory === 'manutencao';
+    if (!shouldShow) {
+      nocPaLiveEl.classList.add('hidden');
+      return;
+    }
+    const parsed = parseStoredNocPa(nocEntry.data);
+    if (!parsed) {
+      nocPaLiveEl.classList.add('hidden');
+      nocPaLiveEl.innerHTML = '';
+      return;
+    }
+    nocPaLiveEl.innerHTML = renderNocPaCardHtml(parsed, nocEntry.data, {
+      isLeader,
+      confirmingDelete: confirmingNocDelete
+    });
+    nocPaLiveEl.classList.remove('hidden');
+  }
+
+  nocPaLiveEl?.addEventListener('click', async (e) => {
+    const nocEntry = getNocPaNotice();
+    if (!nocEntry) return;
+
+    if (e.target.closest('#noc-pa-copy-btn')) {
+      const txt = nocEntry.data?.mensagem || '';
+      if (txt && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(txt)
+          .then(() => showPortalToast('Resumo NOC (PA) copiado!', 'success'))
+          .catch(() => showPortalToast('Não foi possível copiar.', 'error'));
+      }
+      return;
+    }
+
+    if (!isLeader) return;
+
+    if (e.target.closest('#noc-pa-edit-btn')) {
+      openNocModal();
+      return;
+    }
+
+    if (e.target.closest('#noc-pa-ask-del')) {
+      confirmingNocDelete = true;
+      renderNocPaLiveCard();
+      return;
+    }
+
+    if (e.target.closest('#noc-pa-cancel-del')) {
+      confirmingNocDelete = false;
+      renderNocPaLiveCard();
+      return;
+    }
+
+    if (e.target.closest('#noc-pa-confirm-del')) {
+      try {
+        await deleteDoc(doc(db, 'avisos', nocEntry.id));
+        confirmingNocDelete = false;
+        logLeaderAction({
+          db,
+          module: 'avisos',
+          action: 'delete',
+          summary: 'Limpou painel Status NOC (PA)',
+          target: 'Status Operacional NOC (PA)',
+          actor
+        });
+        showPortalToast('Painel Status NOC (PA) removido.', 'info');
+      } catch (err) {
+        showPortalToast(`Erro ao limpar Status NOC (PA): ${err.message}`, 'error');
+      }
+    }
+  });
 
   function renderCategoryTabs() {
     const counts = { todos: allNotices.length, massiva: 0, instabilidade: 0, manutencao: 0, geral: 0 };
@@ -335,13 +725,23 @@ export function initAvisos({
 
   function renderNoticesList() {
     renderCategoryTabs();
+    renderNocPaLiveCard();
     if (!initialLoaded) return;
 
+    const nocEntry = getNocPaNotice();
+    const regularNotices = nocEntry
+      ? allNotices.filter(n => n.id !== nocEntry.id)
+      : allNotices;
+
     const filtered = activeCategory === 'todos'
-      ? allNotices
-      : allNotices.filter(n => getCategoryKey(n.data?.categoria) === activeCategory);
+      ? regularNotices
+      : regularNotices.filter(n => getCategoryKey(n.data?.categoria) === activeCategory);
 
     if (!filtered.length) {
+      if (nocEntry && !nocPaLiveEl?.classList.contains('hidden')) {
+        listEl.innerHTML = '';
+        return;
+      }
       const emptyLabel = activeCategory === 'todos'
         ? 'Nenhum aviso operacional publicado no momento.'
         : `Nenhum aviso encontrado na categoria "${CATEGORY_META[activeCategory]?.label || activeCategory}".`;
