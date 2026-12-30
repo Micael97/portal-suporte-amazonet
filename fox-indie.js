@@ -342,8 +342,40 @@ export function initFoxIndie({
     );
   });
 
+  const LUNA_POS_KEY = 'amz_luna_fab_pos';
+  const LUNA_HIDDEN_KEY = 'amz_luna_hidden';
+
+  function loadStoredPos() {
+    try {
+      const raw = localStorage.getItem(LUNA_POS_KEY);
+      if (!raw) return null;
+      const p = JSON.parse(raw);
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) return { x: p.x, y: p.y };
+    } catch { /* noop */ }
+    return null;
+  }
+
+  function saveStoredPos(pos) {
+    try {
+      if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
+        localStorage.setItem(LUNA_POS_KEY, JSON.stringify({ x: Math.round(pos.x), y: Math.round(pos.y) }));
+      }
+    } catch { /* noop */ }
+  }
+
+  function loadStoredHidden() {
+    try { return localStorage.getItem(LUNA_HIDDEN_KEY) === '1'; } catch { return false; }
+  }
+
+  function saveStoredHidden(hidden) {
+    try { localStorage.setItem(LUNA_HIDDEN_KEY, hidden ? '1' : '0'); } catch { /* noop */ }
+  }
+
   const state = {
     open: false,
+    hidden: loadStoredHidden(),
+    fabPos: loadStoredPos(), // { x, y } ou null (canto inferior direito padrão)
+    panelPos: null,          // { x, y } quando o usuário arrasta a janela aberta
     configOpen: false,
     configSubtab: 'base', // 'base' | 'importar' | 'duvidas'
     savingConfig: false,
@@ -1389,18 +1421,88 @@ export function initFoxIndie({
     return items + typingHtml;
   }
 
+  const EYE_OFF_SVG = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+  const DRAG_GRIP_SVG = `<svg class="w-3 h-3 opacity-60 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5" cy="4" r="1.3"/><circle cx="11" cy="4" r="1.3"/><circle cx="5" cy="8" r="1.3"/><circle cx="11" cy="8" r="1.3"/><circle cx="5" cy="12" r="1.3"/><circle cx="11" cy="12" r="1.3"/></svg>`;
+
+  let activeDrag = null;
+  let justDraggedUntil = 0;
+
+  function clampCoords(x, y, w, h, pad = 10) {
+    const maxX = Math.max(pad, window.innerWidth - w - pad);
+    const maxY = Math.max(pad, window.innerHeight - h - pad);
+    return {
+      x: Math.min(maxX, Math.max(pad, x)),
+      y: Math.min(maxY, Math.max(pad, y))
+    };
+  }
+
+  function applyFloatingPositions() {
+    if (disposed || !root || state.hidden) return;
+    const fabWrap = root.querySelector('#fox-fab-wrap');
+    if (fabWrap && state.fabPos) {
+      const fr = fabWrap.getBoundingClientRect();
+      const clamped = clampCoords(state.fabPos.x, state.fabPos.y, fr.width || 130, fr.height || 40);
+      state.fabPos = clamped;
+      fabWrap.style.left = `${clamped.x}px`;
+      fabWrap.style.top = `${clamped.y}px`;
+      fabWrap.style.right = 'auto';
+      fabWrap.style.bottom = 'auto';
+    }
+
+    const panel = root.querySelector('#fox-indie-panel');
+    if (panel) {
+      const pr = panel.getBoundingClientRect();
+      const pw = pr.width || 390;
+      const ph = pr.height || 520;
+      if (state.panelPos) {
+        const clamped = clampCoords(state.panelPos.x, state.panelPos.y, pw, ph);
+        state.panelPos = clamped;
+        panel.style.left = `${clamped.x}px`;
+        panel.style.top = `${clamped.y}px`;
+        panel.style.right = 'auto';
+        panel.style.bottom = 'auto';
+      } else if (fabWrap && state.fabPos) {
+        const fr = fabWrap.getBoundingClientRect();
+        const vh = window.innerHeight;
+        const vw = window.innerWidth;
+        const fabCenterX = fr.left + fr.width / 2;
+        const desiredX = fabCenterX < vw / 2 ? fr.left : (fr.right - pw);
+        const desiredY = fr.top < vh / 2 ? (fr.bottom + 10) : (fr.top - ph - 10);
+        const clamped = clampCoords(desiredX, desiredY, pw, ph);
+        panel.style.left = `${clamped.x}px`;
+        panel.style.top = `${clamped.y}px`;
+        panel.style.right = 'auto';
+        panel.style.bottom = 'auto';
+      }
+    }
+  }
+
   function render() {
     if (disposed || !root) return;
     const tone = getActiveTone();
     const botName = state.config.botName || 'Luna';
     const pendingCount = isLeader ? getPendingQuestionsCount() : 0;
 
+    if (state.hidden) {
+      root.innerHTML = `
+        <button type="button" id="fox-restore-tab"
+          class="fixed bottom-5 right-0 z-40 pl-2.5 pr-2 py-2 rounded-l-full bg-slate-900/90 hover:bg-sky-600 border border-r-0 border-sky-400/40 text-slate-200 hover:text-white shadow-xl flex items-center gap-1.5 opacity-60 hover:opacity-100 transition"
+          title="Mostrar ${esc(botName)}" aria-label="Mostrar ${esc(botName)}">
+          <span class="text-sm leading-none">${tone.emoji}</span>
+          ${pendingCount > 0 ? `<span class="w-2 h-2 rounded-full bg-rose-500"></span>` : ''}
+        </button>
+      `;
+      return;
+    }
+
     const panelHtml = state.open ? `
       <div id="fox-indie-panel" role="dialog" aria-label="${esc(botName)}"
         class="fixed bottom-16 right-3 sm:right-5 z-40 w-[calc(100vw-24px)] max-w-[405px] h-[545px] max-h-[78vh] rounded-2xl border border-sky-400/30 bg-[#0b1220] shadow-2xl flex flex-col overflow-hidden">
-        <!-- Cabeçalho -->
-        <div class="px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/85 flex items-center justify-between gap-2 shrink-0">
-          <div class="flex items-center gap-2.5 min-w-0">
+        <!-- Cabeçalho arrastável -->
+        <div id="fox-panel-header" style="touch-action:none" title="Arraste para mover a janela"
+          class="px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/85 flex items-center justify-between gap-2 shrink-0 cursor-grab active:cursor-grabbing select-none">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-slate-500">${DRAG_GRIP_SVG}</span>
             <div class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500/35 to-sky-500/30 border border-sky-400/50 flex items-center justify-center text-base shrink-0">${tone.emoji}</div>
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
@@ -1412,7 +1514,9 @@ export function initFoxIndie({
           <div class="flex items-center gap-1 shrink-0">
             ${isLeader ? `<button type="button" id="fox-toggle-cfg" class="relative px-2 py-1 rounded-lg ${state.configOpen ? 'bg-amber-500/30 text-white' : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-200'} border border-amber-400/40 text-[11px] font-bold transition" title="Personalizar ${esc(botName)} e ver dúvidas (Liderança)">⚙${pendingCount > 0 ? `<span class="ml-1 px-1 py-0.2 rounded-full bg-rose-500 text-white text-[9.5px] font-extrabold">${pendingCount}</span>` : ''}</button>` : ''}
             <button type="button" id="fox-clear-btn" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">Limpar</button>
-            <button type="button" id="fox-close-btn" aria-label="Fechar ${esc(botName)}" class="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white font-bold text-xs transition">✕</button>
+            <button type="button" id="fox-hide-panel-btn" aria-label="Ocultar ${esc(botName)}" title="Ocultar ${esc(botName)} da tela"
+              class="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-amber-300 flex items-center justify-center transition">${EYE_OFF_SVG}</button>
+            <button type="button" id="fox-close-btn" aria-label="Minimizar ${esc(botName)}" title="Minimizar" class="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white font-bold text-xs transition">✕</button>
           </div>
         </div>
 
@@ -1435,15 +1539,24 @@ export function initFoxIndie({
 
     root.innerHTML = `
       ${panelHtml}
-      <button type="button" id="fox-fab-btn" aria-expanded="${state.open ? 'true' : 'false'}"
-        class="fixed bottom-4 right-3 sm:right-5 z-40 px-3.5 py-2.5 rounded-full bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:brightness-110 border border-sky-400/40 text-white font-extrabold text-xs shadow-2xl flex items-center gap-2 transition"
-        title="Abrir assistente ${esc(botName)}">
-        <span class="text-sm leading-none">${tone.emoji}</span>
-        <span>${state.open ? `Minimizar ${esc(botName)}` : esc(botName)}</span>
-        ${pendingCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none shadow" title="${pendingCount} dúvida(s) enviada(s) pelos agentes">${pendingCount}</span>` : ''}
-      </button>
+      <div id="fox-fab-wrap" style="touch-action:none"
+        class="fixed bottom-4 right-3 sm:right-5 z-40 inline-flex items-center rounded-full bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 border border-sky-400/45 text-white shadow-2xl select-none cursor-grab active:cursor-grabbing">
+        <button type="button" id="fox-fab-btn" aria-expanded="${state.open ? 'true' : 'false'}"
+          class="pl-3 pr-2.5 py-2.5 font-extrabold text-xs flex items-center gap-1.5 hover:brightness-110 transition cursor-grab active:cursor-grabbing"
+          title="Clique para abrir ou arraste a ${esc(botName)} para qualquer canto">
+          <span class="opacity-75">${DRAG_GRIP_SVG}</span>
+          <span class="text-sm leading-none">${tone.emoji}</span>
+          <span>${state.open ? `Minimizar ${esc(botName)}` : esc(botName)}</span>
+          ${pendingCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none shadow" title="${pendingCount} dúvida(s) enviada(s) pelos agentes">${pendingCount}</span>` : ''}
+        </button>
+        <button type="button" id="fox-hide-fab-btn" aria-label="Ocultar ${esc(botName)}" title="Ocultar ${esc(botName)}"
+          class="pr-2.5 pl-1.5 py-2.5 border-l border-white/20 text-white/75 hover:text-white flex items-center justify-center transition">
+          ${EYE_OFF_SVG}
+        </button>
+      </div>
     `;
 
+    applyFloatingPositions();
     const box = root.querySelector('#fox-messages');
     if (box) box.scrollTop = box.scrollHeight;
   }
@@ -1482,7 +1595,33 @@ export function initFoxIndie({
     }
   }
 
+  function hideLuna() {
+    state.open = false;
+    state.hidden = true;
+    saveStoredHidden(true);
+    render();
+    showPortalToast(`${state.config.botName || 'Luna'} oculta. Clique na lua no canto direito para mostrar novamente.`, 'info', 3000);
+  }
+
+  function restoreLuna() {
+    state.hidden = false;
+    saveStoredHidden(false);
+    render();
+  }
+
   function onClick(e) {
+    if (Date.now() < justDraggedUntil) {
+      e.preventDefault();
+      return;
+    }
+    if (e.target.closest('#fox-restore-tab')) {
+      restoreLuna();
+      return;
+    }
+    if (e.target.closest('#fox-hide-fab-btn') || e.target.closest('#fox-hide-panel-btn')) {
+      hideLuna();
+      return;
+    }
     if (e.target.closest('#fox-fab-btn')) {
       state.open = !state.open;
       if (state.open) startLiveListeners();
@@ -1689,6 +1828,90 @@ export function initFoxIndie({
     }
   }
 
+  function onPointerDown(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+
+    const fabWrap = e.target.closest('#fox-fab-wrap');
+    if (fabWrap && !e.target.closest('#fox-hide-fab-btn')) {
+      const rect = fabWrap.getBoundingClientRect();
+      activeDrag = {
+        kind: 'fab',
+        el: fabWrap,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        origLeft: rect.left,
+        origTop: rect.top,
+        width: rect.width,
+        height: rect.height,
+        moved: false
+      };
+      return;
+    }
+
+    const panelHeader = e.target.closest('#fox-panel-header');
+    if (panelHeader && !e.target.closest('button')) {
+      const panel = root.querySelector('#fox-indie-panel');
+      if (!panel) return;
+      const rect = panel.getBoundingClientRect();
+      activeDrag = {
+        kind: 'panel',
+        el: panel,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        origLeft: rect.left,
+        origTop: rect.top,
+        width: rect.width,
+        height: rect.height,
+        moved: false
+      };
+    }
+  }
+
+  function onPointerMove(e) {
+    if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+    const dx = e.clientX - activeDrag.startX;
+    const dy = e.clientY - activeDrag.startY;
+    if (!activeDrag.moved && Math.hypot(dx, dy) < 5) return;
+
+    activeDrag.moved = true;
+    const clamped = clampCoords(
+      activeDrag.origLeft + dx,
+      activeDrag.origTop + dy,
+      activeDrag.width,
+      activeDrag.height
+    );
+    activeDrag.lastX = clamped.x;
+    activeDrag.lastY = clamped.y;
+    activeDrag.el.style.left = `${clamped.x}px`;
+    activeDrag.el.style.top = `${clamped.y}px`;
+    activeDrag.el.style.right = 'auto';
+    activeDrag.el.style.bottom = 'auto';
+  }
+
+  function onPointerUp(e) {
+    if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+    const drag = activeDrag;
+    activeDrag = null;
+    if (!drag.moved) return;
+
+    justDraggedUntil = Date.now() + 240;
+    const finalPos = { x: drag.lastX ?? drag.origLeft, y: drag.lastY ?? drag.origTop };
+    if (drag.kind === 'fab') {
+      state.fabPos = finalPos;
+      state.panelPos = null; // Reancora a janela perto da nova posição do botão
+      saveStoredPos(finalPos);
+      if (state.open) applyFloatingPositions();
+    } else if (drag.kind === 'panel') {
+      state.panelPos = finalPos;
+    }
+  }
+
+  function onWindowResize() {
+    applyFloatingPositions();
+  }
+
   function onKeyDown(e) {
     if (e.key === 'Escape' && state.open) {
       state.open = false;
@@ -1696,6 +1919,11 @@ export function initFoxIndie({
     }
   }
 
+  root.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
+  window.addEventListener('resize', onWindowResize);
   root.addEventListener('click', onClick);
   root.addEventListener('change', onChange);
   root.addEventListener('submit', onSubmit);
@@ -1707,10 +1935,16 @@ export function initFoxIndie({
 
   activeStopper = () => {
     disposed = true;
+    activeDrag = null;
     while (unsubs.length) {
       const fn = unsubs.pop();
       try { if (typeof fn === 'function') fn(); } catch (_) { /* noop */ }
     }
+    root.removeEventListener('pointerdown', onPointerDown);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerUp);
+    window.removeEventListener('resize', onWindowResize);
     root.removeEventListener('click', onClick);
     root.removeEventListener('change', onChange);
     root.removeEventListener('submit', onSubmit);
