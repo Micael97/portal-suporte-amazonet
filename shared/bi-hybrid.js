@@ -654,7 +654,7 @@ export async function loadHybridBiForRange(startISO, endISO, blockKeys = [], { f
  * Carrega Tickets Avaliados de forma híbrida (Firebase + complemento do Google Sheets nos dias faltantes).
  */
 export async function loadHybridTicketsForRange(startISO, endISO, { force = false } = {}) {
-  let fbRes = { records: [], coveredDays: new Set(), presentMonths: [], missingMonths: [] };
+  let fbRes = { records: [], coveredDays: new Set(), presentMonths: [], missingMonths: [], monthRanges: {}, fbMaxDate: '' };
   try {
     fbRes = await loadBiTicketsPartial(startISO, endISO, force);
   } catch { /* fallback para Google Sheets */ }
@@ -670,72 +670,112 @@ export async function loadHybridTicketsForRange(startISO, endISO, { force = fals
     cleanFbRecords.push(r);
   });
 
+  // Dias intermediários sem avaliação (ex.: feriado 25/12 ou domingo) dentro do intervalo já
+  // importado no Firebase (minDate..maxDate do mês) não precisam consultar o Google Sheets.
+  const allRangeDays = buildDateKeys(startISO, endISO);
+  Object.entries(fbRes.monthRanges || {}).forEach(([ym, rng]) => {
+    if (!rng?.minDate || !rng?.maxDate) return;
+    allRangeDays.forEach(d => {
+      if (d.startsWith(ym) && d >= rng.minDate && d <= rng.maxDate && !corruptedDays.has(d)) {
+        coveredDays.add(d);
+      }
+    });
+  });
+
   // Se algum dia no Firebase tiver agente corrompido (ex.: serial de data 46385.0002), remove esse dia
-  // de coveredDays para buscar o nome real do agente no Google Sheets automaticamente.
+  // de coveredDays para tentar recuperar no Google Sheets automaticamente.
   corruptedDays.forEach(d => coveredDays.delete(d));
 
   const missing = computeMissingRange(coveredDays, startISO, endISO, { skipSundays: false });
 
   if (!missing) {
-    return { records: cleanFbRecords, source: 'firebase' };
+    return {
+      records: cleanFbRecords,
+      source: 'firebase',
+      fbCount: cleanFbRecords.length,
+      sheetsCount: 0,
+      fbMaxDate: fbRes.fbMaxDate || '',
+      corruptedDays: [],
+      unresolvedCorruptedDays: []
+    };
   }
-
-  const { table } = await fetchSheetSmart(SHEETS.chatNota, '*', 'C', 2, missing.start, missing.end, { force });
-  const cols = table.cols || [];
-  const normLabels = cols.map(c => norm(c.label));
-  const nonAgentWords = ['data', 'hora', 'tempo', 'criacao', 'abertura', 'score', 'nota', 'avaliacao', 'ticket', 'protocolo', 'feedback', 'comentario', 'finalizado por'];
-  const findSafeAgentCol = (kws, fallback = -1) => {
-    for (const kw of kws) {
-      const exact = normLabels.findIndex(l => l === kw);
-      if (exact >= 0) return exact;
-    }
-    for (const kw of kws) {
-      const part = normLabels.findIndex(l => l && l.includes(kw) && !nonAgentWords.some(w => l.includes(w)));
-      if (part >= 0) return part;
-    }
-    return fallback;
-  };
-
-  const idxAgente = findSafeAgentCol(['agente', 'atendente', 'analista'], 0);
-  const idxOperador = findSafeAgentCol(['operador', 'usuario'], -1);
-  const idxData = findHeaderIdx(cols, ['data criacao', 'data', 'inicio', 'criacao', 'abertura'], 2);
-  const idxNota = findHeaderIdx(cols, ['score', 'nota', 'avaliacao', 'estrela', 'csat'], 20);
-  let idxTicket = findHeaderIdx(cols, ['id ticket', 'protocolo', 'ticket', 'chamado', 'codigo'], -1);
-  if (idxTicket < 0) {
-    idxTicket = cols.findIndex(c => /\bid\b/.test(norm(c.label)));
-    if (idxTicket < 0) idxTicket = 1;
-  }
-  const idxComent = findHeaderIdx(cols, ['feedback score', 'comentario', 'observacao', 'feedback', 'justificativa', 'mensagem', 'motivo score'], -1);
 
   const records = cleanFbRecords.filter(r => !corruptedDays.has(r.iso));
-  (table.rows || []).forEach(r => {
-    const dt = parseDate(r.c?.[idxData]);
-    const iso = toISO(dt);
-    if (!iso || iso < startISO || iso > endISO || coveredDays.has(iso)) return;
+  const sheetsRecoveredDays = new Set();
+  let sheetsAddedCount = 0;
 
-    const primaryAg = idxAgente >= 0 ? cTxt(r, idxAgente) : '';
-    const fallbackAg = idxOperador >= 0 ? cTxt(r, idxOperador) : '';
-    const agente = (primaryAg && !isLikelyDateOrNumber(primaryAg))
-      ? primaryAg
-      : ((fallbackAg && !isLikelyDateOrNumber(fallbackAg)) ? fallbackAg : '');
-    if (!agente || isBotName(agente)) return;
+  try {
+    const { table } = await fetchSheetSmart(SHEETS.chatNota, '*', 'C', 2, missing.start, missing.end, { force });
+    const cols = table.cols || [];
+    const normLabels = cols.map(c => norm(c.label));
+    const nonAgentWords = ['data', 'hora', 'tempo', 'criacao', 'abertura', 'score', 'nota', 'avaliacao', 'ticket', 'protocolo', 'feedback', 'comentario', 'finalizado por'];
+    const findSafeAgentCol = (kws, fallback = -1) => {
+      for (const kw of kws) {
+        const exact = normLabels.findIndex(l => l === kw);
+        if (exact >= 0) return exact;
+      }
+      for (const kw of kws) {
+        const part = normLabels.findIndex(l => l && l.includes(kw) && !nonAgentWords.some(w => l.includes(w)));
+        if (part >= 0) return part;
+      }
+      return fallback;
+    };
 
-    const nota = parseScoreVal(r, idxNota);
-    if (nota === null) return;
+    const idxAgente = findSafeAgentCol(['agente', 'atendente', 'analista'], 0);
+    const idxOperador = findSafeAgentCol(['operador', 'usuario', 'responsavel'], -1);
+    const idxData = findHeaderIdx(cols, ['data criacao', 'data', 'inicio', 'criacao', 'abertura'], 2);
+    const idxNota = findHeaderIdx(cols, ['score', 'nota', 'avaliacao', 'estrela', 'csat'], 20);
+    let idxTicket = findHeaderIdx(cols, ['id ticket', 'protocolo', 'ticket', 'chamado', 'codigo'], -1);
+    if (idxTicket < 0) {
+      idxTicket = cols.findIndex(c => /\bid\b/.test(norm(c.label)));
+      if (idxTicket < 0) idxTicket = 1;
+    }
+    const idxComent = findHeaderIdx(cols, ['feedback score', 'comentario', 'observacao', 'feedback', 'justificativa', 'mensagem', 'motivo score'], -1);
 
-    records.push({
-      iso,
-      dataBR: dayBR(iso),
-      agente,
-      ticket: idxTicket >= 0 ? cTxt(r, idxTicket) : '',
-      nota,
-      comentario: idxComent >= 0 ? cTxt(r, idxComent) : ''
+    (table.rows || []).forEach(r => {
+      const dt = parseDate(r.c?.[idxData]);
+      const iso = toISO(dt);
+      if (!iso || iso < startISO || iso > endISO || coveredDays.has(iso)) return;
+
+      const primaryAg = idxAgente >= 0 ? cTxt(r, idxAgente) : '';
+      const fallbackAg = idxOperador >= 0 ? cTxt(r, idxOperador) : '';
+      const agente = (primaryAg && !isLikelyDateOrNumber(primaryAg))
+        ? primaryAg
+        : ((fallbackAg && !isLikelyDateOrNumber(fallbackAg)) ? fallbackAg : '');
+      if (!agente || isBotName(agente)) return;
+
+      const nota = parseScoreVal(r, idxNota);
+      if (nota === null) return;
+
+      records.push({
+        iso,
+        dataBR: dayBR(iso),
+        agente,
+        ticket: idxTicket >= 0 ? cTxt(r, idxTicket) : '',
+        nota,
+        comentario: idxComent >= 0 ? cTxt(r, idxComent) : ''
+      });
+      sheetsAddedCount++;
+      sheetsRecoveredDays.add(iso);
     });
-  });
+  } catch (err) {
+    // Se já temos dados do Firebase, não quebramos a tela caso o Google Sheets esteja indisponível
+    if (!records.length && !fbRes.presentMonths?.length) throw err;
+  }
 
   records.sort((a, b) => b.iso.localeCompare(a.iso) || a.agente.localeCompare(b.agente, 'pt-BR'));
+  const unresolvedCorruptedDays = [...corruptedDays].filter(d => !sheetsRecoveredDays.has(d)).sort();
+  const source = records.length > 0
+    ? (sheetsAddedCount === 0 ? 'firebase' : (cleanFbRecords.length > 0 ? 'hybrid' : 'sheets'))
+    : (fbRes.presentMonths?.length > 0 ? 'firebase' : 'sheets');
+
   return {
     records,
-    source: coveredDays.size > 0 ? 'hybrid' : 'sheets'
+    source,
+    fbCount: cleanFbRecords.length,
+    sheetsCount: sheetsAddedCount,
+    fbMaxDate: fbRes.fbMaxDate || '',
+    corruptedDays: [...corruptedDays].sort(),
+    unresolvedCorruptedDays
   };
 }

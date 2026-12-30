@@ -151,14 +151,12 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       <!-- Abas Principais (Estilo Minimalista) -->
       <div id="imp-main-tabs" role="tablist" class="flex items-center gap-6 border-b border-slate-800 px-1 overflow-x-auto">
         <button type="button" role="tab" data-imp-tab="importar" aria-selected="true"
-          class="imp-main-tab-btn whitespace-nowrap pb-2.5 pt-1 text-xs sm:text-sm font-bold border-b-2 border-sky-400 text-sky-300 transition flex items-center gap-2">
-          <span>Central de Importação (.xlsx / .csv)</span>
-          <span id="imp-tab-months-cnt" class="px-1.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-300">0</span>
+          class="imp-main-tab-btn whitespace-nowrap pb-2.5 pt-1 text-xs sm:text-sm font-bold border-b-2 border-sky-400 text-sky-300 transition">
+          Central de Importação
         </button>
         <button type="button" role="tab" data-imp-tab="agentes" aria-selected="false"
-          class="imp-main-tab-btn whitespace-nowrap pb-2.5 pt-1 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition flex items-center gap-2">
-          <span>Gerenciar Base de Agentes (BI)</span>
-          <span id="imp-tab-agentes-cnt" class="px-1.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300">0</span>
+          class="imp-main-tab-btn whitespace-nowrap pb-2.5 pt-1 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
+          Gerenciar Base de Agentes (BI)
         </button>
       </div>
 
@@ -170,7 +168,7 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
           <div>
             <div class="flex items-center gap-2">
               <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-500/30">BI Firebase</span>
-              <h2 class="text-sm sm:text-base font-extrabold text-white tracking-tight">Central de Importação de Dados (.xlsx / .csv)</h2>
+              <h2 class="text-sm sm:text-base font-extrabold text-white tracking-tight">Central de Importação de Dados</h2>
             </div>
             <p class="text-xs text-slate-400 mt-1">
               Suba o <strong class="text-slate-200">Relatório Oficial (.xlsx)</strong> ou arquivos individuais de cada sistema. O portal limpa, mapeia agentes, separa <strong class="text-violet-300">Humano × BOT</strong> e salva direto no Firebase para carregamento instantâneo em todos os gráficos.
@@ -449,8 +447,6 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
   const mainTabsEl = container.querySelector('#imp-main-tabs');
   const panelImportarEl = container.querySelector('#imp-panel-importar');
   const panelAgentesEl = container.querySelector('#imp-panel-agentes');
-  const tabMonthsCntEl = container.querySelector('#imp-tab-months-cnt');
-  const tabAgentesCntEl = container.querySelector('#imp-tab-agentes-cnt');
   const topStatsEl = container.querySelector('#imp-top-stats');
   const dropzoneEl = container.querySelector('#imp-dropzone');
   const fileInputEl = container.querySelector('#imp-file-input');
@@ -522,12 +518,6 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
       btn.classList.toggle('border-transparent', !isAct);
       btn.classList.toggle('text-slate-400', !isAct);
       btn.classList.toggle('font-semibold', !isAct);
-      const badge = btn.querySelector('span[id$="-cnt"]');
-      if (badge) {
-        badge.className = isAct
-          ? 'px-1.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-300'
-          : 'px-1.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300';
-      }
     });
   }
 
@@ -582,9 +572,6 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
     const totalAliases = Object.keys(currentConfig?.aliases || {}).length;
     const totalKb = months.reduce((acc, m) => acc + (Number(m.kb) || 0), 0);
     const lastUpd = currentManifest?.updatedAt || currentConfig?.updatedAt || '';
-
-    if (tabMonthsCntEl) tabMonthsCntEl.textContent = String(months.length);
-    if (tabAgentesCntEl) tabAgentesCntEl.textContent = String(activeAgents);
 
     topStatsEl.innerHTML = `
       <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
@@ -973,6 +960,9 @@ export function initImportarDados({ db, container, isLeader, userUid, userRole, 
               }
               return `<span class="px-2 py-0.5 rounded border border-sky-800/60 bg-sky-950/30 text-[10px] text-sky-200 font-medium">${esc(lbl)}: <strong>${Number(info.rows || 0).toLocaleString('pt-BR')}</strong>${info.maxDate ? ` (até ${dayBR(info.maxDate).slice(0, 5)})` : ''}</span>`;
             }).join('')}
+            ${Number(m.ticketsCount || 0) > 0
+              ? `<span class="px-2 py-0.5 rounded border border-emerald-700/60 bg-emerald-950/30 text-[10px] text-emerald-200 font-medium">TICKETS ⚡: <strong>${Number(m.ticketsCount).toLocaleString('pt-BR')}</strong>${m.ticketsMaxDate ? ` (até ${dayBR(m.ticketsMaxDate).slice(0, 5)})` : ''}</span>`
+              : ''}
           </div>
 
           ${totMix > 0 ? `

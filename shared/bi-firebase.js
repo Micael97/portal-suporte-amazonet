@@ -339,6 +339,19 @@ function findCol(headers, candidates, fallback = -1) {
   return fallback;
 }
 
+const NON_SCORE_HEADER_WORDS = ['motivo', 'feedback', 'comentario', 'observacao', 'justificativa', 'data', 'hora', 'texto', 'descricao'];
+function findScoreCol(headers, candidates, fallback = -1) {
+  for (const cand of candidates) {
+    const exact = headers.findIndex(h => h === cand);
+    if (exact >= 0) return exact;
+  }
+  for (const cand of candidates) {
+    const partial = headers.findIndex(h => h && h.includes(cand) && !NON_SCORE_HEADER_WORDS.some(w => h.includes(w)));
+    if (partial >= 0) return partial;
+  }
+  return fallback;
+}
+
 export function detectSheetType(sheetName, headerRow) {
   const sn = norm(sheetName);
   const hdrs = normHeaders(headerRow);
@@ -928,13 +941,13 @@ function parseOperationalSheet(type, rows, resolver, monthsMap, ticketsMap, summ
       }
     }
   } else if (type === 'chatNota') {
-    const iAg = findAgentCol(hdrs, ['agente', 'atendente', 'analista'], 0);
-    const iOp = findAgentCol(hdrs, ['operador', 'usuario'], 9);
+    const iAg = findAgentCol(hdrs, ['agente', 'atendente', 'analista', 'nome agente', 'nome atendente'], 0);
+    const iOp = findAgentCol(hdrs, ['operador', 'usuario', 'responsavel', 'colaborador', 'consultor', 'nome operador', 'atendido por'], 9);
     const iLid = findCol(hdrs, ['lideranca', 'lider'], 1);
     const iDt = findCol(hdrs, ['data criacao', 'data', 'inicio', 'abertura'], 2);
     const iTicket = findCol(hdrs, ['id ticket', 'protocolo', 'ticket', 'chamado'], 3);
     const iFinPor = findCol(hdrs, ['finalizado por'], 6);
-    const iScore = findCol(hdrs, ['score', 'nota', 'avaliacao', 'csat'], 20);
+    const iScore = findScoreCol(hdrs, ['score', 'nota', 'avaliacao', 'csat'], 20);
     const iComent = findCol(hdrs, ['feedback score', 'comentario', 'observacao', 'motivo score'], 23);
     const iMotScore = findCol(hdrs, ['motivo score'], 22);
     const colMap = { iAg, iOp, iLid, iDt, iTicket, iFinPor, iScore, iComent, iMotScore };
@@ -2197,6 +2210,25 @@ export async function getBiMonthDoc(ym, force = false, expectedUpdatedAt = '') {
   try { return await run; } finally { if (monthDocInflight.get(ym) === run) monthDocInflight.delete(ym); }
 }
 
+// Helper: verifica se o manifesto em cache pode estar atrasado em relação ao período consultado
+function manifestNeedsFreshCheck(manifest, months, endISO, checkTickets = false) {
+  if (!manifest || !manifest.months) return true;
+  for (const ym of months) {
+    const mInfo = manifest.months[ym];
+    if (!mInfo) return true;
+    const monthEndLimit = endISO.startsWith(ym) ? endISO : `${ym}-31`;
+    if (checkTickets) {
+      const maxD = mInfo.ticketsMaxDate || mInfo.blocks?.chatNota?.maxDate || '';
+      if (!maxD || maxD < monthEndLimit) return true;
+    } else {
+      const blockMaxes = Object.values(mInfo.blocks || {}).map(b => b?.maxDate || '').filter(Boolean);
+      const bestMax = blockMaxes.sort().pop() || '';
+      if (!bestMax || bestMax < monthEndLimit) return true;
+    }
+  }
+  return false;
+}
+
 // Carrega todos os meses disponíveis no Firebase dentro do intervalo (mesmo que parciais ou faltando algum mês)
 export async function loadBiDocsPartial(startISO, endISO, force = false) {
   const months = getMonthsInRange(startISO, endISO);
@@ -2204,7 +2236,11 @@ export async function loadBiDocsPartial(startISO, endISO, force = false) {
     return { docs: [], presentMonths: [], missingMonths: months, manifest: null };
   }
 
-  const manifest = await getBiManifest(force);
+  let manifest = await getBiManifest(force);
+  if (!force && manifestNeedsFreshCheck(manifest, months, endISO, false)) {
+    const freshManifest = await getBiManifest(true).catch(() => null);
+    if (freshManifest && freshManifest.months) manifest = freshManifest;
+  }
   if (!manifest || !manifest.months) {
     return { docs: [], presentMonths: [], missingMonths: months, manifest: null };
   }
@@ -2237,7 +2273,11 @@ export async function loadBiDocsForRange(startISO, endISO, requiredBlocks = [], 
   const months = getMonthsInRange(startISO, endISO);
   if (!months.length) return { available: false, docs: [], missingMonths: [] };
 
-  const manifest = await getBiManifest(force);
+  let manifest = await getBiManifest(force);
+  if (!force && manifestNeedsFreshCheck(manifest, months, endISO, false)) {
+    const freshManifest = await getBiManifest(true).catch(() => null);
+    if (freshManifest && freshManifest.months) manifest = freshManifest;
+  }
   if (!manifest || !manifest.months) return { available: false, docs: [], missingMonths: months };
 
   const missingMonths = [];
@@ -2267,7 +2307,12 @@ export async function loadBiDocsForRange(startISO, endISO, requiredBlocks = [], 
 }
 
 async function fetchMonthTicketsFromFirestore(ym, expectedUpdatedAt, force = false) {
-  if (!force && ticketsCache.has(ym)) return ticketsCache.get(ym);
+  if (!force && ticketsCache.has(ym)) {
+    const cached = ticketsCache.get(ym);
+    if (cached && (!expectedUpdatedAt || (cached.updatedAt && cached.updatedAt === expectedUpdatedAt))) {
+      return cached.records;
+    }
+  }
   const headRef = doc(biDb, BI_COLLECTIONS.tickets, ym);
   const snap = await getDocCacheFirst(headRef, {
     force,
@@ -2275,7 +2320,7 @@ async function fetchMonthTicketsFromFirestore(ym, expectedUpdatedAt, force = fal
     isUsableCache: (s) => {
       const raw = s.data();
       if (!raw) return false;
-      if (expectedUpdatedAt && raw.updatedAt && raw.updatedAt !== expectedUpdatedAt) return false;
+      if (expectedUpdatedAt && raw.updatedAt !== expectedUpdatedAt) return false;
       return true;
     },
     onFresh: () => {
@@ -2283,13 +2328,21 @@ async function fetchMonthTicketsFromFirestore(ym, expectedUpdatedAt, force = fal
     }
   });
   if (!snap.exists()) return null;
-  const { agents, items: rawItems, parts } = unpackTicketsHead(snap.data());
+  const headData = snap.data() || {};
+  const headUpdatedAt = headData.updatedAt || expectedUpdatedAt || '';
+  const { agents, items: rawItems, parts } = unpackTicketsHead(headData);
   if (parts > 1) {
     const extraSnaps = await Promise.all(
       Array.from({ length: parts - 1 }, (_, i) =>
         getDocCacheFirst(doc(biDb, BI_COLLECTIONS.tickets, `${ym}_p${i + 2}`), {
           force,
-          key: `tickets:${ym}_p${i + 2}`
+          key: `tickets:${ym}_p${i + 2}`,
+          isUsableCache: (s) => {
+            const raw = s.data();
+            if (!raw) return false;
+            if (headUpdatedAt && raw.updatedAt !== headUpdatedAt) return false;
+            return true;
+          }
         })
       )
     );
@@ -2310,56 +2363,77 @@ async function fetchMonthTicketsFromFirestore(ym, expectedUpdatedAt, force = fal
       comentario: (isArr ? it[4] : it.c) || ''
     };
   });
-  ticketsCache.set(ym, monthRecs);
+  ticketsCache.set(ym, { updatedAt: headUpdatedAt, records: monthRecs });
   return monthRecs;
 }
 
 export async function loadBiTicketsPartial(startISO, endISO, force = false) {
   const months = getMonthsInRange(startISO, endISO);
   if (!biDb || !months.length) {
-    return { records: [], coveredDays: new Set(), presentMonths: [], missingMonths: months };
+    return { records: [], coveredDays: new Set(), presentMonths: [], missingMonths: months, monthRanges: {}, fbMaxDate: '' };
   }
 
-  const manifest = await getBiManifest(force);
+  let manifest = await getBiManifest(force);
+  if (!force && manifestNeedsFreshCheck(manifest, months, endISO, true)) {
+    const freshManifest = await getBiManifest(true).catch(() => null);
+    if (freshManifest && freshManifest.months) manifest = freshManifest;
+  }
   if (!manifest || !manifest.months) {
-    return { records: [], coveredDays: new Set(), presentMonths: [], missingMonths: months };
+    return { records: [], coveredDays: new Set(), presentMonths: [], missingMonths: months, monthRanges: {}, fbMaxDate: '' };
   }
 
   const records = [];
   const coveredDays = new Set();
   const presentMonths = [];
   const missingMonths = [];
+  const monthRanges = {};
+  let fbMaxDate = '';
 
   for (const ym of months) {
     const mInfo = manifest.months[ym];
-    if (!mInfo?.blocks?.chatNota) {
+    if (!mInfo?.blocks?.chatNota && !mInfo?.ticketsCount) {
       missingMonths.push(ym);
       continue;
     }
-    const expectedUpdatedAt = mInfo.updatedAt || '';
+    const expectedTicketsUpdatedAt = mInfo.ticketsUpdatedAt || mInfo.updatedAt || '';
+    const expectedMonthUpdatedAt = mInfo.updatedAt || '';
     const [monthRecs, monthDoc] = await Promise.all([
-      fetchMonthTicketsFromFirestore(ym, expectedUpdatedAt, force).catch(() => null),
-      getBiMonthDoc(ym, force, expectedUpdatedAt).catch(() => null)
+      fetchMonthTicketsFromFirestore(ym, expectedTicketsUpdatedAt, force).catch(() => null),
+      getBiMonthDoc(ym, force, expectedMonthUpdatedAt).catch(() => null)
     ]);
     if (!monthRecs) {
       missingMonths.push(ym);
       continue;
     }
     presentMonths.push(ym);
+
+    let minD = mInfo.ticketsMinDate || mInfo.blocks?.chatNota?.minDate || '';
+    let maxD = mInfo.ticketsMaxDate || mInfo.blocks?.chatNota?.maxDate || '';
+
     monthRecs.forEach(r => {
+      if (r.iso) {
+        if (!minD || r.iso < minD) minD = r.iso;
+        if (!maxD || r.iso > maxD) maxD = r.iso;
+      }
       if (r.iso >= startISO && r.iso <= endISO) {
         records.push(r);
         coveredDays.add(r.iso);
       }
     });
+
     // Também registra os dias presentes no bloco chatNota do mês (mesmo que algum dia não teve nota)
     Object.keys(monthDoc?.blocks?.chatNota?.days || {}).forEach(iso => {
+      if (!minD || iso < minD) minD = iso;
+      if (!maxD || iso > maxD) maxD = iso;
       if (iso >= startISO && iso <= endISO) coveredDays.add(iso);
     });
+
+    monthRanges[ym] = { minDate: minD, maxDate: maxD, ticketsCount: monthRecs.length };
+    if (maxD && maxD > fbMaxDate) fbMaxDate = maxD;
   }
 
   records.sort((a, b) => b.iso.localeCompare(a.iso) || a.agente.localeCompare(b.agente, 'pt-BR'));
-  return { records, coveredDays, presentMonths, missingMonths };
+  return { records, coveredDays, presentMonths, missingMonths, monthRanges, fbMaxDate };
 }
 
 export async function loadBiTicketsForRange(startISO, endISO, force = false) {
@@ -2367,18 +2441,23 @@ export async function loadBiTicketsForRange(startISO, endISO, force = false) {
   const months = getMonthsInRange(startISO, endISO);
   if (!months.length) return { available: false, records: [] };
 
-  const manifest = await getBiManifest(force);
+  let manifest = await getBiManifest(force);
+  if (!force && manifestNeedsFreshCheck(manifest, months, endISO, true)) {
+    const freshManifest = await getBiManifest(true).catch(() => null);
+    if (freshManifest && freshManifest.months) manifest = freshManifest;
+  }
   if (!manifest || !manifest.months) return { available: false, records: [] };
 
   for (const ym of months) {
-    if (!manifest.months[ym]?.blocks?.chatNota) {
+    if (!manifest.months[ym]?.blocks?.chatNota && !manifest.months[ym]?.ticketsCount) {
       return { available: false, records: [] };
     }
   }
 
   const records = [];
   for (const ym of months) {
-    const monthRecs = await fetchMonthTicketsFromFirestore(ym, manifest.months[ym]?.updatedAt || '', force);
+    const mInfo = manifest.months[ym];
+    const monthRecs = await fetchMonthTicketsFromFirestore(ym, mInfo?.ticketsUpdatedAt || mInfo?.updatedAt || '', force);
     if (!monthRecs) return { available: false, records: [] };
     monthRecs.forEach(r => {
       if (r.iso >= startISO && r.iso <= endISO) records.push(r);
@@ -2470,12 +2549,17 @@ export async function publishBiPayloadToFirestore(payload, {
         };
       });
 
+      const prevMonthMeta = nextMonthsManifest[ym] || {};
       nextMonthsManifest[ym] = {
         ym,
         blocks: blkMeta,
         kb: +(sizeBytes / 1024).toFixed(1),
         botTotal: (serialized.blocks.chatNota?.botRows || 0) + (serialized.blocks.chat?.botRows || 0),
         humanTotal: (serialized.blocks.chatNota?.humanTotal || serialized.blocks.chat?.rows || 0),
+        ticketsCount: prevMonthMeta.ticketsCount || 0,
+        ticketsMinDate: prevMonthMeta.ticketsMinDate || '',
+        ticketsMaxDate: prevMonthMeta.ticketsMaxDate || '',
+        ticketsUpdatedAt: prevMonthMeta.ticketsUpdatedAt || '',
         updatedAt: nowIso,
         updatedBy: actorLabel
       };
@@ -2483,6 +2567,11 @@ export async function publishBiPayloadToFirestore(payload, {
     }
 
     // 3) Publica tickets avaliados (humanos) em bi_tickets/{ym} no formato v2 payloadJson (<20 entradas de índice!)
+    const readTicketDocServerFirst = async (docId) => {
+      const ref = doc(biDb, BI_COLLECTIONS.tickets, docId);
+      try { return await getDocFromServer(ref); } catch { return await getDoc(ref).catch(() => null); }
+    };
+
     const ticketEntries = [...payload.ticketsMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
     for (let i = 0; i < ticketEntries.length; i++) {
       const [ym, tBucket] = ticketEntries[i];
@@ -2499,14 +2588,14 @@ export async function publishBiPayloadToFirestore(payload, {
         return id;
       };
 
-      // No modo mesclar, preserva tickets existentes de outros dias do mesmo mês
+      // No modo mesclar, preserva tickets existentes de outros dias do mesmo mês (lendo direto do servidor)
       if (mode === 'merge') {
-        const prevSnap = await getDoc(doc(biDb, BI_COLLECTIONS.tickets, ym)).catch(() => null);
+        const prevSnap = await readTicketDocServerFirst(ym);
         if (prevSnap?.exists()) {
           const { agents: prevAgents, items: prevItems, parts: prevParts } = unpackTicketsHead(prevSnap.data());
           if (prevParts > 1) {
             const extras = await Promise.all(
-              Array.from({ length: prevParts - 1 }, (_, k) => getDoc(doc(biDb, BI_COLLECTIONS.tickets, `${ym}_p${k + 2}`)).catch(() => null))
+              Array.from({ length: prevParts - 1 }, (_, k) => readTicketDocServerFirst(`${ym}_p${k + 2}`))
             );
             extras.forEach(s => { if (s?.exists()) prevItems.push(...unpackTicketsPart(s.data())); });
           }
@@ -2516,7 +2605,7 @@ export async function publishBiPayloadToFirestore(payload, {
             const ai = isArr ? it[1] : it.a;
             if (!tBucket.datesSet.has(iso)) {
               const agName = prevAgents[ai] || '';
-              if (agName) {
+              if (agName && !isLikelyDateOrNumber(agName)) {
                 finalItems.push([
                   iso,
                   getIdx(agName),
@@ -2534,7 +2623,7 @@ export async function publishBiPayloadToFirestore(payload, {
         const isArr = Array.isArray(it);
         const ai = isArr ? it[1] : it.a;
         const agName = tBucket.agents[ai] || '';
-        if (agName) {
+        if (agName && !isLikelyDateOrNumber(agName)) {
           finalItems.push([
             isArr ? it[0] : it.d,
             getIdx(agName),
@@ -2545,16 +2634,43 @@ export async function publishBiPayloadToFirestore(payload, {
         }
       });
 
+      // Ordena por data decrescente para que os dias mais recentes fiquem no documento principal (head)
+      finalItems.sort((a, b) => String(b[0] || '').localeCompare(String(a[0] || '')));
+
+      let ticketsMinDate = '';
+      let ticketsMaxDate = '';
+      finalItems.forEach(it => {
+        const iso = it[0];
+        if (!iso) return;
+        if (!ticketsMinDate || iso < ticketsMinDate) ticketsMinDate = iso;
+        if (!ticketsMaxDate || iso > ticketsMaxDate) ticketsMaxDate = iso;
+      });
+
+      // Divide em chunks respeitando TANTO o limite de itens quanto o limite de ~700 KB por doc do Firestore
       const chunks = [];
-      for (let offset = 0; offset < finalItems.length; offset += TICKET_CHUNK_TARGET) {
-        chunks.push(finalItems.slice(offset, offset + TICKET_CHUNK_TARGET));
+      let curChunk = [];
+      let curBytes = 0;
+      const MAX_CHUNK_BYTES = 700000;
+      for (const it of finalItems) {
+        const itemBytes = estimateJsonBytes(it) + 2;
+        if (curChunk.length > 0 && (curChunk.length >= TICKET_CHUNK_TARGET || (curBytes + itemBytes) > MAX_CHUNK_BYTES)) {
+          chunks.push(curChunk);
+          curChunk = [];
+          curBytes = 0;
+        }
+        curChunk.push(it);
+        curBytes += itemBytes;
       }
+      if (curChunk.length > 0) chunks.push(curChunk);
+
       const parts = Math.max(1, chunks.length);
       await setDoc(doc(biDb, BI_COLLECTIONS.tickets, ym), {
         ym,
         v: 2,
         parts,
         total: finalItems.length,
+        minDate: ticketsMinDate,
+        maxDate: ticketsMaxDate,
         updatedAt: nowIso,
         updatedBy: actorLabel,
         payloadJson: JSON.stringify({
@@ -2567,10 +2683,19 @@ export async function publishBiPayloadToFirestore(payload, {
           ym,
           v: 2,
           part: p + 1,
+          updatedAt: nowIso,
           payloadJson: JSON.stringify({ items: chunks[p] })
         });
       }
+
+      if (nextMonthsManifest[ym]) {
+        nextMonthsManifest[ym].ticketsCount = finalItems.length;
+        nextMonthsManifest[ym].ticketsMinDate = ticketsMinDate;
+        nextMonthsManifest[ym].ticketsMaxDate = ticketsMaxDate;
+        nextMonthsManifest[ym].ticketsUpdatedAt = nowIso;
+      }
       ticketsCache.delete(ym);
+      bgRefreshAt.delete(`tickets:${ym}`);
     }
 
     // 4) Salva o manifesto atualizado

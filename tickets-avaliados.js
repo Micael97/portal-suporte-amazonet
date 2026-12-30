@@ -58,7 +58,10 @@ export function initTicketsAvaliados({ container }) {
       <div class="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div>
-            <h2 class="text-sm font-extrabold text-white uppercase tracking-wide">Tickets Avaliados</h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-sm font-extrabold text-white uppercase tracking-wide">Tickets Avaliados</h2>
+              <span id="ta-source-badge" class="hidden inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border"></span>
+            </div>
             <p class="text-[11px] text-slate-400">Avaliações registradas em CHAT NOTA.</p>
           </div>
           <button id="ta-refresh" type="button" class="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
@@ -106,6 +109,7 @@ export function initTicketsAvaliados({ container }) {
         </div>
       </div>
 
+      <div id="ta-notice" class="hidden rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200"></div>
       <div id="ta-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
       <div id="ta-body"></div>
     </div>
@@ -116,8 +120,24 @@ export function initTicketsAvaliados({ container }) {
   const selAgent = container.querySelector('#ta-agent');
   const selNota = container.querySelector('#ta-nota');
   const inpSearch = container.querySelector('#ta-search');
+  const sourceBadgeEl = container.querySelector('#ta-source-badge');
+  const noticeEl = container.querySelector('#ta-notice');
   const kpisEl = container.querySelector('#ta-kpis');
   const bodyEl = container.querySelector('#ta-body');
+
+  function updateSourceBadge({ source, fbMaxDate, fbCount, sheetsCount }) {
+    if (!sourceBadgeEl) return;
+    if (source === 'firebase') {
+      sourceBadgeEl.className = 'inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+      sourceBadgeEl.textContent = `⚡ Firebase${fbMaxDate ? ` • até ${dayBR(fbMaxDate)}` : ''}`;
+    } else if (source === 'hybrid') {
+      sourceBadgeEl.className = 'inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border bg-sky-500/15 text-sky-300 border-sky-500/35';
+      sourceBadgeEl.textContent = `⚡ Firebase (${fbCount}) + Planilha (${sheetsCount})`;
+    } else {
+      sourceBadgeEl.className = 'inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border bg-slate-800 text-slate-300 border-slate-700';
+      sourceBadgeEl.textContent = '📄 Planilha (mês ainda não importado)';
+    }
+  }
 
   function renderTable() {
     const q = norm(state.search);
@@ -197,19 +217,32 @@ export function initTicketsAvaliados({ container }) {
     const dateErr = validateDateRange(startISO, endISO);
     if (dateErr) {
       kpisEl.innerHTML = '';
+      noticeEl.classList.add('hidden');
       bodyEl.innerHTML = `<div class="rounded-xl border border-amber-700 bg-amber-950/40 p-5 text-xs text-amber-200">${esc(dateErr)}</div>`;
       return;
     }
 
     state.startISO = startISO;
     state.endISO = endISO;
+    noticeEl.classList.add('hidden');
     bodyEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">Carregando tickets avaliados (${dayBR(startISO)} a ${dayBR(endISO)})...</div>`;
 
     try {
-      const { records: rawRecords } = await loadHybridTicketsForRange(startISO, endISO, { force });
+      const res = await loadHybridTicketsForRange(startISO, endISO, { force });
       if (disposed || myReq !== requestId) return;
 
-      const records = (rawRecords || []).filter(r => r.agente && !isLikelyDateOrNumber(r.agente));
+      updateSourceBadge(res);
+
+      const badDays = res.unresolvedCorruptedDays || [];
+      if (badDays.length) {
+        const listBR = badDays.map(dayBR).join(', ');
+        noticeEl.innerHTML = `<strong>Reenvio necessário no Firebase (${esc(listBR)}):</strong> esse(s) dia(s) foram gravados antes da correção com a data no lugar do nome do agente e foram ocultados automaticamente. Basta subir novamente a planilha <strong>CHAT NOTA</strong> desse dia em <em>Importar Dados</em> (modo Mesclar) para gravar os nomes corretos no Firebase.`;
+        noticeEl.classList.remove('hidden');
+      } else {
+        noticeEl.classList.add('hidden');
+      }
+
+      const records = (res.records || []).filter(r => r.agente && !isLikelyDateOrNumber(r.agente));
       const agentsSet = new Set();
       records.forEach(r => { if (r.agente) agentsSet.add(r.agente); });
 
